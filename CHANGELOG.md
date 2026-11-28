@@ -16,7 +16,8 @@ verify one.
 - `collect` checks for an earlier copy of a resent record through the open
   directory, applying the same file type, owner and mode checks as on write.
   A segment file writable by another account fails the log on such a resend.
-  `collect` refuses that record and the next new one.
+  `collect` refuses that record and every later append until it opens the
+  log again.
 
 ### Changed
 
@@ -24,9 +25,10 @@ verify one.
   `kind=segments max_line_bytes=786432 segment_bytes=unknown max_bytes=unknown budget_refusals=unknown`.
   The byte bounds and budget refusal count are local to `collect`.
 - For a directory of segments, `trail <dir>`, `writer_held` in
-  `trail export <dir>`, and `trail segments <dir>` ask `segments.lock`
-  whether a writer holds the log. If the lock cannot be asked,
-  `trail segments` exits 1 with
+  `trail export <dir>`, and `trail segments <dir>` ask `segments.lock` and
+  the live segment's lock whether a writer holds the log: held when either
+  is held. If either cannot be asked, `segments.lock` is missing, or the
+  path no longer names that directory, `trail segments` exits 1 with
   `trail segments: recordlog: whether a writer holds the log is unknown`.
   `trail` and `trail export` refuse the same way if the live segment ends in
   a partial line.

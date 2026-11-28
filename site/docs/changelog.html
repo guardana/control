@@ -144,7 +144,8 @@ verify one.</p>
 <li><code>collect</code> checks for an earlier copy of a resent record through the open
 directory, applying the same file type, owner and mode checks as on write.
 A segment file writable by another account fails the log on such a resend.
-<code>collect</code> refuses that record and the next new one.</li>
+<code>collect</code> refuses that record and every later append until it opens the
+log again.</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
@@ -152,15 +153,16 @@ A segment file writable by another account fails the log on such a resend.
 <code>kind=segments max_line_bytes=786432 segment_bytes=unknown max_bytes=unknown budget_refusals=unknown</code>.
 The byte bounds and budget refusal count are local to <code>collect</code>.</li>
 <li>For a directory of segments, <code>trail &lt;dir&gt;</code>, <code>writer_held</code> in
-<code>trail export &lt;dir&gt;</code>, and <code>trail segments &lt;dir&gt;</code> ask <code>segments.lock</code>
-whether a writer holds the log. If the lock cannot be asked,
-<code>trail segments</code> exits 1 with
+<code>trail export &lt;dir&gt;</code>, and <code>trail segments &lt;dir&gt;</code> ask <code>segments.lock</code> and
+the live segment's lock whether a writer holds the log: held when either
+is held. If either cannot be asked, <code>segments.lock</code> is missing, or the
+path no longer names that directory, <code>trail segments</code> exits 1 with
 <code>trail segments: recordlog: whether a writer holds the log is unknown</code>.
 <code>trail</code> and <code>trail export</code> refuse the same way if the live segment ends in
 a partial line.</li>
 <li><code>collect</code>, <code>trail</code>, <code>trail export</code>, <code>trail segments</code> and <code>prune</code> use
-<code>recordlog:</code> for shared log refusals. Directory, manifest, version, lock
-and clock refusals specific to segments keep <code>segmentlog:</code>.</li>
+<code>recordlog:</code> for shared log refusals. Refusals specific to segments keep
+<code>segmentlog:</code>.</li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
