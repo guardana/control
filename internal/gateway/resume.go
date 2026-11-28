@@ -44,9 +44,10 @@ func (c *call) resume(matches []*heldRequest, binding approval.Binding) Disposit
 		return c.freshBlock()
 	}
 	// Every match was held under another decision than this call's, which its
-	// trail cannot record, or its approval was given up by a call closing it,
-	// so this call is a request of its own and is held anew, as one no hold
-	// matched is: the agent is told to retry that one (ADR-0013).
+	// trail cannot record, or its approval was given up and another call
+	// closes its trail, so this call is a request of its own and is held anew,
+	// as one no hold matched is: the agent is told to retry that one
+	// (ADR-0013).
 	return c.holdAnew(binding, nil)
 }
 
@@ -103,8 +104,9 @@ func (c *call) try(own *heldRequest, binding approval.Binding, r *resumption) (D
 // already used; one that comes after finds the approval given up and spends
 // nothing. A ledger that cannot give it up blocks the call with nothing
 // closed. closing reports false when the sweep or another closing call took
-// the hold first, never a resume, since a resume spends before it takes; the
-// retry is then blocked on its own trail and the taker closes the held one.
+// the hold first, never a resume, since a resume spends before it takes: the
+// taker closes the held trail and the resume goes on, so this call is held
+// anew as an identical call after that close would be.
 func (c *call) closeUnlessSpent(own *heldRequest, binding approval.Binding, r *resumption, closing func() (Disposition, bool)) (Disposition, bool) {
 	res, err := c.p.cfg.Ledger.Settle(c.ctx, binding, own.approval.GetRequestId(), own.approval.GetApprovalId(), c.now)
 	switch {
@@ -117,8 +119,7 @@ func (c *call) closeUnlessSpent(own *heldRequest, binding approval.Binding, r *r
 	}
 	d, taken := closing()
 	if !taken {
-		c.decide(verdictIndeterminate, codeEvidenceUnavailable)
-		return c.freshBlock(), true
+		return Disposition{}, false
 	}
 	if r.concluded == nil {
 		r.concluded = &d

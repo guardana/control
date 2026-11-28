@@ -128,9 +128,11 @@ type execution struct {
 // openTrail is a request id whose trail was started and has not concluded.
 // held is the pipeline's own record of a request awaiting an approval, and is
 // nil once that request runs; a hold stops counting at its expiry, when
-// nothing can resume it any more.
+// nothing can resume it any more. spent marks an expired hold the sweep found
+// spent in the ledger and left to the call that spent it.
 type openTrail struct {
-	held *heldRequest
+	held  *heldRequest
+	spent bool
 }
 
 // New checks cfg once and returns a pipeline, or refuses the configuration

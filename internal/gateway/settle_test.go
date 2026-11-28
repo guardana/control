@@ -153,13 +153,13 @@ func expectGivenUp(t *testing.T, r *lapseRig) {
 	}
 }
 
-// TestARetryThatLosesTheHoldAfterItsSettleAnswersOnItsOwnTrail: a retry
-// refused at its last reading gives the approval up, and the hold is taken
-// before its own take: by the sweep of an unrelated call, or by another
-// refused retry. No spend can land after the give-up, so the retry is blocked
-// on a trail of its own as EVIDENCE_UNAVAILABLE, and the taker closes the
-// held trail once.
-func TestARetryThatLosesTheHoldAfterItsSettleAnswersOnItsOwnTrail(t *testing.T) {
+// TestARetryThatLosesTheHoldAfterItsSettleIsHeldAnew: a retry refused at its
+// last reading gives the approval up, and the hold is taken before its own
+// take: by the sweep of an unrelated call, or by another refused retry. No
+// spend can land after the give-up and the taker closes the held trail once,
+// so the retry is what an identical call after that close is: held anew
+// under an approval of its own, on a trail of its own.
+func TestARetryThatLosesTheHoldAfterItsSettleIsHeldAnew(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		sweep   bool
@@ -168,8 +168,8 @@ func TestARetryThatLosesTheHoldAfterItsSettleAnswersOnItsOwnTrail(t *testing.T) 
 		blocks  int
 	}{
 		// The unrelated call is a read no rule allows, a block of its own.
-		{"to the sweep of an unrelated call", true, codeApprovalExpired, 1, 3},
-		{"to another refused retry", false, codeApprovalDigestMismatch, 2, 2},
+		{"to the sweep of an unrelated call", true, codeApprovalExpired, 2, 2},
+		{"to another refused retry", false, codeApprovalDigestMismatch, 2, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var hook *answersHook
@@ -201,16 +201,29 @@ func TestARetryThatLosesTheHoldAfterItsSettleAnswersOnItsOwnTrail(t *testing.T) 
 				d = r.admit(retry(t, "req-late"), refundArgs())
 			}
 
-			expectLateBlock(t, r, d, verdictIndeterminate, codeEvidenceUnavailable)
+			expectLateHeldAnew(t, r, d)
 			expectOneChain(t, r.harness, []controlv1.EventKind{kindProposed, kindDecided, kindApprovalRequested, kindApprovalExpired, kindBlocked})
-			if s := r.p.Stats(); s.Executed != 0 || s.Blocks[tc.taker] != 1 || s.Blocks[codeEvidenceUnavailable] != 1 || len(s.Blocks) != tc.blocks {
-				t.Errorf("Stats = %+v; want nothing run, the taker's close and the late retry's block counted once each", s)
+			if s := r.p.Stats(); s.Executed != 0 || s.Blocks[tc.taker] != 1 || s.Blocks[codeEvidenceUnavailable] != 0 || len(s.Blocks) != tc.blocks {
+				t.Errorf("Stats = %+v; want nothing run, the taker's close counted once and no block of the late retry", s)
 			}
 			if spends, settles := r.ledger.asked(); spends != 0 || settles != tc.settles {
 				t.Errorf("the plane asked the ledger for %d spend(s) and %d give-up(s); want none and %d", spends, settles, tc.settles)
 			}
 		})
 	}
+}
+
+// expectLateHeldAnew asserts d holds the retry under req-late anew, under an
+// approval other than the one the plane gave up, on a trail of its own.
+func expectLateHeldAnew(t *testing.T, r *lapseRig, d gateway.Disposition) {
+	t.Helper()
+	if d.Action != core.AwaitApproval || d.Pending == nil || d.Pending.ApprovalID == r.first.Pending.ApprovalID {
+		t.Errorf("the late retry: Action = %d, codes %v, pending %+v; want it held anew", d.Action, d.Decision.GetReasonCodes(), d.Pending)
+	}
+	if got := d.Decision.GetRequestId(); got != "req-late" {
+		t.Errorf("the late retry is answered under request %q, want req-late", got)
+	}
+	expectKinds(t, kindsOf(r.trailOf("req-late")), []controlv1.EventKind{kindProposed, kindDecided, kindApprovalRequested})
 }
 
 // TestARefusedSpendTheLedgerCannotSettleClosesNothing: an approved answer the
@@ -253,5 +266,38 @@ func TestARefusedSpendTheLedgerCannotSettleClosesNothing(t *testing.T) {
 				t.Errorf("Spend was called %d time(s); want never", got)
 			}
 		})
+	}
+}
+
+// TestARefusedRetryBetweenASpendAndItsTakeIsToldItWasUsed: a retry whose last
+// reading refuses the answer starts after another retry spent the approval
+// and before that one took the hold. Its give-up finds the approval spent, so
+// it is refused as already used on a trail of its own and closes nothing,
+// and the spender runs once.
+func TestARefusedRetryBetweenASpendAndItsTakeIsToldItWasUsed(t *testing.T) {
+	r := lapsing(t)
+	var late gateway.Disposition
+	var once sync.Once
+	r.ledger.mu.Lock()
+	r.ledger.afterSpend = func() {
+		once.Do(func() {
+			rewriteDigest(r, true)
+			late = r.admit(retry(t, "req-late"), refundArgs())
+			rewriteDigest(r, false)
+		})
+	}
+	r.ledger.mu.Unlock()
+	d := r.admit(retry(t, "req-spender"), refundArgs())
+
+	if d.Action != core.Execute || d.ExecutionID == "" {
+		t.Fatalf("the retry that spent: Action = %d, codes %v; want it run", d.Action, d.Decision.GetReasonCodes())
+	}
+	expectLateBlock(t, r, late, verdictDeny, codeApprovalAlreadyUsed)
+	expectOneChain(t, r.harness, []controlv1.EventKind{kindProposed, kindDecided, kindApprovalRequested, kindApprovalDecided, kindStarted})
+	if spends, settles := r.ledger.asked(); spends != 1 || settles != 1 {
+		t.Errorf("the plane asked the ledger for %d spend(s) and %d give-up(s); want one of each", spends, settles)
+	}
+	if s := r.p.Stats(); s.Executed != 1 || s.Blocks[codeApprovalAlreadyUsed] != 1 || len(s.Blocks) != 1 {
+		t.Errorf("Stats = %+v; want one run and the late retry's APPROVAL_ALREADY_USED the one block", s)
 	}
 }

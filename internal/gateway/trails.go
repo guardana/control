@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -145,29 +146,58 @@ func (p *Pipeline) release(requestID string) {
 }
 
 // sweep closes the trails of holds that expired at now and frees their request
-// ids, at most maxSweep of them. A dropped hold stops being held under the
-// lock and its id stays reserved until its records are written, so nothing
-// writes under that id in between.
+// ids, at most maxSweep of them. Each approval is given up in the ledger
+// before its hold is taken, by the compare-and-swap a spend makes, so a spend
+// that lands after the close finds it given up; one the ledger answers spent
+// is left to the call that spent it, whose take comes next. A ledger that
+// cannot answer leaves the expiry to the plane's clock, and the hold closes
+// with no mark. A hold is taken under the lock, so of two sweeps one closes
+// it, and its id stays reserved until its records are written.
 func (p *Pipeline) sweep(ctx context.Context, now time.Time) {
-	p.mu.Lock()
-	dropped := make([]*heldRequest, 0, maxSweep)
-	for id, t := range p.trails {
-		if len(dropped) == maxSweep {
-			break
+	for _, h := range p.expiredHolds(now) {
+		if p.leftToSpender(ctx, h, now) || !p.takeHold(h) {
+			continue
 		}
-		if t.held != nil && !now.Before(t.held.expires) {
-			p.trails[id] = openTrail{}
-			dropped = append(dropped, t.held)
-		}
-	}
-	p.mu.Unlock()
-	for _, h := range dropped {
 		if p.closeExpired(ctx, h, now) {
 			p.release(h.ids.RequestID)
 		} else {
 			p.counts.leftOpen()
 		}
 	}
+}
+
+// expiredHolds returns at most maxSweep holds expired at now, leaving out
+// those already left to their spender.
+func (p *Pipeline) expiredHolds(now time.Time) []*heldRequest {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	expired := make([]*heldRequest, 0, maxSweep)
+	for _, t := range p.trails {
+		if len(expired) == maxSweep {
+			break
+		}
+		if t.held != nil && !t.spent && !now.Before(t.held.expires) {
+			expired = append(expired, t.held)
+		}
+	}
+	return expired
+}
+
+// leftToSpender gives h's approval up in the ledger and reports whether the
+// ledger answered it spent. That hold is then the spender's to take, and is
+// marked so that later sweeps neither ask again nor close it.
+func (p *Pipeline) leftToSpender(ctx context.Context, h *heldRequest, now time.Time) bool {
+	res, err := p.cfg.Ledger.Settle(ctx, h.binding, h.approval.GetRequestId(), h.approval.GetApprovalId(), now)
+	if !errors.Is(err, ErrApprovalConsumed) || res != ResolutionConsumed {
+		return false
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if t, open := p.trails[h.ids.RequestID]; open && t.held == h {
+		t.spent = true
+		p.trails[h.ids.RequestID] = t
+	}
+	return true
 }
 
 // closeExpired ends the trail of a hold nobody answered: APPROVAL_EXPIRED,
