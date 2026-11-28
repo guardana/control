@@ -92,6 +92,13 @@ proof is evidence written and never read back; a reconciliation closes a
 lost hold whose approval the ledger marks spent or given up from that mark
 alone, `APPROVAL_NOT_RESUMED`, never from what the inbox says now.
 
+Amended in 0.20: a reconciliation closes a lost hold from its mark alone only
+when the ledger marks it spent (or cannot be read). A given-up mark leaves the
+close to the inbox judged again at the restart's clock, where any valid
+rejection wins over every approval. A rejection no longer valid at the restart
+lets a valid approval beside it be recorded, closing `DENY`
+`APPROVAL_NOT_RESUMED`, and nothing runs.
+
 **There is no risk setting.** No veto is wired to the authorizer, and an
 authenticator or authorizer that cannot answer always fails closed.
 
