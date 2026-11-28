@@ -1,6 +1,6 @@
 # ADR-0091: The record log port moves to its consumers, with a read interface
 
-Status: proposed
+Status: accepted
 Date: 2026-11-27
 
 Amends [ADR-0072](0072-the-collector-keeps-bounded-segments-of-one-project-behind-a-credential.md)

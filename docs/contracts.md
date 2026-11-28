@@ -1188,12 +1188,13 @@ The export reads the file up to its last newline, at the length the file had
 when it was opened, and holds no lock. The bytes after the last newline are a
 line a collector is still writing while one holds the file: the trailer counts
 them, `writer_held` is `true`, and the next export reads them once they end.
-Whether a writer holds the file is asked only when such bytes exist. When none
-holds it they are a `partial_tail` gap. A gap takes a record like any other, so
-an export whose limit leaves no room for it ends with `end_reached` false and
-the next export writes it. A reader refuses an export whose trailer counts
-such bytes with `end_reached` true, `writer_held` false and no
-`partial_tail` gap.
+Whether a writer holds the file is asked only when such bytes exist; for a
+directory of segments it is asked of the directory's lock, and when that
+cannot be asked the export is refused. When none holds it they are a
+`partial_tail` gap. A gap takes a record like any other, so an export whose
+limit leaves no room for it ends with `end_reached` false and the next export
+writes it. A reader refuses an export whose trailer counts such bytes with
+`end_reached` true, `writer_held` false and no `partial_tail` gap.
 
 `end_reached` is `true` when every whole line was read and the bytes after the
 last newline were reported.
