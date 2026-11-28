@@ -148,8 +148,10 @@ type Reader interface {
 	Open(s Segment) (Content, error)
 	// Holding asks now whether a writer holds the log.
 	Holding() Holding
-	// Stats is what the reader found. A reader counts no refusal of a
-	// writer, and knows the byte bounds only as its own Config gave them.
+	// Stats is what the reader found. Bounds.SegmentBytes, Bounds.MaxBytes
+	// and BudgetRefusals are the writer's, unknown to a reader: they hold what
+	// the reader's own Config gave, zero when it gave none, never a measured
+	// zero.
 	Stats() Stats
 }
 

@@ -2,11 +2,14 @@ package trailfile
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
+	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
+	"github.com/guardana/control/internal/files"
 	"github.com/guardana/control/internal/recordlog"
 	"github.com/guardana/control/internal/segmentlog"
 )
@@ -57,5 +60,22 @@ func tailReadAsUnheld(t *testing.T, dir string) {
 	if err != nil || tr.WriterHeld || tr.TailBytes != int64(len(partialTail)) || tr.Gaps != 1 ||
 		!bytes.Contains(out.Bytes(), []byte(gapPartialTail)) {
 		t.Fatalf("the export with no writer: %+v, %v\n%s\nwant the tail a partial-tail gap", tr, err, out.String())
+	}
+}
+
+// TestARepeatWhoseSealedSegmentOthersMayWriteIsRefused: a sealed segment the
+// group may write, its bytes untouched, is no longer one only the collector
+// wrote, and a resend of its event is refused, failing the log.
+func TestARepeatWhoseSealedSegmentOthersMayWriteIsRefused(t *testing.T) {
+	l, dir := sealedLog(t)
+	if err := os.Chmod(filepath.Join(dir, firstSegment), 0o620); err != nil { //nolint:gosec // G302: the mode under test
+		t.Fatal(err)
+	}
+	if err := l.Append(context.Background(), []*controlv1.Event{event(1)}); !errors.Is(err, recordlog.ErrFailed) ||
+		!errors.Is(err, files.ErrMode) {
+		t.Errorf("a resend of an event of a group-writable segment = %v, want ErrFailed naming the mode", err)
+	}
+	if err := l.Append(context.Background(), []*controlv1.Event{event(9)}); !errors.Is(err, recordlog.ErrFailed) {
+		t.Errorf("a new event after the refused resend = %v, want ErrFailed", err)
 	}
 }

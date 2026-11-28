@@ -3,10 +3,13 @@ package segmentlog
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/guardana/control/internal/files"
 	"github.com/guardana/control/internal/recordlog"
 )
 
@@ -176,6 +179,31 @@ func TestARefusedSpanFailsTheLogAndACancelledOneDoesNot(t *testing.T) {
 	mustAppend(t, l, "bbb")
 	if err := l.Holds(context.Background(), []recordlog.Span{aaa}); err != nil {
 		t.Errorf("an untouched read-back: %v", err)
+	}
+}
+
+// TestAReadBackOfASegmentOthersMayWriteFailsTheLog: a sealed segment the
+// group may write holds the line it held and still fails a read-back, which
+// judges the file as the writer does, naming its mode; owner-only, it passes.
+func TestAReadBackOfASegmentOthersMayWriteFailsTheLog(t *testing.T) {
+	for _, c := range []struct {
+		mode os.FileMode
+		ok   bool
+	}{{0o600, true}, {0o400, true}, {0o620, false}, {0o602, false}} {
+		cfg := config(logDir(t), 8, 64)
+		l := openLog(t, cfg)
+		mustAppend(t, l, "aaa", "bbb")
+		mustAppend(t, l, "ccc")
+		if err := os.Chmod(filepath.Join(cfg.Dir, segmentFile(1)), c.mode); err != nil {
+			t.Fatal(err)
+		}
+		err := l.Holds(context.Background(), []recordlog.Span{{Offset: 0, Size: 4, Sum: sum("aaa")}})
+		switch {
+		case c.ok && err != nil:
+			t.Errorf("mode %04o: %v, want the line read back", c.mode, err)
+		case !c.ok && (!errors.Is(err, ErrFailed) || !errors.Is(err, files.ErrMode) || !strings.Contains(fmt.Sprint(err), fmt.Sprintf("mode %04o", c.mode))):
+			t.Errorf("mode %04o: %v, want ErrFailed naming the mode", c.mode, err)
+		}
 	}
 }
 
