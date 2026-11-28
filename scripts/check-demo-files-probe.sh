@@ -12,19 +12,38 @@
 #            a `/`; a src under the demo that matches no file, or only Go
 #            sources; call.sh given 0644 or no mode, or matched by a second
 #            src at 0644; call.sh not executable on disk, and at 100644 in
-#            git's index while executable on disk; no archive with id demo,
-#            two of them, a demo archive with no files: or with no src; a
-#            files: entry that is a bare string, holds a dst, or is a flow
-#            list; a src with `**`, with a bracket, negation or extended
-#            pattern bash would match and goreleaser would not, or with a `?`
-#            standing for a `/`; a demo archive whose format or format override
-#            is binary; each configuration goreleaser reads first; no
+#            git's index while executable on disk; a demo archive with id
+#            other than demo, two archives with id demo, a demo archive with no
+#            files: or with no src; a files: entry that is a bare string, holds
+#            a dst, or is a flow list; a src with `**`, with a bracket,
+#            negation or extended pattern bash would match and goreleaser would
+#            not, or with a `?` standing for a `/`; a demo archive whose
+#            formats: is not [tar.gz], that has none, or that holds format: or
+#            format_overrides:; each configuration goreleaser reads first; no
 #            configuration; no demo file at all
+#   refused before parsing: a CR, a line separator or a NUL; a document
+#            marker, a document end or a directive; a quoted top-level key; an
+#            escape in a double-quoted value; a quote left open over a src or
+#            over a decoy archives:
+#   refused, the demo archive found by name: a decoy with id demo beside the
+#            real one renamed; no archive named as the demo, two of them, one
+#            whose name starts with a template, one with no name_template, a
+#            second name_template
+#   refused, an info: a quoted value or key, a second mode, a single-quoted
+#            mtime, a key it does not read
+#   refused, a demo path: a byte outside ASCII; a link, with no .git and in git
 set -euo pipefail
+# The cases plant bytes outside ASCII, which the probe's own tools read as
+# bytes; the check itself runs under the caller's locale, as make runs it.
+caller_lc_all="${LC_ALL-}"
+caller_lc_set="${LC_ALL+set}"
+export LC_ALL=C
 
 _PROBE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 # shellcheck source=lib/repo-files.sh
 . "${_PROBE_DIR}/lib/repo-files.sh"
+# shellcheck source=lib/demo-archive.sh
+. "${_PROBE_DIR}/lib/demo-archive.sh"
 
 die() {
   printf 'check-demo-files-probe: %s\n' "$*" >&2
@@ -34,7 +53,8 @@ die() {
 root="$(repo_root)"
 command -v git >/dev/null 2>&1 || die "git is not on PATH, so the probe cannot run its git case"
 demo=examples/vulnerable-mcp-agent
-for file in scripts/check-demo-files.sh scripts/lib/repo-files.sh .goreleaser.yaml; do
+prefix="$(demo_archive_prefix)"
+for file in scripts/check-demo-files.sh scripts/lib/repo-files.sh scripts/lib/demo-archive.sh .goreleaser.yaml; do
   [[ -f "${root}/${file}" ]] || die "${file} is missing"
 done
 
@@ -52,7 +72,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 pristine="${tmp}/pristine"
 mkdir -p "${pristine}/scripts/lib"
 cp "${root}/scripts/check-demo-files.sh" "${pristine}/scripts/"
-cp "${root}/scripts/lib/repo-files.sh" "${pristine}/scripts/lib/"
+cp "${root}/scripts/lib/repo-files.sh" "${root}/scripts/lib/demo-archive.sh" "${pristine}/scripts/lib/"
 cp "${root}/.goreleaser.yaml" "${pristine}/"
 listed="$(repo_files "${demo}/*")" || die "repo_files could not list ${demo}"
 others=0
@@ -125,7 +145,11 @@ cases=0
 # check <name> <pass|fail> <text the output must hold>
 check() {
   local name="$1" want="$2" text="$3" rc=0 out
-  out="$(bash "${case_dir}/scripts/check-demo-files.sh" 2>&1)" || rc=$?
+  if [[ -n "${caller_lc_set}" ]]; then
+    out="$(LC_ALL="${caller_lc_all}" bash "${case_dir}/scripts/check-demo-files.sh" 2>&1)" || rc=$?
+  else
+    out="$(env -u LC_ALL bash "${case_dir}/scripts/check-demo-files.sh" 2>&1)" || rc=$?
+  fi
   if [[ "${want}" == pass && ${rc} -ne 0 ]]; then
     die "${name}: refused (exit ${rc}), want a pass:"$'\n'"${out}"
   fi
@@ -202,8 +226,8 @@ check "call.sh not executable on disk" fail "${demo}/call.sh is not executable"
 
 fresh
 replace "  - id: demo" "  - id: demos"
-check "no archive with id demo" fail \
-  ".goreleaser.yaml has no archive with id demo; found archive id(s): default demos"
+check "the demo archive with id demos" fail \
+  "the archive whose name_template starts with ${prefix} has id demos, not demo"
 
 fresh
 replace "  - id: default" "  - id: demo"
@@ -253,15 +277,16 @@ check "a ? that would cross a /" fail \
 
 fresh
 in_demo "    formats: [tar.gz]" "    formats: [binary]"
-check "a demo archive of format binary" fail "the demo archive's format is binary (\"formats: [binary]\"), which packs no files:"
+check "a demo archive of format binary" fail \
+  "the demo archive's formats: is \"[binary]\"; this check accepts only [tar.gz]"
 
 fresh
 in_demo "    formats: [tar.gz]" "    formats: [tar.gz]
     format_overrides:
       - goos: windows
         formats: [binary]"
-check "a demo archive with a binary override" fail \
-  "the demo archive's format is binary (\"formats: [binary]\"), which packs no files:"
+check "a demo archive with a format override" fail \
+  "the demo archive holds format_overrides:, which this check does not read; it accepts only formats: [tar.gz]"
 
 for earlier in .config/goreleaser.yml .config/goreleaser.yaml .goreleaser.yml; do
   fresh
@@ -277,5 +302,176 @@ check "no configuration" fail ".goreleaser.yaml is missing"
 fresh
 rm -rf "${case_dir:?}/${demo}"
 check "no demo file" fail "found no file of ${demo} to look for"
+
+# line_of <text>: the number of the staged configuration's first line holding it.
+line_of() {
+  local hit
+  hit="$(grep -nF -m1 -- "$1" "${config}")" || die "no line holds \"$1\" in the staged configuration"
+  printf '%s' "${hit%%:*}"
+}
+
+# decoy <id> <name>: the repository's demo archive under that id and name,
+# with a src for notes.txt, which each case plants and leaves out of the real.
+decoy() {
+  # shellcheck disable=SC2016 # the program's $0 is awk's
+  awk '$0 == "  - id: demo" { on = 1 } on && !/^(  - id: demo|    |$)/ { on = 0 } on { print }' \
+    "${pristine}/.goreleaser.yaml" |
+    awk -v id="$1" -v name="$2" '
+      $0 == "  - id: demo" { $0 = "  - id: " id }
+      /^    name_template: / { $0 = "    name_template: \"" name "_{{ .Version }}_{{ .Os }}_{{ .Arch }}\"" }
+      { print }'
+  printf '      - src: %s/notes.txt\n' "${demo}"
+  printf 'notes\n' >"${case_dir}/${demo}/notes.txt"
+}
+
+# The whole file is read before any parsing, for what would make YAML see
+# other lines or other values than the check does.
+fresh
+in_demo "    formats: [tar.gz]" $'    # the archive format\r    formats: [binary]'
+check "a CR inside a comment line" fail \
+  ".goreleaser.yaml:$(line_of $'\r'): holds byte 0x0d, outside printable ASCII and LF"
+
+# split <separator> <name> <hex>: a second archive after the separator.
+split() {
+  fresh
+  local extra="  - id: extra$1    ids: [extra]$1"
+  extra+="    name_template: \"extra_{{ .Version }}_{{ .Os }}_{{ .Arch }}\""
+  in_demo "    wrap_in_directory: true" "    wrap_in_directory: true$1${extra}"
+  check "$2 between the demo archive's keys" fail "holds byte 0x$3, outside printable ASCII and LF"
+}
+split $'\r' "a CR" 0d
+split $'\xe2\x80\xa8' "a line separator" e2
+
+fresh
+printf '# a\0b\n' >>"${config}"
+check "a NUL byte" fail ".goreleaser.yaml holds a NUL byte"
+
+fresh
+replace "archives:" $'---\narchives:'
+check "a document marker" fail ".goreleaser.yaml:$(line_of '---'): \"---\" marks a YAML document or directive"
+
+fresh
+printf '...\n' >>"${config}"
+check "a document end" fail "\"...\" marks a YAML document or directive"
+
+fresh
+replace "version: 2" $'%YAML 1.2\nversion: 2'
+check "a directive" fail "\"%YAML 1.2\" marks a YAML document or directive"
+
+fresh
+replace "archives:" '"archives":'
+printf -- '---\narchives:\n%s\n' "$(decoy demo "${prefix%_}")" >>"${config}"
+check "the archives under a quoted key" fail "the top-level line \"\"archives\":\" is not a lowercase key"
+
+fresh
+in_demo '    formats: [tar.gz]' '    formats: ["bin\x61ry"]'
+check "an escape in a double-quoted value" fail \
+  "\"    formats: [\"bin\\x61ry\"]\" holds an escape in a double-quoted value, which this check does not read"
+
+fresh
+printf 'notes\n' >"${case_dir}/${demo}/notes.txt"
+in_demo '        info: {owner: root, group: root, mode: 0644, mtime: "{{ .CommitDate }}"}' "        info:
+          mode: 0644
+          owner: \"root
+      - src: ${demo}/notes.txt
+        # \""
+check "a double quote left open over a src" fail \
+  ".goreleaser.yaml:$(line_of 'owner: "root'): \"          owner: \"root\" leaves a double quote open on its line"
+
+fresh
+replace "archives:" "snapshot:
+  version_template: '{{ .Version }}-next
+archives:
+$(decoy demo "${prefix%_}")
+'
+\"archives\":"
+check "a single quote left open over a decoy" fail \
+  "\"  version_template: '{{ .Version }}-next\" leaves a single quote open on its line"
+
+# The demo archive is found by its name, as the built archive is.
+fresh
+replace "  - id: demo" "  - id: demo-tgz"
+replace "kos:" "$(decoy demo demo-notes)
+
+kos:"
+check "a decoy archive with id demo" fail \
+  "the archive whose name_template starts with ${prefix} has id demo-tgz, not demo"
+
+# The first name_template is the default archive's.
+default_name="$(grep -m1 '^    name_template: ' "${pristine}/.goreleaser.yaml")" ||
+  die "the configuration has no name_template"
+demo_name="    name_template: \"${prefix}{{ .Version }}_{{ .Os }}_{{ .Arch }}\""
+fresh
+replace "${demo_name}" "    name_template: \"${prefix%_}s_{{ .Version }}_{{ .Os }}_{{ .Arch }}\""
+want=".goreleaser.yaml has no archive whose name_template starts with ${prefix};"
+check "no archive named as the demo" fail "${want} found archive id(s): default demo"
+
+fresh
+replace "${default_name}" "${demo_name}"
+check "two archives named as the demo" fail "a second archive's name_template starts with ${prefix}"
+
+fresh
+replace "${default_name}" '    name_template: "{{ .ProjectName }}-demo_{{ .Version }}_{{ .Os }}_{{ .Arch }}"'
+check "a name_template that starts with a template" fail \
+  "could expand to a name that starts with ${prefix}; this check reads only a literal start"
+
+fresh
+replace "${default_name}" ''
+check "an archive with no name_template" fail \
+  "archive default has no name_template; this check does not read goreleaser's default"
+
+fresh
+replace "${demo_name}" "${demo_name}
+${demo_name}"
+check "a second name_template" fail "an archive has a second name_template"
+
+fresh
+in_demo "    formats: [tar.gz]" ''
+check "a demo archive with no formats:" fail "the demo archive in .goreleaser.yaml has no formats: [tar.gz]"
+
+fresh
+in_demo "    formats: [tar.gz]" "    format: tar.gz"
+check "a demo archive with format:" fail \
+  "the demo archive holds format:, which this check does not read; it accepts only formats: [tar.gz]"
+
+# An info is read only as plain words, and mtime as one quoted string too.
+call_info='        info: {owner: root, group: root, mode: 0755, mtime: "{{ .CommitDate }}"}'
+fresh
+in_demo "${call_info}" '        info: {owner: "root, mode: 0755,", group: root, "mode": 0644, mtime: "{{ .CommitDate }}"}'
+check "a mode inside a quoted owner" fail "an info's owner is \"root, and this check reads only a plain word there"
+
+fresh
+in_demo "${call_info}" '        info: {owner: root, group: root, "mode": 0755, mtime: "{{ .CommitDate }}"}'
+check "a quoted info key" fail \
+  "an info holds \"\"mode\": 0755\", which is not a key and a plain value this check reads"
+
+fresh
+in_demo "${call_info}" '        info: {owner: root, group: root, mode: 0755, mode: 0644, mtime: "{{ .CommitDate }}"}'
+check "a second mode" fail "an info holds a second mode"
+
+fresh
+in_demo "${call_info}" "        info: {owner: root, group: root, mode: 0755, mtime: '{{ .CommitDate }}'}"
+check "a single-quoted mtime" fail \
+  "an info's mtime is '{{ .CommitDate }}', and this check reads only a plain word or one double-quoted string there"
+
+fresh
+in_demo "${call_info}" '        info: {owner: root, group: root, mode: 0755, size: 1}'
+check "an info key the check does not read" fail "an info holds size:, which this check does not read"
+
+# A demo path is read only as these bytes, and only as a regular file.
+fresh
+printf 'x\n' >"${case_dir}/${demo}/"$'\xc3\xbc'.txt
+add "${demo}/??.txt" 0644
+check "a demo path with a byte outside ASCII" fail \
+  "the path ${demo}/"$'\xc3\xbc'".txt holds a byte outside [A-Za-z0-9._/-], which this check does not read"
+
+fresh
+ln -s ../policy.json "${case_dir}/${demo}/scenarios/shared.json"
+check "a link in the demo" fail \
+  "${demo}/scenarios/shared.json is a link or another file that is not regular, which this check does not read"
+git -C "${case_dir}" init -q --template=
+git -C "${case_dir}" add -- scripts .goreleaser.yaml examples
+check "a link in the demo, in git" fail \
+  "${demo}/scenarios/shared.json is mode 120000 in git, and this check reads only 100644 and 100755"
 
 printf 'check-demo-files-probe: %d case(s), each passed or refused as named\n' "${cases}"

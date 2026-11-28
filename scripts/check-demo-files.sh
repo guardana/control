@@ -1,26 +1,34 @@
 #!/usr/bin/env bash
 # shellcheck source-path=SCRIPTDIR
-# Reads the files: of the archive whose id is demo in .goreleaser.yaml, without
-# building anything, and fails unless every file of the demo the repository
-# holds, Go sources aside, is matched by a src there, every src under the demo
-# matches at least one such file, and the demo's call.sh is given mode 0755
-# there and is executable in git (on disk in a tree with no .git). A src is
-# matched as goreleaser globs it: one path component at a time, so neither `*`
-# nor `?` crosses a `/`; every other glob character is refused, since bash and
-# goreleaser read brackets, negation and extended patterns differently. scripts/check-demo-archive.sh proves the same of a built
-# archive, which only a release snapshot makes; this check runs on every pull
-# request.
+# Reads the files: of the demo archive in .goreleaser.yaml, without building
+# anything, and fails unless every file of the demo the repository holds, Go
+# sources aside, is matched by a src there, every src under the demo matches
+# at least one such file, and the demo's call.sh is given mode 0755 there and
+# is executable in git (on disk in a tree with no .git). A src is matched as
+# goreleaser globs it: one path component at a time, so neither `*` nor `?`
+# crosses a `/`; every other glob character is refused, since bash and
+# goreleaser read brackets, negation and extended patterns differently.
+# scripts/check-demo-archive.sh proves the same of a built archive, which only
+# a release snapshot makes; this check runs on every pull request.
 #
-# It reads the configuration in the one shape it knows (a block list of
-# archives, each a mapping; a block list of files, each a src with an optional
-# info whose mode is a plain value) and refuses anything else, naming the line,
-# rather than pass over a configuration it did not read. A demo archive whose
-# format is binary or none packs no files:, so that is refused too.
+# It reads the configuration in the one narrow shape it knows and refuses
+# anything else, naming the line, rather than pass over a configuration it did
+# not read. Before any parsing the whole file is refused for what could make
+# YAML see other lines or other values than this script does: a byte outside
+# printable ASCII and LF, a second document or a directive, a top-level line
+# that is not a lowercase key, and a quote left open on its line. The demo
+# archive is the one whose name_template starts with demo_archive_prefix, as
+# check-demo-archive.sh finds the built one, and it must have id demo, formats
+# [tar.gz] and only plain words in each info.
 set -euo pipefail
+# Bytes, whatever the caller's locale: the globs and ranges below read bytes.
+export LC_ALL=C
 
 _DEMO_FILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 # shellcheck source=lib/repo-files.sh
 . "${_DEMO_FILES_DIR}/lib/repo-files.sh"
+# shellcheck source=lib/demo-archive.sh
+. "${_DEMO_FILES_DIR}/lib/demo-archive.sh"
 
 die() {
   printf 'check-demo-files: %s\n' "$*" >&2
@@ -33,6 +41,7 @@ cd "${root}"
 config=.goreleaser.yaml
 demo=examples/vulnerable-mcp-agent
 call="${demo}/call.sh"
+prefix="$(demo_archive_prefix)"
 
 [[ -f "${config}" ]] || die "${config} is missing"
 # goreleaser takes the first of its default names that exists.
@@ -47,21 +56,75 @@ done <"${config}"
 [[ ${#lines[@]} -gt 0 ]] || die "${config} is empty"
 
 shape() {
-  die "${config}:$(($1 + 1)): $2"
+  die "${config}:$(($1 + 1)): ${*:2}"
 }
+
+# read drops a NUL byte or what follows it on its line, so the lines read must
+# add up to the file's size.
+size="$(wc -c <"${config}")" || die "${config} could not be measured"
+read_bytes="$(tr -cd '\n' <"${config}" | wc -c)" || die "${config} could not be measured"
+read_bytes=$((read_bytes))
+for ((i = 0; i < ${#lines[@]}; i++)); do
+  read_bytes=$((read_bytes + ${#lines[i]}))
+done
+[[ $((size)) -eq ${read_bytes} ]] ||
+  die "${config} holds a NUL byte (${read_bytes} of its $((size)) bytes read as lines), which this check does not read"
 
 # skip <index>: true for a blank or comment line.
 skip() {
   [[ "${lines[$1]}" =~ ^[[:space:]]*(#.*)?$ ]]
 }
 
-# measure <index>: sets ind to the line's leading spaces and text to the rest,
-# and refuses a tab among them.
+# quotes <index>: refuses a quote the line leaves open, and an escape in a
+# double-quoted value, reading quotes and a comment's ` #` from the left.
+quotes() {
+  local rest="${lines[$1]}" pre c body
+  while :; do
+    pre="${rest%%[\"\'#]*}"
+    [[ "${pre}" != "${rest}" ]] || return 0
+    c="${rest:${#pre}:1}"
+    rest="${rest:${#pre}+1}"
+    case "${c}" in
+      '#') [[ "${pre}" != *' ' ]] || return 0 ;;
+      '"')
+        body="${rest%%[\"\\]*}"
+        [[ "${body}" != "${rest}" ]] || shape "$1" "\"${lines[$1]}\" leaves a double quote open on its line"
+        [[ "${rest:${#body}:1}" == '"' ]] ||
+          shape "$1" "\"${lines[$1]}\" holds an escape in a double-quoted value, which this check does not read"
+        rest="${rest:${#body}+1}"
+        ;;
+      *)
+        body="${rest%%\'*}"
+        [[ "${body}" != "${rest}" ]] || shape "$1" "\"${lines[$1]}\" leaves a single quote open on its line"
+        rest="${rest:${#body}+1}"
+        ;;
+    esac
+  done
+}
+
+doc_re='^(---|[.][.][.])([[:space:]]|$)'
+top_re='^[a-z_]+:([[:space:]]|$)'
+for ((i = 0; i < ${#lines[@]}; i++)); do
+  line="${lines[i]}"
+  if [[ "${line}" == *[!\ -~]* ]]; then
+    bad="${line#"${line%%[!\ -~]*}"}"
+    bad="$(printf '%s' "${bad:0:1}" | od -An -tx1 | tr -d ' \n')"
+    shape "${i}" "holds byte 0x${bad}, outside printable ASCII and LF, which YAML may read as a line break" \
+      "and this check does not"
+  fi
+  [[ ! "${line}" =~ ${doc_re} && "${line}" != %* ]] ||
+    shape "${i}" "\"${line}\" marks a YAML document or directive; this check reads one document with none"
+  skip "${i}" && continue
+  [[ "${line}" == ' '* || "${line}" =~ ${top_re} ]] ||
+    shape "${i}" "the top-level line \"${line}\" is not a lowercase key, which is all this check reads there"
+  quotes "${i}"
+done
+
+# measure <index>: sets ind to the line's leading spaces and text to the rest.
 measure() {
   local l="${lines[$1]}"
   text="${l#"${l%%[! ]*}"}"
   ind=$((${#l} - ${#text}))
-  [[ "${text}" != $'\t'* ]] || shape "$1" "a tab indents \"${l}\""
 }
 
 # keyval <index> <text>: splits one "key: value" into key and val, the value
@@ -130,30 +193,77 @@ entry_line() {
   fi
 }
 
+# The demo archive is the one whose name_template starts with the prefix, as
+# the built archive is found by its name. A name_template whose literal start
+# could be completed into the prefix by its template is refused.
 found=""
 demo_start=-1
 demo_end=-1
+demo_id=""
+ids_demo=0
 for ((e = 0; e < ${#starts[@]}; e++)); do
   id=""
+  name=""
+  name_at=-1
   for ((i = starts[e]; i < ends[e]; i++)); do
     skip "${i}" && continue
     entry_line "${i}" "${starts[e]}"
     [[ ${ind} -eq 4 ]] || continue
     [[ "${text}" != -* ]] || shape "${i}" "an archive holds \"${text}\", a list at its own keys' indentation"
     keyval "${i}" "${text}"
-    [[ "${key}" == id ]] || continue
-    [[ -z "${id}" ]] || shape "${i}" "an archive has a second id"
-    scalar "${i}" "${val}"
-    id="${plain}"
+    case "${key}" in
+      id)
+        [[ -z "${id}" ]] || shape "${i}" "an archive has a second id"
+        scalar "${i}" "${val}"
+        id="${plain}"
+        ;;
+      name_template)
+        [[ ${name_at} -lt 0 ]] || shape "${i}" "an archive has a second name_template"
+        scalar "${i}" "${val}"
+        name="${plain}"
+        name_at="${i}"
+        ;;
+    esac
   done
   found+=" ${id:-(none)}"
   if [[ "${id}" == demo ]]; then
-    [[ ${demo_start} -lt 0 ]] || shape "${starts[e]}" "a second archive has id demo"
+    ids_demo=$((ids_demo + 1))
+    [[ ${ids_demo} -eq 1 ]] || shape "${starts[e]}" "a second archive has id demo"
+  fi
+  [[ ${name_at} -ge 0 ]] ||
+    shape "${starts[e]}" "archive ${id:-(no id)} has no name_template; this check does not read goreleaser's default"
+  literal="${name%%\{\{*}"
+  if [[ "${literal}" == "${prefix}"* ]]; then
+    [[ ${demo_start} -lt 0 ]] || shape "${name_at}" "a second archive's name_template starts with ${prefix}"
     demo_start="${starts[e]}"
     demo_end="${ends[e]}"
+    demo_id="${id}"
+  elif [[ "${prefix}" == "${literal}"* ]]; then
+    shape "${name_at}" "name_template ${name} could expand to a name that starts with ${prefix};" \
+      "this check reads only a literal start"
   fi
 done
-[[ ${demo_start} -ge 0 ]] || die "${config} has no archive with id demo; found archive id(s):${found:- none}"
+[[ ${demo_start} -ge 0 ]] ||
+  die "${config} has no archive whose name_template starts with ${prefix}; found archive id(s):${found:- none}"
+[[ "${demo_id}" == demo ]] ||
+  shape "${demo_start}" "the archive whose name_template starts with ${prefix} has id ${demo_id:-(none)}, not demo"
+
+# info_pair <index> <key> <value>: one key of a src's info, each at most once,
+# owner, group and mode a plain word and mtime that or one double-quoted string.
+word_re='^[A-Za-z0-9._-]+$'
+mtime_re='^"[^"\\]*"$'
+info_pair() {
+  case "$2" in
+    owner | group | mode) [[ "$3" =~ ${word_re} ]] ||
+      shape "$1" "an info's $2 is $3, and this check reads only a plain word there" ;;
+    mtime) [[ "$3" =~ ${word_re} || "$3" =~ ${mtime_re} ]] ||
+      shape "$1" "an info's mtime is $3, and this check reads only a plain word or one double-quoted string there" ;;
+    *) shape "$1" "an info holds $2:, which this check does not read" ;;
+  esac
+  [[ "${info_keys}" != *" $2 "* ]] || shape "$1" "an info holds a second $2"
+  info_keys+=" $2 "
+  [[ "$2" != mode ]] || modes[item]="$3"
+}
 
 # The demo archive's files:, one src and its mode (empty when none is given)
 # per entry.
@@ -161,14 +271,14 @@ srcs=()
 modes=()
 src_at=()
 files_at=-1
+formats_at=-1
 in_files=0
 item=-1
 in_info=0
-in_format=0
+info_keys=""
 # Only * and ? mean the same to bash and to goreleaser's glob.
 refused_glob="[](){}|@+!^\\"
-no_archive_re='(^|[^A-Za-z0-9_.-])(binary|none)([^A-Za-z0-9_.-]|$)'
-mode_re='[{,][[:space:]]*mode:[[:space:]]*([^,}[:space:]]+)[[:space:]]*[,}]'
+pair_re='^([a-z]+):[[:space:]]+(.+)$'
 for ((i = demo_start; i < demo_end; i++)); do
   skip "${i}" && continue
   entry_line "${i}" "${demo_start}"
@@ -176,18 +286,22 @@ for ((i = demo_start; i < demo_end; i++)); do
     [[ "${text}" != -* ]] || shape "${i}" "the demo archive holds \"${text}\", a list at its own keys' indentation"
     keyval "${i}" "${text}"
     in_files=0
-    in_format=0
-    case "${key}" in format | formats | format_overrides) in_format=1 ;; esac
-  fi
-  if [[ ${in_format} -eq 1 && "${text}" =~ ${no_archive_re} ]]; then
-    shape "${i}" "the demo archive's format is ${BASH_REMATCH[2]} (\"${text}\"), which packs no files:"
-  fi
-  if [[ ${ind} -eq 4 ]]; then
-    [[ "${key}" == files ]] || continue
-    [[ ${files_at} -lt 0 ]] || shape "${i}" "the demo archive has a second files:"
-    [[ -z "${val}" ]] || shape "${i}" "the demo archive's files: holds \"${val}\" on its own line, not a block list"
-    files_at="${i}"
-    in_files=1
+    case "${key}" in
+      formats)
+        [[ "${val}" == "[tar.gz]" ]] ||
+          shape "${i}" "the demo archive's formats: is \"${val}\"; this check accepts only [tar.gz]"
+        formats_at="${i}"
+        ;;
+      format | format_overrides)
+        shape "${i}" "the demo archive holds ${key}:, which this check does not read; it accepts only formats: [tar.gz]"
+        ;;
+      files)
+        [[ ${files_at} -lt 0 ]] || shape "${i}" "the demo archive has a second files:"
+        [[ -z "${val}" ]] || shape "${i}" "the demo archive's files: holds \"${val}\" on its own line, not a block list"
+        files_at="${i}"
+        in_files=1
+        ;;
+    esac
     continue
   fi
   [[ ${in_files} -eq 1 ]] || continue
@@ -220,13 +334,21 @@ for ((i = demo_start; i < demo_end; i++)); do
         srcs[item]="${plain}"
         ;;
       info)
+        info_keys=" "
         if [[ -z "${val}" ]]; then
           in_info=1
         elif [[ "${val}" == \{*\} ]]; then
-          if [[ "${val}" =~ ${mode_re} ]]; then
-            modes[item]="${BASH_REMATCH[1]}"
-            [[ "${val#*mode:}" != *mode:* ]] || shape "${i}" "an info holds a second mode"
-          fi
+          body="${val:1:${#val}-2}"
+          while :; do
+            part="${body%%,*}"
+            part="${part#"${part%%[! ]*}"}"
+            part="${part%"${part##*[! ]}"}"
+            [[ "${part}" =~ ${pair_re} ]] ||
+              shape "${i}" "an info holds \"${part}\", which is not a key and a plain value this check reads"
+            info_pair "${i}" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+            [[ "${body}" == *,* ]] || break
+            body="${body#*,}"
+          done
         else
           shape "${i}" "an info holds \"${val}\", neither a block nor a one-line mapping"
         fi
@@ -235,15 +357,12 @@ for ((i = demo_start; i < demo_end; i++)); do
     esac
   elif [[ ${ind} -eq 10 && ${in_info} -eq 1 ]]; then
     keyval "${i}" "${text}"
-    case "${key}" in
-      mode) modes[item]="${val}" ;;
-      owner | group | mtime) ;;
-      *) shape "${i}" "an info holds ${key}:, which this check does not read" ;;
-    esac
+    info_pair "${i}" "${key}" "${val}"
   else
     shape "${i}" "the demo archive's files: holds \"${text}\", a shape this check does not read"
   fi
 done
+[[ ${formats_at} -ge 0 ]] || die "the demo archive in ${config} has no formats: [tar.gz]"
 [[ ${files_at} -ge 0 ]] || die "the archive with id demo in ${config} has no files:"
 [[ ${item} -ge 0 ]] || die "the demo archive's files: in ${config} lists no src"
 [[ ${item} -lt 0 || -n "${srcs[item]}" ]] || shape "${src_at[item]}" "an entry of the demo archive's files: has no src"
@@ -266,8 +385,14 @@ matches() {
 
 listed="$(repo_files "${demo}/*")" || die "repo_files could not list ${demo}"
 files=()
+path_re='^[A-Za-z0-9._/-]+$'
 while IFS= read -r rel; do
-  [[ -n "${rel}" && "${rel}" != *.go ]] || continue
+  [[ -n "${rel}" ]] || continue
+  # goreleaser's `?` is one character and bash's here one byte; a name of
+  # these bytes alone reads the same to both.
+  [[ "${rel}" =~ ${path_re} ]] ||
+    die "the path ${rel} holds a byte outside [A-Za-z0-9._/-], which this check does not read"
+  [[ "${rel}" != *.go ]] || continue
   files+=("${rel}")
 done <<<"${listed}"
 [[ ${#files[@]} -gt 0 ]] || die "found no file of ${demo} to look for; the listing stopped working"
@@ -277,6 +402,23 @@ fail() {
   printf 'FAIL %s\n' "$*" >&2
   problems=$((problems + 1))
 }
+
+# A link or another special file in the demo is packed as goreleaser follows
+# it, which this check does not read; repo_files' walk with no .git skips it.
+odd="$(find "${demo}" ! -type f ! -type d)" || die "find could not walk ${demo}"
+while IFS= read -r rel; do
+  [[ -z "${rel}" ]] || fail "${rel} is a link or another file that is not regular, which this check does not read"
+done <<<"${odd}"
+if repo_is_work_tree; then
+  staged="$(git -C "${root}" ls-files -s -- "${demo}")" || die "git could not list ${demo}"
+  while IFS= read -r entry; do
+    [[ -n "${entry}" ]] || continue
+    case "${entry%% *}" in
+      100644 | 100755) ;;
+      *) fail "${entry#*$'\t'} is mode ${entry%% *} in git, and this check reads only 100644 and 100755" ;;
+    esac
+  done <<<"${staged}"
+fi
 
 under=0
 for ((s = 0; s <= item; s++)); do
