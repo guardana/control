@@ -27,6 +27,8 @@ _DEMO_FILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 . "${_DEMO_FILES_DIR}/lib/repo-files.sh"
 # shellcheck source=lib/demo-archive.sh
 . "${_DEMO_FILES_DIR}/lib/demo-archive.sh"
+# shellcheck source=lib/line-shapes.sh
+. "${_DEMO_FILES_DIR}/lib/line-shapes.sh"
 
 die() {
   printf 'check-demo-files: %s\n' "$*" >&2
@@ -73,81 +75,12 @@ skip() {
   [[ "${lines[$1]}" =~ ^[[:space:]]*(#.*)?$ ]]
 }
 
-# The line shapes this check reads, under which no value spans lines: KEY:,
-# KEY: VALUE, - KEY:, - KEY: VALUE and - VALUE, each with an optional ` #`
-# comment after it. VALUE is one plain scalar, one double-quoted scalar with no
-# escape, or a flow sequence of those on one line; a src's info may also be a
-# flow mapping of KEY: item on one line. No ' outside a full-line comment.
+# Every other line is one of the shapes scripts/lib/line-shapes.sh reads.
 key_shape='^([a-z_][a-z0-9_.]*):( +(.*))?$'
-dq_shape='^"[^"\\]*"'
-
-# plain <index> <value>: refuses what is not one plain scalar this check reads.
-plain() {
-  [[ -n "$2" ]] || shape "$1" "\"${lines[$1]}\" holds an empty value"
-  [[ "$2" != *[\"#\[\]\{\}]* ]] || shape "$1" "the plain value \"$2\" holds one of \" # [ ] { }"
-  [[ "$2" != [\&\*\!\|\>\?%@\`\ ]* && "$2" != '- '* ]] ||
-    shape "$1" "the plain value \"$2\" starts with an indicator this check does not read"
-  [[ "$2" != *': '* && "$2" != *: ]] || shape "$1" "the plain value \"$2\" holds \": \" or ends with \":\""
-}
-
-# flow <index> <text> <closer> <keyed>: one flow collection on its line, its
-# items plain or double-quoted; sets after to what follows it.
-flow() {
-  local s="${2:1}" item
-  while :; do
-    s="${s#"${s%%[! ]*}"}"
-    [[ -n "${s}" ]] || shape "$1" "\"${lines[$1]}\" holds a flow collection that does not close on its line"
-    if [[ $4 -eq 1 ]]; then
-      [[ "${s}" =~ ^[a-z_][a-z0-9_.]*:\ +(.*)$ ]] ||
-        shape "$1" "the flow mapping on \"${lines[$1]}\" holds an entry that is not KEY: VALUE"
-      s="${BASH_REMATCH[1]}"
-    fi
-    if [[ "${s}" =~ ${dq_shape} ]]; then
-      s="${s:${#BASH_REMATCH[0]}}"
-    else
-      [[ "${s}" != \"* ]] || shape "$1" "\"${lines[$1]}\" holds a double-quoted value that does not close or holds an escape"
-      if [[ "$3" == "]" ]]; then item="${s%%[],]*}"; else item="${s%%[,\}]*}"; fi
-      s="${s:${#item}}"
-      item="${item%"${item##*[! ]}"}"
-      plain "$1" "${item}"
-    fi
-    s="${s#"${s%%[! ]*}"}"
-    case "${s}" in
-      ,*) s="${s:1}" ;;
-      "$3"*) after="${s:1}"; return ;;
-      *) shape "$1" "\"${lines[$1]}\" holds a flow collection that does not close on its line" ;;
-    esac
-  done
-}
-
-# value <index> <key> <text>: one VALUE and an optional comment.
-value() {
-  local v="$3"
-  after=""
-  case "${v}" in
-    \"*)
-      [[ "${v}" =~ ${dq_shape} ]] ||
-        shape "$1" "\"${lines[$1]}\" holds a double-quoted value that does not close or holds an escape"
-      after="${v:${#BASH_REMATCH[0]}}"
-      ;;
-    \[*) flow "$1" "${v}" "]" 0 ;;
-    \{*)
-      [[ "$2" == info ]] || shape "$1" "\"${lines[$1]}\" holds a flow mapping, which this check reads only as an info"
-      flow "$1" "${v}" "}" 1
-      ;;
-    *)
-      after="${v#"${v%%#*}"}"
-      v="${v%%#*}"
-      [[ -z "${after}" || "${v}" == *' ' ]] || v+="${after}"
-      v="${v%"${v##*[! ]}"}"
-      plain "$1" "${v}"
-      return
-      ;;
-  esac
-  [[ "${after}" =~ ^(\ +(#.*)?)?$ ]] || shape "$1" "\"${lines[$1]}\" holds \"${after}\" after its value"
-}
-
 top_re='^[a-z_]+:([[:space:]]|$)'
+prev=-1
+prev_col=0
+prev_open=0
 for ((i = 0; i < ${#lines[@]}; i++)); do
   line="${lines[i]}"
   if [[ "${line}" == *[!\ -~]* ]]; then
@@ -159,15 +92,32 @@ for ((i = 0; i < ${#lines[@]}; i++)); do
   skip "${i}" && continue
   [[ "${line}" == ' '* || "${line}" =~ ${top_re} ]] ||
     shape "${i}" "the top-level line \"${line}\" is not a lowercase key, which is all this check reads there"
-  [[ "${line}" != *\'* ]] || shape "${i}" "\"${line}\" holds a single quote, which this check does not read"
   t="${line#"${line%%[! ]*}"}"
+  # A line deeper than the content of the line before it, past each "- ", can
+  # only open a block under a key with no value; anywhere else YAML reads it
+  # as the rest of the value before it.
+  col=$((${#line} - ${#t}))
+  [[ ${prev} -lt 0 || ${col} -le ${prev_col} || ${prev_open} -eq 1 ]] ||
+    shape "${i}" "\"${line}\" continues the value of line $((prev + 1)), which this check does not read"
+  prev="${i}"
+  prev_col="${col}"
+  prev_open=0
+  cont="${t}"
+  while [[ "${cont}" == "- "* ]]; do
+    cont="${cont#- }"
+    prev_col=$((prev_col + 2))
+  done
   dash=0
   [[ "${t}" != "- "* ]] || { t="${t#- }"; dash=1; }
   if [[ "${t}" =~ ${key_shape} ]]; then
     rest="${BASH_REMATCH[3]}"
-    [[ -z "${rest}" || "${rest}" == \#* ]] || value "${i}" "${BASH_REMATCH[1]}" "${rest}"
+    if [[ -z "${rest}" || "${rest}" == \#* ]]; then
+      prev_open=1
+    else
+      value "${i}" "${line}" "${BASH_REMATCH[1]}" "${rest}"
+    fi
   elif [[ ${dash} -eq 1 ]]; then
-    value "${i}" "" "${t}"
+    value "${i}" "${line}" "" "${t}"
   else
     shape "${i}" "\"${line}\" is not KEY:, KEY: VALUE, - KEY:, - KEY: VALUE or - VALUE, which is all this check reads"
   fi

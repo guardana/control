@@ -29,7 +29,7 @@ root="$(repo_root)"
 command -v git >/dev/null 2>&1 || die "git is not on PATH, so the probe cannot run its git case"
 demo=examples/vulnerable-mcp-agent
 prefix="$(demo_archive_prefix)"
-for file in scripts/check-demo-files.sh scripts/lib/repo-files.sh scripts/lib/demo-archive.sh .goreleaser.yaml; do
+for file in scripts/check-demo-files.sh scripts/lib/repo-files.sh scripts/lib/demo-archive.sh scripts/lib/line-shapes.sh .goreleaser.yaml; do
   [[ -f "${root}/${file}" ]] || die "${file} is missing"
 done
 
@@ -47,7 +47,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 pristine="${tmp}/pristine"
 mkdir -p "${pristine}/scripts/lib"
 cp "${root}/scripts/check-demo-files.sh" "${pristine}/scripts/"
-cp "${root}/scripts/lib/repo-files.sh" "${root}/scripts/lib/demo-archive.sh" "${pristine}/scripts/lib/"
+cp "${root}/scripts/lib/"{repo-files,demo-archive,line-shapes}.sh "${pristine}/scripts/lib/"
 cp "${root}/.goreleaser.yaml" "${pristine}/"
 listed="$(repo_files "${demo}/*")" || die "repo_files could not list ${demo}"
 others=0
@@ -184,8 +184,7 @@ check "a src that matches only Go sources" fail \
 fresh
 in_demo '        info: {owner: root, group: root, mode: 0755, mtime: "{{ .CommitDate }}"}' \
   '        info: {owner: root, group: root, mode: 0644, mtime: "{{ .CommitDate }}"}'
-check "call.sh at 0644 in the configuration" fail \
-  "src ${demo}/call.sh gives ${demo}/call.sh mode 0644, not 0755"
+check "call.sh at 0644 in the configuration" fail "src ${demo}/call.sh gives ${demo}/call.sh mode 0644, not 0755"
 
 fresh
 in_demo '        info: {owner: root, group: root, mode: 0755, mtime: "{{ .CommitDate }}"}' ''
@@ -230,15 +229,17 @@ replace "      - src: ${demo}/demo.yaml" "      - src: ${demo}/demo.yaml
 check "a files: entry with a dst" fail "holds dst:, which this check does not read"
 
 fresh
-in_demo "    files:" "    files: [LICENSE]"
+# shellcheck disable=SC2016 # the program's $0 is awk's
+edit '$0 == "  - id: demo" { seen = 1 }
+  seen && $0 == "    files:" { print "    files: [LICENSE]"; drop = 1; done = 1; next }
+  drop && /^      / { next } { drop = 0; print }'
 check "a flow list for files:" fail "the demo archive's files: holds \"[LICENSE]\" on its own line, not a block list"
 
 fresh
 replace "      - src: ${demo}/scenarios/*.json" "      - src: ${demo}/**/*.json"
 check "a src with **" fail "src ${demo}/**/*.json uses a pattern this check does not read"
 
-# Each of these matches a file of the demo in bash's [[ == ]] and none in
-# goreleaser's glob.
+# Each matches a demo file in bash's [[ == ]] and none in goreleaser's glob.
 for pattern in "scenarios/[^x]*.json" "*.@(md|yaml)" "[[:alpha:]]*.json"; do
   fresh
   add "\"${demo}/${pattern}\"" 0644
@@ -299,8 +300,7 @@ decoy() {
   printf 'notes\n' >"${case_dir}/${demo}/notes.txt"
 }
 
-# The whole file is read before any parsing, for what would make YAML see
-# other lines or other values than the check does.
+# The whole file is read first for what would make YAML see other lines.
 fresh
 in_demo "    formats: [tar.gz]" $'    # the archive format\r    formats: [binary]'
 check "a CR inside a comment line" fail \
@@ -363,8 +363,7 @@ $(decoy demo "${prefix%_}")
 check "a single quote left open over a decoy" fail \
   "\"  version_template: '{{ .Version }}-next\" holds a single quote, which this check does not read"
 
-# A single quote is refused anywhere outside a full-line comment, so none can
-# open a value that runs over the lines below it.
+# A single quote opens no value: it is read only in a comment or double quotes.
 # demo_builds_info <line>: the demo archive's builds_info block made one line.
 demo_builds_info() {
   # shellcheck disable=SC2016 # the program's $0 is awk's
@@ -380,10 +379,9 @@ replace "kos:" "      - src: ${demo}/notes.txt
     # ', mtime: \"{{ .CommitDate }}\"}
 kos:"
 check "a quote inside a flow word, then one left open over a src" fail \
-  "\"    builds_info: {owner: r'o, group: 'root\" holds a single quote, which this check does not read"
+  "\"    builds_info: {owner: r'o, group: 'root\" holds a flow mapping, which this check reads only as an info"
 
-# env_case <value>: the first build's env, its quote closed by a comment after the
-# archives.
+# env_case <value>: the first build's env, closed by a comment after the archives.
 env_case() {
   fresh
   # shellcheck disable=SC2016 # the program's $0 is awk's
@@ -419,10 +417,11 @@ after_demo() {
     seen && !done && $0 == "" { print ENVIRON["NEW"]; done = 1 } { print }' NEW="$1"
 }
 single="holds a single quote, which this check does not read"
+wrap='    wrap_in_directory: true'
 fresh
 demo_builds_info "    builds_info: {?'"
 after_demo "    meta: false'}"
-check "a quote after a flow key indicator (N1)" fail "\"    builds_info: {?'\" ${single}"
+check "a quote after a flow key indicator (N1)" fail "\"    builds_info: {?'\" holds a flow mapping, which this check reads only as an info"
 fresh
 in_demo "      owner: root" "      owner: 'root'' #"
 after_demo "      # end'"
@@ -430,12 +429,24 @@ check "a doubled quote inside single quotes (N2)" fail "\"      owner: 'root'' #
 fresh
 demo_builds_info "    builds_info: {owner: !t,'x 'root"
 after_demo "      # end'}"
-check "a tag holding a comma and a quote (N3)" fail "\"    builds_info: {owner: !t,'x 'root\" ${single}"
+check "a tag holding a comma and a quote (N3)" fail "\"    builds_info: {owner: !t,'x 'root\" holds a flow mapping, which this check reads only as an info"
 fresh
 replace "  - id: demo" "  - id: demo
       tgz"
-check "a plain id continued on the next line (N4)" fail \
-  "\"      tgz\" is not KEY:, KEY: VALUE, - KEY:, - KEY: VALUE or - VALUE, which is all this check reads"
+check "a plain id continued on the next line (N4)" fail "\"      tgz\" continues the value of line"
+for more in "- tgz" "- - x"; do
+  fresh
+  replace "  - id: demo" "  - id: demo
+      ${more}"
+  check "a deeper ${more} after a plain id" fail "\"      ${more}\" continues the value of line $(line_of '  - id: demo')"
+done
+fresh
+replace "${wrap}" "${wrap}
+      extra: x"
+check "a deeper key under a key with a value" fail "\"      extra: x\" continues the value of line"
+fresh
+printf '%s\n' "header: x # it's here" 'footer: "it'"'"'s here"' >>"${config}"
+check "a single quote in a comment and in a double-quoted value" pass "${others} file(s) of ${demo}"
 fresh
 printf '  draft: true # do not publish it\n' >>"${config}"
 replace "${demo_name}" "${demo_name} # the demo archive"
@@ -449,7 +460,6 @@ refused() {
   replace "$2" "$3"
   check "$1" fail "$4"
 }
-wrap='    wrap_in_directory: true'
 not_shape="is not KEY:, KEY: VALUE, - KEY:, - KEY: VALUE or - VALUE"
 indicator="starts with an indicator this check does not read"
 refused "a ? key" "${wrap}" "    ? wrap_in_directory" "\"    ? wrap_in_directory\" ${not_shape}"
@@ -485,8 +495,7 @@ replace "  - id: demo" "  - id: demo-tgz"
 replace "kos:" "$(decoy demo demo-notes)
 
 kos:"
-check "a decoy archive with id demo" fail \
-  "the archive whose name_template starts with ${prefix} has id demo-tgz, not demo"
+check "a decoy archive with id demo" fail "the archive whose name_template starts with ${prefix} has id demo-tgz, not demo"
 
 fresh
 replace "${demo_name}" "    name_template: \"${prefix%_}s_{{ .Version }}_{{ .Os }}_{{ .Arch }}\""
@@ -533,8 +542,7 @@ check "a double-quoted owner" fail "an info's owner is \"root\", and this check 
 
 fresh
 in_demo "${call_info}" '        info: {owner: root, group: root, "mode": 0755, mtime: "{{ .CommitDate }}"}'
-check "a quoted info key" fail \
-  "holds an entry that is not KEY: VALUE"
+check "a quoted info key" fail "holds an entry that is not KEY: VALUE"
 
 fresh
 in_demo "${call_info}" '        info: {owner: root, group: root, mode: 0755, mode: 0644, mtime: "{{ .CommitDate }}"}'
@@ -542,8 +550,7 @@ check "a second mode" fail "an info holds a second mode"
 
 fresh
 in_demo "${call_info}" "        info: {owner: root, group: root, mode: 0755, mtime: '{{ .CommitDate }}'}"
-check "a single-quoted mtime" fail \
-  "holds a single quote, which this check does not read"
+check "a single-quoted mtime" fail "holds a single quote, which this check does not read"
 
 fresh
 in_demo "${call_info}" '        info: {owner: root, group: root, mode: 0755, size: 1}'
