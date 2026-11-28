@@ -11,13 +11,11 @@
 # scripts/check-demo-archive.sh proves the same of a built archive, which only
 # a release snapshot makes; this check runs on every pull request.
 #
-# It reads the configuration in the one narrow shape it knows and refuses
-# anything else, naming the line, rather than pass over a configuration it did
-# not read. Before any parsing the whole file is refused for what could make
-# YAML see other lines or other values than this script does: a byte outside
-# printable ASCII and LF, a second document or a directive, a top-level line
-# that is not a lowercase key, and a quote left open on its line. The demo
-# archive is the one whose name_template starts with demo_archive_prefix, as
+# It reads the configuration in one narrow shape and refuses anything else,
+# naming the line: a byte outside printable ASCII and LF, a top-level line
+# that is not a lowercase key, and any line outside the shapes below, so that
+# YAML and this script see the same lines and values. The demo archive is the
+# one whose name_template starts with demo_archive_prefix, as
 # check-demo-archive.sh finds the built one, and it must have id demo, formats
 # [tar.gz] and only plain words in each info.
 set -euo pipefail
@@ -75,71 +73,80 @@ skip() {
   [[ "${lines[$1]}" =~ ^[[:space:]]*(#.*)?$ ]]
 }
 
-# node_start <text>: whether a value may start right after text, the part of
-# a line before a quote, as YAML reads it: at the line's indentation, after a
-# flow indicator or ": ", and after "- ", "? ", an anchor or a tag that stands
-# at such a start itself. Anywhere else a quote is a plain character. Status 2
-# for a quote right after a colon, which YAML reads either way.
-node_start() {
-  local t="${1%"${1##*[! ]}"}" word
-  [[ -n "${t}" ]] || return 0
-  case "${t}" in
-    *[\[\{,]) return 0 ;;
-  esac
-  if [[ "${t}" == "$1" ]]; then
-    [[ "${t}" != *: ]] || return 2
-    return 1
-  fi
-  case "${t}" in
-    *:) return 0 ;;
-    *[-?]) node_start "${t%?}"; return ;;
-  esac
-  word="${t##*[ \[\{,]}"
-  case "${word}" in
-    [\&\!]*) node_start "${t%"${word}"}" ;;
-    *) return 1 ;;
-  esac
+# The line shapes this check reads, under which no value spans lines: KEY:,
+# KEY: VALUE, - KEY:, - KEY: VALUE and - VALUE, each with an optional ` #`
+# comment after it. VALUE is one plain scalar, one double-quoted scalar with no
+# escape, or a flow sequence of those on one line; a src's info may also be a
+# flow mapping of KEY: item on one line. No ' outside a full-line comment.
+key_shape='^([a-z_][a-z0-9_.]*):( +(.*))?$'
+dq_shape='^"[^"\\]*"'
+
+# plain <index> <value>: refuses what is not one plain scalar this check reads.
+plain() {
+  [[ -n "$2" ]] || shape "$1" "\"${lines[$1]}\" holds an empty value"
+  [[ "$2" != *[\"#\[\]\{\}]* ]] || shape "$1" "the plain value \"$2\" holds one of \" # [ ] { }"
+  [[ "$2" != [\&\*\!\|\>\?%@\`\ ]* && "$2" != '- '* ]] ||
+    shape "$1" "the plain value \"$2\" starts with an indicator this check does not read"
+  [[ "$2" != *': '* && "$2" != *: ]] || shape "$1" "the plain value \"$2\" holds \": \" or ends with \":\""
 }
 
-# quotes <index>: refuses a quote that opens a value and stays open on its line,
-# and an escape in a double-quoted value, reading the line from the left; ` #`
-# outside a quoted value ends it.
-quotes() {
-  local seen="" rest="${lines[$1]}" pre c body at
+# flow <index> <text> <closer> <keyed>: one flow collection on its line, its
+# items plain or double-quoted; sets after to what follows it.
+flow() {
+  local s="${2:1}" item
   while :; do
-    pre="${rest%%[\"\'#]*}"
-    [[ "${pre}" != "${rest}" ]] || return 0
-    c="${rest:${#pre}:1}"
-    seen+="${pre}"
-    rest="${rest:${#pre}+1}"
-    if [[ "${c}" == '#' ]]; then
-      [[ -n "${seen}" && "${seen}" != *' ' ]] || return 0
-      seen+="${c}"
-      continue
+    s="${s#"${s%%[! ]*}"}"
+    [[ -n "${s}" ]] || shape "$1" "\"${lines[$1]}\" holds a flow collection that does not close on its line"
+    if [[ $4 -eq 1 ]]; then
+      [[ "${s}" =~ ^[a-z_][a-z0-9_.]*:\ +(.*)$ ]] ||
+        shape "$1" "the flow mapping on \"${lines[$1]}\" holds an entry that is not KEY: VALUE"
+      s="${BASH_REMATCH[1]}"
     fi
-    at=0
-    node_start "${seen}" || at=$?
-    [[ ${at} -ne 2 ]] ||
-      shape "$1" "\"${lines[$1]}\" puts a quote right after a colon, which YAML may read as plain or as a value"
-    if [[ ${at} -ne 0 ]]; then
-      seen+="${c}"
-      continue
-    fi
-    if [[ "${c}" == '"' ]]; then
-      body="${rest%%[\"\\]*}"
-      [[ "${body}" != "${rest}" ]] || shape "$1" "\"${lines[$1]}\" leaves a double quote open on its line"
-      [[ "${rest:${#body}:1}" == '"' ]] ||
-        shape "$1" "\"${lines[$1]}\" holds an escape in a double-quoted value, which this check does not read"
+    if [[ "${s}" =~ ${dq_shape} ]]; then
+      s="${s:${#BASH_REMATCH[0]}}"
     else
-      body="${rest%%\'*}"
-      [[ "${body}" != "${rest}" ]] || shape "$1" "\"${lines[$1]}\" leaves a single quote open on its line"
+      [[ "${s}" != \"* ]] || shape "$1" "\"${lines[$1]}\" holds a double-quoted value that does not close or holds an escape"
+      if [[ "$3" == "]" ]]; then item="${s%%[],]*}"; else item="${s%%[,\}]*}"; fi
+      s="${s:${#item}}"
+      item="${item%"${item##*[! ]}"}"
+      plain "$1" "${item}"
     fi
-    seen+="${c}${body}${c}"
-    rest="${rest:${#body}+1}"
+    s="${s#"${s%%[! ]*}"}"
+    case "${s}" in
+      ,*) s="${s:1}" ;;
+      "$3"*) after="${s:1}"; return ;;
+      *) shape "$1" "\"${lines[$1]}\" holds a flow collection that does not close on its line" ;;
+    esac
   done
 }
 
-doc_re='^(---|[.][.][.])([[:space:]]|$)'
+# value <index> <key> <text>: one VALUE and an optional comment.
+value() {
+  local v="$3"
+  after=""
+  case "${v}" in
+    \"*)
+      [[ "${v}" =~ ${dq_shape} ]] ||
+        shape "$1" "\"${lines[$1]}\" holds a double-quoted value that does not close or holds an escape"
+      after="${v:${#BASH_REMATCH[0]}}"
+      ;;
+    \[*) flow "$1" "${v}" "]" 0 ;;
+    \{*)
+      [[ "$2" == info ]] || shape "$1" "\"${lines[$1]}\" holds a flow mapping, which this check reads only as an info"
+      flow "$1" "${v}" "}" 1
+      ;;
+    *)
+      after="${v#"${v%%#*}"}"
+      v="${v%%#*}"
+      [[ -z "${after}" || "${v}" == *' ' ]] || v+="${after}"
+      v="${v%"${v##*[! ]}"}"
+      plain "$1" "${v}"
+      return
+      ;;
+  esac
+  [[ "${after}" =~ ^(\ +(#.*)?)?$ ]] || shape "$1" "\"${lines[$1]}\" holds \"${after}\" after its value"
+}
+
 top_re='^[a-z_]+:([[:space:]]|$)'
 for ((i = 0; i < ${#lines[@]}; i++)); do
   line="${lines[i]}"
@@ -149,12 +156,21 @@ for ((i = 0; i < ${#lines[@]}; i++)); do
     shape "${i}" "holds byte 0x${bad}, outside printable ASCII and LF, which YAML may read as a line break" \
       "and this check does not"
   fi
-  [[ ! "${line}" =~ ${doc_re} && "${line}" != %* ]] ||
-    shape "${i}" "\"${line}\" marks a YAML document or directive; this check reads one document with none"
   skip "${i}" && continue
   [[ "${line}" == ' '* || "${line}" =~ ${top_re} ]] ||
     shape "${i}" "the top-level line \"${line}\" is not a lowercase key, which is all this check reads there"
-  quotes "${i}"
+  [[ "${line}" != *\'* ]] || shape "${i}" "\"${line}\" holds a single quote, which this check does not read"
+  t="${line#"${line%%[! ]*}"}"
+  dash=0
+  [[ "${t}" != "- "* ]] || { t="${t#- }"; dash=1; }
+  if [[ "${t}" =~ ${key_shape} ]]; then
+    rest="${BASH_REMATCH[3]}"
+    [[ -z "${rest}" || "${rest}" == \#* ]] || value "${i}" "${BASH_REMATCH[1]}" "${rest}"
+  elif [[ ${dash} -eq 1 ]]; then
+    value "${i}" "" "${t}"
+  else
+    shape "${i}" "\"${line}\" is not KEY:, KEY: VALUE, - KEY:, - KEY: VALUE or - VALUE, which is all this check reads"
+  fi
 done
 
 # measure <index>: sets ind to the line's leading spaces and text to the rest.
@@ -172,18 +188,18 @@ keyval() {
   key="${BASH_REMATCH[1]}"
   val="${BASH_REMATCH[3]}"
   [[ "${val}" != \#* ]] || val=""
+  if [[ "${val}" =~ ${dq_shape} ]]; then val="${BASH_REMATCH[0]}"; fi
   val="${val%%[[:space:]]#*}"
   val="${val%"${val##*[! ]}"}"
 }
 
 # scalar <index> <value>: sets plain to the value without its quotes, refusing
-# what is not one plain string.
+# what is not one string.
 scalar() {
   local v="$2"
   case "${v}" in
-    \"*\") v="${v:1:${#v}-2}"; [[ "${v}" != *[\"\\]* ]] || shape "$1" "the value $2 holds an escape or a quote" ;;
-    \'*\') v="${v:1:${#v}-2}"; [[ "${v}" != *\'* ]] || shape "$1" "the value $2 holds a quote" ;;
-    [\"\'\&\*\!\|\>\{\[%@\`]*) shape "$1" "the value $2 is not a plain string" ;;
+    \"*\") v="${v:1:${#v}-2}" ;;
+    [\[\{]*) shape "$1" "the value $2 is not one string" ;;
   esac
   [[ -n "${v}" ]] || shape "$1" "a value is empty"
   plain="${v}"
