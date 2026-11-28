@@ -165,7 +165,7 @@ func ownedIn(in *inbox.Inbox, name string) bool {
 
 // filedEarlier reports whether the file at name in in is a's answer filed
 // earlier: one envelope of the answer payload type, its one signature
-// verifying under pub, whose body is pub's answer to a's approval with a's
+// verifying under pub, whose body is pub's answer to a's hold with a's
 // decision. A file that cannot be read as one is not.
 func filedEarlier(in *inbox.Inbox, name string, a approvals.Answer, pub ed25519.PublicKey) bool {
 	env, err := in.FiledEnvelope(name)
@@ -177,7 +177,14 @@ func filedEarlier(in *inbox.Inbox, name string, a approvals.Answer, pub ed25519.
 		return false
 	}
 	earlier, err := approvals.ReadAnswer(env.Payload)
-	return err == nil && earlier.KeyID == a.KeyID && earlier.ApprovalID == a.ApprovalID && earlier.Decision == a.Decision
+	return err == nil && earlier.KeyID == a.KeyID && earlier.Decision == a.Decision && sameHold(earlier, a)
+}
+
+// sameHold reports whether two answers bind the same held call in every
+// member the plane compares with its hold.
+func sameHold(x, y approvals.Answer) bool {
+	return x.Tenant == y.Tenant && x.Project == y.Project && x.RequestID == y.RequestID &&
+		x.ApprovalID == y.ApprovalID && x.ActionDigest == y.ActionDigest && x.BundleDigest == y.BundleDigest
 }
 
 // failHinted is fail with what an operator can do about the refusal.

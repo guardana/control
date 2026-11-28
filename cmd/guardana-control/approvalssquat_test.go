@@ -220,9 +220,15 @@ func failOn(t *testing.T, err error) {
 // at keyFile.
 func signedNaming(t *testing.T, env policy.StatementEnvelope, keyID, keyFile string) policy.StatementEnvelope {
 	t.Helper()
+	return resigned(t, env, keyFile, func(a *approvals.Answer) { a.KeyID = keyID })
+}
+
+// resigned is env's answer with edit applied, signed again by keyFile's key.
+func resigned(t *testing.T, env policy.StatementEnvelope, keyFile string, edit func(*approvals.Answer)) policy.StatementEnvelope {
+	t.Helper()
 	a, err := approvals.ReadAnswer(env.Payload)
 	failOn(t, err)
-	a.KeyID = keyID
+	edit(&a)
 	key, err := policykey.ReadPrivate(keyFile)
 	failOn(t, err)
 	env.Payload, err = approvals.MarshalAnswer(a)
@@ -235,7 +241,7 @@ func signedNaming(t *testing.T, env policy.StatementEnvelope, keyID, keyFile str
 // filesOfThisAccounts plants, at the rejection's name, a file this account
 // owns that is not this key's rejection of this approval, one per case.
 func filesOfThisAccounts() map[string]func(t *testing.T, s squatSetup) {
-	return map[string]func(t *testing.T, s squatSetup){
+	plants := map[string]func(t *testing.T, s squatSetup){
 		"an unrelated file, linked": func(t *testing.T, s squatSetup) {
 			elsewhere := filepath.Join(t.TempDir(), "unrelated")
 			failOn(t, os.WriteFile(elsewhere, []byte("not an answer"), 0o644)) //nolint:gosec // G306: an answer file's mode
@@ -281,6 +287,20 @@ func filesOfThisAccounts() map[string]func(t *testing.T, s squatSetup) {
 			writeEnvelope(t, filepath.Join(s.box, s.first), signedNaming(t, env, "ed25519-0123456789abcdef", s.keyFile))
 		},
 	}
+	other := "sha256:" + strings.Repeat("0", 64)
+	for member, edit := range map[string]func(*approvals.Answer){
+		"tenant":        func(a *approvals.Answer) { a.Tenant = "other-tenant" },
+		"project":       func(a *approvals.Answer) { a.Project = "other-project" },
+		"request":       func(a *approvals.Answer) { a.RequestID = "other-request" },
+		"action digest": func(a *approvals.Answer) { a.ActionDigest = other },
+		"bundle digest": func(a *approvals.Answer) { a.BundleDigest = other },
+	} {
+		plants["this key's rejection of this approval id for another "+member] = func(t *testing.T, s squatSetup) {
+			_, env := rejectedElsewhere(t, s.dir, s.keyFile, waitingID)
+			writeEnvelope(t, filepath.Join(s.box, s.first), resigned(t, env, s.keyFile, edit))
+		}
+	}
+	return plants
 }
 
 // TestAFileOfThisAccountsIsPassedOverUnlessItIsThisAnswer: a file this
