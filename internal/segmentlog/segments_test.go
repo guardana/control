@@ -287,12 +287,15 @@ func TestEveryLineIsVisitedOnceInOrder(t *testing.T) {
 	}
 }
 
-// openTornLive opens a live file and cuts nothing, as no consumer of this
-// package should open one.
+// openTornLive opens and locks a live file and cuts nothing, as no consumer
+// of this package should open one.
 func openTornLive(root *os.Root, name string) (LiveFile, error) {
 	f, err := root.OpenFile(name, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, err
+	}
+	if err := Lock(f); err != nil {
+		return nil, errors.Join(err, f.Close())
 	}
 	return testLive{f}, nil
 }

@@ -63,7 +63,8 @@ func (l *segments) Append(ctx context.Context, lines []byte) error {
 // makeRoom seals a live segment holding a line that n bytes more would take
 // past its bound, before it asks the log's own, so a log the bound refuses
 // holds a sealed segment to prune; refuses n bytes past the log's bound; and
-// opens the live segment when none is open.
+// opens the live segment when none is open, failing the log when its opener
+// did not lock it.
 func (l *segments) makeRoom(n int64) error {
 	if l.cfg.MaxBytes == 0 {
 		return fmt.Errorf("%w: the log was opened with no bound, so it takes no append", ErrBudget)
@@ -79,12 +80,11 @@ func (l *segments) makeRoom(n int64) error {
 	if l.file != nil {
 		return nil
 	}
-	f, err := l.cfg.OpenLive(l.root, LiveName)
-	if err != nil {
-		return fmt.Errorf("%s: %w", LiveName, err)
+	err := l.openLiveFile()
+	if errors.Is(err, ErrLiveUnlocked) {
+		return l.fail(err)
 	}
-	l.file = f
-	return nil
+	return err
 }
 
 // Seal seals the live segment when it holds a line.

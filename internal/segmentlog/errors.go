@@ -34,6 +34,9 @@ const (
 	// ErrLiveChanged is a failed append after which the live file no longer
 	// holds what the log counted, so the log fails.
 	ErrLiveChanged Error = "segmentlog: the live file no longer holds what the log counted"
+	// ErrLiveUnlocked is a live file its opener did not lock, so a second
+	// writer would not be refused by it and a reader could not ask it.
+	ErrLiveUnlocked Error = "segmentlog: the live file was opened and not locked"
 )
 
 // The port's refusals, as this kind returns them.

@@ -15,11 +15,25 @@ import (
 	"github.com/guardana/control/internal/recordlog"
 )
 
-// testLive is the plainest live file: appends synced at the end, and what
-// follows the last newline cut at open, as a crash leaves it.
+// testLive is the plainest live file: appends synced at the end, what
+// follows the last newline cut at open, as a crash leaves it, and locked as
+// Options.OpenLive says.
 type testLive struct{ f *os.File }
 
 func openTestLive(root *os.Root, name string) (LiveFile, error) {
+	f, err := openCut(root, name)
+	if err != nil {
+		return nil, err
+	}
+	if err := Lock(f); err != nil {
+		return nil, errors.Join(err, f.Close())
+	}
+	return testLive{f}, nil
+}
+
+// openCut opens the live file at name to append, creating it when absent,
+// and cuts what follows its last newline.
+func openCut(root *os.Root, name string) (*os.File, error) {
 	f, err := root.OpenFile(name, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, err
@@ -31,7 +45,7 @@ func openTestLive(root *os.Root, name string) (LiveFile, error) {
 	if err != nil {
 		return nil, errors.Join(err, f.Close())
 	}
-	return testLive{f}, nil
+	return f, nil
 }
 
 func (l testLive) AppendLines(_ context.Context, lines []byte) error {

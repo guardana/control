@@ -35,12 +35,15 @@ func syncRoot(root *os.Root) error {
 	return errors.Join(d.Sync(), d.Close())
 }
 
-// segments is the default kind: the directory held under its lock file, the
-// manifest as last written, and the live segment.
+// segments is the default kind: the directory held under its own lock and
+// its lock file's, the manifest as last written, and the live segment.
 type segments struct {
 	mu   sync.Mutex
 	cfg  settings
 	root *os.Root
+	// held is the directory opened through root, its lock the one no
+	// unlink or replace of a name in it can drop.
+	held *os.File
 	lock *os.File
 	// dropped is how many segments before segs were pruned and their
 	// tombstones dropped.
@@ -110,6 +113,10 @@ func (l *segments) release() error {
 		errs = append(errs, l.lock.Close())
 		l.lock = nil
 	}
+	if l.held != nil {
+		errs = append(errs, l.held.Close())
+		l.held = nil
+	}
 	if l.root != nil {
 		errs = append(errs, l.root.Close())
 		l.root = nil
@@ -123,11 +130,18 @@ type found struct {
 	sealed         map[int]bool
 }
 
-// claim locks the directory, reads its names and its manifest, completes a
-// seal or a prune a crash left part way, checks every segment against the
-// manifest, and opens the live segment.
+// claim locks the directory and then its lock file, which a reader of an
+// older build asks, reads its names and its manifest, completes a seal or a
+// prune a crash left part way, checks every segment against the manifest,
+// and opens the live segment.
 func (l *segments) claim() error {
 	var err error
+	if l.held, err = l.root.Open("."); err != nil {
+		return err
+	}
+	if err := Lock(l.held); err != nil {
+		return err
+	}
 	if l.lock, err = openJudged(l.root, LockName, os.O_RDWR|os.O_CREATE); err != nil {
 		return err
 	}
@@ -330,11 +344,9 @@ func (l *segments) openLive(have found) error {
 	if !have.live {
 		return nil
 	}
-	f, err := l.cfg.OpenLive(l.root, LiveName)
-	if err != nil {
-		return fmt.Errorf("%s: %w", LiveName, err)
+	if err := l.openLiveFile(); err != nil {
+		return err
 	}
-	l.file = f
 	st, err := l.scanFile(LiveName, l.cfg.Visit)
 	if err != nil {
 		return fmt.Errorf("%s: %w", LiveName, err)
@@ -343,6 +355,38 @@ func (l *segments) openLive(have found) error {
 		return fmt.Errorf("%w: %s ends in %d bytes after its last newline once opened", ErrManifest, LiveName, st.tail)
 	}
 	l.live = st
+	return nil
+}
+
+// openLiveFile opens the live segment through the consumer and refuses it,
+// closed, unless the consumer locked it as Options.OpenLive says.
+func (l *segments) openLiveFile() error {
+	f, err := l.cfg.OpenLive(l.root, LiveName)
+	if err != nil {
+		return fmt.Errorf("%s: %w", LiveName, err)
+	}
+	if err := l.liveLocked(); err != nil {
+		return errors.Join(err, f.Close())
+	}
+	l.file = f
+	return nil
+}
+
+// liveLocked refuses a live file whose lock no writer holds. A lock is held
+// by one open of the file, so an open of its own asks the consumer's.
+func (l *segments) liveLocked() error {
+	f, err := openJudged(l.root, LiveName, os.O_RDONLY)
+	if err != nil {
+		return fmt.Errorf("%w: %s: %w", ErrLiveUnlocked, LiveName, err)
+	}
+	defer func() { _ = f.Close() }()
+	held, err := HeldByWriter(f)
+	switch {
+	case err != nil:
+		return fmt.Errorf("%w: %s: %w", ErrLiveUnlocked, LiveName, err)
+	case !held:
+		return fmt.Errorf("%w: %s", ErrLiveUnlocked, LiveName)
+	}
 	return nil
 }
 

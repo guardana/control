@@ -1,0 +1,159 @@
+package segmentlog
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/guardana/control/internal/recordlog"
+)
+
+// openUnlockedLive opens a live file as openTestLive does and takes no lock
+// on it.
+func openUnlockedLive(root *os.Root, name string) (LiveFile, error) {
+	f, err := openCut(root, name)
+	if err != nil {
+		return nil, err
+	}
+	return testLive{f}, nil
+}
+
+// putAt puts a new file holding body at path, in place of what was there.
+func putAt(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.WriteFile(path+".new", []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(path+".new", path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestASecondWriterIsRefusedWithTheLockFileUnlinkedAndNoLiveFile: with
+// segments.lock unlinked under a writer that has no live file, one that has
+// appended nothing or sealed every line, a second writer is refused; the
+// first one closed, it opens.
+func TestASecondWriterIsRefusedWithTheLockFileUnlinkedAndNoLiveFile(t *testing.T) {
+	for _, sealed := range []bool{false, true} {
+		cfg := config(logDir(t), 8, 64)
+		l := openLog(t, cfg)
+		if sealed {
+			mustAppend(t, l, "aaa")
+			if err := l.Seal(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.Remove(filepath.Join(cfg.Dir, LockName)); err != nil {
+			t.Fatal(err)
+		}
+		if second, err := openSegments(cfg); !errors.Is(err, ErrLocked) {
+			if second != nil {
+				_ = second.Close()
+			}
+			t.Errorf("sealed %v: a second writer = %v, want ErrLocked", sealed, err)
+		}
+		if err := l.Close(); err != nil {
+			t.Fatal(err)
+		}
+		_ = openLog(t, cfg).Close()
+	}
+}
+
+// TestAPruneBesideAnOpenWriterIsRefused: a pruner opening beside a writer
+// that holds the log, with segments.lock replaced by a new file, is refused,
+// so the writer's next seal cannot name sealed a segment the prune removed;
+// the writer closed, the log opens and the prune goes through.
+func TestAPruneBesideAnOpenWriterIsRefused(t *testing.T) {
+	cfg := config(logDir(t), 8, 64)
+	l := openLog(t, cfg)
+	mustAppend(t, l, "aaa", "bbb")
+	mustAppend(t, l, "ccc")
+	if err := l.Seal(); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	writer := openLog(t, cfg)
+	putAt(t, filepath.Join(cfg.Dir, LockName), "")
+	if pruner, err := openSegments(cfg); !errors.Is(err, ErrLocked) {
+		if pruner != nil {
+			t.Logf("the pruner's Prune(1): %v", pruner.Prune(1))
+			_ = pruner.Close()
+		}
+		t.Errorf("a pruner beside the writer = %v, want ErrLocked", err)
+	}
+	mustAppend(t, writer, "ddd", "eee")
+	mustAppend(t, writer, "fff")
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := openLog(t, cfg).Prune(1); err != nil {
+		t.Errorf("Prune(1) with the writer closed = %v", err)
+	}
+}
+
+// TestAReplacedLockFileWithNoLiveFileReadsHeld: segments.lock replaced by a
+// new file under a writer with no live file reads as held; the writer closed,
+// the log is free.
+func TestAReplacedLockFileWithNoLiveFileReadsHeld(t *testing.T) {
+	cfg := config(logDir(t), 8, 64)
+	l := openLog(t, cfg)
+	r, err := Inspect(readConfig(cfg.Dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	putAt(t, filepath.Join(cfg.Dir, LockName), "")
+	wantHolding(t, r, recordlog.HoldingHeld, "with the lock file replaced and no live file")
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	wantHolding(t, r, recordlog.HoldingFree, "with the writer closed")
+}
+
+// TestAReplacedLockAndLiveFileReadHeld: segments.lock and the live file both
+// replaced by copies under a writer read as held; the writer closed, the
+// log is free.
+func TestAReplacedLockAndLiveFileReadHeld(t *testing.T) {
+	cfg := config(logDir(t), 8, 64)
+	l := openLog(t, cfg)
+	mustAppend(t, l, "aaa")
+	r, err := Inspect(readConfig(cfg.Dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := filepath.Join(cfg.Dir, LiveName)
+	putAt(t, filepath.Join(cfg.Dir, LockName), "")
+	putAt(t, live, fileText(t, live))
+	wantHolding(t, r, recordlog.HoldingHeld, "with the lock file and the live file replaced")
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	wantHolding(t, r, recordlog.HoldingFree, "with the writer closed")
+}
+
+// TestAnOpenerThatDoesNotLockTheLiveFileIsRefused: a live file its opener
+// left unlocked fails the append that opened it and refuses an open that
+// finds it; opened by an opener that locks it, it takes the append.
+func TestAnOpenerThatDoesNotLockTheLiveFileIsRefused(t *testing.T) {
+	cfg := config(logDir(t), 64, 256)
+	cfg.OpenLive = openUnlockedLive
+	l := openLog(t, cfg)
+	if err := l.Append(context.Background(), []byte("aaa\n")); !errors.Is(err, ErrLiveUnlocked) ||
+		!errors.Is(err, ErrFailed) {
+		t.Errorf("an append whose live file was left unlocked = %v, want ErrFailed and ErrLiveUnlocked", err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := openSegments(cfg); !errors.Is(err, ErrLiveUnlocked) {
+		if again != nil {
+			_ = again.Close()
+		}
+		t.Errorf("an open whose live file is left unlocked = %v, want ErrLiveUnlocked", err)
+	}
+	cfg.OpenLive = openTestLive
+	mustAppend(t, openLog(t, cfg), "bbb")
+}

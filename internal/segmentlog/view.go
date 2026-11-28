@@ -297,20 +297,22 @@ func (v *view) check(f *os.File, s Segment) (int64, error) {
 	return info.Size(), nil
 }
 
-// Holding asks whether a writer holds the log now, of the directory's lock
-// file and of the live file's, which a writer locks too, since either can be
-// unlinked under it: held when either is held. A writer makes the lock file
-// before the manifest, so a log with no lock file had it removed and is
-// unknown, as is one either lock of which cannot be asked, or whose directory
-// at the path is no longer the one inspected. Otherwise it is free.
+// Holding asks whether a writer holds the log now: first the lock on the
+// directory itself, which a writer holds for its whole life and no change to
+// a name in it drops, opened through the directory inspected; then the lock
+// file's and the live file's, which a writer locks too. Held when any is
+// held. Unknown when the directory at the path is no longer the one
+// inspected, when a lock cannot be asked, or when the lock file is missing,
+// as a writer makes it before the manifest and so it was removed. Free only
+// when every lock asked is free; a missing live file asks nothing.
 func (v *view) Holding() recordlog.Holding {
 	root, err := os.OpenRoot(v.cfg.Dir + string(os.PathSeparator) + ".")
 	if err != nil {
 		return recordlog.HoldingUnknown
 	}
 	defer func() { _ = root.Close() }()
-	if dir, err := root.Stat("."); err != nil || v.dir == nil || !os.SameFile(dir, v.dir) {
-		return recordlog.HoldingUnknown
+	if dir := v.dirHolding(root); dir != recordlog.HoldingFree {
+		return dir
 	}
 	lock := heldAt(root, LockName, recordlog.HoldingUnknown)
 	if lock == recordlog.HoldingHeld {
@@ -324,6 +326,27 @@ func (v *view) Holding() recordlog.Holding {
 		return lock
 	}
 	return live
+}
+
+// dirHolding asks the lock on the directory root holds, unknown unless it is
+// the directory inspected.
+func (v *view) dirHolding(root *os.Root) recordlog.Holding {
+	d, err := root.Open(".")
+	if err != nil {
+		return recordlog.HoldingUnknown
+	}
+	defer func() { _ = d.Close() }()
+	if info, err := d.Stat(); err != nil || v.dir == nil || !os.SameFile(info, v.dir) {
+		return recordlog.HoldingUnknown
+	}
+	held, err := HeldByWriter(d)
+	switch {
+	case err != nil:
+		return recordlog.HoldingUnknown
+	case held:
+		return recordlog.HoldingHeld
+	}
+	return recordlog.HoldingFree
 }
 
 // heldAt asks whether a writer holds the lock of the file at name in root,
