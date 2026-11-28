@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -24,7 +26,7 @@ import (
 func squatted(t *testing.T, dir string, names ...string) {
 	t.Helper()
 	prev := ownedHere
-	ownedHere = func(string) bool { return false }
+	ownedHere = func(fs.FileInfo) bool { return false }
 	t.Cleanup(func() { ownedHere = prev })
 	for _, name := range names {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("junk"), 0o644); err != nil { //nolint:gosec // G306: an answer file's mode
@@ -337,11 +339,11 @@ func TestThisAnswerFiledEarlierIsRefusedHoweverItCameThere(t *testing.T) {
 }
 
 // TestARejectionLinkedUnderAnotherSpellingIsStillFiled: this key's rejection
-// of this approval, linked under the rejection's name in another letter case,
-// is a name the plane counts as misnamed. On a volume that folds case the
-// command opens it through the rejection's own name, so it may refuse as filed
-// earlier only if the plane's batch then holds this rejection; on any volume
-// the batch must hold it once the command is done.
+// of this approval, linked under the rejection's name in another spelling, is
+// a name the plane counts as misnamed. On a volume that opens it through the
+// rejection's own name the command passes it over, says that it holds this
+// answer, and files where the plane's batch holds the rejection. A volume
+// that tells the spellings apart has nothing to pass over, so the case skips.
 func TestARejectionLinkedUnderAnotherSpellingIsStillFiled(t *testing.T) {
 	for name, spelling := range map[string]func(s squatSetup) string{
 		"the approval id in lower case": func(s squatSetup) string {
@@ -350,21 +352,33 @@ func TestARejectionLinkedUnderAnotherSpellingIsStillFiled(t *testing.T) {
 		"the label in upper case": func(s squatSetup) string {
 			return waitingID + "." + strings.ToUpper(keyLabel(s.pub)) + "-REJECT.answer"
 		},
+		"the suffix with a long s": func(s squatSetup) string {
+			return waitingID + "." + keyLabel(s.pub) + "-reject.an\u017fwer"
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newSquatSetup(t)
 			path, _ := rejectedElsewhere(t, s.dir, s.keyFile, waitingID)
 			link(t, path, filepath.Join(s.box, spelling(s)))
+			if _, err := os.Lstat(filepath.Join(s.box, s.first)); errors.Is(err, fs.ErrNotExist) {
+				t.Skip("this volume tells the spelling from the rejection's own name")
+			} else if err != nil {
+				t.Fatal(err)
+			}
 			code, _, stderr := invoke(t, "approvals", "reject", "--key", s.keyFile, "--inbox", s.box, "--reason", "no", s.dir, waitingID)
 			in, err := inbox.OpenInbox(s.box)
 			failOn(t, err)
 			defer func() { _ = in.Close() }()
 			batch, err := in.Read(context.Background(), waitingID)
 			failOn(t, err)
-			if code != exitOK || len(batch.Envelopes) == 0 {
-				t.Errorf("exit %d, stderr %q; the plane's batch holds %d envelope(s): want the rejection filed where the plane reads it",
-					code, stderr, len(batch.Envelopes))
+			if code != exitOK || len(batch.Envelopes) == 0 || !strings.Contains(stderr, s.first+thisAnswerText) {
+				t.Errorf("exit %d, stderr %q; the plane's batch holds %d envelope(s): want the rejection filed where the plane reads it, "+
+					"and the taken name said to hold this answer", code, stderr, len(batch.Envelopes))
 			}
 		})
 	}
 }
+
+// thisAnswerText follows a taken name on stderr when the file there is this
+// answer, filed earlier, under a name the plane may not read it by.
+const thisAnswerText = " opens this answer, filed earlier, but the plane may not read it under that name"

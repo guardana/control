@@ -3,6 +3,7 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"strconv"
 	"syscall"
@@ -25,8 +26,7 @@ func ownerText(path string) string {
 }
 
 // ownedByCaller reports whether this process's effective account owns the
-// file at path, not following a link.
-func ownedByCaller(path string) bool {
-	info, err := os.Lstat(path)
-	return err == nil && ondisk.CheckOwnedBy(info, os.Geteuid()) == nil
+// file info describes.
+func ownedByCaller(info fs.FileInfo) bool {
+	return ondisk.CheckOwnedBy(info, os.Geteuid()) == nil
 }

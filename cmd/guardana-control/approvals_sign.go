@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -49,13 +48,12 @@ func signAnswer(command, decision string, ans answer, dir, id string, stdout, st
 		writeLine(stderr, brand.CLI+": "+command+": this account owns the approvals directory, which is the plane's account: "+
 			"an answer it signs separates nothing, since the plane's account can then sign as this operator; sign from an operator's own account")
 	}
-	name, taken, err := fileInInbox(ans.inbox, a, raw, publicHalf(key))
+	name, taken, takenByThis, err := fileInInbox(ans.inbox, a, raw, publicHalf(key))
 	if err != nil {
 		return failHinted(stderr, command, fmt.Errorf("--inbox %s: %w", oneLine(ans.inbox), err))
 	}
 	if taken != "" {
-		writeLine(stderr, brand.CLI+": "+command+": "+oneLine(taken)+" is held by a file that is not this answer ("+
-			oneLine(ownerText(filepath.Join(ans.inbox, taken)))+"); the answer is filed as "+oneLine(name)+" instead")
+		writeLine(stderr, brand.CLI+": "+command+": "+heldText(ans.inbox, taken, takenByThis)+"; the answer is filed as "+oneLine(name)+" instead")
 	}
 	lines := "approval " + oneLine(a.ApprovalID) + ": " + a.Decision + " signed by key " + a.KeyID + "\n" +
 		"  action digest  " + a.ActionDigest + "\n" +
@@ -105,57 +103,64 @@ func signedAnswerFile(a approvals.Answer, key ed25519.PrivateKey) ([]byte, error
 	})
 }
 
+// heldText says what holds taken, the first name the answer found taken in
+// the inbox at dir. takenByThis is a file there that opens this answer, filed
+// earlier, under a name the inbox does not list as the plane reads it.
+func heldText(dir, taken string, takenByThis bool) string {
+	if takenByThis {
+		return oneLine(taken) + " opens this answer, filed earlier, but the plane may not read it under that name"
+	}
+	return oneLine(taken) + " is held by a file that is not this answer (" + oneLine(ownerText(filepath.Join(dir, taken))) + ")"
+}
+
 // ownedHere is ownedByCaller; a test planting another account's file stands
 // in for that account through it.
 var ownedHere = ownedByCaller
 
 // fileInInbox files raw, the answer a signed by pub, in the inbox at dir
-// under the first label of a's that no file holds, and returns that name and
-// the first name, where it was taken. Any account that may write the inbox can
-// take a name, and can hard-link any file this account owns there, so a file
-// is passed over unless this account owns it and it is a's answer filed
-// earlier, which refuses the answer as filed. Once every label is taken the
-// answer is refused, naming the account that owns the first.
-func fileInInbox(dir string, a approvals.Answer, raw []byte, pub ed25519.PublicKey) (name, taken string, err error) {
+// under the first label of a's that no file holds, and returns that name, the
+// first name, where it was taken, and whether that file opens a's answer
+// filed earlier. Any account that may write the inbox can take a name, can
+// hard-link any file this account owns there, and once the inbox is open can
+// move it and put another directory at dir, so a file is read through the
+// directory opened and passed over unless this account owns it, it is a's
+// answer filed earlier and the inbox lists its name as the plane reads it,
+// which refuses the answer as filed. Once every label is taken the answer is
+// refused, naming the account that owns the first.
+func fileInInbox(dir string, a approvals.Answer, raw []byte, pub ed25519.PublicKey) (name, taken string, takenByThis bool, err error) {
 	in, err := inbox.OpenInbox(dir)
 	if err != nil {
-		return "", "", err
+		return "", "", false, err
 	}
 	defer func() { err = errors.Join(err, in.Close()) }()
 	for _, label := range inbox.AnswerLabels(a) {
 		next, nameErr := inbox.AnswerFileName(a.ApprovalID, label)
 		if nameErr != nil {
-			return "", "", nameErr
+			return "", "", false, nameErr
 		}
 		fileErr := in.File(next, raw)
 		switch {
 		case fileErr == nil:
-			return next, taken, nil
+			return next, taken, takenByThis, nil
 		case !errors.Is(fileErr, approvals.ErrAnswerFiled):
-			return "", "", fileErr
-		case ownedHere(filepath.Join(dir, next)) && filedEarlier(in, next, a, pub) && listedExactly(dir, next):
-			return "", "", fmt.Errorf("%w: %s is this account's own, filed earlier", approvals.ErrAnswerFiled, next)
-		case taken == "":
-			taken = next
+			return "", "", false, fileErr
+		}
+		earlier := ownedIn(in, next) && filedEarlier(in, next, a, pub)
+		if earlier && in.ListsExactly(next) {
+			return "", "", false, fmt.Errorf("%w: %s is this account's own, filed earlier", approvals.ErrAnswerFiled, next)
+		}
+		if taken == "" {
+			taken, takenByThis = next, earlier
 		}
 	}
-	return "", "", fmt.Errorf("%w: every name this answer may take is held, and %s is %s", approvals.ErrAnswerFiled, taken, ownerText(filepath.Join(dir, taken)))
+	return "", "", false, fmt.Errorf("%w: every name this answer may take is held, and %s is %s", approvals.ErrAnswerFiled, taken, ownerText(filepath.Join(dir, taken)))
 }
 
-// listedExactly reports whether dir lists an entry spelled exactly name. A
-// volume that folds case or normalizes names opens name through another
-// spelling, which the plane counts as misnamed, not as name.
-func listedExactly(dir, name string) bool {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return false
-	}
-	for _, e := range entries {
-		if e.Name() == name {
-			return true
-		}
-	}
-	return false
+// ownedIn reports whether this account owns the file at name in in, not
+// following a link.
+func ownedIn(in *inbox.Inbox, name string) bool {
+	info, err := in.Lstat(name)
+	return err == nil && ownedHere(info)
 }
 
 // filedEarlier reports whether the file at name in in is a's answer filed
