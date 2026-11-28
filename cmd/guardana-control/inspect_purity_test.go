@@ -19,6 +19,8 @@ import (
 	"github.com/guardana/control/internal/findinglog"
 	"github.com/guardana/control/internal/observelog"
 	"github.com/guardana/control/internal/reaction/stoplist"
+	"github.com/guardana/control/internal/recordlog"
+	"github.com/guardana/control/internal/segmentlog"
 )
 
 // inspection is one way the purity test reaches a command the table
@@ -76,8 +78,8 @@ func newDamagedState(t *testing.T) damagedState {
 	copyTree(t, casesDir, filepath.Join(copies, "cases"))
 	tearHalfALine(t, filepath.Join(st.stops, stoplist.FileName))
 	tearHalfALine(t, filepath.Join(st.findings, findinglog.FileName))
-	tearHalfALine(t, filepath.Join(st.observe, observelog.FileName))
-	tearHalfALine(t, filepath.Join(st.coverage, observelog.FileName))
+	tearHalfALine(t, filepath.Join(st.observe, segmentlog.LiveName))
+	tearHalfALine(t, filepath.Join(st.coverage, segmentlog.LiveName))
 	st.roots = []string{filepath.Dir(approvalsDir), filepath.Dir(filepath.Dir(st.pause)), stopTr.dir,
 		filepath.Dir(obs.log), cov.dir, copies}
 	return st
@@ -150,12 +152,18 @@ func (st damagedState) holdAsWriters(t *testing.T) {
 	t.Cleanup(func() { _ = findings.Close() })
 	tearHalfALine(t, filepath.Join(st.findings, findinglog.FileName))
 	for _, dir := range []string{st.observe, st.coverage} {
-		log, err := observelog.Open(dir)
+		bound, err := segmentlog.Inspect(recordlog.Config{Kind: recordlog.KindSegments, Location: dir,
+			Bounds: recordlog.Bounds{MaxLineBytes: 1 << 10}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := bound.Manifest()
+		log, err := observelog.Open(observelog.Config{Dir: dir, Tenant: m.Tenant, Project: m.Project})
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = log.Close() })
-		tearHalfALine(t, filepath.Join(dir, observelog.FileName))
+		tearHalfALine(t, filepath.Join(dir, segmentlog.LiveName))
 	}
 }
 
@@ -173,7 +181,7 @@ func (st damagedState) inspections() map[string][]inspection {
 			says: []string{"approval " + waitingID + "\n", "approval " + staleID + "\n"}}},
 		"pause list": {{args: []string{"pause", "list", st.pause}, says: []string{` provider orders `, `"orders misbehave"`}}},
 		"runs list":  {{args: []string{"runs", "list", st.runs}, says: []string{st.stoppedRun + " open root "}}},
-		"observe export": {{args: []string{"observe", "export", filepath.Join(st.observe, observelog.FileName)},
+		"observe export": {{args: []string{"observe", "export", st.observe},
 			says: observed, free: []string{`"reason":"partial_tail"`}, held: []string{`"writer_held":true`},
 			freeExit: exitFail}},
 		"coverage": {{args: st.coverageArgs, says: []string{"orders.read-file observed", "unclosed write by agent-runtime: "},

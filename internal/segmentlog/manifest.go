@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -24,9 +25,13 @@ const (
 const (
 	// ManifestFormat names the manifest's format.
 	ManifestFormat = brand.OTelNamespace + ".segments"
-	// ManifestVersion is the one version of the manifest written and read:
-	// a 0.x version is read only when it is this one.
+	// ManifestVersion is the manifest of a log named by no log id. A 0.x
+	// version is read only when it is this or ManifestVersionNamed, each in
+	// its one spelling.
 	ManifestVersion = "0.1"
+	// ManifestVersionNamed is the manifest of a log a log id names, which it
+	// requires.
+	ManifestVersionNamed = "0.2"
 	// MaxSegments bounds the segments, sealed and pruned, a manifest names.
 	// A seal at the bound drops the oldest tombstone, so only sealed
 	// segments fill it.
@@ -70,6 +75,7 @@ type manifestDoc struct {
 	Version   string       `json:"version"`
 	TenantID  string       `json:"tenant_id"`
 	ProjectID string       `json:"project_id"`
+	LogID     string       `json:"log_id,omitempty"`
 	Dropped   int          `json:"dropped"`
 	Segments  []segmentDoc `json:"segments"`
 }
@@ -88,9 +94,14 @@ type segmentDoc struct {
 // stamp is a time as the manifest spells it: UTC, to the second.
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
-// encodeManifest is the manifest's one spelling.
-func encodeManifest(tenant, project string, dropped int, segs []Segment) ([]byte, error) {
-	doc := manifestDoc{Format: ManifestFormat, Version: ManifestVersion, TenantID: tenant, ProjectID: project,
+// encodeManifest is the manifest's one spelling: of version
+// ManifestVersionNamed when logID names the log, else of ManifestVersion.
+func encodeManifest(tenant, project, logID string, dropped int, segs []Segment) ([]byte, error) {
+	version := ManifestVersion
+	if logID != "" {
+		version = ManifestVersionNamed
+	}
+	doc := manifestDoc{Format: ManifestFormat, Version: version, TenantID: tenant, ProjectID: project, LogID: logID,
 		Dropped: dropped, Segments: make([]segmentDoc, 0, len(segs))}
 	for _, s := range segs {
 		d := segmentDoc{Seq: s.Seq, State: s.State.String(), Lines: s.Lines, Bytes: s.Bytes,
@@ -115,13 +126,9 @@ func decodeManifest(raw []byte) (decoded, error) {
 	if len(raw) > MaxManifestBytes {
 		return decoded{}, fmt.Errorf("%w: over %d bytes", ErrManifest, MaxManifestBytes)
 	}
-	var head struct{ Format, Version string }
-	if err := json.Unmarshal(raw, &head); err != nil {
-		return decoded{}, fmt.Errorf("%w: it does not parse: %w", ErrManifest, err)
-	}
-	if head.Format != ManifestFormat || head.Version != ManifestVersion {
-		return decoded{}, fmt.Errorf("%w: format %q version %q, this build reads %s %s",
-			ErrVersion, head.Format, head.Version, ManifestFormat, ManifestVersion)
+	version, err := manifestVersion(raw)
+	if err != nil {
+		return decoded{}, err
 	}
 	var doc manifestDoc
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -129,7 +136,7 @@ func decodeManifest(raw []byte) (decoded, error) {
 	if err := dec.Decode(&doc); err != nil {
 		return decoded{}, fmt.Errorf("%w: %w", ErrManifest, err)
 	}
-	if err := checkBinding(doc.TenantID, doc.ProjectID); err != nil {
+	if err := errors.Join(checkBinding(doc.TenantID, doc.ProjectID), checkLogID(version, doc.LogID)); err != nil {
 		return decoded{}, fmt.Errorf("%w: %w", ErrManifest, err)
 	}
 	if doc.Dropped < 0 || doc.Dropped > MaxSeq {
@@ -139,21 +146,53 @@ func decodeManifest(raw []byte) (decoded, error) {
 	if err != nil {
 		return decoded{}, fmt.Errorf("%w: %w", ErrManifest, err)
 	}
-	again, err := encodeManifest(doc.TenantID, doc.ProjectID, doc.Dropped, segs)
+	again, err := encodeManifest(doc.TenantID, doc.ProjectID, doc.LogID, doc.Dropped, segs)
 	if err != nil {
 		return decoded{}, err
 	}
 	if !bytes.Equal(again, raw) {
 		return decoded{}, fmt.Errorf("%w: it is not spelled as a writer of this format spells it", ErrManifest)
 	}
-	return decoded{tenant: doc.TenantID, project: doc.ProjectID, dropped: doc.Dropped, segs: segs}, nil
+	return decoded{tenant: doc.TenantID, project: doc.ProjectID, logID: doc.LogID, dropped: doc.Dropped, segs: segs}, nil
+}
+
+// manifestVersion reads the format and version raw names, refusing any this
+// build does not read.
+func manifestVersion(raw []byte) (string, error) {
+	var head struct{ Format, Version string }
+	if err := json.Unmarshal(raw, &head); err != nil {
+		return "", fmt.Errorf("%w: it does not parse: %w", ErrManifest, err)
+	}
+	if head.Format != ManifestFormat || head.Version != ManifestVersion && head.Version != ManifestVersionNamed {
+		return "", fmt.Errorf("%w: format %q version %q, this build reads %s %s and %s",
+			ErrVersion, head.Format, head.Version, ManifestFormat, ManifestVersion, ManifestVersionNamed)
+	}
+	return head.Version, nil
 }
 
 // decoded is a manifest as read.
 type decoded struct {
-	tenant, project string
-	dropped         int
-	segs            []Segment
+	tenant, project, logID string
+	dropped                int
+	segs                   []Segment
+}
+
+// checkLogID refuses a manifest of version whose log id is not as that
+// version has it: none in ManifestVersion, an identifier in
+// ManifestVersionNamed.
+func checkLogID(version, logID string) error {
+	switch {
+	case version == ManifestVersion && logID != "":
+		return fmt.Errorf("a log_id in a manifest of version %s", ManifestVersion)
+	case version == ManifestVersion:
+		return nil
+	case logID == "":
+		return fmt.Errorf("no log_id in a manifest of version %s", ManifestVersionNamed)
+	}
+	if err := contract.CheckIdentifier(logID); err != nil {
+		return fmt.Errorf("the log_id: %w", err)
+	}
+	return nil
 }
 
 // checkBinding refuses a tenant or project no identifier may be.

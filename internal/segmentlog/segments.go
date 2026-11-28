@@ -42,6 +42,8 @@ type segments struct {
 	cfg  settings
 	root *os.Root
 	lock *os.File
+	// logID is the name the manifest gives the log, empty for none.
+	logID string
 	// dropped is how many segments before segs were pruned and their
 	// tombstones dropped.
 	dropped int
@@ -187,19 +189,14 @@ func (l *segments) survey() (found, error) {
 	return have, nil
 }
 
-// loadManifest reads the manifest, or writes the first one to a directory
-// that holds no segment, and refuses a log bound to another tenant or
-// project.
+// loadManifest reads the manifest, or writes the first one, naming the log
+// by the log id the writer was given, to a directory that holds no segment,
+// and refuses a log bound to another tenant or project, and one named by a
+// log id when the writer was given none or named by none when it was given
+// one.
 func (l *segments) loadManifest(have found) error {
 	if !have.manifest {
-		if have.live || len(have.sealed) > 0 {
-			return fmt.Errorf("%w: the directory holds segments and no manifest names them", ErrManifest)
-		}
-		body, err := encodeManifest(l.cfg.Tenant, l.cfg.Project, 0, nil)
-		if err != nil {
-			return err
-		}
-		return l.ops.replace(l.root, ManifestName, body)
+		return l.newManifest(have)
 	}
 	raw, _, err := readManifest(l.root)
 	if err != nil {
@@ -209,15 +206,42 @@ func (l *segments) loadManifest(have found) error {
 	if err != nil {
 		return err
 	}
-	if m.tenant != l.cfg.Tenant || m.project != l.cfg.Project {
-		return fmt.Errorf("%w: it is bound to tenant %q and project %q", ErrBinding, m.tenant, m.project)
+	if err := l.opens(m); err != nil {
+		return err
 	}
+	l.logID = m.logID
 	for seq := range have.sealed {
 		if seq <= m.dropped || seq > m.dropped+len(m.segs) {
 			return fmt.Errorf("%w: it does not name %s", ErrManifest, segmentFile(seq))
 		}
 	}
 	l.dropped, l.segs = m.dropped, m.segs
+	return nil
+}
+
+// newManifest writes the manifest of a log made now, in a directory that
+// holds no segment.
+func (l *segments) newManifest(have found) error {
+	if have.live || len(have.sealed) > 0 {
+		return fmt.Errorf("%w: the directory holds segments and no manifest names them", ErrManifest)
+	}
+	body, err := encodeManifest(l.cfg.Tenant, l.cfg.Project, l.cfg.LogID, 0, nil)
+	if err != nil {
+		return err
+	}
+	l.logID = l.cfg.LogID
+	return l.ops.replace(l.root, ManifestName, body)
+}
+
+// opens refuses a manifest of another binding than the writer's, or of the
+// other version.
+func (l *segments) opens(m decoded) error {
+	if m.tenant != l.cfg.Tenant || m.project != l.cfg.Project {
+		return fmt.Errorf("%w: it is bound to tenant %q and project %q", ErrBinding, m.tenant, m.project)
+	}
+	if (m.logID == "") != (l.cfg.LogID == "") {
+		return fmt.Errorf("%w: a writer of a log %s opens a log %s", ErrVersion, namedBy(l.cfg.LogID), namedBy(m.logID))
+	}
 	return nil
 }
 
@@ -366,6 +390,14 @@ func (l *segments) liveSegment() Segment {
 
 // manifest is the log now.
 func (l *segments) manifest() Manifest {
-	return Manifest{Tenant: l.cfg.Tenant, Project: l.cfg.Project, Dropped: l.dropped, Segments: slices.Clone(l.segs),
-		Live: l.liveSegment(), Retained: l.retained()}
+	return Manifest{Tenant: l.cfg.Tenant, Project: l.cfg.Project, LogID: l.logID, Dropped: l.dropped,
+		Segments: slices.Clone(l.segs), Live: l.liveSegment(), Retained: l.retained()}
+}
+
+// namedBy says whether a log is named by a log id.
+func namedBy(logID string) string {
+	if logID == "" {
+		return "named by no log id"
+	}
+	return "named by a log id"
 }

@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -300,13 +299,23 @@ func readSource(descriptor, logDir string) (coverage.Source, bool, error) {
 	return coverage.Source{Descriptor: desc, Records: log.Records, Unclosed: log.Unclosed}, true, nil
 }
 
+// readSourceLog reads the observation log in logDir, of either form. A log
+// some of whose segments were pruned is refused: the records left are not
+// the source's whole log, so its liveness, the runs it put in doubt and the
+// lines it refused would be judged on part of it.
 func readSourceLog(logDir string) (observelog.Committed, error) {
 	if err := ondisk.CheckDir(logDir, 0); err != nil {
 		return observelog.Committed{}, refusedInput("log", logDir, err)
 	}
-	log, err := observelog.ReadCommitted(filepath.Join(logDir, observelog.FileName))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	log, err := observelog.ReadDir(logDir)
+	switch {
+	case errors.Is(err, observelog.ErrNoLog):
+		return observelog.Committed{}, nil
+	case err != nil:
 		return observelog.Committed{}, refusedInput("log", logDir, err)
+	case log.Pruned > 0:
+		return observelog.Committed{}, refusedInput("log", logDir, fmt.Errorf("%d segment(s) of the log were pruned, "+
+			"so what it holds is not the source's whole log", log.Pruned))
 	}
 	return log, nil
 }

@@ -11,7 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/guardana/control/internal/evidence"
 	"github.com/guardana/control/internal/recordlog"
+	"github.com/guardana/control/internal/segmentlog"
 	"github.com/guardana/control/internal/trailfile"
 )
 
@@ -75,7 +77,7 @@ func declarePrune(flags *flag.FlagSet) commandFunc {
 			writeLine(stderr, flags.Name()+": --through names the last sealed segment to prune, from 1")
 			return exitUsage
 		case len(args) != 1:
-			writeLine(stderr, flags.Name()+": name one directory of trail segments")
+			writeLine(stderr, flags.Name()+": name one directory of segments: a trail, an observation or a findings log")
 			return exitUsage
 		}
 		return prune(args[0], *through, stdout, stderr)
@@ -85,22 +87,22 @@ func declarePrune(flags *flag.FlagSet) commandFunc {
 // prune removes the sealed segments of the log in dir through the one
 // numbered through, as an operator decides: each one's tombstone, keeping
 // its lines, bytes and the digests of its first and last line, is written
-// before its file is unlinked. A collector holding the log is refused, so it
-// is stopped first.
+// before its file is unlinked. A trail is held as a collector holds it, every
+// line read; a log a log id names, an observation or a findings log, as its
+// writer holds it, each sealed segment checked against its manifest. A writer
+// holding the log is refused, so it is stopped first.
 func prune(dir string, through int, stdout, stderr io.Writer) int {
 	v, err := trailfile.InspectLog(dir)
 	if err != nil {
 		return fail(stderr, "prune", err)
 	}
 	m := v.Manifest()
-	l, err := trailfile.OpenLog(trailfile.LogConfig{Dir: dir, Tenant: m.Tenant, Project: m.Project})
-	if err != nil {
-		return fail(stderr, "prune", fmt.Errorf("%s: %w", strconv.Quote(dir), err))
+	by := pruneTrail
+	if m.LogID != "" {
+		by = pruneNamed
 	}
-	before := l.Manifest().Retained
-	err = l.Prune(through)
-	after := l.Manifest().Retained
-	if err = errors.Join(err, l.Close()); err != nil {
+	before, after, err := by(dir, through, m)
+	if err != nil {
 		return fail(stderr, "prune", err)
 	}
 	if _, err := fmt.Fprintf(stdout, "prune: segments through %d are pruned; %d byte(s) removed, %d retained\n",
@@ -108,4 +110,32 @@ func prune(dir string, through int, stdout, stderr io.Writer) int {
 		return fail(stderr, "prune", fmt.Errorf("writing to standard output: %w", err))
 	}
 	return exitOK
+}
+
+// pruneTrail prunes a trail as its collector holds it, every line read, and
+// returns the bytes it retained before and after.
+func pruneTrail(dir string, through int, m recordlog.Manifest) (int64, int64, error) {
+	l, err := trailfile.OpenLog(trailfile.LogConfig{Dir: dir, Tenant: m.Tenant, Project: m.Project})
+	if err != nil {
+		return 0, 0, fmt.Errorf("%s: %w", strconv.Quote(dir), err)
+	}
+	before := l.Manifest().Retained
+	err = l.Prune(through)
+	after := l.Manifest().Retained
+	return before, after, errors.Join(err, l.Close())
+}
+
+// namedLineBound is the line bound a log a log id names is pruned under. The
+// plane links neither the observation nor the findings packages, so it takes
+// the trail's, which is past either log's own.
+const namedLineBound = evidence.MaxLineBytes
+
+// pruneNamed prunes a log a log id names, an observation or a findings log,
+// as its writer holds it, each sealed segment checked against the manifest.
+func pruneNamed(dir string, through int, _ recordlog.Manifest) (int64, int64, error) {
+	p, err := segmentlog.Prune(dir, through, namedLineBound, time.Now)
+	if err != nil {
+		return 0, 0, fmt.Errorf("%s: %w", strconv.Quote(dir), err)
+	}
+	return p.Before.Retained, p.After.Retained, nil
 }

@@ -7,11 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 
 	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1alpha1"
 	"github.com/guardana/control/internal/brand"
 	"github.com/guardana/control/internal/lineexport"
 	"github.com/guardana/control/internal/observe"
+	"github.com/guardana/control/internal/recordlog"
+	"github.com/guardana/control/internal/segmentlog"
 )
 
 const (
@@ -19,7 +22,7 @@ const (
 	ExportFormat = brand.OTelNamespace + ".observation-export"
 	// ExportVersion is the format's version, read by the MAJOR.MINOR rules
 	// of the wire contracts.
-	ExportVersion = "0.1"
+	ExportVersion = "0.2"
 
 	// DefaultExportLimit is the records an export writes when not told.
 	DefaultExportLimit = 1000
@@ -72,11 +75,8 @@ type queryRecord struct {
 // A refused query or cursor writes nothing. An error after the header leaves
 // the output without its trailer, which is how a reader knows it was cut.
 func Export(src lineexport.Source, q Query, w io.Writer) (lineexport.Trailer, error) {
-	switch {
-	case q.Limit < 1 || q.Limit > MaxExportLimit:
-		return lineexport.Trailer{}, fmt.Errorf("%w: limit %d, want 1 to %d", ErrQuery, q.Limit, MaxExportLimit)
-	case q.MaxBytes < 0:
-		return lineexport.Trailer{}, fmt.Errorf("%w: byte bound %d", ErrQuery, q.MaxBytes)
+	if err := q.check(); err != nil {
+		return lineexport.Trailer{}, err
 	}
 	return lineexport.Export(exportFormat(), src,
 		lineexport.Query{After: q.After, Limit: q.Limit, MaxBytes: q.MaxBytes,
@@ -88,10 +88,60 @@ func Export(src lineexport.Source, q Query, w io.Writer) (lineexport.Trailer, er
 // import report's line digest.
 func exportFormat() lineexport.Format {
 	return lineexport.Format{Name: ExportFormat, Version: ExportVersion, Lines: []string{typeObservation, typeImportReport},
-		IDMember: "id", Conflict: gapConflict, MaxLineBytes: observe.MaxLineBytes, Refusals: lineexport.Refusals{
+		IDMember: "id", Conflict: gapConflict, MaxLineBytes: observe.MaxLineBytes, PrunedBefore: true,
+		Refusals: lineexport.Refusals{
 			CursorMalformed: ErrCursorMalformed, CursorOtherFile: ErrCursorOtherFile, CursorPastEnd: ErrCursorPastEnd,
 			CursorOffLine: ErrCursorOffLine, CursorChanged: ErrCursorChanged, ShortRead: ErrShortRead, ByteBound: ErrByteBound,
+			CursorExpired: ErrCursorExpired,
 		}}
+}
+
+// ExportPath exports the observation log at path: a log of segments, one
+// segment at a time, as ExportLog does when path is a directory, and the
+// single-file log as ExportFile does otherwise.
+func ExportPath(path string, q Query, w io.Writer) (lineexport.Trailer, error) {
+	info, err := os.Stat(path)
+	switch {
+	case err != nil:
+		return lineexport.Trailer{}, err
+	case info.IsDir():
+		return ExportLog(path, q, w)
+	}
+	return ExportFile(path, q, w)
+}
+
+// ExportLog exports one segment of the log of segments in dir as Export
+// does, holding no lock: with no cursor the first segment not pruned, else
+// the one the cursor names. A segment is exported to its last import
+// report, as ReadLog reads it. A cursor is keyed by the log's id, so one of
+// another log is ErrCursorOtherFile, and one of a pruned segment is
+// ErrCursorExpired. The header's pruned_before counts the segments before
+// the one exported that are gone.
+func ExportLog(dir string, q Query, w io.Writer) (lineexport.Trailer, error) {
+	if err := q.check(); err != nil {
+		return lineexport.Trailer{}, err
+	}
+	src := lineexport.LogSource{Dir: dir,
+		Open: func() (recordlog.Reader, error) { return segmentlog.Inspect(recordConfig(dir)) },
+		Committed: func(r io.ReaderAt, size int64) (func() (int64, error), error) {
+			committed, cuttable, err := committedEnd(r, size)
+			if err != nil || !cuttable {
+				return nil, err
+			}
+			return func() (int64, error) { return committed, nil }, nil
+		}}
+	return lineexport.ExportLog(exportFormat(), src,
+		lineexport.Query{After: q.After, Limit: q.Limit, MaxBytes: q.MaxBytes, Echo: queryRecord(q)}, judge, w)
+}
+
+func (q Query) check() error {
+	switch {
+	case q.Limit < 1 || q.Limit > MaxExportLimit:
+		return fmt.Errorf("%w: limit %d, want 1 to %d", ErrQuery, q.Limit, MaxExportLimit)
+	case q.MaxBytes < 0:
+		return fmt.Errorf("%w: byte bound %d", ErrQuery, q.MaxBytes)
+	}
+	return nil
 }
 
 // ExportFile exports the file at path as Export does, reading the length it

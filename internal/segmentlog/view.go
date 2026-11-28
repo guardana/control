@@ -18,6 +18,7 @@ type view struct {
 	cfg     settings
 	tenant  string
 	project string
+	logID   string
 	dropped int
 	segs    []Segment
 	live    stats
@@ -83,7 +84,10 @@ func readView(root *os.Root, cfg settings) (*view, error) {
 	if (cfg.Tenant != "" || cfg.Project != "") && (m.tenant != cfg.Tenant || m.project != cfg.Project) {
 		return nil, fmt.Errorf("%w: it is bound to tenant %q and project %q", ErrBinding, m.tenant, m.project)
 	}
-	return &view{cfg: cfg, tenant: m.tenant, project: m.project, dropped: m.dropped, segs: m.segs}, nil
+	if cfg.LogID != "" && m.logID != cfg.LogID {
+		return nil, fmt.Errorf("%w: it is %s, not the log id asked for", ErrBinding, namedBy(m.logID))
+	}
+	return &view{cfg: cfg, tenant: m.tenant, project: m.project, logID: m.logID, dropped: m.dropped, segs: m.segs}, nil
 }
 
 // sealPending refuses, as moved, the live file of a view read after a seal
@@ -146,7 +150,7 @@ func (v *view) liveSegment() Segment {
 // Manifest is the log as the view found it, with the bytes after the live
 // segment's last newline as its Tail.
 func (v *view) Manifest() Manifest {
-	m := Manifest{Tenant: v.tenant, Project: v.project, Dropped: v.dropped, Segments: slices.Clone(v.segs),
+	m := Manifest{Tenant: v.tenant, Project: v.project, LogID: v.logID, Dropped: v.dropped, Segments: slices.Clone(v.segs),
 		Live: v.liveSegment(), Retained: v.live.bytes, Tail: v.live.tail}
 	for _, s := range v.segs {
 		if s.State == StateSealed {
@@ -161,7 +165,7 @@ func (v *view) Stats() recordlog.Stats { return statsOf(v.Manifest(), v.cfg.boun
 
 // Locate answers for the segment key names.
 func (v *view) Locate(key Digest) SegmentAnswer {
-	return locate(v.segs, v.liveSegment(), key)
+	return locate(v.logID, v.segs, v.liveSegment(), key)
 }
 
 // After is the segment that follows seq, sealed or live; Unknown when there is

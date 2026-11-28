@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/guardana/control/internal/recordlog"
+	"github.com/guardana/control/pkg/contract"
 )
 
 // Digest is recordlog.Digest.
@@ -103,8 +104,8 @@ func (s *settings) checkShared() error {
 	switch {
 	case s.Dir == "":
 		return fmt.Errorf("%w: no directory", ErrConfig)
-	case s.LogID != "":
-		return fmt.Errorf("%w: a log id needs a manifest version this build does not write", ErrConfig)
+	case s.LogID != "" && contract.CheckIdentifier(s.LogID) != nil:
+		return fmt.Errorf("%w: the log id is no identifier", ErrConfig)
 	case s.MaxLineBytes < 1:
 		return fmt.Errorf("%w: line bound %d", ErrConfig, s.MaxLineBytes)
 	case s.MaxSegments < 0 || s.MaxSegments > MaxSegments:
@@ -133,14 +134,15 @@ func Inspect(cfg recordlog.Config) (recordlog.Reader, error) {
 	return v, nil
 }
 
-// locate answers for key among segs and live.
-func locate(segs []Segment, live Segment, key Digest) SegmentAnswer {
+// locate answers for key, as the log logID names makes its keys, among segs
+// and live.
+func locate(logID string, segs []Segment, live Segment, key Digest) SegmentAnswer {
 	for _, s := range segs {
-		if recordlog.SegmentKey(s.Seq, s.First) == key {
+		if recordlog.LogSegmentKey(logID, s.Seq, s.First) == key {
 			return recordlog.Found(s)
 		}
 	}
-	if live.Lines > 0 && recordlog.SegmentKey(live.Seq, live.First) == key {
+	if live.Lines > 0 && recordlog.LogSegmentKey(logID, live.Seq, live.First) == key {
 		return recordlog.Found(live)
 	}
 	return recordlog.NotFound("no segment this log names has that key")
