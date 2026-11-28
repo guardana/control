@@ -372,18 +372,19 @@ func (l *segments) openLiveFile() error {
 	return nil
 }
 
-// liveLocked refuses a live file whose lock no writer holds. A lock is held
-// by one open of the file, so an open of its own asks the consumer's.
+// liveLocked refuses a live file whose lock no writer holds, and one whose
+// lock cannot be asked. A lock is held by one open of the file, so an open of
+// its own asks the consumer's.
 func (l *segments) liveLocked() error {
 	f, err := openJudged(l.root, LiveName, os.O_RDONLY)
 	if err != nil {
-		return fmt.Errorf("%w: %s: %w", ErrLiveUnlocked, LiveName, err)
+		return fmt.Errorf("%s: asking its lock: %w", LiveName, err)
 	}
 	defer func() { _ = f.Close() }()
 	held, err := HeldByWriter(f)
 	switch {
 	case err != nil:
-		return fmt.Errorf("%w: %s: %w", ErrLiveUnlocked, LiveName, err)
+		return fmt.Errorf("%s: asking its lock: %w", LiveName, err)
 	case !held:
 		return fmt.Errorf("%w: %s", ErrLiveUnlocked, LiveName)
 	}

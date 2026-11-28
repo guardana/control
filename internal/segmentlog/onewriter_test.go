@@ -157,3 +157,30 @@ func TestAnOpenerThatDoesNotLockTheLiveFileIsRefused(t *testing.T) {
 	cfg.OpenLive = openTestLive
 	mustAppend(t, openLog(t, cfg), "bbb")
 }
+
+// TestACopyOfTheLogAtItsPathIsUnknown: a writer's log moved aside and copied
+// back to its path, every file the same, reads unknown to a reader that
+// inspected the original, never free.
+func TestACopyOfTheLogAtItsPathIsUnknown(t *testing.T) {
+	cfg := config(logDir(t), 8, 64)
+	l := openLog(t, cfg)
+	mustAppend(t, l, "aaa")
+	r, err := Inspect(readConfig(cfg.Dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	aside := cfg.Dir + ".old"
+	if err := os.Rename(cfg.Dir, aside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(cfg.Dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range dirNames(t, aside) {
+		putAt(t, filepath.Join(cfg.Dir, name), fileText(t, filepath.Join(aside, name)))
+	}
+	wantHolding(t, r, recordlog.HoldingUnknown, "with a copy of the log at its path")
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
