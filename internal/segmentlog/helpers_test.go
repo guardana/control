@@ -11,6 +11,8 @@ import (
 	"sort"
 	"testing"
 	"time"
+
+	"github.com/guardana/control/internal/recordlog"
 )
 
 // testLive is the plainest live file: appends synced at the end, and what
@@ -46,9 +48,28 @@ func (l testLive) Close() error { return l.f.Close() }
 // clockAt is a clock that stands at one second.
 func clockAt(sec int64) func() time.Time { return func() time.Time { return time.Unix(sec, 0) } }
 
-func config(dir string, segmentBytes, maxBytes int64) Config {
-	return Config{Kind: KindSegments, Dir: dir, Tenant: "t1", Project: "p1", SegmentBytes: segmentBytes,
+func config(dir string, segmentBytes, maxBytes int64) settings {
+	return settings{Kind: recordlog.KindSegments, Dir: dir, Tenant: "t1", Project: "p1", SegmentBytes: segmentBytes,
 		MaxBytes: maxBytes, MaxLineBytes: 1 << 10, OpenLive: openTestLive, Now: clockAt(1_800_000_000)}
+}
+
+// openKind opens the log cfg names through the port's opener, as a consumer
+// does.
+func openKind(cfg settings) (recordlog.Log, error) {
+	return Open(recordlog.Config{Kind: cfg.Kind, Location: cfg.Dir, Tenant: cfg.Tenant, Project: cfg.Project,
+		LogID: cfg.LogID, Bounds: recordlog.Bounds{SegmentBytes: cfg.SegmentBytes, MaxBytes: cfg.MaxBytes,
+			MaxLineBytes: cfg.MaxLineBytes, MaxSegments: cfg.MaxSegments}, Visit: cfg.Visit, Now: cfg.Now},
+		Options{OpenLive: cfg.OpenLive})
+}
+
+// inspectAt opens the log in dir to read through the port's opener.
+func inspectAt(dir string, maxLineBytes int) (*view, error) {
+	r, err := Inspect(recordlog.Config{Kind: recordlog.KindSegments, Location: dir,
+		Bounds: recordlog.Bounds{MaxLineBytes: maxLineBytes}})
+	if err != nil {
+		return nil, err
+	}
+	return r.(*view), nil
 }
 
 func logDir(t *testing.T) string {
@@ -56,7 +77,7 @@ func logDir(t *testing.T) string {
 	return filepath.Join(t.TempDir(), "log")
 }
 
-func openLog(t *testing.T, cfg Config) *segments {
+func openLog(t *testing.T, cfg settings) *segments {
 	t.Helper()
 	l, err := openSegments(cfg)
 	if err != nil {
@@ -66,7 +87,7 @@ func openLog(t *testing.T, cfg Config) *segments {
 	return l
 }
 
-func mustAppend(t *testing.T, l RecordLog, lines ...string) {
+func mustAppend(t *testing.T, l recordlog.Log, lines ...string) {
 	t.Helper()
 	if err := l.Append(context.Background(), []byte(joinLines(lines...))); err != nil {
 		t.Fatalf("Append(%q) = %v", lines, err)
@@ -86,10 +107,10 @@ func joinLines(lines ...string) string {
 func sum(line string) Digest { return sha256.Sum256([]byte(line + "\n")) }
 
 // key is what names segment seq beginning with line.
-func key(seq int, line string) Digest { return SegmentKey(seq, sum(line)) }
+func key(seq int, line string) Digest { return recordlog.SegmentKey(seq, sum(line)) }
 
 // visited opens the log with a visitor and returns what it was handed.
-func visited(t *testing.T, cfg Config) ([]string, *segments) {
+func visited(t *testing.T, cfg settings) ([]string, *segments) {
 	t.Helper()
 	var seen []string
 	cfg.Visit = func(line []byte) error {

@@ -9,6 +9,8 @@ import (
 	"os"
 	"slices"
 	"time"
+
+	"github.com/guardana/control/internal/recordlog"
 )
 
 // usable refuses a call on a log that is closed or that a seal or a prune
@@ -41,6 +43,9 @@ func (l *segments) Append(ctx context.Context, lines []byte) error {
 		return err
 	}
 	if err := l.makeRoom(int64(len(lines))); err != nil {
+		if errors.Is(err, ErrBudget) {
+			l.refused++
+		}
 		return err
 	}
 	if err := l.file.AppendLines(ctx, lines); err != nil {
@@ -282,7 +287,7 @@ func (l *segments) Locate(key Digest) SegmentAnswer {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if err := l.usable(); err != nil {
-		return SegmentAnswer{cause: err.Error()}
+		return recordlog.NotFound(err.Error())
 	}
 	return locate(l.segs, l.liveSegment(), key)
 }

@@ -39,7 +39,7 @@ func syncRoot(root *os.Root) error {
 // manifest as last written, and the live segment.
 type segments struct {
 	mu   sync.Mutex
-	cfg  Config
+	cfg  settings
 	root *os.Root
 	lock *os.File
 	// dropped is how many segments before segs were pruned and their
@@ -53,18 +53,21 @@ type segments struct {
 	failed error
 	closed bool
 	ops    fsOps
-	// most is MaxSegments, the entries a seal keeps the manifest within; a
-	// test lowers it to reach the bound with few segment files.
+	// most is the entries a seal keeps the manifest within; a test lowers it
+	// to reach the bound with few segment files.
 	most int
+	// refused counts the appends the byte bound refused.
+	refused uint64
 }
 
-// check refuses a configuration no log opens with.
-func (cfg Config) check() error {
+// check refuses a configuration no writer opens with.
+func (cfg *settings) check() error {
+	if err := cfg.checkShared(); err != nil {
+		return err
+	}
 	switch {
 	case cfg.OpenLive == nil || cfg.Now == nil:
 		return fmt.Errorf("%w: no live segment opener or no clock", ErrConfig)
-	case cfg.MaxLineBytes < 1:
-		return fmt.Errorf("%w: line bound %d", ErrConfig, cfg.MaxLineBytes)
 	case cfg.SegmentBytes == 0 && cfg.MaxBytes == 0:
 	case cfg.SegmentBytes < 1 || cfg.MaxBytes/2 < cfg.SegmentBytes:
 		return fmt.Errorf("%w: a segment bound of %d and a log bound of %d; the log bound is at least twice the segment's",
@@ -76,9 +79,9 @@ func (cfg Config) check() error {
 	return nil
 }
 
-func openSegments(cfg Config) (*segments, error) { return openWith(cfg, osOps) }
+func openSegments(cfg settings) (*segments, error) { return openWith(cfg, osOps) }
 
-func openWith(cfg Config, ops fsOps) (*segments, error) {
+func openWith(cfg settings, ops fsOps) (*segments, error) {
 	if err := cfg.check(); err != nil {
 		return nil, err
 	}
@@ -89,7 +92,7 @@ func openWith(cfg Config, ops fsOps) (*segments, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &segments{cfg: cfg, root: root, ops: ops, most: MaxSegments}
+	l := &segments{cfg: cfg, root: root, ops: ops, most: cfg.MaxSegments}
 	if err := l.claim(); err != nil {
 		return nil, errors.Join(err, l.release())
 	}
