@@ -117,6 +117,8 @@ for ((i = 0; i < ${#lines[@]}; i++)); do
       value "${i}" "${line}" "${BASH_REMATCH[1]}" "${rest}"
     fi
   elif [[ ${dash} -eq 1 ]]; then
+    # A sequence item's plain value continues on any line deeper than its dash.
+    prev_col=$((prev_col - 2))
     value "${i}" "${line}" "" "${t}"
   else
     shape "${i}" "\"${line}\" is not KEY:, KEY: VALUE, - KEY:, - KEY: VALUE or - VALUE, which is all this check reads"
@@ -138,8 +140,11 @@ keyval() {
   key="${BASH_REMATCH[1]}"
   val="${BASH_REMATCH[3]}"
   [[ "${val}" != \#* ]] || val=""
-  if [[ "${val}" =~ ${dq_shape} ]]; then val="${BASH_REMATCH[0]}"; fi
-  val="${val%%[[:space:]]#*}"
+  if [[ "${val}" =~ ${dq_shape} ]]; then
+    val="${BASH_REMATCH[0]}"
+  else
+    val="${val%%[[:space:]]#*}"
+  fi
   val="${val%"${val##*[! ]}"}"
 }
 

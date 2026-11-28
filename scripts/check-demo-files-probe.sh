@@ -19,6 +19,8 @@ _PROBE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 . "${_PROBE_DIR}/lib/repo-files.sh"
 # shellcheck source=lib/demo-archive.sh
 . "${_PROBE_DIR}/lib/demo-archive.sh"
+# shellcheck source=lib/probe-config.sh
+. "${_PROBE_DIR}/lib/probe-config.sh"
 
 die() {
   printf 'check-demo-files-probe: %s\n' "$*" >&2
@@ -72,48 +74,6 @@ config="${case_dir}/.goreleaser.yaml"
 fresh() {
   rm -rf "${case_dir}"
   cp -Rp "${pristine}" "${case_dir}"
-}
-
-# edit <awk program>: rewrites the case's configuration; OLD and NEW reach the
-# program through the environment, so awk reads no escape in them. The program
-# sets done when it changed what it was meant to.
-edit() {
-  local program="$1"
-  shift
-  env "$@" awk "${program}"'
-    END { if (!done) { print "no change made" > "/dev/stderr"; exit 1 } }' "${config}" >"${config}.new" ||
-    die "a case's edit of the configuration found nothing to change ($*)"
-  mv "${config}.new" "${config}"
-}
-
-# replace <exact line> <replacement>: the one line equal to the first.
-replace() {
-  local n
-  n="$(grep -Fxc -- "$1" "${config}" || true)"
-  [[ "${n}" -eq 1 ]] || die "want one line \"$1\" in the staged configuration, found ${n}"
-  # shellcheck disable=SC2016 # the program's $0 is awk's
-  edit '$0 == ENVIRON["OLD"] { print ENVIRON["NEW"]; done = 1; next } { print }' OLD="$1" NEW="$2"
-}
-
-# in_demo <exact line> <replacement>: the first such line after the demo archive's id.
-in_demo() {
-  # shellcheck disable=SC2016 # the program's $0 is awk's
-  edit '$0 == "  - id: demo" { seen = 1 }
-    seen && !done && $0 == ENVIRON["OLD"] { print ENVIRON["NEW"]; done = 1; next } { print }' OLD="$1" NEW="$2"
-}
-
-# drop <src>: the files: entry of that src, its src line and the lines below it.
-drop() {
-  # shellcheck disable=SC2016 # the program's $0 is awk's
-  edit '$0 == "      - src: " ENVIRON["OLD"] { skip = 1; done = 1; next }
-    skip && /^        / { next } { skip = 0; print }' OLD="$1"
-}
-
-# add <src> <mode>: an entry for that src before the demo's README entry.
-add() {
-  replace "      - src: ${demo}/README.md" "      - src: $1
-        info: {owner: root, group: root, mode: $2, mtime: \"{{ .CommitDate }}\"}
-      - src: ${demo}/README.md"
 }
 
 cases=0
@@ -221,7 +181,7 @@ check "a demo archive with no src" fail "the demo archive's files: in .gorelease
 fresh
 replace "      - src: ${demo}/README.md" "      - ${demo}/README.md"
 check "a files: entry that is a bare string" fail \
-  "the demo archive's files: holds \"- ${demo}/README.md\", a shape this check does not read"
+  "continues the value of line $(line_of "      - ${demo}/README.md")"
 
 fresh
 replace "      - src: ${demo}/demo.yaml" "      - src: ${demo}/demo.yaml
@@ -280,11 +240,6 @@ rm -rf "${case_dir:?}/${demo}"
 check "no demo file" fail "found no file of ${demo} to look for"
 
 # line_of <text>: the number of the staged configuration's first line holding it.
-line_of() {
-  local hit
-  hit="$(grep -nF -m1 -- "$1" "${config}")" || die "no line holds \"$1\" in the staged configuration"
-  printf '%s' "${hit%%:*}"
-}
 
 # decoy <id> <name>: the repository's demo archive under that id and name,
 # with a src for notes.txt, which each case plants and leaves out of the real.
@@ -445,6 +400,15 @@ replace "${wrap}" "${wrap}
       extra: x"
 check "a deeper key under a key with a value" fail "\"      extra: x\" continues the value of line"
 fresh
+replace "  - id: demo" "  - id: demo
+     - tgz"
+check "a - VALUE one column past the id's key" fail "\"     - tgz\" continues the value of line $(line_of '  - id: demo')"
+fresh
+in_demo "    formats: [tar.gz]" "    formats:
+      - tar.gz
+       - zip"
+check "a list item continued one column past its dash" fail "\"       - zip\" continues the value of line $(line_of '      - tar.gz')"
+fresh
 printf '%s\n' "header: x # it's here" 'footer: "it'"'"'s here"' >>"${config}"
 check "a single quote in a comment and in a double-quoted value" pass "${others} file(s) of ${demo}"
 fresh
@@ -505,6 +469,10 @@ check "no archive named as the demo" fail "${want} found archive id(s): default 
 fresh
 replace "${default_name}" "${demo_name}"
 check "two archives named as the demo" fail "a second archive's name_template starts with ${prefix}"
+
+fresh
+replace "${default_name}" "    name_template: \"${prefix}{{ .Version }} #{{ .Os }}-{{ .Arch }}\""
+check "a second demo name holding a # inside its quotes" fail "a second archive's name_template starts with ${prefix}"
 
 fresh
 replace "${default_name}" '    name_template: "{{ .ProjectName }}-demo_{{ .Version }}_{{ .Os }}_{{ .Arch }}"'
