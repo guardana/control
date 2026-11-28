@@ -388,6 +388,46 @@ $(decoy demo "${prefix%_}")
 check "a single quote left open over a decoy" fail \
   "\"  version_template: '{{ .Version }}-next\" leaves a single quote open on its line"
 
+# A quote opens a value only where a value starts; inside a word it is plain,
+# and a quote that opens later on the line must still close on it.
+fresh
+printf 'notes\n' >"${case_dir}/${demo}/notes.txt"
+# shellcheck disable=SC2016 # the program's $0 is awk's
+edit '$0 == "  - id: demo" { seen = 1 }
+  seen && !done && $0 == "    builds_info:" { print ENVIRON["NEW"]; skip = 1; done = 1; next }
+  skip && /^      / { next } { skip = 0; print }' NEW="    builds_info: {owner: r'o, group: 'root"
+replace "kos:" "      - src: ${demo}/notes.txt
+        info: {mode: 0644}
+    # ', mtime: \"{{ .CommitDate }}\"}
+kos:"
+check "a quote inside a flow word, then one left open over a src" fail \
+  "\"    builds_info: {owner: r'o, group: 'root\" leaves a single quote open on its line"
+
+# env_case <value>: the first build's env, its quote closed by a comment after the
+# archives.
+env_case() {
+  fresh
+  # shellcheck disable=SC2016 # the program's $0 is awk's
+  edit '!done && $0 == "    env: [CGO_ENABLED=0]" { print ENVIRON["NEW"]; done = 1; next } { print }' \
+    NEW="    env: $1"
+  replace "kos:" "    # ']
+kos:"
+}
+env_case "[CGO_ENABLED=0, X'Y=1, 'Z"
+check "a quote inside a flow word, then one left open over the archives" fail \
+  "\"    env: [CGO_ENABLED=0, X'Y=1, 'Z\" leaves a single quote open on its line"
+env_case "[CGO_ENABLED=0, &a 'Z"
+check "a quote left open after an anchor" fail "\"    env: [CGO_ENABLED=0, &a 'Z\" leaves a single quote open on its line"
+env_case "[CGO_ENABLED=0 - 'Y, 'Z"
+check "a dash inside a flow word" fail "\"    env: [CGO_ENABLED=0 - 'Y, 'Z\" leaves a single quote open on its line"
+env_case "[CGO_ENABLED:'0']"
+check "a quote right after a colon" fail \
+  "\"    env: [CGO_ENABLED:'0']\" puts a quote right after a colon, which YAML may read as plain or as a value"
+
+fresh
+printf "header: It's\n" >>"${config}"
+check "a quote inside a plain word" pass "${others} file(s) of ${demo}"
+
 # The demo archive is found by its name, as the built archive is.
 fresh
 replace "  - id: demo" "  - id: demo-tgz"

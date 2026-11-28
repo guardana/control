@@ -75,30 +75,67 @@ skip() {
   [[ "${lines[$1]}" =~ ^[[:space:]]*(#.*)?$ ]]
 }
 
-# quotes <index>: refuses a quote the line leaves open, and an escape in a
-# double-quoted value, reading quotes and a comment's ` #` from the left.
+# node_start <text>: whether a value may start right after text, the part of
+# a line before a quote, as YAML reads it: at the line's indentation, after a
+# flow indicator or ": ", and after "- ", "? ", an anchor or a tag that stands
+# at such a start itself. Anywhere else a quote is a plain character. Status 2
+# for a quote right after a colon, which YAML reads either way.
+node_start() {
+  local t="${1%"${1##*[! ]}"}" word
+  [[ -n "${t}" ]] || return 0
+  case "${t}" in
+    *[\[\{,]) return 0 ;;
+  esac
+  if [[ "${t}" == "$1" ]]; then
+    [[ "${t}" != *: ]] || return 2
+    return 1
+  fi
+  case "${t}" in
+    *:) return 0 ;;
+    *[-?]) node_start "${t%?}"; return ;;
+  esac
+  word="${t##*[ \[\{,]}"
+  case "${word}" in
+    [\&\!]*) node_start "${t%"${word}"}" ;;
+    *) return 1 ;;
+  esac
+}
+
+# quotes <index>: refuses a quote that opens a value and stays open on its line,
+# and an escape in a double-quoted value, reading the line from the left; ` #`
+# outside a quoted value ends it.
 quotes() {
-  local rest="${lines[$1]}" pre c body
+  local seen="" rest="${lines[$1]}" pre c body at
   while :; do
     pre="${rest%%[\"\'#]*}"
     [[ "${pre}" != "${rest}" ]] || return 0
     c="${rest:${#pre}:1}"
+    seen+="${pre}"
     rest="${rest:${#pre}+1}"
-    case "${c}" in
-      '#') [[ "${pre}" != *' ' ]] || return 0 ;;
-      '"')
-        body="${rest%%[\"\\]*}"
-        [[ "${body}" != "${rest}" ]] || shape "$1" "\"${lines[$1]}\" leaves a double quote open on its line"
-        [[ "${rest:${#body}:1}" == '"' ]] ||
-          shape "$1" "\"${lines[$1]}\" holds an escape in a double-quoted value, which this check does not read"
-        rest="${rest:${#body}+1}"
-        ;;
-      *)
-        body="${rest%%\'*}"
-        [[ "${body}" != "${rest}" ]] || shape "$1" "\"${lines[$1]}\" leaves a single quote open on its line"
-        rest="${rest:${#body}+1}"
-        ;;
-    esac
+    if [[ "${c}" == '#' ]]; then
+      [[ -n "${seen}" && "${seen}" != *' ' ]] || return 0
+      seen+="${c}"
+      continue
+    fi
+    at=0
+    node_start "${seen}" || at=$?
+    [[ ${at} -ne 2 ]] ||
+      shape "$1" "\"${lines[$1]}\" puts a quote right after a colon, which YAML may read as plain or as a value"
+    if [[ ${at} -ne 0 ]]; then
+      seen+="${c}"
+      continue
+    fi
+    if [[ "${c}" == '"' ]]; then
+      body="${rest%%[\"\\]*}"
+      [[ "${body}" != "${rest}" ]] || shape "$1" "\"${lines[$1]}\" leaves a double quote open on its line"
+      [[ "${rest:${#body}:1}" == '"' ]] ||
+        shape "$1" "\"${lines[$1]}\" holds an escape in a double-quoted value, which this check does not read"
+    else
+      body="${rest%%\'*}"
+      [[ "${body}" != "${rest}" ]] || shape "$1" "\"${lines[$1]}\" leaves a single quote open on its line"
+    fi
+    seen+="${c}${body}${c}"
+    rest="${rest:${#body}+1}"
   done
 }
 
