@@ -183,10 +183,11 @@ func (p *Pipeline) expiredHolds(now time.Time) []*heldRequest {
 }
 
 // sweptCode gives h's approval up in the ledger and returns the code its close
-// names: APPROVAL_NOT_RESUMED for one the ledger answers spent, as a
-// reconciliation closes a spent mark, and APPROVAL_EXPIRED otherwise. A
-// spender that then loses the take runs nothing, and one that had taken an
-// expired hold would be blocked by the lapse before the hand-out.
+// blocks with: APPROVAL_NOT_RESUMED for one the ledger answers spent, as a
+// restart blocks a spent mark, though the outcome event stays the plane's own
+// approval, expired; APPROVAL_EXPIRED otherwise. A spender that then loses the
+// take runs nothing; one that took the hold first is judged by the lapse at
+// its own clock.
 func (p *Pipeline) sweptCode(ctx context.Context, h *heldRequest, now time.Time) string {
 	res, err := p.cfg.Ledger.Settle(ctx, h.binding, h.approval.GetRequestId(), h.approval.GetApprovalId(), now)
 	if errors.Is(err, ErrApprovalConsumed) && res == ResolutionConsumed {

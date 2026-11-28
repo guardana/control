@@ -345,8 +345,9 @@ func TestAnExpiryIsNotClosedOverALedgerThatCannotGiveItUp(t *testing.T) {
 
 // TestAnApprovalSpentElsewhereIsNotClosedAsExpired: the ledger marks the held
 // approval spent and the store now hands it back expired. The spent mark is
-// proof of an execution, so the retry is ALREADY_USED and the held trail is
-// left to the call that spent it, never closed as expired.
+// proof of an execution, so the retry is ALREADY_USED and closes nothing; the
+// held trail stays held until the plane's clock passes the expiry, when the
+// sweep closes it APPROVAL_NOT_RESUMED.
 func TestAnApprovalSpentElsewhereIsNotClosedAsExpired(t *testing.T) {
 	f := newFakeStore()
 	ledger := &fakeLedger{}
