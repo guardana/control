@@ -218,26 +218,20 @@ func archiveRecords(top *os.Root) (*os.Root, error) {
 	if err == nil {
 		records, err = top.OpenRoot(RecordsDir)
 	}
-	return records, errors.Join(err, top.Close())
+	if err = errors.Join(err, top.Close()); err != nil && records != nil {
+		return nil, errors.Join(err, records.Close())
+	}
+	return records, err
 }
 
-// outside refuses an archive path that reaches the layout's top directory
-// or anything under it, spelled in any way: an unsigned directory, or the
-// directory holding records/ and state/.
+// outside refuses an archive path that reaches the layout or anything under
+// it, spelled in any way.
 func (d *dir) outside(path string) error {
-	name := d.name
-	var top fs.FileInfo
-	var err error
-	if d.role == roleRecords {
-		name = filepath.Dir(d.name)
-		top, err = os.Stat(d.name + string(os.PathSeparator) + "..")
-	} else {
-		top, err = d.root.Stat(".")
-	}
+	name, layout, err := d.layout()
 	if err != nil {
 		return fmt.Errorf("%w: the runs directory: %w", ErrArchive, err)
 	}
-	switch under, err := beneath(path, top); {
+	switch under, err := beneath(path, layout); {
 	case err != nil:
 		return fmt.Errorf("%w: %q: %w", ErrArchive, clip(path), err)
 	case under:
@@ -248,15 +242,40 @@ func (d *dir) outside(path string) error {
 	return nil
 }
 
+// layout is the name of the layout's top directory and every directory of
+// the layout: an unsigned directory, or a signed layout's directory, its
+// records/ and its state/ where one stands. A mount of records/ or state/
+// elsewhere leads by ".." away from the layout, so each is named apart.
+func (d *dir) layout() (string, []fs.FileInfo, error) {
+	here, err := d.root.Stat(".")
+	if err != nil || d.role != roleRecords {
+		return d.name, []fs.FileInfo{here}, err
+	}
+	up := d.name + string(os.PathSeparator) + ".."
+	top, err := os.Stat(up)
+	if err != nil {
+		return "", nil, err
+	}
+	dirs := []fs.FileInfo{top, here}
+	switch state, err := os.Stat(up + string(os.PathSeparator) + StateDir); {
+	case err == nil:
+		dirs = append(dirs, state)
+	case !errors.Is(err, fs.ErrNotExist):
+		return "", nil, err
+	}
+	return filepath.Dir(d.name), dirs, nil
+}
+
 // beneath reports whether path, or where it does not exist the nearest
-// directory above it as written that does, is top or under it. It walks up
-// by "..", which the kernel resolves past every link and mount, comparing
-// each directory with top by identity, until the file system's root, which
-// is its own parent; the path the walk grows ends it at the kernel's bound.
-func beneath(path string, top fs.FileInfo) (bool, error) {
+// directory above it as written that does, is one of layout or under one.
+// It walks up by "..", which the kernel resolves past every link, comparing
+// each directory with layout by identity, until the file system's root,
+// which is its own parent; the path the walk grows ends it at the kernel's
+// bound.
+func beneath(path string, layout []fs.FileInfo) (bool, error) {
 	at, info, err := nearest(path)
 	for err == nil {
-		if os.SameFile(info, top) {
+		if slices.ContainsFunc(layout, func(l fs.FileInfo) bool { return os.SameFile(info, l) }) {
 			return true, nil
 		}
 		up := at + string(os.PathSeparator) + ".."

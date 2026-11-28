@@ -5,10 +5,12 @@ package runs_test
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -111,6 +113,10 @@ func TestASignedPruneRefusesAnArchiveUnderTheLayout(t *testing.T) {
 			t.Errorf("%s: Prune = %v, want ErrArchive saying %s", name, err, want)
 		}
 	}
+	long := longestPath(t, filepath.Join(dir, "state"))
+	if _, err := a.Prune(t.Context(), runs.PruneRequest{ExpiredBefore: cut, Archive: long, Now: cut}); !errors.Is(err, runs.ErrArchive) {
+		t.Errorf("an archive in state/ at the kernel's path bound: Prune = %v, want ErrArchive", err)
+	}
 	if names := namesIn(t, filepath.Join(dir, "state")); len(names) != 0 {
 		t.Errorf("state/ holds %v after the refusals, want nothing", names)
 	}
@@ -118,4 +124,54 @@ func TestASignedPruneRefusesAnArchiveUnderTheLayout(t *testing.T) {
 		t.Errorf("a refused prune removed the record: %v", err)
 	}
 	signedPlane(t, dir, alicesJudge)
+}
+
+// TestAnArchiveWhosePlaceCannotBeJudgedIsRefused: a path the kernel makes
+// a directory at, but whose walk up passes the kernel's path bound, is
+// refused and not made, wherever it is.
+func TestAnArchiveWhosePlaceCannotBeJudgedIsRefused(t *testing.T) {
+	dir, a := newSigned(t)
+	rec, _ := openSignedRoot(t, a, "alice")
+	long := longestPath(t, t.TempDir())
+	cut := opened.Add(2 * time.Hour)
+	if _, err := a.Prune(t.Context(), runs.PruneRequest{ExpiredBefore: cut, Archive: long, Now: cut}); !errors.Is(err, runs.ErrArchive) || !errors.Is(err, syscall.ENAMETOOLONG) {
+		t.Errorf("Prune = %v, want ErrArchive for a path too long to judge", err)
+	}
+	if _, err := os.Lstat(long); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the refused archive: %v, want it not made", err)
+	}
+	if _, err := os.Lstat(recordPath(dir, rec.ID)); err != nil {
+		t.Errorf("a refused prune removed the record: %v", err)
+	}
+}
+
+// longestPath is the longest path below dir, spelled dir[/]/./.../a, that
+// the kernel resolves, as the kernel answers: os.Stat says it does not exist
+// rather than that it is too long. Its last element is one byte, so the walk
+// up from its parent, by "/..", passes the bound at its first step.
+func longestPath(t *testing.T, dir string) string {
+	t.Helper()
+	spell := func(n int) string {
+		pad := (n - len(dir)) % 2
+		return dir + strings.Repeat("/", pad) + strings.Repeat("/.", (n-len(dir)-2-pad)/2) + "/a"
+	}
+	fits := func(n int) bool {
+		_, err := os.Stat(spell(n))
+		if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENAMETOOLONG) {
+			t.Fatalf("stat of a %d-byte path: %v", n, err)
+		}
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	lo, hi := len(dir)+2, 1<<16
+	if !fits(lo) || fits(hi) {
+		t.Fatalf("no path bound between %d and %d bytes", lo, hi)
+	}
+	for hi-lo > 1 {
+		if mid := (lo + hi) / 2; fits(mid) {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return spell(lo)
 }
