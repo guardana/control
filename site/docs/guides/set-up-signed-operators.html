@@ -266,8 +266,9 @@ then runs (<a href="/docs/concepts/approvals-and-the-held-call">approvals</a>). 
 first name holds a file other than this account's verified answer for this
 approval, key and decision, the command files under the next free label, from
 <code>-2</code> through <code>-16</code>. Stderr gives both names and the taken file's owner UID.
-A file whose name holds a byte outside ASCII holds every waiting call
-<code>INDETERMINATE</code>; <code>/healthz</code> counts it under <code>misnamed</code>, and inbox pruning
+A file whose name holds a byte outside ASCII keeps every waiting call from
+running on an approval; without a valid rejection the call stays
+<code>INDETERMINATE</code>. <code>/healthz</code> counts it under <code>misnamed</code>, and inbox pruning
 never removes it, so remove it by hand.</p>
 <h3 id="5-pause-a-tool">5. Pause a tool</h3>
 <p>As the operator, who owns <code>/srv/pause</code>, and <code>floor init</code> as the plane:</p>

@@ -155,18 +155,20 @@ operator from removing it, letting another approval run the call.</li>
 <ul>
 <li>
 <p>Answers failing authentication (including those signed by a key a newer
-roster no longer names) count under cause <code>unauthenticated</code>. A file the
-plane cannot hold to its name (another case, bad label, another approval's
-body) counts <code>misnamed</code> in the inbox, making the batch unjudged
-(<code>/healthz</code> and <code>pipeline_answers_refused_total{cause}</code> show
-<code>batch_unjudged</code>). Either way a valid rejection wins; without one the hold
-stands, the call is <code>INDETERMINATE</code>, and a reconciliation closes it
-<code>APPROVAL_STATE_UNKNOWN</code>. <code>approvals approve|reject --key</code> uses <code>-2</code>
-through <code>-16</code> unless a taken name holds this account's verified answer;
-stderr reports <code>&lt;taken&gt; is held by a file that is not this answer (owned by uid N)</code> and the filed name. Earlier, owning the file alone counted as
-&quot;filed earlier&quot;, so hard-linking an earlier answer under the rejection's
-name blocked it. Before, unauthenticated answers, including answers from
-revoked keys, were left out and the command refused a taken name.</p>
+roster no longer names) count under cause <code>unauthenticated</code>. Wrong case or
+bad labels count <code>misnamed</code> and another approval's body <code>other_approval</code>,
+making the batch unjudged (<code>/healthz</code> and
+<code>pipeline_answers_refused_total{cause}</code> show <code>batch_unjudged</code>). Either way
+a valid rejection wins; without one the hold stands, the call is
+<code>INDETERMINATE</code>, and a reconciliation closes it <code>APPROVAL_STATE_UNKNOWN</code>.
+<code>approvals approve|reject --key</code> uses <code>-2</code> through <code>-16</code> unless the
+directory lists the exact name holding this account's verified answer,
+skipping case-folded links; stderr reports <code>&lt;taken&gt; is held by a file that is not this answer (owned by uid N)</code> and the filed name. Earlier, owning
+the file at the name alone counted as &quot;filed earlier&quot;, so another account
+could hard-link any file this account owns under the rejection's name and
+keep the rejection from being filed. Before, unauthenticated answers,
+including answers from revoked keys, were left out and the command refused
+a taken name.</p>
 </li>
 <li>
 <p>The guides &quot;Connect an existing MCP setup&quot;, &quot;Supervise and stop a run&quot; and

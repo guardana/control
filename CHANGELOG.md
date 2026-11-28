@@ -26,19 +26,21 @@ verify one.
 ### Changed
 
 - Answers failing authentication (including those signed by a key a newer
-  roster no longer names) count under cause `unauthenticated`. A file the
-  plane cannot hold to its name (another case, bad label, another approval's
-  body) counts `misnamed` in the inbox, making the batch unjudged
-  (`/healthz` and `pipeline_answers_refused_total{cause}` show
-  `batch_unjudged`). Either way a valid rejection wins; without one the hold
-  stands, the call is `INDETERMINATE`, and a reconciliation closes it
-  `APPROVAL_STATE_UNKNOWN`. `approvals approve|reject --key` uses `-2`
-  through `-16` unless a taken name holds this account's verified answer;
-  stderr reports `<taken> is held by a file that is not this answer (owned
-  by uid N)` and the filed name. Earlier, owning the file alone counted as
-  "filed earlier", so hard-linking an earlier answer under the rejection's
-  name blocked it. Before, unauthenticated answers, including answers from
-  revoked keys, were left out and the command refused a taken name.
+  roster no longer names) count under cause `unauthenticated`. Wrong case or
+  bad labels count `misnamed` and another approval's body `other_approval`,
+  making the batch unjudged (`/healthz` and
+  `pipeline_answers_refused_total{cause}` show `batch_unjudged`). Either way
+  a valid rejection wins; without one the hold stands, the call is
+  `INDETERMINATE`, and a reconciliation closes it `APPROVAL_STATE_UNKNOWN`.
+  `approvals approve|reject --key` uses `-2` through `-16` unless the
+  directory lists the exact name holding this account's verified answer,
+  skipping case-folded links; stderr reports `<taken> is held by a file that
+  is not this answer (owned by uid N)` and the filed name. Earlier, owning
+  the file at the name alone counted as "filed earlier", so another account
+  could hard-link any file this account owns under the rejection's name and
+  keep the rejection from being filed. Before, unauthenticated answers,
+  including answers from revoked keys, were left out and the command refused
+  a taken name.
 
 - The guides "Connect an existing MCP setup", "Supervise and stop a run" and
   "Check a security-testing agent" and the example profiles

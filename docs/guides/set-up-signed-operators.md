@@ -139,8 +139,9 @@ then runs ([approvals](../concepts/approvals-and-the-held-call.md)). If the
 first name holds a file other than this account's verified answer for this
 approval, key and decision, the command files under the next free label, from
 `-2` through `-16`. Stderr gives both names and the taken file's owner UID.
-A file whose name holds a byte outside ASCII holds every waiting call
-`INDETERMINATE`; `/healthz` counts it under `misnamed`, and inbox pruning
+A file whose name holds a byte outside ASCII keeps every waiting call from
+running on an approval; without a valid rejection the call stays
+`INDETERMINATE`. `/healthz` counts it under `misnamed`, and inbox pruning
 never removes it, so remove it by hand.
 
 ### 5. Pause a tool

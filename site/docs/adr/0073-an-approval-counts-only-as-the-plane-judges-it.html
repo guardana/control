@@ -207,8 +207,8 @@ out and counted. A valid rejection in the batch wins. Without one, the hold
 stands, the call is <code>INDETERMINATE</code>, and a reconciliation closes it
 <code>APPROVAL_STATE_UNKNOWN</code>. Above 4096 inbox names or 16 answers for one
 approval the batch is unavailable even with a rejection. An inbox writer can
-hold a call <code>INDETERMINATE</code> despite a valid rejection, by truncating the
-batch, but cannot make one run.</p>
+hold a call <code>INDETERMINATE</code> despite a valid rejection, by taking all 16 names
+for the rejection or truncating the batch, but cannot make one run.</p>
 <p><strong><code>approvals.authority: memory | directory | signed</code> replaces
 <code>approvals.provider</code> and has no default.</strong> A configuration without it, or
 with the old key, is refused naming both. <code>directory</code> is what <code>provider: file</code> was. This amends ADR-0066 property 3 for this port: its kind is chosen

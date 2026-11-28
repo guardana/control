@@ -87,8 +87,8 @@ out and counted. A valid rejection in the batch wins. Without one, the hold
 stands, the call is `INDETERMINATE`, and a reconciliation closes it
 `APPROVAL_STATE_UNKNOWN`. Above 4096 inbox names or 16 answers for one
 approval the batch is unavailable even with a rejection. An inbox writer can
-hold a call `INDETERMINATE` despite a valid rejection, by truncating the
-batch, but cannot make one run.
+hold a call `INDETERMINATE` despite a valid rejection, by taking all 16 names
+for the rejection or truncating the batch, but cannot make one run.
 
 **`approvals.authority: memory | directory | signed` replaces
 `approvals.provider` and has no default.** A configuration without it, or
