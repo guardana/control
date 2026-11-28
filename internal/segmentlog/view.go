@@ -298,10 +298,11 @@ func (v *view) check(f *os.File, s Segment) (int64, error) {
 }
 
 // Holding asks whether a writer holds the log now, of the directory's lock
-// file and of the live file's, which a writer may lock too, since either can
-// be unlinked under it: held when either is held, free when each is free or
-// absent, and unknown when either cannot be asked or the directory at the
-// path is no longer the one inspected.
+// file and of the live file's, which a writer locks too, since either can be
+// unlinked under it: held when either is held. A writer makes the lock file
+// before the manifest, so a log with no lock file had it removed and is
+// unknown, as is one either lock of which cannot be asked, or whose directory
+// at the path is no longer the one inspected. Otherwise it is free.
 func (v *view) Holding() recordlog.Holding {
 	root, err := os.OpenRoot(v.cfg.Dir + string(os.PathSeparator) + ".")
 	if err != nil {
@@ -311,25 +312,26 @@ func (v *view) Holding() recordlog.Holding {
 	if dir, err := root.Stat("."); err != nil || v.dir == nil || !os.SameFile(dir, v.dir) {
 		return recordlog.HoldingUnknown
 	}
-	holding := recordlog.HoldingFree
-	for _, name := range []string{LockName, LiveName} {
-		switch heldAt(root, name) {
-		case recordlog.HoldingHeld:
-			holding = recordlog.HoldingHeld
-		case recordlog.HoldingFree:
-		default:
-			return recordlog.HoldingUnknown
-		}
+	lock := heldAt(root, LockName, recordlog.HoldingUnknown)
+	if lock == recordlog.HoldingHeld {
+		return lock
 	}
-	return holding
+	live := heldAt(root, LiveName, recordlog.HoldingFree)
+	switch {
+	case live == recordlog.HoldingHeld:
+		return live
+	case lock == recordlog.HoldingUnknown:
+		return lock
+	}
+	return live
 }
 
-// heldAt asks whether a writer holds the lock of the file at name in root:
-// free when there is no such file.
-func heldAt(root *os.Root, name string) recordlog.Holding {
+// heldAt asks whether a writer holds the lock of the file at name in root,
+// answering absent when there is no such file.
+func heldAt(root *os.Root, name string, absent recordlog.Holding) recordlog.Holding {
 	f, err := openRead(root, name)
 	if errors.Is(err, fs.ErrNotExist) {
-		return recordlog.HoldingFree
+		return absent
 	}
 	if err != nil {
 		return recordlog.HoldingUnknown

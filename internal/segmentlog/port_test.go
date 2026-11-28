@@ -111,8 +111,8 @@ func TestAReaderGivenABindingTakesOnlyItsOwn(t *testing.T) {
 }
 
 // TestAHoldingThatCannotBeAskedIsUnknown: a lock file that is no regular file
-// is a holding of unknown, never free; no lock file is free, and the lock of a
-// writer is held.
+// is a holding of unknown, never free, and so is no lock file, which a writer
+// makes before the manifest; the lock of a writer is held.
 func TestAHoldingThatCannotBeAskedIsUnknown(t *testing.T) {
 	cfg := config(logDir(t), 8, 64)
 	l := openLog(t, cfg)
@@ -131,8 +131,8 @@ func TestAHoldingThatCannotBeAskedIsUnknown(t *testing.T) {
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
 	}
-	if h := r.Holding(); h != recordlog.HoldingFree {
-		t.Errorf("with no lock file: %s, want free", h)
+	if h := r.Holding(); h != recordlog.HoldingUnknown {
+		t.Errorf("with no lock file: %s, want unknown", h)
 	}
 	if err := os.Mkdir(lock, 0o700); err != nil {
 		t.Fatal(err)
@@ -263,10 +263,11 @@ func TestAnEmptyLiveSegmentWithNoFileOpensEmpty(t *testing.T) {
 	}
 }
 
-// TestAWriterHoldsTheLogThroughEitherLock: a live file a writer locks, as
-// trailfile's does, reads as held with the directory's lock file unlinked; with
-// neither lock held it is free, and another directory put at the log's path
-// after the inspection is unknown.
+// TestAWriterHoldsTheLogThroughEitherLock: with no writer and the lock file
+// in place the log is free; a live file a writer locks, as trailfile's does,
+// reads as held with the directory's lock file unlinked, and unknown once it
+// is let go; another directory put at the log's path after the inspection is
+// unknown.
 func TestAWriterHoldsTheLogThroughEitherLock(t *testing.T) {
 	cfg := config(logDir(t), 8, 64)
 	l := openLog(t, cfg)
@@ -278,6 +279,7 @@ func TestAWriterHoldsTheLogThroughEitherLock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wantHolding(t, r, recordlog.HoldingFree, "with no writer")
 	live, err := os.OpenFile(filepath.Join(cfg.Dir, LiveName), os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -289,22 +291,46 @@ func TestAWriterHoldsTheLogThroughEitherLock(t *testing.T) {
 	if err := os.Remove(filepath.Join(cfg.Dir, LockName)); err != nil {
 		t.Fatal(err)
 	}
-	if h := r.Holding(); h != recordlog.HoldingHeld {
-		t.Errorf("with the lock file unlinked and the live file locked: %s, want held", h)
-	}
+	wantHolding(t, r, recordlog.HoldingHeld, "with the lock file unlinked and the live file locked")
 	if err := live.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if h := r.Holding(); h != recordlog.HoldingFree {
-		t.Errorf("with neither lock held: %s, want free", h)
-	}
+	wantHolding(t, r, recordlog.HoldingUnknown, "with the lock file unlinked and the live file let go")
 	if err := os.Rename(cfg.Dir, cfg.Dir+".moved"); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Mkdir(cfg.Dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if h := r.Holding(); h != recordlog.HoldingUnknown {
-		t.Errorf("with another directory at the log's path: %s, want unknown", h)
+	wantHolding(t, r, recordlog.HoldingUnknown, "with another directory at the log's path")
+}
+
+func wantHolding(t *testing.T, r interface{ Holding() recordlog.Holding }, want recordlog.Holding, when string) {
+	t.Helper()
+	if h := r.Holding(); h != want {
+		t.Errorf("%s: %s, want %s", when, h, want)
+	}
+}
+
+// TestAHeldDirectoryLockIsHeldWhateverTheLiveFile: a writer holding the
+// directory's lock holds the log, even while the live file cannot be asked, as
+// between a seal's rename and the next live file.
+func TestAHeldDirectoryLockIsHeldWhateverTheLiveFile(t *testing.T) {
+	cfg := config(logDir(t), 8, 64)
+	l := openLog(t, cfg)
+	mustAppend(t, l, "aaa")
+	r, err := Inspect(readConfig(cfg.Dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	livePath := filepath.Join(cfg.Dir, LiveName)
+	if err := os.Rename(livePath, livePath+".aside"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(LiveName+".aside", livePath); err != nil {
+		t.Fatal(err)
+	}
+	if h := r.Holding(); h != recordlog.HoldingHeld {
+		t.Errorf("with the writer open and a link at the live file's name: %s, want held", h)
 	}
 }
