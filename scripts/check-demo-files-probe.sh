@@ -15,7 +15,10 @@
 #            git's index while executable on disk; no archive with id demo,
 #            two of them, a demo archive with no files: or with no src; a
 #            files: entry that is a bare string, holds a dst, or is a flow
-#            list; a src with `**`; a configuration goreleaser reads first; no
+#            list; a src with `**`, with a bracket, negation or extended
+#            pattern bash would match and goreleaser would not, or with a `?`
+#            standing for a `/`; a demo archive whose format or format override
+#            is binary; each configuration goreleaser reads first; no
 #            configuration; no demo file at all
 set -euo pipefail
 
@@ -43,7 +46,7 @@ trap 'rm -rf "${tmp}"' EXIT
 while IFS= read -r name; do
   unset "${name}"
 done < <(git rev-parse --local-env-vars)
-unset GIT_TEMPLATE_DIR REPO_FILES_LIST REPO_FILES_LIST_ROOT
+unset GIT_TEMPLATE_DIR
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
 pristine="${tmp}/pristine"
@@ -59,6 +62,9 @@ while IFS= read -r rel; do
   cp "${root}/${rel}" "${pristine}/${rel}"
   [[ "${rel}" == *.go ]] || others=$((others + 1))
 done <<<"${listed}"
+# Listed first: in a gate-commit.sh export the root's files are the commit's
+# list, while the staged copies below must be walked as trees with no .git.
+unset REPO_FILES_LIST REPO_FILES_LIST_ROOT
 [[ ${others} -gt 0 ]] || die "found no file of ${demo} but Go sources to stage"
 [[ -f "${pristine}/${demo}/call.sh" ]] || die "${demo}/call.sh is not in the repository"
 chmod 0755 "${pristine}/${demo}/call.sh"
@@ -232,9 +238,37 @@ fresh
 replace "      - src: ${demo}/scenarios/*.json" "      - src: ${demo}/**/*.json"
 check "a src with **" fail "src ${demo}/**/*.json uses a pattern this check does not read"
 
+# Each of these matches a file of the demo in bash's [[ == ]] and none in
+# goreleaser's glob.
+for pattern in "scenarios/[^x]*.json" "*.@(md|yaml)" "[[:alpha:]]*.json"; do
+  fresh
+  add "${demo}/${pattern}" 0644
+  check "a src with ${pattern}" fail "src ${demo}/${pattern} holds"
+done
+
 fresh
-cp "${config}" "${case_dir}/.goreleaser.yml"
-check "a configuration goreleaser reads first" fail ".goreleaser.yml exists, and goreleaser reads it before .goreleaser.yaml"
+replace "      - src: ${demo}/scenarios/*.json" "      - src: ${demo}/scenarios?*.json"
+check "a ? that would cross a /" fail \
+  "${demo}/scenarios/allow.json is in the repository and no src of the demo archive matches it"
+
+fresh
+in_demo "    formats: [tar.gz]" "    formats: [binary]"
+check "a demo archive of format binary" fail "the demo archive's format is binary (\"formats: [binary]\"), which packs no files:"
+
+fresh
+in_demo "    formats: [tar.gz]" "    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [binary]"
+check "a demo archive with a binary override" fail \
+  "the demo archive's format is binary (\"formats: [binary]\"), which packs no files:"
+
+for earlier in .config/goreleaser.yml .config/goreleaser.yaml .goreleaser.yml; do
+  fresh
+  mkdir -p "$(dirname "${case_dir}/${earlier}")"
+  cp "${config}" "${case_dir}/${earlier}"
+  check "${earlier} beside the configuration" fail "${earlier} exists, and goreleaser reads it before .goreleaser.yaml"
+done
 
 fresh
 rm "${config}"

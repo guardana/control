@@ -5,15 +5,17 @@
 # holds, Go sources aside, is matched by a src there, every src under the demo
 # matches at least one such file, and the demo's call.sh is given mode 0755
 # there and is executable in git (on disk in a tree with no .git). A src is
-# matched as goreleaser globs it: one path component at a time, so `*` never
-# crosses a `/`. scripts/check-demo-archive.sh proves the same of a built
+# matched as goreleaser globs it: one path component at a time, so neither `*`
+# nor `?` crosses a `/`; every other glob character is refused, since bash and
+# goreleaser read brackets, negation and extended patterns differently. scripts/check-demo-archive.sh proves the same of a built
 # archive, which only a release snapshot makes; this check runs on every pull
 # request.
 #
 # It reads the configuration in the one shape it knows (a block list of
 # archives, each a mapping; a block list of files, each a src with an optional
 # info whose mode is a plain value) and refuses anything else, naming the line,
-# rather than pass over a configuration it did not read.
+# rather than pass over a configuration it did not read. A demo archive whose
+# format is binary or none packs no files:, so that is refused too.
 set -euo pipefail
 
 _DEMO_FILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -162,6 +164,10 @@ files_at=-1
 in_files=0
 item=-1
 in_info=0
+in_format=0
+# Only * and ? mean the same to bash and to goreleaser's glob.
+refused_glob="[](){}|@+!^\\"
+no_archive_re='(^|[^A-Za-z0-9_.-])(binary|none)([^A-Za-z0-9_.-]|$)'
 mode_re='[{,][[:space:]]*mode:[[:space:]]*([^,}[:space:]]+)[[:space:]]*[,}]'
 for ((i = demo_start; i < demo_end; i++)); do
   skip "${i}" && continue
@@ -170,6 +176,13 @@ for ((i = demo_start; i < demo_end; i++)); do
     [[ "${text}" != -* ]] || shape "${i}" "the demo archive holds \"${text}\", a list at its own keys' indentation"
     keyval "${i}" "${text}"
     in_files=0
+    in_format=0
+    case "${key}" in format | formats | format_overrides) in_format=1 ;; esac
+  fi
+  if [[ ${in_format} -eq 1 && "${text}" =~ ${no_archive_re} ]]; then
+    shape "${i}" "the demo archive's format is ${BASH_REMATCH[2]} (\"${text}\"), which packs no files:"
+  fi
+  if [[ ${ind} -eq 4 ]]; then
     [[ "${key}" == files ]] || continue
     [[ ${files_at} -lt 0 ]] || shape "${i}" "the demo archive has a second files:"
     [[ -z "${val}" ]] || shape "${i}" "the demo archive's files: holds \"${val}\" on its own line, not a block list"
@@ -198,9 +211,12 @@ for ((i = demo_start; i < demo_end; i++)); do
       src)
         [[ -z "${srcs[item]}" ]] || shape "${i}" "an entry of the demo archive's files: has a second src"
         scalar "${i}" "${val}"
-        case "${plain}" in
-          /* | *\*\** | *[{}\\]*) shape "${i}" "src ${plain} uses a pattern this check does not read" ;;
-        esac
+        [[ "${plain}" != /* && "${plain}" != *'**'* ]] ||
+          shape "${i}" "src ${plain} uses a pattern this check does not read"
+        for ((c = 0; c < ${#refused_glob}; c++)); do
+          [[ "${plain}" != *"${refused_glob:c:1}"* ]] ||
+            shape "${i}" "src ${plain} holds ${refused_glob:c:1}, which this check does not read as goreleaser does"
+        done
         srcs[item]="${plain}"
         ;;
       info)
