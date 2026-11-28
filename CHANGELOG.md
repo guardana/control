@@ -11,6 +11,17 @@ verify one.
 
 ## [Unreleased]
 
+### Fixed
+
+- `runs prune` puts a signed runs directory's marker and pruned records in
+  the archive's only directory, `records/`, so `runs list` reads the archive
+  as a runs directory. It refuses an archive path at or under the runs
+  directory, including `records/` and `state/`, through any link or mount,
+  and a path whose place cannot be judged, creating or removing nothing.
+  Before, a signed archive held records at its top, so no command read it
+  as a runs directory, and an archive under `state/` was made, after which
+  the plane refused to start.
+
 ## [0.19.1] - 2026-11-27
 
 Upgrading from 0.18 changes requirements across several tools, and more under
