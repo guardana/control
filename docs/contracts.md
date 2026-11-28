@@ -1189,9 +1189,12 @@ when it was opened, and holds no lock. The bytes after the last newline are a
 line a collector is still writing while one holds the file: the trailer counts
 them, `writer_held` is `true`, and the next export reads them once they end.
 Whether a writer holds the file is asked only when such bytes exist; for a
-directory of segments it is asked of both `segments.lock` and the live
-segment's lock: it is held when either is held, and when the answer is unknown
-the export is refused. When none holds it they are a `partial_tail` gap. A gap
+directory of segments the export asks the directory's lock, `segments.lock`
+and the live segment's lock in order. Any held lock answers held. The
+export is refused if the path no longer names that directory or its lock
+cannot be asked. With none held, all locks must answer free, counting a
+missing live segment as free, or the export is refused.
+When none holds it they are a `partial_tail` gap. A gap
 takes a record like any other, so an export whose limit leaves no room for it
 ends with `end_reached` false and the next export writes it. A reader refuses
 an export whose trailer counts such bytes with `end_reached` true,

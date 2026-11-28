@@ -25,11 +25,14 @@ verify one.
   `kind=segments max_line_bytes=786432 segment_bytes=unknown max_bytes=unknown budget_refusals=unknown`.
   The byte bounds and budget refusal count are local to `collect`.
 - For a directory of segments, `trail <dir>`, `writer_held` in
-  `trail export <dir>`, and `trail segments <dir>` ask `segments.lock` and
-  the live segment's lock whether a writer holds the log: held when either
-  is held. If either cannot be asked, `segments.lock` is missing, or the
-  path no longer names that directory, `trail segments` exits 1 with
+  `trail export <dir>`, and `trail segments <dir>` ask the directory's own
+  lock, `segments.lock` and the live segment's lock in order. Any held lock
+  answers held; a lock that cannot be asked beside one that is held answers
+  held. If the path no longer names that directory or its lock cannot be
+  asked, or, with none held, `segments.lock` is missing or either file's
+  lock cannot be asked, `trail segments` exits 1 with
   `trail segments: recordlog: whether a writer holds the log is unknown`.
+  A missing live segment counts as free when the locks are free.
   `trail` and `trail export` refuse the same way if the live segment ends in
   a partial line.
 - `collect`, `trail`, `trail export`, `trail segments` and `prune` use
@@ -62,6 +65,20 @@ verify one.
   `plane.yaml` as possibly sent by another local account.
 
 ### Fixed
+
+- A writer of a directory of segments now holds an exclusive lock on the
+  log directory itself, so a second writer (`prune` beside a running
+  `collect`) is refused with
+  `segmentlog: the directory is held by another writer` even with
+  `segments.lock` unlinked or replaced and no live segment. Before, such a
+  `prune` could open beside the collector, and the collector's next seal
+  left a log that refused to open with
+  `segment-00000001.jsonl is named sealed and is not there`. The log also
+  refuses a live segment its opener did not lock
+  (`segmentlog: the live file was opened and not locked`).
+  Stop every `collect` and `prune` of an earlier version before running
+  this one on the same directory, because while an earlier writer runs
+  there, one writer per log rests on `segments.lock` alone, as before.
 
 - `guardana-gateway doctor` now fails its `upstreams` check, in every mode
   (`OBSERVE` included), when a tool name is listed more than once, within or
