@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -132,13 +133,29 @@ func fileInInbox(dir string, a approvals.Answer, raw []byte, pub ed25519.PublicK
 			return next, taken, nil
 		case !errors.Is(fileErr, approvals.ErrAnswerFiled):
 			return "", "", fileErr
-		case ownedHere(filepath.Join(dir, next)) && filedEarlier(in, next, a, pub):
+		case ownedHere(filepath.Join(dir, next)) && filedEarlier(in, next, a, pub) && listedExactly(dir, next):
 			return "", "", fmt.Errorf("%w: %s is this account's own, filed earlier", approvals.ErrAnswerFiled, next)
 		case taken == "":
 			taken = next
 		}
 	}
 	return "", "", fmt.Errorf("%w: every name this answer may take is held, and %s is %s", approvals.ErrAnswerFiled, taken, ownerText(filepath.Join(dir, taken)))
+}
+
+// listedExactly reports whether dir lists an entry spelled exactly name. A
+// volume that folds case or normalizes names opens name through another
+// spelling, which the plane counts as misnamed, not as name.
+func listedExactly(dir, name string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if e.Name() == name {
+			return true
+		}
+	}
+	return false
 }
 
 // filedEarlier reports whether the file at name in in is a's answer filed

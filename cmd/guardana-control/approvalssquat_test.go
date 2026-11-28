@@ -335,3 +335,36 @@ func TestThisAnswerFiledEarlierIsRefusedHoweverItCameThere(t *testing.T) {
 		})
 	}
 }
+
+// TestARejectionLinkedUnderAnotherSpellingIsStillFiled: this key's rejection
+// of this approval, linked under the rejection's name in another letter case,
+// is a name the plane counts as misnamed. On a volume that folds case the
+// command opens it through the rejection's own name, so it may refuse as filed
+// earlier only if the plane's batch then holds this rejection; on any volume
+// the batch must hold it once the command is done.
+func TestARejectionLinkedUnderAnotherSpellingIsStillFiled(t *testing.T) {
+	for name, spelling := range map[string]func(s squatSetup) string{
+		"the approval id in lower case": func(s squatSetup) string {
+			return strings.ToLower(waitingID) + "." + keyLabel(s.pub) + "-reject.answer"
+		},
+		"the label in upper case": func(s squatSetup) string {
+			return waitingID + "." + strings.ToUpper(keyLabel(s.pub)) + "-REJECT.answer"
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSquatSetup(t)
+			path, _ := rejectedElsewhere(t, s.dir, s.keyFile, waitingID)
+			link(t, path, filepath.Join(s.box, spelling(s)))
+			code, _, stderr := invoke(t, "approvals", "reject", "--key", s.keyFile, "--inbox", s.box, "--reason", "no", s.dir, waitingID)
+			in, err := inbox.OpenInbox(s.box)
+			failOn(t, err)
+			defer func() { _ = in.Close() }()
+			batch, err := in.Read(context.Background(), waitingID)
+			failOn(t, err)
+			if code != exitOK || len(batch.Envelopes) == 0 {
+				t.Errorf("exit %d, stderr %q; the plane's batch holds %d envelope(s): want the rejection filed where the plane reads it",
+					code, stderr, len(batch.Envelopes))
+			}
+		})
+	}
+}
