@@ -262,3 +262,49 @@ func TestAnEmptyLiveSegmentWithNoFileOpensEmpty(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// TestAWriterHoldsTheLogThroughEitherLock: a live file a writer locks, as
+// trailfile's does, reads as held with the directory's lock file unlinked; with
+// neither lock held it is free, and another directory put at the log's path
+// after the inspection is unknown.
+func TestAWriterHoldsTheLogThroughEitherLock(t *testing.T) {
+	cfg := config(logDir(t), 8, 64)
+	l := openLog(t, cfg)
+	mustAppend(t, l, "aaa")
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Inspect(readConfig(cfg.Dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := os.OpenFile(filepath.Join(cfg.Dir, LiveName), os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = live.Close() }()
+	if err := Lock(live); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(cfg.Dir, LockName)); err != nil {
+		t.Fatal(err)
+	}
+	if h := r.Holding(); h != recordlog.HoldingHeld {
+		t.Errorf("with the lock file unlinked and the live file locked: %s, want held", h)
+	}
+	if err := live.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if h := r.Holding(); h != recordlog.HoldingFree {
+		t.Errorf("with neither lock held: %s, want free", h)
+	}
+	if err := os.Rename(cfg.Dir, cfg.Dir+".moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(cfg.Dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if h := r.Holding(); h != recordlog.HoldingUnknown {
+		t.Errorf("with another directory at the log's path: %s, want unknown", h)
+	}
+}

@@ -16,6 +16,7 @@ import (
 // seal or prune while a view is held; Open notices a segment that moved.
 type view struct {
 	cfg     settings
+	dir     os.FileInfo
 	tenant  string
 	project string
 	dropped int
@@ -42,10 +43,15 @@ func inspect(cfg settings) (*view, error) {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
+	dir, err := root.Stat(".")
+	if err != nil {
+		return nil, err
+	}
 	v, err := readView(root, cfg)
 	if err != nil {
 		return nil, err
 	}
+	v.dir = dir
 	inspected()
 	f, err := openRead(root, LiveName)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -291,16 +297,37 @@ func (v *view) check(f *os.File, s Segment) (int64, error) {
 	return info.Size(), nil
 }
 
-// Holding asks whether a writer holds the log's directory now: free when it
-// has no lock file, unknown when the directory or the lock file cannot be
-// opened or asked.
+// Holding asks whether a writer holds the log now, of the directory's lock
+// file and of the live file's, which a writer may lock too, since either can
+// be unlinked under it: held when either is held, free when each is free or
+// absent, and unknown when either cannot be asked or the directory at the
+// path is no longer the one inspected.
 func (v *view) Holding() recordlog.Holding {
 	root, err := os.OpenRoot(v.cfg.Dir + string(os.PathSeparator) + ".")
 	if err != nil {
 		return recordlog.HoldingUnknown
 	}
 	defer func() { _ = root.Close() }()
-	f, err := openRead(root, LockName)
+	if dir, err := root.Stat("."); err != nil || v.dir == nil || !os.SameFile(dir, v.dir) {
+		return recordlog.HoldingUnknown
+	}
+	holding := recordlog.HoldingFree
+	for _, name := range []string{LockName, LiveName} {
+		switch heldAt(root, name) {
+		case recordlog.HoldingHeld:
+			holding = recordlog.HoldingHeld
+		case recordlog.HoldingFree:
+		default:
+			return recordlog.HoldingUnknown
+		}
+	}
+	return holding
+}
+
+// heldAt asks whether a writer holds the lock of the file at name in root:
+// free when there is no such file.
+func heldAt(root *os.Root, name string) recordlog.Holding {
+	f, err := openRead(root, name)
 	if errors.Is(err, fs.ErrNotExist) {
 		return recordlog.HoldingFree
 	}
