@@ -288,7 +288,7 @@ func TestReadDirReadsOneFormOfLog(t *testing.T) {
 
 // TestASecondWriterIsRefusedWithTheDirectoryLockGone: the live segment's own
 // lock refuses a second writer after segments.lock was unlinked under the
-// first, and a reader finds the log held.
+// first.
 func TestASecondWriterIsRefusedWithTheDirectoryLockGone(t *testing.T) {
 	dir := logDir(t)
 	l := openLog(t, dir)
@@ -297,6 +297,16 @@ func TestASecondWriterIsRefusedWithTheDirectoryLockGone(t *testing.T) {
 	if second, err := Open(cfg(dir)); !errors.Is(err, ErrLocked) || second != nil {
 		t.Errorf("a second open with the directory lock gone = %v, %v; want ErrLocked", second, err)
 	}
+}
+
+// TestAReaderFindsTheLogHeldWithTheDirectoryLockGone: with segments.lock
+// unlinked under a writer, a reader asks the live segment's lock and finds
+// the log held.
+func TestAReaderFindsTheLogHeldWithTheDirectoryLockGone(t *testing.T) {
+	dir := logDir(t)
+	l := openLog(t, dir)
+	write(t, l, report("2026-10-04T10:05:00Z"))
+	mustDo(t, os.Remove(filepath.Join(dir, segmentlog.LockName)))
 	v, err := segmentlog.Inspect(recordConfig(dir))
 	mustDo(t, err)
 	if held, err := v.Holding().Held(); err != nil || !held {
