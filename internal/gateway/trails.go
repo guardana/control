@@ -148,17 +148,17 @@ func (p *Pipeline) release(requestID string) {
 // sweep closes the trails of holds that expired at now and frees their request
 // ids, at most maxSweep of them. Each approval is given up in the ledger
 // before its hold is taken, by the compare-and-swap a spend makes, so a spend
-// that lands after the close finds it given up; one the ledger answers spent
-// is left to the call that spent it, whose take comes next. A ledger that
-// cannot answer leaves the expiry to the plane's clock, and the hold closes
-// with no mark. A hold is taken under the lock, so of two sweeps one closes
-// it, and its id stays reserved until its records are written.
+// that lands after the close finds it given up. A ledger that cannot answer
+// leaves the expiry to the plane's clock, and the hold closes with no mark. A
+// hold is taken under the lock, so of two sweeps one closes it, and its id
+// stays reserved until its records are written.
 func (p *Pipeline) sweep(ctx context.Context, now time.Time) {
 	for _, h := range p.expiredHolds(now) {
-		if p.leftToSpender(ctx, h, now) || !p.takeHold(h) {
+		code := p.sweptCode(ctx, h, now)
+		if !p.takeHold(h) {
 			continue
 		}
-		if p.closeExpired(ctx, h, now) {
+		if p.closeExpired(ctx, h, now, code) {
 			p.release(h.ids.RequestID)
 		} else {
 			p.counts.leftOpen()
@@ -166,8 +166,7 @@ func (p *Pipeline) sweep(ctx context.Context, now time.Time) {
 	}
 }
 
-// expiredHolds returns at most maxSweep holds expired at now, leaving out
-// those already left to their spender.
+// expiredHolds returns at most maxSweep holds expired at now.
 func (p *Pipeline) expiredHolds(now time.Time) []*heldRequest {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -176,38 +175,35 @@ func (p *Pipeline) expiredHolds(now time.Time) []*heldRequest {
 		if len(expired) == maxSweep {
 			break
 		}
-		if t.held != nil && !t.spent && !now.Before(t.held.expires) {
+		if t.held != nil && !now.Before(t.held.expires) {
 			expired = append(expired, t.held)
 		}
 	}
 	return expired
 }
 
-// leftToSpender gives h's approval up in the ledger and reports whether the
-// ledger answered it spent. That hold is then the spender's to take, and is
-// marked so that later sweeps neither ask again nor close it.
-func (p *Pipeline) leftToSpender(ctx context.Context, h *heldRequest, now time.Time) bool {
+// sweptCode gives h's approval up in the ledger and returns the code its close
+// names: APPROVAL_NOT_RESUMED for one the ledger answers spent, as a
+// reconciliation closes a spent mark, and APPROVAL_EXPIRED otherwise. A
+// spender that then loses the take runs nothing, and one that had taken an
+// expired hold would be blocked by the lapse before the hand-out.
+func (p *Pipeline) sweptCode(ctx context.Context, h *heldRequest, now time.Time) string {
 	res, err := p.cfg.Ledger.Settle(ctx, h.binding, h.approval.GetRequestId(), h.approval.GetApprovalId(), now)
-	if !errors.Is(err, ErrApprovalConsumed) || res != ResolutionConsumed {
-		return false
+	if errors.Is(err, ErrApprovalConsumed) && res == ResolutionConsumed {
+		return codeApprovalNotResumed
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if t, open := p.trails[h.ids.RequestID]; open && t.held == h {
-		t.spent = true
-		p.trails[h.ids.RequestID] = t
-	}
-	return true
+	return codeApprovalExpired
 }
 
-// closeExpired ends the trail of a hold nobody answered: APPROVAL_EXPIRED,
-// then the plane's ACTION_BLOCKED about the held request, since the chain lets
-// nothing else follow a request for approval. It reports whether both were
-// written; a trail that could not be closed keeps its request id reserved,
-// rather than letting a later call write a second trail into it. The journal
-// entry leaves held before the first append and is forgotten after the last,
-// so no plane ever closes this trail twice.
-func (p *Pipeline) closeExpired(ctx context.Context, h *heldRequest, now time.Time) bool {
+// closeExpired ends the trail of an expired hold: APPROVAL_EXPIRED with the
+// plane's own approval, then the plane's ACTION_BLOCKED about the held
+// request, DENY naming code, since the chain lets nothing else follow a
+// request for approval. It reports whether both were written; a trail that
+// could not be closed keeps its request id reserved, rather than letting a
+// later call write a second trail into it. The journal entry leaves held
+// before the first append and is forgotten after the last, so no plane ever
+// closes this trail twice.
+func (p *Pipeline) closeExpired(ctx context.Context, h *heldRequest, now time.Time, code string) bool {
 	if !p.journalMark(ctx, h.ids.RequestID, HoldClosing) {
 		return false
 	}
@@ -223,10 +219,10 @@ func (p *Pipeline) closeExpired(ctx context.Context, h *heldRequest, now time.Ti
 	if !p.append(ctx, trail.ApprovalExpired(expired)) {
 		return false
 	}
-	if !p.append(ctx, trail.Blocked(p.mint(h.decision, now, verdictDeny, codeApprovalExpired))) {
+	if !p.append(ctx, trail.Blocked(p.mint(h.decision, now, verdictDeny, code))) {
 		return false
 	}
-	p.counts.blocked(codeApprovalExpired)
+	p.counts.blocked(code)
 	p.journalForget(ctx, h.ids.RequestID)
 	return true
 }

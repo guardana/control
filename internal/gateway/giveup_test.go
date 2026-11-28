@@ -8,6 +8,7 @@ import (
 	"time"
 
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
+	"github.com/guardana/control/internal/approvals"
 	"github.com/guardana/control/internal/core"
 	"github.com/guardana/control/internal/gateway"
 )
@@ -153,27 +154,55 @@ func TestTheSweepGivesAnExpiredHoldUpBeforeItTakesIt(t *testing.T) {
 	expectToldToWait(t, r.admit(retry(t, "req-next"), refundArgs()), a)
 }
 
-// TestTheSweepLeavesASpentHoldToItsSpender: the sweep reaches an expired hold
-// whose approval a retry has spent and not yet taken. The ledger answers the
-// give-up spent, so the sweep leaves the hold: the spender takes it, records
-// the approval and is blocked by the expiry before anything is handed out,
-// and the next identical call is told the approval was used, which the trail
-// now says too.
-func TestTheSweepLeavesASpentHoldToItsSpender(t *testing.T) {
-	r := lapsing(t)
-	var once sync.Once
-	r.ledger.mu.Lock()
-	r.ledger.afterSpend = func() {
-		once.Do(func() {
+// TestTheSweepClosesASpentExpiredHoldNotResumed: the sweep reaches an
+// expired hold whose approval a retry spent. Between the spend and the
+// retry's take, the ledger answers the sweep's give-up spent, and the sweep
+// closes the hold DENY APPROVAL_NOT_RESUMED from that mark, as a restart
+// does: the spender loses the take and is blocked on its own trail with
+// nothing run. After the take the sweep finds no hold, and the spender is
+// blocked by the expiry before anything is handed out.
+func TestTheSweepClosesASpentExpiredHoldNotResumed(t *testing.T) {
+	t.Run("between the spend and the take", func(t *testing.T) {
+		r := lapsing(t)
+		var once sync.Once
+		r.ledger.mu.Lock()
+		r.ledger.afterSpend = func() {
+			once.Do(func() {
+				r.clock.set(base().Add(lapseTTL))
+				sweepBy(r.harness, "req-read")
+			})
+		}
+		r.ledger.mu.Unlock()
+		d := r.admit(retry(t, "req-2"), refundArgs())
+
+		expectBlock(t, d, verdictIndeterminate, codeEvidenceUnavailable, gateway.PDPType)
+		if got := d.Decision.GetRequestId(); got != "req-2" {
+			t.Errorf("the spender is answered under request %q, want req-2", got)
+		}
+		expectKinds(t, kindsOf(r.trailOf("req-2")), []controlv1.EventKind{kindProposed, kindDecided, kindBlocked})
+		expectClosedLostHold(t, r.harness, kindApprovalExpired, verdictDeny, codeApprovalNotResumed)
+		marks, err := r.ledger.MemoryLedger.Lookup(ctx(), r.ledger.spentUnder(), base())
+		if err != nil || marks["req-1"] != gateway.ResolutionConsumed {
+			t.Errorf("the ledger marks %v, %v; want req-1 spent, as the trail now says", marks, err)
+		}
+		if s := r.p.Stats(); s.Executed != 0 || s.Held != 0 || s.HeldTrailsLeftOpen != 0 || s.Blocks[codeApprovalNotResumed] != 1 || s.Blocks[codeApprovalExpired] != 0 {
+			t.Errorf("Stats = %+v; want nothing run or held and the sweep's close the one APPROVAL_NOT_RESUMED", s)
+		}
+		if spends, settles := r.ledger.asked(); spends != 1 || settles != 1 {
+			t.Errorf("the plane asked the ledger for %d spend(s) and %d give-up(s); want the spender's one and the sweep's one", spends, settles)
+		}
+	})
+	t.Run("after the take", func(t *testing.T) {
+		r := lapsing(t)
+		r.journal.onResuming = func() {
 			r.clock.set(base().Add(lapseTTL))
 			sweepBy(r.harness, "req-read")
-		})
-	}
-	r.ledger.mu.Unlock()
-	expectLapsed(t, r, r.admit(retry(t, "req-2"), refundArgs()))
-	if _, settles := r.ledger.asked(); settles != 1 {
-		t.Errorf("the ledger was asked for %d give-up(s); want the sweep's one", settles)
-	}
+		}
+		expectLapsed(t, r, r.admit(retry(t, "req-2"), refundArgs()))
+		if _, settles := r.ledger.asked(); settles != 0 {
+			t.Errorf("the ledger was asked for %d give-up(s); the sweep found no hold, want none", settles)
+		}
+	})
 }
 
 // TestTwoSweepsOfOneHoldCloseItOnce: a second call sweeps while the first
@@ -196,29 +225,89 @@ func TestTwoSweepsOfOneHoldCloseItOnce(t *testing.T) {
 	}
 }
 
-// TestASpentHoldNoSpenderTakesIsAskedAboutOnce: the ledger marks an expired
-// hold's approval spent and no call takes the hold. The sweep asks the ledger
-// once and leaves it; later sweeps, a retry's among them, neither ask again
-// nor close it, and nothing is spent or run.
-func TestASpentHoldNoSpenderTakesIsAskedAboutOnce(t *testing.T) {
-	r := lapsing(t)
-	a := approvalOfHold(t, r.harness.store, r.first)
-	if _, err := r.ledger.MemoryLedger.Spend(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), "alice", base()); err != nil {
-		t.Fatal(err)
-	}
-	r.clock.set(base().Add(lapseTTL))
-	sweepBy(r.harness, "req-read-1")
-	sweepBy(r.harness, "req-read-2")
-	if d := r.admit(retry(t, "req-2"), refundArgs()); d.Action == core.Execute || d.Action == core.ExecuteWithObligations {
-		t.Fatalf("a retry after the expiry ran: codes %v", d.Decision.GetReasonCodes())
-	}
+// TestASpentHoldNoSpenderTakesIsClosedAtTheSweep: an expired hold whose
+// approval the ledger marks spent, with no call left to take it: the spend
+// wrote its mark and answered an error, or the mark was there already. The
+// first sweep closes it DENY APPROVAL_NOT_RESUMED, so it neither stays held
+// nor keeps the one place MaxHeld allows: the next call is held anew.
+func TestASpentHoldNoSpenderTakesIsClosedAtTheSweep(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		spend func(t *testing.T, r *lapseRig)
+	}{
+		{"a spend whose ledger failed after its write", func(t *testing.T, r *lapseRig) {
+			r.ledger.mu.Lock()
+			r.ledger.failAfterSpend = true
+			r.ledger.mu.Unlock()
+			expectBlock(t, r.admit(retry(t, "req-spend"), refundArgs()), verdictIndeterminate, codeEvidenceUnavailable, gateway.PDPType)
+			r.ledger.mu.Lock()
+			r.ledger.failAfterSpend = false
+			r.ledger.mu.Unlock()
+		}},
+		{"a mark already there", func(t *testing.T, r *lapseRig) {
+			a := approvalOfHold(t, r.harness.store, r.first)
+			if _, err := r.ledger.MemoryLedger.Spend(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), "alice", base()); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := lapsingUnder(t, snapshot(t, approveRefunds), func(cfg *gateway.Config) { cfg.MaxHeld = 1 })
+			tc.spend(t, r)
+			r.clock.set(base().Add(lapseTTL))
+			sweepBy(r.harness, "req-read-1")
+			sweepBy(r.harness, "req-read-2")
 
-	expectOneChain(t, r.harness, []controlv1.EventKind{kindProposed, kindDecided, kindApprovalRequested})
-	if spends, settles := r.ledger.asked(); spends != 0 || settles != 1 {
-		t.Errorf("the plane asked the ledger for %d spend(s) and %d give-up(s); want none and one for the hold", spends, settles)
+			expectClosedLostHold(t, r.harness, kindApprovalExpired, verdictDeny, codeApprovalNotResumed)
+			if _, settles := r.ledger.asked(); settles != 1 {
+				t.Errorf("the ledger was asked for %d give-up(s); want one, by the sweep that closed the hold", settles)
+			}
+			if s := r.p.Stats(); s.Executed != 0 || s.Held != 0 || s.Blocks[codeApprovalNotResumed] != 1 || s.Blocks[codeApprovalExpired] != 0 {
+				t.Errorf("Stats = %+v; want nothing run or held and the close counted once as APPROVAL_NOT_RESUMED", s)
+			}
+			if d := r.admit(retry(t, "req-2"), refundArgs()); d.Action != core.AwaitApproval || d.Pending == nil {
+				t.Errorf("the next call: Action = %d, codes %v; want it held anew", d.Action, d.Decision.GetReasonCodes())
+			}
+		})
 	}
-	if s := r.p.Stats(); s.Executed != 0 || s.Blocks[codeApprovalExpired] != 0 {
-		t.Errorf("Stats = %+v; want nothing run and the spent hold not closed as expired", s)
+}
+
+// TestASignedRejectionGivenUpLiveWinsTheReconciledClose: under the signed
+// kind carol rejected the hold and alice approved it after her. A retry gave
+// the approval up on the rejection, and the plane stopped before it closed
+// the trail. The restart judges the inbox again, where a valid rejection wins
+// over every approval, so the close records carol's rejection. With carol
+// revoked since, her rejection is no answer the plane can stand behind, and
+// the close records alice's approval as granted and never resumed.
+func TestASignedRejectionGivenUpLiveWinsTheReconciledClose(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		revoked  bool
+		code     string
+		state    controlv1.ApprovalState
+		approver string
+	}{
+		{"carol still answers for the project", false, codeApprovalRejected, rejected, "authn:roster/roster-a:carol"},
+		{"carol revoked since", true, codeApprovalNotResumed, approved, "authn:roster/roster-a:alice"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newAuthorityRig(t, gateway.AuthoritySigned, "")
+			id := r.requested.GetApprovalId()
+			r.box.file(id, signedBy(t, "carol", answerTo(r.requested, approvals.DecisionReject, nil)))
+			r.box.file(id, signedBy(t, "alice", answerTo(r.requested, approvals.DecisionApprove, nil)))
+			giveUp(t, r.h.ledger, r.requested)
+			if tc.revoked {
+				r.world.write(t, "roster-a", 2, standardRoster()[:2])
+			}
+			r.expectReconciled(tc.code)
+			trail := r.h.trailOf("req-1")
+			if len(trail) != 5 || trail[3].GetKind() != kindApprovalDecided {
+				t.Fatalf("the reconciled trail is %v; want APPROVAL_DECIDED before the block", kindsOf(trail))
+			}
+			if a := trail[3].GetApproval(); a.GetState() != tc.state || a.GetApproverId() != tc.approver {
+				t.Errorf("APPROVAL_DECIDED carries %s by %q; want %s by %q", a.GetState(), a.GetApproverId(), tc.state, tc.approver)
+			}
+		})
 	}
 }
 
