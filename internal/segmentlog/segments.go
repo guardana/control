@@ -344,7 +344,7 @@ func (l *segments) openLive(have found) error {
 	if !have.live {
 		return nil
 	}
-	if err := l.openLiveFile(); err != nil {
+	if _, err := l.openLiveFile(); err != nil {
 		return err
 	}
 	st, err := l.scanFile(LiveName, l.cfg.Visit)
@@ -359,36 +359,45 @@ func (l *segments) openLive(have found) error {
 }
 
 // openLiveFile opens the live segment through the consumer and refuses it,
-// closed, unless the consumer locked it as Options.OpenLive says.
-func (l *segments) openLiveFile() error {
+// closed, unless the consumer locked it as Options.OpenLive says; it returns
+// the bytes the file held once locked.
+func (l *segments) openLiveFile() (int64, error) {
 	f, err := l.cfg.OpenLive(l.root, LiveName)
 	if err != nil {
-		return fmt.Errorf("%s: %w", LiveName, err)
+		return 0, fmt.Errorf("%s: %w", LiveName, err)
 	}
-	if err := l.liveLocked(); err != nil {
-		return errors.Join(err, f.Close())
+	size, err := l.liveLocked()
+	if err != nil {
+		return 0, errors.Join(err, f.Close())
 	}
 	l.file = f
-	return nil
+	return size, nil
 }
 
+// heldByWriter asks the live file's lock; a test makes it answer an error.
+var heldByWriter = HeldByWriter
+
 // liveLocked refuses a live file whose lock no writer holds, and one whose
-// lock cannot be asked. A lock is held by one open of the file, so an open of
-// its own asks the consumer's.
-func (l *segments) liveLocked() error {
+// lock cannot be asked, and returns the bytes it holds. A lock is held by one
+// open of the file, so an open of its own asks the consumer's.
+func (l *segments) liveLocked() (int64, error) {
 	f, err := openJudged(l.root, LiveName, os.O_RDONLY)
 	if err != nil {
-		return fmt.Errorf("%s: asking its lock: %w", LiveName, err)
+		return 0, fmt.Errorf("%s: asking its lock: %w", LiveName, err)
 	}
 	defer func() { _ = f.Close() }()
-	held, err := HeldByWriter(f)
+	held, err := heldByWriter(f)
 	switch {
 	case err != nil:
-		return fmt.Errorf("%s: asking its lock: %w", LiveName, err)
+		return 0, fmt.Errorf("%s: asking its lock: %w", LiveName, err)
 	case !held:
-		return fmt.Errorf("%w: %s", ErrLiveUnlocked, LiveName)
+		return 0, fmt.Errorf("%w: %s", ErrLiveUnlocked, LiveName)
 	}
-	return nil
+	info, err := f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	return info.Size(), nil
 }
 
 // retained is the bytes of every segment not pruned.

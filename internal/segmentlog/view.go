@@ -216,8 +216,9 @@ func (c content) Close() error {
 // begins with the line it began with when the view was read, or whose
 // manifest, read again once the file is open, names a segment the view did
 // not, was sealed since, and is ErrMoved; so is one a seal named sealed and
-// has not yet renamed, and a sealed segment pruned since. A live segment that
-// held no line and has no file is empty.
+// has not yet renamed, a sealed segment pruned since, and any segment once
+// the path no longer names the directory inspected. A live segment that held
+// no line and has no file is empty.
 func (v *view) Open(s Segment) (recordlog.Content, error) {
 	if s.State != StateSealed && s.State != StateLive {
 		return nil, fmt.Errorf("%w: segment %d is %s", ErrPrune, s.Seq, s.State)
@@ -227,6 +228,9 @@ func (v *view) Open(s Segment) (recordlog.Content, error) {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
+	if err := v.inspectedAt(root); err != nil {
+		return nil, err
+	}
 	f, err := openRead(root, s.File)
 	if errors.Is(err, fs.ErrNotExist) {
 		if s.State == StateLive {
@@ -250,6 +254,18 @@ func (v *view) Open(s Segment) (recordlog.Content, error) {
 		return nil, errors.Join(err, f.Close())
 	}
 	return content{SectionReader: io.NewSectionReader(f, 0, size), f: f}, nil
+}
+
+// inspectedAt refuses, as moved, a root that is not the directory inspected.
+func (v *view) inspectedAt(root *os.Root) error {
+	at, err := root.Stat(".")
+	switch {
+	case err != nil:
+		return err
+	case v.dir == nil || !os.SameFile(at, v.dir):
+		return fmt.Errorf("%w: %s no longer names the directory inspected", ErrMoved, v.cfg.Dir)
+	}
+	return nil
 }
 
 // eof is what an empty segment reads.

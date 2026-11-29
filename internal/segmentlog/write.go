@@ -64,7 +64,7 @@ func (l *segments) Append(ctx context.Context, lines []byte) error {
 // past its bound, before it asks the log's own, so a log the bound refuses
 // holds a sealed segment to prune; refuses n bytes past the log's bound; and
 // opens the live segment when none is open, failing the log when its opener
-// did not lock it.
+// did not lock it or it holds bytes, as the log counts none.
 func (l *segments) makeRoom(n int64) error {
 	if l.cfg.MaxBytes == 0 {
 		return fmt.Errorf("%w: the log was opened with no bound, so it takes no append", ErrBudget)
@@ -80,11 +80,16 @@ func (l *segments) makeRoom(n int64) error {
 	if l.file != nil {
 		return nil
 	}
-	err := l.openLiveFile()
-	if errors.Is(err, ErrLiveUnlocked) {
+	size, err := l.openLiveFile()
+	switch {
+	case errors.Is(err, ErrLiveUnlocked):
 		return l.fail(err)
+	case err != nil:
+		return err
+	case size != 0:
+		return l.fail(fmt.Errorf("%w: %s held %d bytes when it was opened", ErrLiveChanged, LiveName, size))
 	}
-	return err
+	return nil
 }
 
 // Seal seals the live segment when it holds a line.

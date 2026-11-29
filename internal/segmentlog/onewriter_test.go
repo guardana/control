@@ -184,3 +184,82 @@ func TestACopyOfTheLogAtItsPathIsUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// openLinkedLive opens and locks the live file as openTestLive does, then
+// moves it to name.x and leaves a link to it at name.
+func openLinkedLive(root *os.Root, name string) (LiveFile, error) {
+	f, err := openTestLive(root, name)
+	if err != nil {
+		return nil, err
+	}
+	if err := root.Rename(name, name+".x"); err != nil {
+		return nil, errors.Join(err, f.Close())
+	}
+	if err := root.Symlink(name+".x", name); err != nil {
+		return nil, errors.Join(err, f.Close())
+	}
+	return f, nil
+}
+
+// TestALiveFileWhoseLockCannotBeAskedRefusesTheAppend: a live file locked by
+// its opener and then put behind a link at its name, so its lock cannot be
+// asked through the name, refuses the append that opened it as the link it
+// is, not as unlocked, and nothing is written to it.
+func TestALiveFileWhoseLockCannotBeAskedRefusesTheAppend(t *testing.T) {
+	cfg := config(logDir(t), 64, 256)
+	cfg.OpenLive = openLinkedLive
+	l := openLog(t, cfg)
+	err := l.Append(context.Background(), []byte("aaa\n"))
+	if !errors.Is(err, ErrDirectory) || errors.Is(err, ErrLiveUnlocked) {
+		t.Errorf("an append whose live file's lock cannot be asked = %v, want ErrDirectory and not ErrLiveUnlocked", err)
+	}
+	if got := fileText(t, filepath.Join(cfg.Dir, LiveName+".x")); got != "" {
+		t.Errorf("the live file holds %q after the refused append, want nothing", got)
+	}
+}
+
+// TestALiveLockAskedInErrorRefusesTheAppendAndLeavesTheLogUsable: an append
+// whose live file's lock answers an error when asked is refused with that
+// error, neither as unlocked nor failing the log; asked again once it
+// answers, the next append is taken alone.
+func TestALiveLockAskedInErrorRefusesTheAppendAndLeavesTheLogUsable(t *testing.T) {
+	cfg := config(logDir(t), 64, 256)
+	l := openLog(t, cfg)
+	errAsk := errors.New("the lock cannot be asked")
+	t.Cleanup(func() { heldByWriter = HeldByWriter })
+	heldByWriter = func(*os.File) (bool, error) { return false, errAsk }
+	err := l.Append(context.Background(), []byte("aaa\n"))
+	if !errors.Is(err, errAsk) || errors.Is(err, ErrLiveUnlocked) || errors.Is(err, ErrFailed) {
+		t.Errorf("an append whose live lock answers an error = %v, want that error, not ErrLiveUnlocked or ErrFailed", err)
+	}
+	heldByWriter = HeldByWriter
+	mustAppend(t, l, "bbb")
+	if got := fileText(t, filepath.Join(cfg.Dir, LiveName)); got != "bbb\n" {
+		t.Errorf("the live file holds %q, want %q", got, "bbb\n")
+	}
+}
+
+// TestALiveFileWithLinesPutAtTheNameAfterASealFailsTheLog: a file holding a
+// line put at the live name once a seal renamed the live file is refused by
+// the next append, which fails the log and writes nothing to it, so no seal
+// names its bytes.
+func TestALiveFileWithLinesPutAtTheNameAfterASealFailsTheLog(t *testing.T) {
+	cfg := config(logDir(t), 64, 256)
+	l := openLog(t, cfg)
+	mustAppend(t, l, "aaa")
+	if err := l.Seal(); err != nil {
+		t.Fatal(err)
+	}
+	live := filepath.Join(cfg.Dir, LiveName)
+	putAt(t, live, "zzz\n")
+	err := l.Append(context.Background(), []byte("bbb\n"))
+	if !errors.Is(err, ErrFailed) || !errors.Is(err, ErrLiveChanged) {
+		t.Errorf("an append onto a file put at the live name = %v, want ErrFailed and ErrLiveChanged", err)
+	}
+	if err := l.Seal(); !errors.Is(err, ErrFailed) {
+		t.Errorf("a seal after it = %v, want ErrFailed", err)
+	}
+	if got := fileText(t, live); got != "zzz\n" {
+		t.Errorf("the file put at the live name holds %q, want %q", got, "zzz\n")
+	}
+}
