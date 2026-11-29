@@ -337,8 +337,7 @@ func TestAnIdentityScopeMatchesOnlyTheFieldItNames(t *testing.T) {
 	}
 }
 
-// TestMarshalReadsBack: what the writer renders is what the reader reads,
-// and a document the reader would refuse is never rendered.
+// TestMarshalReadsBack: what the writer renders is what the reader reads.
 func TestMarshalReadsBack(t *testing.T) {
 	doc := pause.Document{Entries: []pause.Entry{
 		{ID: "a", Scope: pause.Scope{Kind: "global"}, CreatedAt: time.Date(2026, 9, 24, 10, 0, 0, 5, time.FixedZone("x", 3600)), Reason: "<incident> & \"quotes\""},
@@ -368,6 +367,11 @@ func TestMarshalReadsBack(t *testing.T) {
 	if err != nil || !strings.Contains(string(empty), `"entries": []`) {
 		t.Errorf("an empty document renders as %s, %v; want an empty list", empty, err)
 	}
+}
+
+// TestMarshalRefusesWhatTheReaderRefuses: a document the reader would refuse
+// is never rendered.
+func TestMarshalRefusesWhatTheReaderRefuses(t *testing.T) {
 	for _, bad := range []pause.Document{
 		{Entries: []pause.Entry{{ID: "a", Scope: pause.Scope{Kind: "global"}}}},
 		{Entries: []pause.Entry{{ID: "a", Scope: pause.Scope{Kind: "agent"}, CreatedAt: time.Unix(1, 0)}}},

@@ -128,36 +128,52 @@ func parseAny(raw []byte) (Unsigned, string, error) {
 	if err != nil {
 		return Unsigned{}, "", malformed("%v", err)
 	}
-	var u Unsigned
+	t, err := readHead(top, version)
+	if err != nil {
+		return Unsigned{}, "", err
+	}
+	doc, err := readEntries(top, version)
+	if err != nil {
+		return Unsigned{}, "", err
+	}
+	return Unsigned{Tenancy: t, Document: doc}, version, nil
+}
+
+// readHead checks the members a file of version may hold and reads its
+// tenancy, which only a SchemaVersion file names.
+func readHead(top map[string]json.RawMessage, version string) (Tenancy, error) {
 	switch version {
 	case SchemaVersion:
 		if err := only(top, "schema_version", "tenant", "project", "entries"); err != nil {
-			return Unsigned{}, "", malformed("%v", err)
+			return Tenancy{}, malformed("%v", err)
 		}
-		if u.Tenancy, err = readTenancy(top); err != nil {
-			return Unsigned{}, "", err
-		}
+		return readTenancy(top)
 	case carryVersion, subsetVersion:
 		if err := only(top, "schema_version", "entries"); err != nil {
-			return Unsigned{}, "", malformed("%v", err)
+			return Tenancy{}, malformed("%v", err)
 		}
-	default:
-		return Unsigned{}, "", fmt.Errorf("%w: %q, this build reads %q", ErrVersion, bounded(version), SchemaVersion)
+		return Tenancy{}, nil
 	}
+	return Tenancy{}, fmt.Errorf("%w: %q, this build reads %q", ErrVersion, bounded(version), SchemaVersion)
+}
+
+// readEntries reads and checks the entries of a file of version.
+func readEntries(top map[string]json.RawMessage, version string) (Document, error) {
 	list, err := member(top, "entries", array)
 	if err != nil {
-		return Unsigned{}, "", malformed("%v", err)
+		return Document{}, malformed("%v", err)
 	}
 	if len(list) > MaxEntries {
-		return Unsigned{}, "", malformed("%d entries, the bound is %d", len(list), MaxEntries)
+		return Document{}, malformed("%d entries, the bound is %d", len(list), MaxEntries)
 	}
-	if u.Document, err = parseEntries(list, version); err != nil {
-		return Unsigned{}, "", err
+	doc, err := parseEntries(list, version)
+	if err != nil {
+		return Document{}, err
 	}
-	if err := u.Document.Check(); err != nil {
-		return Unsigned{}, "", err
+	if err := doc.Check(); err != nil {
+		return Document{}, err
 	}
-	return u, version, nil
+	return doc, nil
 }
 
 // readTenancy reads the tenant and project members of a SchemaVersion file.

@@ -129,13 +129,11 @@ func TestAVersion5FileNamesItsTenancy(t *testing.T) {
 
 // TestPauseInitCarriesAFileThatNamesNoTenancy: init over a version 1 or 2
 // file rewrites it as version 5 of the tenancy given with every entry it
-// held, so the upgrade lifts no pause; over a version 5 file, or a signed
-// one, it refuses with ErrExists and changes nothing.
+// held, so the upgrade lifts no pause.
 func TestPauseInitCarriesAFileThatNamesNoTenancy(t *testing.T) {
-	ctx := context.Background()
 	for _, version := range []string{"1", "2"} {
 		path := dirWith(t, `{"schema_version":"`+version+`","entries":[`+entryJSON("a", globalScope, "")+","+entryJSON("b", providerScope, "")+`]}`, 0o600)
-		done, err := pause.Init(ctx, path, ordersPlane)
+		done, err := pause.Init(context.Background(), path, ordersPlane)
 		if err != nil || done != (pause.Initialized{Carried: version, Entries: 2}) {
 			t.Fatalf("version %s: Init = %+v, %v; want carried with 2 entries", version, done, err)
 		}
@@ -144,13 +142,23 @@ func TestPauseInitCarriesAFileThatNamesNoTenancy(t *testing.T) {
 			t.Errorf("version %s carried reads as %s with %+v", version, s.State(), got)
 		}
 	}
+}
+
+// TestPauseInitRefusesAVersion5FileAndNeedsATenancy: init over a version 5
+// file refuses with ErrExists and changes nothing; a new file reads clear;
+// a tenancy without a project is refused.
+func TestPauseInitRefusesAVersion5FileAndNeedsATenancy(t *testing.T) {
+	ctx := context.Background()
 	path := dirWith(t, fileOf("acme", "billing"), 0o600)
-	before, _ := os.ReadFile(filepath.Clean(path))
+	before, err := os.ReadFile(filepath.Clean(path))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := pause.Init(ctx, path, ordersPlane); !errors.Is(err, pause.ErrExists) {
 		t.Errorf("Init over a version 5 file: %v; want ErrExists", err)
 	}
-	if after, _ := os.ReadFile(filepath.Clean(path)); string(after) != string(before) {
-		t.Errorf("a refused Init changed the file")
+	if after, err := os.ReadFile(filepath.Clean(path)); err != nil || string(after) != string(before) {
+		t.Errorf("a refused Init changed the file: %v", err)
 	}
 	fresh := filepath.Join(filepath.Dir(path), "new.json")
 	if done, err := pause.Init(ctx, fresh, ordersPlane); err != nil || done != (pause.Initialized{}) {
@@ -188,13 +196,15 @@ func docJSONVersion(version string) string {
 	return `{"schema_version":"` + version + `","entries":[]}`
 }
 
-// TestARestoreCarriesAVersion2BackupAndRefusesAnotherTenancy: a backup of
+// carriedBackup is a backup of a version 2 pause file holding one entry.
+var carriedBackup = []byte(`{"schema_version":"2","entries":[` + entryJSON("p", globalScope, "") + `]}`)
+
+// TestARestoreCarriesAVersion2Backup: a backup of
 // version 2 is merged as entries of the plane's tenancy, into a missing file
-// or its own; a backup or a live file of another tenancy is refused, writing
-// nothing.
-func TestARestoreCarriesAVersion2BackupAndRefusesAnotherTenancy(t *testing.T) {
+// or its own.
+func TestARestoreCarriesAVersion2Backup(t *testing.T) {
 	ctx := context.Background()
-	backup := []byte(`{"schema_version":"2","entries":[` + entryJSON("p", globalScope, "") + `]}`)
+	backup := carriedBackup
 	missing := filepath.Join(filepath.Dir(dirWith(t, fileOf("acme", "orders"), 0o600)), "restored.json")
 	if n, err := pause.Merge(ctx, missing, ordersPlane, backup); err != nil || n != 1 {
 		t.Fatalf("Merge of a version 2 backup into a missing file: %d, %v", n, err)
@@ -206,6 +216,13 @@ func TestARestoreCarriesAVersion2BackupAndRefusesAnotherTenancy(t *testing.T) {
 	if n, err := pause.Merge(ctx, own, ordersPlane, []byte(fileOf("acme", "orders", entryJSON("q", globalScope, "")))); err != nil || n != 1 {
 		t.Errorf("Merge of a backup of the plane's own tenancy: %d, %v", n, err)
 	}
+}
+
+// TestARestoreRefusesAnotherTenancy: a backup or a live file of another
+// tenancy is refused, writing nothing.
+func TestARestoreRefusesAnotherTenancy(t *testing.T) {
+	ctx := context.Background()
+	backup := carriedBackup
 	for name, c := range map[string]struct {
 		live   string
 		backup []byte
@@ -221,8 +238,8 @@ func TestARestoreCarriesAVersion2BackupAndRefusesAnotherTenancy(t *testing.T) {
 		if _, err := pause.Merge(ctx, path, ordersPlane, c.backup); !errors.Is(err, pause.ErrOtherTenancy) {
 			t.Errorf("%s: Merge = %v; want ErrOtherTenancy", name, err)
 		}
-		if after, _ := os.ReadFile(filepath.Clean(path)); string(after) != c.live {
-			t.Errorf("%s: a refused merge changed the file", name)
+		if after, err := os.ReadFile(filepath.Clean(path)); err != nil || string(after) != c.live {
+			t.Errorf("%s: a refused merge changed the file: %v", name, err)
 		}
 	}
 }
