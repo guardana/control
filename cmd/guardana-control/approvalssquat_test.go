@@ -145,12 +145,19 @@ func TestARejectionIsRefusedOnceEveryLabelIsTaken(t *testing.T) {
 // of its own and returns the file's path and its envelope.
 func rejectedElsewhere(t *testing.T, dir, keyFile, approvalID string) (string, policy.StatementEnvelope) {
 	t.Helper()
+	return answeredElsewhere(t, "reject", dir, keyFile, approvalID)
+}
+
+// answeredElsewhere files this key's answer, by command, to approvalID in a
+// fresh inbox of its own and returns the file's path and its envelope.
+func answeredElsewhere(t *testing.T, command, dir, keyFile, approvalID string) (string, policy.StatementEnvelope) {
+	t.Helper()
 	spare := filepath.Join(t.TempDir(), "spare")
 	if err := os.Mkdir(spare, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, stderr := invoke(t, "approvals", "reject", "--key", keyFile, "--inbox", spare, dir, approvalID); code != exitOK {
-		t.Fatalf("rejecting %s elsewhere: exit %d, %q", approvalID, code, stderr)
+	if code, _, stderr := invoke(t, "approvals", command, "--key", keyFile, "--inbox", spare, dir, approvalID); code != exitOK {
+		t.Fatalf("answering %s elsewhere: exit %d, %q", approvalID, code, stderr)
 	}
 	names, err := os.ReadDir(spare)
 	if err != nil || len(names) != 1 {
@@ -292,10 +299,11 @@ func filesOfThisAccounts() map[string]func(t *testing.T, s squatSetup) {
 		"tenant":        func(a *approvals.Answer) { a.Tenant = "other-tenant" },
 		"project":       func(a *approvals.Answer) { a.Project = "other-project" },
 		"request":       func(a *approvals.Answer) { a.RequestID = "other-request" },
+		"approval id":   func(a *approvals.Answer) { a.ApprovalID = answeredID },
 		"action digest": func(a *approvals.Answer) { a.ActionDigest = other },
 		"bundle digest": func(a *approvals.Answer) { a.BundleDigest = other },
 	} {
-		plants["this key's rejection of this approval id for another "+member] = func(t *testing.T, s squatSetup) {
+		plants["this key's rejection of this hold with another "+member] = func(t *testing.T, s squatSetup) {
 			_, env := rejectedElsewhere(t, s.dir, s.keyFile, waitingID)
 			writeEnvelope(t, filepath.Join(s.box, s.first), resigned(t, env, s.keyFile, edit))
 		}

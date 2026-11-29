@@ -12,7 +12,9 @@ import (
 // only the decision, the reason and the time are the operator's. It refuses
 // a record held under another authority with ErrNotSigned, one no longer
 // pending with ErrApprovalAnswered, one past its expiry at decidedAt with
-// ErrApprovalExpired, and a zero decidedAt with ErrZeroTime.
+// ErrApprovalExpired, an approval dated before the request with
+// ErrApprovalBeforeRequest, and a zero decidedAt with ErrZeroTime. The
+// plane never counts such an approval; a rejection so dated still wins there.
 func AnswerFor(rec Record, decision, reason string, decidedAt time.Time, keyID string) (Answer, error) {
 	switch {
 	case decidedAt.IsZero():
@@ -23,6 +25,8 @@ func AnswerFor(rec Record, decision, reason string, decidedAt time.Time, keyID s
 		return Answer{}, ErrApprovalAnswered
 	case approval.Expired(rec.Approval, decidedAt):
 		return Answer{}, ErrApprovalExpired
+	case decision == DecisionApprove && decidedAt.Before(rec.Approval.GetRequestedAt().AsTime()):
+		return Answer{}, ErrApprovalBeforeRequest
 	}
 	a := Answer{
 		Alg: "ed25519", KeyID: keyID, Tenant: rec.Tenant, Project: rec.Project,
