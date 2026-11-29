@@ -77,22 +77,22 @@ func header4(t testing.TB, r reaction.Route) string {
 		"route_serial": r.Serial(), "route_digest": r.Digest()})
 }
 
-// stop4 is a 4.0 stop line of finding under rule of procedure, of scope and
-// subject, about run run-a, created an hour before clock0 plus offset and
-// lasting an hour.
-func stop4(t testing.TB, tenant, project, procedure, rule, version, scope, subject, finding string, offset time.Duration) string {
+// stop4 is a 4.0 stop line of finding under REPEATED_DENIAL 2 of procedure,
+// of scope and subject, about run run-a, created an hour before clock0 plus
+// offset and lasting an hour.
+func stop4(t testing.TB, tenant, project, procedure, scope, subject, finding string, offset time.Duration) string {
 	created := clock0.Add(-time.Hour + offset)
 	return line4(t, map[string]any{"kind": "stop", "version": "4.0", "entry_id": reaction.EntryID(finding),
 		"tenant_id": tenant, "project_id": project, "run_id": "run-a", "finding_id": finding, "scope": scope,
 		"subject": subject, "procedure_id": procedure, "procedure_version": "1", "procedure_digest": refundDigest(t),
-		"rule_id": rule, "rule_version": version, "created_at": policy.FormatIssuedAt(created),
+		"rule_id": "REPEATED_DENIAL", "rule_version": "2", "created_at": policy.FormatIssuedAt(created),
 		"expires_at": policy.FormatIssuedAt(created.Add(time.Hour))})
 }
 
 // agentStop4 is a stop of the agent r4Agent of project, created 30 minutes
 // before clock0.
 func agentStop4(t testing.TB, project string) string {
-	return stop4(t, r4Tenant, project, "refund", "REPEATED_DENIAL", "2", "agent", r4Agent, "fnd-agent", 30*time.Minute)
+	return stop4(t, r4Tenant, project, "refund", "agent", r4Agent, "fnd-agent", 30*time.Minute)
 }
 
 // lift4Body is a v1alpha4 lift's canonical body.
@@ -128,6 +128,10 @@ func TestAV1Alpha4RouteNamesItsProjectAndAScopePerRule(t *testing.T) {
 		rules[1].Lifetime != time.Hour {
 		t.Fatalf("rules = %+v", rules)
 	}
+}
+
+func TestAV1Alpha4RouteVerifiesUnderTheKeyThatSignedIt(t *testing.T) {
+	r := route4(t)
 	env, err := reaction.SignRoute(r, routeKey())
 	if err != nil {
 		t.Fatalf("SignRoute: %v", err)
@@ -214,12 +218,12 @@ func TestAV1Alpha4StopOfAnotherProjectsAgentIsRefused(t *testing.T) {
 	if !errors.Is(err, reaction.ErrStopRefused) || !errors.Is(err, reaction.ErrClaimProject) {
 		t.Fatalf("another project's agent stop: %v, want the stop refused for its project", err)
 	}
-	other := stop4(t, "globex", r4Project, "refund", "REPEATED_DENIAL", "2", "agent", r4Agent, "fnd-agent", 0)
+	other := stop4(t, "globex", r4Project, "refund", "agent", r4Agent, "fnd-agent", 0)
 	_, err = reaction.Judge(r, reaction.Prefix{}, list4(header4(t, r), other), clock0, poll)
 	if !errors.Is(err, reaction.ErrStopRefused) || !errors.Is(err, reaction.ErrClaimTenant) {
 		t.Fatalf("another tenant's agent stop: %v, want the stop refused for its tenant", err)
 	}
-	wrongScope := stop4(t, r4Tenant, r4Project, "refund", "REPEATED_DENIAL", "2", "principal", r4Principal, "fnd-p", 0)
+	wrongScope := stop4(t, r4Tenant, r4Project, "refund", "principal", r4Principal, "fnd-p", 0)
 	_, err = reaction.Judge(r, reaction.Prefix{}, list4(header4(t, r), wrongScope), clock0, poll)
 	if !errors.Is(err, reaction.ErrStopRefused) || !errors.Is(err, reaction.ErrClaimScope) {
 		t.Fatalf("a principal stop under the procedure's agent rule: %v, want the stop refused for its scope", err)
@@ -327,7 +331,7 @@ func TestAnAgentStopStopsOnlyItsAgentUntilItExpires(t *testing.T) {
 
 func TestAPrincipalStopStopsItsPrincipal(t *testing.T) {
 	r := route4(t)
-	stop := stop4(t, r4Tenant, r4Project, "refund-b", "REPEATED_DENIAL", "2", "principal", r4Principal, "fnd-p", 30*time.Minute)
+	stop := stop4(t, r4Tenant, r4Project, "refund-b", "principal", r4Principal, "fnd-p", 30*time.Minute)
 	snap := reaction.Snapshot{}.Next(r, list4(header4(t, r), stop), clock0, poll)
 	if s, _, m := snap.ForSubject(reaction.Subject{Tenant: r4Tenant, Agent: r4Agent, Principal: r4Principal}, clock0, time.Time{}); s != reaction.Stopped || !m.Has(reaction.StopWider) {
 		t.Fatalf("the stopped principal: %s %v", s, m)

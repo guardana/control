@@ -36,6 +36,11 @@ func TestARefusedPollerServesUnknownOverAServableList(t *testing.T) {
 	if st := p.Stats(); st.Polls != 3 || st.Failed[reaction.CauseVersion] != 3 {
 		t.Errorf("stats %+v; want 3 reads, each failed for %q", st, reaction.CauseVersion)
 	}
+	runEndsWithItsContext(t, p)
+}
+
+func runEndsWithItsContext(t *testing.T, p *Poller) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { p.Run(ctx); close(done) }()

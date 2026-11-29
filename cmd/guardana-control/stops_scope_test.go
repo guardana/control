@@ -55,15 +55,37 @@ func TestAV1Alpha4RouteStopsAnAgentAndItsLiftKeyLiftsIt(t *testing.T) {
 		"stop line 2 agent planner run "+tr.open+" finding "+fid(1)+" rule REPEATED_DENIAL expires_at "+lineTime(now.Add(600*time.Second)),
 		"covered line 3 agent planner run "+tr.second+" finding "+fid(2),
 		"stops 1, covered 1, already named 0, not stopping 0, not written 0")
+	expectLinesHold(t, tr, []int{2, 3}, `"version":"4.0"`, `"project_id":"orders"`, `"scope":"agent"`, `"subject":"planner"`)
+	expectLiftsRefused(t, tr)
+
+	code, stdout, stderr = invoke(t, withFlags(tr.routeArgs(), "stops", "lift", "--key", tr.liftKey, "--agent", "planner", tr.stops)...)
+	if code != exitOK || stdout != "lift line 4 agent planner through line 3\n" {
+		t.Fatalf("stops lift --agent: %d, %q %q", code, stdout, stderr)
+	}
+	expectLinesHold(t, tr, []int{4}, `"kind":"lift"`, `"version":"4.0"`, `"scope":"agent"`, `"subject":"planner"`, `"through_line":3`)
+	if left := tr.judged(t, now).Entries(); len(left) != 0 {
+		t.Errorf("stops after the lift: %+v", left)
+	}
+}
+
+// expectLinesHold fails unless each of the list's lines numbered at holds
+// each of wants.
+func expectLinesHold(t *testing.T, tr stopTree, at []int, wants ...string) {
+	t.Helper()
 	lines := strings.Split(string(tr.listBytes(t)), "\n")
-	for _, want := range []string{`"version":"4.0"`, `"project_id":"orders"`, `"scope":"agent"`, `"subject":"planner"`} {
-		for _, n := range []int{1, 2} {
-			if !strings.Contains(lines[n], want) {
-				t.Errorf("line %d of the list holds no %s: %s", n+1, want, lines[n])
+	for _, n := range at {
+		for _, want := range wants {
+			if !strings.Contains(lines[n-1], want) {
+				t.Errorf("line %d of the list holds no %s: %s", n, want, lines[n-1])
 			}
 		}
 	}
+}
 
+// expectLiftsRefused fails unless a lift of planner signed by the route key,
+// and a lift of a principal with no stop, are refused and write nothing.
+func expectLiftsRefused(t *testing.T, tr stopTree) {
+	t.Helper()
 	before := tr.listBytes(t)
 	byRouteKey := withFlags(tr.routeArgs(), "stops", "lift", "--key", tr.routeKey, "--agent", "planner", tr.stops)
 	if code, _, stderr := invoke(t, byRouteKey...); code != exitFail || !strings.Contains(stderr, "lift_public_key") {
@@ -75,20 +97,6 @@ func TestAV1Alpha4RouteStopsAnAgentAndItsLiftKeyLiftsIt(t *testing.T) {
 	}
 	if !bytes.Equal(tr.listBytes(t), before) {
 		t.Fatal("a refused lift changed the list")
-	}
-
-	code, stdout, stderr = invoke(t, withFlags(tr.routeArgs(), "stops", "lift", "--key", tr.liftKey, "--agent", "planner", tr.stops)...)
-	if code != exitOK || stdout != "lift line 4 agent planner through line 3\n" {
-		t.Fatalf("stops lift --agent: %d, %q %q", code, stdout, stderr)
-	}
-	lift := strings.Split(string(tr.listBytes(t)), "\n")[3]
-	for _, want := range []string{`"kind":"lift"`, `"version":"4.0"`, `"scope":"agent"`, `"subject":"planner"`, `"through_line":3`} {
-		if !strings.Contains(lift, want) {
-			t.Errorf("the lift line holds no %s: %s", want, lift)
-		}
-	}
-	if left := tr.judged(t, now).Entries(); len(left) != 0 {
-		t.Errorf("stops after the lift: %+v", left)
 	}
 }
 
