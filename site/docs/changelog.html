@@ -141,7 +141,45 @@ verify one.</p>
 <h2 id="unreleased"><a href="https://github.com/guardana/control/compare/v0.19.1...HEAD">Unreleased</a></h2>
 <h3 id="security">Security</h3>
 <ul>
-<li>Under <code>approvals.authority: signed</code>, the plane reads the part of an inbox
+<li><code>collect</code> checks for an earlier copy of a resent record through the open
+directory, applying the same file type, owner and mode checks as on write.
+A segment file writable by another account fails the log on such a resend.
+<code>collect</code> refuses that record and every later append until it opens the
+log again.</li>
+</ul>
+<h3 id="changed">Changed</h3>
+<ul>
+<li>
+<p><code>trail segments &lt;dir&gt;</code> adds a third line with
+<code>kind=segments max_line_bytes=786432 segment_bytes=unknown max_bytes=unknown budget_refusals=unknown</code>.
+The byte bounds and budget refusal count are local to <code>collect</code>.</p>
+</li>
+<li>
+<p>For a directory of segments, <code>trail &lt;dir&gt;</code>, <code>writer_held</code> in
+<code>trail export &lt;dir&gt;</code>, and <code>trail segments &lt;dir&gt;</code> ask the directory's own
+lock, <code>segments.lock</code> and the live segment's lock in order. When the
+directory's own lock cannot be asked, the answer is unknown at once and
+neither file's lock is asked. Otherwise any held lock answers held;
+between <code>segments.lock</code> and the live segment's lock, a lock that cannot be
+asked beside one that is held answers held. If the path no longer names
+that directory or its lock cannot be asked, or, with none held,
+<code>segments.lock</code> is missing or either file's lock cannot be asked,
+<code>trail segments</code> exits 1 with
+<code>trail segments: recordlog: whether a writer holds the log is unknown</code>. A
+missing live segment counts as free when the locks are free. <code>trail</code> and
+<code>trail export</code> refuse the same way if the live segment ends in a partial
+line. Both read each segment through the directory they inspected; if the
+path names another directory by the time a segment is opened, the read
+starts again, and after three such moves in a row it is refused with
+<code>recordlog: the segment moved while it was opened: 3 times running</code>.</p>
+</li>
+<li>
+<p><code>collect</code>, <code>trail</code>, <code>trail export</code>, <code>trail segments</code> and <code>prune</code> use
+<code>recordlog:</code> for shared log refusals. Refusals specific to segments keep
+<code>segmentlog:</code>.</p>
+</li>
+<li>
+<p>Under <code>approvals.authority: signed</code>, the plane reads the part of an inbox
 name before the first <code>.</code> without regard to ASCII letter case. A name
 holding a byte outside ASCII is read for every approval. A file the
 plane cannot hold to its name makes the batch unjudged. An inbox writer
@@ -149,10 +187,8 @@ can keep a held call <code>INDETERMINATE</code>. A non-ASCII name can do so for 
 holds, as an inbox past 4096 names already does. Before, an inbox writer
 could take another operator's rejection name with another approval's body
 or junk, or vary case on a folding volume, and the sticky bit kept the
-operator from removing it, letting another approval run the call.</li>
-</ul>
-<h3 id="changed">Changed</h3>
-<ul>
+operator from removing it, letting another approval run the call.</p>
+</li>
 <li>
 <p><strong>Breaking:</strong> A <code>listener.principal.tenant_id</code> that differs from <code>tenant_id</code>
 is now refused at load under <code>directory</code> and <code>memory</code> too (before: only under
@@ -284,6 +320,44 @@ over 256 bytes is refused at load:
 <code>tenant_id: &lt;n&gt; bytes, past the 256 the unsigned pause file at pause.file can name</code>
 (same for <code>project_id</code>). Before, such a plane loaded and then failed to
 start reading its pause file.</p>
+</li>
+<li>
+<p>A writer of a directory of segments now holds an exclusive lock on the log
+directory itself, so a second writer (<code>prune</code> beside a running <code>collect</code>)
+is refused with <code>segmentlog: the directory is held by another writer</code> even
+with <code>segments.lock</code> unlinked or replaced and no live segment. Before,
+such a <code>prune</code> could open beside the collector, and the collector's next
+seal left a log that refused to open with
+<code>segment-00000001.jsonl is named sealed and is not there</code>. The log also
+refuses a live segment its opener did not lock
+(<code>segmentlog: the live file was opened and not locked</code>). After a seal, a
+<code>collect</code> that finds a file holding bytes at <code>live.jsonl</code> when it opens
+the next live segment fails the log and writes nothing to that file, with
+<code>segmentlog: the live file no longer holds what the log counted: live.jsonl held N bytes when it was opened</code>;
+before, it appended onto those bytes and the next seal named a segment by
+counts that did not match its file, which only the next open refused. Stop
+every <code>collect</code> and <code>prune</code> of an earlier version before running this one
+on the same directory, because while an earlier writer runs there, one
+writer per log rests on <code>segments.lock</code> and the live segment's lock, as
+before.</p>
+</li>
+<li>
+<p>Before, a retry read the ledger, then closed on a refusal. It now gives up
+the approval (<code>not resumed</code>) first. Give-up and spend share one
+compare-and-swap in both ledgers. If spend wins, the spender runs once and
+the closing retry gets <code>DENY</code> <code>APPROVAL_ALREADY_USED</code> on its trail. If
+give-up wins, the waiting retry is held anew and nothing runs. A closing
+retry that finds the hold taken is held anew, replacing 0.19.1's
+<code>EVIDENCE_UNAVAILABLE</code> or <code>APPROVAL_ALREADY_USED</code>. The expiry sweep gives up
+the approval first and closes <code>DENY</code> <code>APPROVAL_EXPIRED</code>, or <code>DENY</code>
+<code>APPROVAL_NOT_RESUMED</code> if already spent. A spender that loses the hold is
+blocked <code>INDETERMINATE</code> <code>EVIDENCE_UNAVAILABLE</code> on its trail. With a full
+ledger, retries get <code>EVIDENCE_UNAVAILABLE</code> instead of <code>APPROVAL_REJECTED</code>
+until the sweep records expiry without a mark. The ledger needs room under
+<code>approvals.max_records</code> for a mark per hold that ends within one approval
+lifetime, beside the spends; at the bound every mark is refused and calls
+fail closed. On restart with a hold journal, the authority's answer decides a
+given-up hold's close.</p>
 </li>
 <li>
 <p><code>runs prune</code> puts a signed runs directory's marker and pruned records in

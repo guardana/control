@@ -13,6 +13,38 @@ verify one.
 
 ### Security
 
+- `collect` checks for an earlier copy of a resent record through the open
+  directory, applying the same file type, owner and mode checks as on write.
+  A segment file writable by another account fails the log on such a resend.
+  `collect` refuses that record and every later append until it opens the
+  log again.
+
+### Changed
+
+- `trail segments <dir>` adds a third line with
+  `kind=segments max_line_bytes=786432 segment_bytes=unknown max_bytes=unknown budget_refusals=unknown`.
+  The byte bounds and budget refusal count are local to `collect`.
+- For a directory of segments, `trail <dir>`, `writer_held` in
+  `trail export <dir>`, and `trail segments <dir>` ask the directory's own
+  lock, `segments.lock` and the live segment's lock in order. When the
+  directory's own lock cannot be asked, the answer is unknown at once and
+  neither file's lock is asked. Otherwise any held lock answers held;
+  between `segments.lock` and the live segment's lock, a lock that cannot be
+  asked beside one that is held answers held. If the path no longer names
+  that directory or its lock cannot be asked, or, with none held,
+  `segments.lock` is missing or either file's lock cannot be asked,
+  `trail segments` exits 1 with
+  `trail segments: recordlog: whether a writer holds the log is unknown`. A
+  missing live segment counts as free when the locks are free. `trail` and
+  `trail export` refuse the same way if the live segment ends in a partial
+  line. Both read each segment through the directory they inspected; if the
+  path names another directory by the time a segment is opened, the read
+  starts again, and after three such moves in a row it is refused with
+  `recordlog: the segment moved while it was opened: 3 times running`.
+- `collect`, `trail`, `trail export`, `trail segments` and `prune` use
+  `recordlog:` for shared log refusals. Refusals specific to segments keep
+  `segmentlog:`.
+
 - Under `approvals.authority: signed`, the plane reads the part of an inbox
   name before the first `.` without regard to ASCII letter case. A name
   holding a byte outside ASCII is read for every approval. A file the
@@ -22,8 +54,6 @@ verify one.
   could take another operator's rejection name with another approval's body
   or junk, or vary case on a folding volume, and the sticky bit kept the
   operator from removing it, letting another approval run the call.
-
-### Changed
 
 - **Breaking:** A `listener.principal.tenant_id` that differs from `tenant_id`
   is now refused at load under `directory` and `memory` too (before: only under
@@ -68,6 +98,7 @@ verify one.
   Under `signed`, `pause add` and `pause remove` with `--key` on a leftover
   unsigned version `1` or `2` file answer
   `the pause file is not signed, and the authority is signed`.
+
 - Answers failing authentication, including answers signed by a key a
   newer roster no longer names, count under cause `unauthenticated`; another
   approval's body counts `other_approval`. Non-ASCII names (read for every
@@ -143,6 +174,43 @@ verify one.
   `tenant_id: <n> bytes, past the 256 the unsigned pause file at pause.file can name`
   (same for `project_id`). Before, such a plane loaded and then failed to
   start reading its pause file.
+
+- A writer of a directory of segments now holds an exclusive lock on the log
+  directory itself, so a second writer (`prune` beside a running `collect`)
+  is refused with `segmentlog: the directory is held by another writer` even
+  with `segments.lock` unlinked or replaced and no live segment. Before,
+  such a `prune` could open beside the collector, and the collector's next
+  seal left a log that refused to open with
+  `segment-00000001.jsonl is named sealed and is not there`. The log also
+  refuses a live segment its opener did not lock
+  (`segmentlog: the live file was opened and not locked`). After a seal, a
+  `collect` that finds a file holding bytes at `live.jsonl` when it opens
+  the next live segment fails the log and writes nothing to that file, with
+  `segmentlog: the live file no longer holds what the log counted: live.jsonl held N bytes when it was opened`;
+  before, it appended onto those bytes and the next seal named a segment by
+  counts that did not match its file, which only the next open refused. Stop
+  every `collect` and `prune` of an earlier version before running this one
+  on the same directory, because while an earlier writer runs there, one
+  writer per log rests on `segments.lock` and the live segment's lock, as
+  before.
+
+- Before, a retry read the ledger, then closed on a refusal. It now gives up
+  the approval (`not resumed`) first. Give-up and spend share one
+  compare-and-swap in both ledgers. If spend wins, the spender runs once and
+  the closing retry gets `DENY` `APPROVAL_ALREADY_USED` on its trail. If
+  give-up wins, the waiting retry is held anew and nothing runs. A closing
+  retry that finds the hold taken is held anew, replacing 0.19.1's
+  `EVIDENCE_UNAVAILABLE` or `APPROVAL_ALREADY_USED`. The expiry sweep gives up
+  the approval first and closes `DENY` `APPROVAL_EXPIRED`, or `DENY`
+  `APPROVAL_NOT_RESUMED` if already spent. A spender that loses the hold is
+  blocked `INDETERMINATE` `EVIDENCE_UNAVAILABLE` on its trail. With a full
+  ledger, retries get `EVIDENCE_UNAVAILABLE` instead of `APPROVAL_REJECTED`
+  until the sweep records expiry without a mark. The ledger needs room under
+  `approvals.max_records` for a mark per hold that ends within one approval
+  lifetime, beside the spends; at the bound every mark is refused and calls
+  fail closed. On restart with a hold journal, the authority's answer decides a
+  given-up hold's close.
+
 - `runs prune` puts a signed runs directory's marker and pruned records in
   the archive's only directory, `records/`, so `runs list` reads the archive
   as a runs directory. It refuses an archive path at or under the runs
