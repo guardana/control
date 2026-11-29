@@ -11,6 +11,88 @@ verify one.
 
 ## [Unreleased]
 
+### Security
+
+- Under `approvals.authority: signed`, the plane reads the part of an inbox
+  name before the first `.` without regard to ASCII letter case. A name
+  holding a byte outside ASCII is read for every approval. A file the
+  plane cannot hold to its name makes the batch unjudged. An inbox writer
+  can keep a held call `INDETERMINATE`. A non-ASCII name can do so for all
+  holds, as an inbox past 4096 names already does. Before, an inbox writer
+  could take another operator's rejection name with another approval's body
+  or junk, or vary case on a folding volume, and the sticky bit kept the
+  operator from removing it, letting another approval run the call.
+
+### Changed
+
+- Answers failing authentication, including answers signed by a key a
+  newer roster no longer names, count under cause `unauthenticated`; another
+  approval's body counts `other_approval`. Non-ASCII names (read for every
+  approval), names matching the approval id before the first dot
+  case-insensitively but not as spelled (wrong case, `<id>.notes`, refused
+  labels), envelopes lacking one signature, differing key ids, and unaccepted
+  labels count `misnamed`. These leave the batch unjudged (`/healthz` and
+  `pipeline_answers_refused_total{cause}` show `batch_unjudged`). A valid
+  rejection wins; without one the hold stands, the call is `INDETERMINATE`,
+  and a reconciliation closes it `APPROVAL_STATE_UNKNOWN`. When the first name
+  is taken, `approvals approve|reject --key` files under labels `-2` through
+  `-16`. It refuses with `filed earlier` only when this account owns the
+  file, its signature verifies under this key, its body names this key, the
+  decision, and the held call (tenant, project, request, approval, action
+  digest, bundle digest), and the opened inbox lists that exact name within
+  bounds (4096 names, 16 answers per approval). The plane must count the
+  answer: an approval dated between hold and command clock (out-of-window
+  approvals are passed over), or any rejection. Owner and listing are read
+  through the opened directory, never again by path. Other files are passed
+  over for the next free label; stderr prints
+  `<taken> is held by a file that is not this answer (owned by uid N)`
+  when not this account's own answer to this held call, and
+  `<taken> opens this answer, filed earlier, but the plane may not read it under that name`
+  when it is this answer but unlisted under that exact name, followed by
+  `; the answer is filed as <name> instead`. With a clock before the hold,
+  `approvals approve --key` refuses without writing and hints to set the
+  clock; `reject` still signs. Earlier, owning the file at the name alone
+  counted as filed earlier, so another account could hard-link any file this
+  account owns under the rejection's name and keep the rejection from being
+  filed. Before, unauthenticated answers, including answers from revoked
+  keys, were left out and the command refused a taken name.
+
+- The guides "Connect an existing MCP setup", "Supervise and stop a run" and
+  "Check a security-testing agent" and the example profiles
+  `examples/connect-a-filesystem-server/plane.yaml` and
+  `examples/refund-supervision/plane.yaml` no longer put the collector's
+  credential in `plane.yaml`, giving it to the plane through the environment
+  variable `GUARDANA_CONTROL_EXPORT_HEADERS_AUTHORIZATION`, set in each terminal
+  that runs `doctor` or `run` (or in the MCP client's `env` block when the
+  client starts the plane). The connect guide now closes the copied plane
+  directory with `chmod 700` before the collector's socket is made in it. An
+  existing copy of either example keeps its `export.headers` block until you
+  remove it; a key the environment sets is refused under `approvals.authority:
+  signed`. Before, `cp -R` left `plane.yaml` readable by every local account
+  (mode `0644` under the usual umask) with the credential in it, and the
+  collector's socket in that directory accepted connections from any account, so
+  another local account could read the credential and send events the collector
+  kept as the plane's evidence. Run `chmod 700` on the existing plane directory
+  and make a new `collector.credential` (connect guide, step 3), since another
+  local account may have read the old one. A signed plane keeps the new
+  credential under `export.headers` in its configuration, which no other account
+  should read. Outside `approvals.authority: signed`, remove `export.headers`
+  and set `GUARDANA_CONTROL_EXPORT_HEADERS_AUTHORIZATION` from it. Restart the
+  collector (`guardana-gateway collect`) and the plane with it. Treat trail
+  events the collector received while the old credential sat in a readable
+  `plane.yaml` as possibly sent by another local account.
+
+### Added
+
+- `make check-demo-files`, in `make quality` on every pull request, reads
+  `.goreleaser.yaml` without building. It fails when a file of
+  `examples/vulnerable-mcp-agent` that git lists (Go sources aside) is
+  matched by no demo archive `src`, a `src` there matches no such file,
+  `call.sh`'s matching `src` gives no mode or a mode other than `0755`, or
+  `call.sh` is not `100755` in git's index (or not executable on disk in a
+  tree without `.git`). It refuses a configuration shape it does not read.
+  It would have caught the 0.19.0 loss.
+
 ### Fixed
 
 - Before, a retry read the ledger, then closed on a refusal. It now gives up
@@ -29,6 +111,41 @@ verify one.
   lifetime, beside the spends; at the bound every mark is refused and calls
   fail closed. On restart with a hold journal, the authority's answer decides a
   given-up hold's close.
+
+- `runs prune` puts a signed runs directory's marker and pruned records in
+  the archive's only directory, `records/`, so `runs list` reads the archive
+  as a runs directory. It refuses an archive path at or under the runs
+  directory, including `records/` and `state/`, through any link or mount,
+  and a path whose place cannot be judged, creating or removing nothing.
+  Before, a signed archive held records at its top, so no command read it
+  as a runs directory, and an archive under `state/` was made, after which
+  the plane refused to start.
+
+- `guardana-gateway doctor` now fails its `upstreams` check, in every mode
+  (`OBSERVE` included), when a tool name is listed more than once, within or
+  across upstreams. It names each (`<name> is listed more than once, so a call
+  to it is unclassified`) and counts them on the check line (`N tool name(s)
+  listed more than once`). Names from withheld definitions print as `<withheld
+  name>`, here and for unclassified tools, since they may hold the scan's
+  configured value. Before, `doctor` passed the check while the plane treated
+  calls to that tool as unclassified.
+
+- `policy renew --out <file>` judges `--out` again if another renew replaces
+  the file between looking at the path and opening it, as it already did when
+  the file changed at other steps. It replaces an older statement, or keeps a
+  newer one and says that a newer statement for the bundle id is there, which
+  another renew wrote meanwhile. When two runs, each under its own signer floor
+  directory, wrote to the same `--out` at the same moment, one could fail with
+  "the path holds something other than a freshness statement ... it changed
+  while it was judged".
+
+### Documentation
+
+- Until 1.0, each release follows a review of the changes since the previous
+  release, by a reviewer who did not write them, and a check of the pages those
+  changes touch or make suspect. The whole tree is audited once, on the 1.0
+  release candidate, instead of before every release
+  ([ADR-0052](docs/adr/0052-a-change-is-gated-on-its-pull-request.md)).
 
 ## [0.19.1] - 2026-11-27
 

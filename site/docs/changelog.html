@@ -139,9 +139,94 @@
 signed and attested from its tag; <a href="https://github.com/guardana/control/blob/main/RELEASING.md">RELEASING.md</a> shows how to
 verify one.</p>
 <h2 id="unreleased"><a href="https://github.com/guardana/control/compare/v0.19.1...HEAD">Unreleased</a></h2>
+<h3 id="security">Security</h3>
+<ul>
+<li>Under <code>approvals.authority: signed</code>, the plane reads the part of an inbox
+name before the first <code>.</code> without regard to ASCII letter case. A name
+holding a byte outside ASCII is read for every approval. A file the
+plane cannot hold to its name makes the batch unjudged. An inbox writer
+can keep a held call <code>INDETERMINATE</code>. A non-ASCII name can do so for all
+holds, as an inbox past 4096 names already does. Before, an inbox writer
+could take another operator's rejection name with another approval's body
+or junk, or vary case on a folding volume, and the sticky bit kept the
+operator from removing it, letting another approval run the call.</li>
+</ul>
+<h3 id="changed">Changed</h3>
+<ul>
+<li>
+<p>Answers failing authentication, including answers signed by a key a
+newer roster no longer names, count under cause <code>unauthenticated</code>; another
+approval's body counts <code>other_approval</code>. Non-ASCII names (read for every
+approval), names matching the approval id before the first dot
+case-insensitively but not as spelled (wrong case, <code>&lt;id&gt;.notes</code>, refused
+labels), envelopes lacking one signature, differing key ids, and unaccepted
+labels count <code>misnamed</code>. These leave the batch unjudged (<code>/healthz</code> and
+<code>pipeline_answers_refused_total{cause}</code> show <code>batch_unjudged</code>). A valid
+rejection wins; without one the hold stands, the call is <code>INDETERMINATE</code>,
+and a reconciliation closes it <code>APPROVAL_STATE_UNKNOWN</code>. When the first name
+is taken, <code>approvals approve|reject --key</code> files under labels <code>-2</code> through
+<code>-16</code>. It refuses with <code>filed earlier</code> only when this account owns the
+file, its signature verifies under this key, its body names this key, the
+decision, and the held call (tenant, project, request, approval, action
+digest, bundle digest), and the opened inbox lists that exact name within
+bounds (4096 names, 16 answers per approval). The plane must count the
+answer: an approval dated between hold and command clock (out-of-window
+approvals are passed over), or any rejection. Owner and listing are read
+through the opened directory, never again by path. Other files are passed
+over for the next free label; stderr prints
+<code>&lt;taken&gt; is held by a file that is not this answer (owned by uid N)</code>
+when not this account's own answer to this held call, and
+<code>&lt;taken&gt; opens this answer, filed earlier, but the plane may not read it under that name</code>
+when it is this answer but unlisted under that exact name, followed by
+<code>; the answer is filed as &lt;name&gt; instead</code>. With a clock before the hold,
+<code>approvals approve --key</code> refuses without writing and hints to set the
+clock; <code>reject</code> still signs. Earlier, owning the file at the name alone
+counted as filed earlier, so another account could hard-link any file this
+account owns under the rejection's name and keep the rejection from being
+filed. Before, unauthenticated answers, including answers from revoked
+keys, were left out and the command refused a taken name.</p>
+</li>
+<li>
+<p>The guides &quot;Connect an existing MCP setup&quot;, &quot;Supervise and stop a run&quot; and
+&quot;Check a security-testing agent&quot; and the example profiles
+<code>examples/connect-a-filesystem-server/plane.yaml</code> and
+<code>examples/refund-supervision/plane.yaml</code> no longer put the collector's
+credential in <code>plane.yaml</code>, giving it to the plane through the environment
+variable <code>GUARDANA_CONTROL_EXPORT_HEADERS_AUTHORIZATION</code>, set in each terminal
+that runs <code>doctor</code> or <code>run</code> (or in the MCP client's <code>env</code> block when the
+client starts the plane). The connect guide now closes the copied plane
+directory with <code>chmod 700</code> before the collector's socket is made in it. An
+existing copy of either example keeps its <code>export.headers</code> block until you
+remove it; a key the environment sets is refused under <code>approvals.authority: signed</code>. Before, <code>cp -R</code> left <code>plane.yaml</code> readable by every local account
+(mode <code>0644</code> under the usual umask) with the credential in it, and the
+collector's socket in that directory accepted connections from any account, so
+another local account could read the credential and send events the collector
+kept as the plane's evidence. Run <code>chmod 700</code> on the existing plane directory
+and make a new <code>collector.credential</code> (connect guide, step 3), since another
+local account may have read the old one. A signed plane keeps the new
+credential under <code>export.headers</code> in its configuration, which no other account
+should read. Outside <code>approvals.authority: signed</code>, remove <code>export.headers</code>
+and set <code>GUARDANA_CONTROL_EXPORT_HEADERS_AUTHORIZATION</code> from it. Restart the
+collector (<code>guardana-gateway collect</code>) and the plane with it. Treat trail
+events the collector received while the old credential sat in a readable
+<code>plane.yaml</code> as possibly sent by another local account.</p>
+</li>
+</ul>
+<h3 id="added">Added</h3>
+<ul>
+<li><code>make check-demo-files</code>, in <code>make quality</code> on every pull request, reads
+<code>.goreleaser.yaml</code> without building. It fails when a file of
+<code>examples/vulnerable-mcp-agent</code> that git lists (Go sources aside) is
+matched by no demo archive <code>src</code>, a <code>src</code> there matches no such file,
+<code>call.sh</code>'s matching <code>src</code> gives no mode or a mode other than <code>0755</code>, or
+<code>call.sh</code> is not <code>100755</code> in git's index (or not executable on disk in a
+tree without <code>.git</code>). It refuses a configuration shape it does not read.
+It would have caught the 0.19.0 loss.</li>
+</ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
-<li>Before, a retry read the ledger, then closed on a refusal. It now gives up
+<li>
+<p>Before, a retry read the ledger, then closed on a refusal. It now gives up
 the approval (<code>not resumed</code>) first. Give-up and spend share one
 compare-and-swap in both ledgers. If spend wins, the spender runs once and
 the closing retry gets <code>DENY</code> <code>APPROVAL_ALREADY_USED</code> on its trail. If
@@ -156,7 +241,43 @@ until the sweep records expiry without a mark. The ledger needs room under
 <code>approvals.max_records</code> for a mark per hold that ends within one approval
 lifetime, beside the spends; at the bound every mark is refused and calls
 fail closed. On restart with a hold journal, the authority's answer decides a
-given-up hold's close.</li>
+given-up hold's close.</p>
+</li>
+<li>
+<p><code>runs prune</code> puts a signed runs directory's marker and pruned records in
+the archive's only directory, <code>records/</code>, so <code>runs list</code> reads the archive
+as a runs directory. It refuses an archive path at or under the runs
+directory, including <code>records/</code> and <code>state/</code>, through any link or mount,
+and a path whose place cannot be judged, creating or removing nothing.
+Before, a signed archive held records at its top, so no command read it
+as a runs directory, and an archive under <code>state/</code> was made, after which
+the plane refused to start.</p>
+</li>
+<li>
+<p><code>guardana-gateway doctor</code> now fails its <code>upstreams</code> check, in every mode
+(<code>OBSERVE</code> included), when a tool name is listed more than once, within or
+across upstreams. It names each (<code>&lt;name&gt; is listed more than once, so a call to it is unclassified</code>) and counts them on the check line (<code>N tool name(s) listed more than once</code>). Names from withheld definitions print as <code>&lt;withheld name&gt;</code>, here and for unclassified tools, since they may hold the scan's
+configured value. Before, <code>doctor</code> passed the check while the plane treated
+calls to that tool as unclassified.</p>
+</li>
+<li>
+<p><code>policy renew --out &lt;file&gt;</code> judges <code>--out</code> again if another renew replaces
+the file between looking at the path and opening it, as it already did when
+the file changed at other steps. It replaces an older statement, or keeps a
+newer one and says that a newer statement for the bundle id is there, which
+another renew wrote meanwhile. When two runs, each under its own signer floor
+directory, wrote to the same <code>--out</code> at the same moment, one could fail with
+&quot;the path holds something other than a freshness statement ... it changed
+while it was judged&quot;.</p>
+</li>
+</ul>
+<h3 id="documentation">Documentation</h3>
+<ul>
+<li>Until 1.0, each release follows a review of the changes since the previous
+release, by a reviewer who did not write them, and a check of the pages those
+changes touch or make suspect. The whole tree is audited once, on the 1.0
+release candidate, instead of before every release
+(<a href="/docs/adr/0052-a-change-is-gated-on-its-pull-request">ADR-0052</a>).</li>
 </ul>
 <h2 id="0191---2026-11-27"><a href="https://github.com/guardana/control/releases/tag/v0.19.1">0.19.1</a> - 2026-11-27</h2>
 <p>Upgrading from 0.18 changes requirements across several tools, and more under
@@ -191,7 +312,7 @@ plane, the evidence trail, supervision, the signed files and the gates. The
 hook profile, qualified on two releases of its runtime, was not qualified
 again for this release. 0.19.0 was tagged with most of these changes and
 never published: its release job stopped at the demo archive check.</p>
-<h3 id="changed">Changed</h3>
+<h3 id="changed-1">Changed</h3>
 <ul>
 <li><strong>Breaking:</strong> <code>collect</code> and <code>prune</code> refuse a trail directory whose parent
 is owned by an account other than this one or root, or may be written by
@@ -255,7 +376,7 @@ token, a proxy or a certificate path from its environment no longer gets
 it, and may still exit 0: name each variable it needs with <code>--env</code>
 (<a href="/docs/reference/supervision#notify">supervision</a>).</li>
 </ul>
-<h3 id="added">Added</h3>
+<h3 id="added-1">Added</h3>
 <ul>
 <li><code>guardana-gateway attempts run</code> (<code>experimental</code>) runs a manifest of scripted
 attempts against the demo's victims, each on a fresh dev plane, and counts
@@ -1030,7 +1151,7 @@ another: a scheduled night whose red then went unreported, or a push to
 the gateway's doctor does not report under. Any key but <code>none</code> passed.</p>
 </li>
 </ul>
-<h3 id="documentation">Documentation</h3>
+<h3 id="documentation-1">Documentation</h3>
 <ul>
 <li>The landing page and the documentation pages share one layout: the same
 header, footer and container at every width, every landing section opening
@@ -1093,7 +1214,7 @@ outside the project
 (<a href="/docs/adr/0085-the-1-0-bar-is-met-by-own-evidence-and-what-needs-outside-people-stays-not-met">ADR-0085</a>).
 The hook profile, qualified on two releases of its runtime, was not
 qualified again for this release.</p>
-<h3 id="changed-1">Changed</h3>
+<h3 id="changed-2">Changed</h3>
 <ul>
 <li><strong>Breaking:</strong> under <code>approvals.authority: signed</code> a plane needs <code>plane_id</code>, an
 identifier the operator chooses for it, set in the configuration file; any
@@ -1184,7 +1305,7 @@ stable id, its label and one sentence that links to the row's details; the
 landing page names a row by its id. A wide documentation table scrolls in
 its own box on a phone.</li>
 </ul>
-<h3 id="added-1">Added</h3>
+<h3 id="added-2">Added</h3>
 <ul>
 <li>Under <code>signed</code> a route rule for <code>REPEATED_DENIAL</code>, <code>DENIED_ACTION_RETRIED_ARGUMENTS</code>
 or <code>DENIED_ACTION_RETRIED_RESOURCE</code> may stop the agent or the principal of
@@ -1225,7 +1346,7 @@ says so. An OpenTelemetry or egress log import whose source fails with an
 error wrapping <code>io.EOF</code>, or one matching a full read buffer, now fails,
 where it ended as a complete import.</li>
 </ul>
-<h3 id="documentation-1">Documentation</h3>
+<h3 id="documentation-2">Documentation</h3>
 <ul>
 <li>Three reading paths on the documentation index, a shorter first tutorial
 with <a href="/docs/get-started/try-the-rest-of-the-demo">a follow-up</a>, and pages
@@ -1239,7 +1360,7 @@ was for a signed plane alone, now says what every plane meets in 0.18, and
 its signed steps copy the plane's stop list floor for the operator and make
 the new stops directory before the carry.</li>
 </ul>
-<h3 id="security">Security</h3>
+<h3 id="security-1">Security</h3>
 <ul>
 <li>The filesystem server the MCP client check installs locks <code>hono</code> 4.13.18,
 which fixes GHSA-3gg2-335m-rxc6, GHSA-46wx-v44x-9hh2, GHSA-4h7h-rv7c-7m2v,
@@ -1268,7 +1389,7 @@ more accounts run in their own CI job
 Under <code>signed</code> the plane's own account still raises the roster's floor, so it
 can keep the plane on the roster it holds until that roster expires. The hook
 profile's qualification was not run again for this release.</p>
-<h3 id="added-2">Added</h3>
+<h3 id="added-3">Added</h3>
 <ul>
 <li>When <code>health.socket</code> is set, <code>doctor</code> checks whom the socket answers and
 judges its directory as a start does. It warns about the first directory
@@ -1282,7 +1403,7 @@ passed (<a href="/docs/adr/0081-tests-that-need-a-second-account-run-in-a-requir
 <code>scripts/lib/github-settings.sh</code> declares it a required check; it gates a
 pull request once the maintainer applies those settings.</li>
 </ul>
-<h3 id="changed-2">Changed</h3>
+<h3 id="changed-3">Changed</h3>
 <ul>
 <li><strong>Breaking:</strong> the plane refuses to start when <code>health.socket_uid</code> names
 the plane's own account, and <code>doctor</code> fails its <code>health.socket</code> check: the
@@ -1347,7 +1468,7 @@ symbolic link followed by <code>..</code> is judged where it is read. It no long
 passes a protected file while the plane runs one its own account may
 write.</li>
 </ul>
-<h3 id="security-1">Security</h3>
+<h3 id="security-2">Security</h3>
 <ul>
 <li>Built with Go 1.27.4, which fixes GO-2026-6859 in <code>net/http</code>: a race on
 <code>MaxBytesReader</code>'s header could crash an HTTP/1 server. <code>govulncheck</code>
@@ -1384,7 +1505,7 @@ one run, agent or principal. Under <code>signed</code> the plane's own account s
 raises the roster's floor, so it can withhold a newer roster within the held
 one's lifetime. The hook profile's qualification was not run again for this
 release.</p>
-<h3 id="added-3">Added</h3>
+<h3 id="added-4">Added</h3>
 <ul>
 <li>Under <code>approvals.authority: signed</code> roster operators sign the reaction
 documents, bound to the plane's route file or stop list: an <code>admin</code> signs a
@@ -1512,7 +1633,7 @@ path but a stale socket of the plane's account is refused, and the plane
 removes its socket when it stops.</li>
 <li><code>doctor</code> warns of every TCP <code>export.endpoint</code>, naming the unix form.</li>
 </ul>
-<h3 id="changed-3">Changed</h3>
+<h3 id="changed-4">Changed</h3>
 <ul>
 <li><strong>Breaking:</strong> under <code>approvals.authority: signed</code> a <code>v1alpha1</code> route, a
 <code>1.0</code> stop list, a lift of the route's lift key and <code>reaction.public_key</code>
@@ -1601,7 +1722,7 @@ than <code>approvals.ttl</code> every quarter of <code>approvals.ttl</code> whil
 only at start. A sweep that fails is logged and counted under
 <code>approvals.sweep</code> in <code>/healthz</code>.</li>
 </ul>
-<h3 id="security-2">Security</h3>
+<h3 id="security-3">Security</h3>
 <ul>
 <li>Under <code>approvals.authority: signed</code> any valid rejection wins, a rejection
 counts only from an operator who may approve, whatever time it names. An
@@ -1643,7 +1764,7 @@ counts an egress path as observed by the connections of the sources it names
 Operators can sign a roster of operator keys, though no plane reads it yet
 (<a href="/docs/adr/0071-operators-are-named-by-a-signed-roster">ADR-0071</a>). The
 hook profile's qualification was not run again for this release.</p>
-<h3 id="security-3">Security</h3>
+<h3 id="security-4">Security</h3>
 <ul>
 <li>The filesystem server the guide's MCP client check installs takes <code>glob</code>
 14.0.2, which fixes GHSA-3g3m-2fjr-6pw4, and <code>minimatch</code> 11.0.1, which
@@ -1669,7 +1790,7 @@ as preserved, without comparing content, so a second record with that id,
 or with no id, was acknowledged and lost. It now tells records apart by
 their whole line.</li>
 </ul>
-<h3 id="added-4">Added</h3>
+<h3 id="added-5">Added</h3>
 <ul>
 <li>
 <p>A test holds <code>scripts/ports.txt</code> to the tree: every line whole, its
@@ -1759,7 +1880,7 @@ effect class's presence and what a class requires, for an envelope nothing
 classified. <code>Validate</code> does not change (<a href="/docs/adr/0067-the-pipeline-refuses-what-an-adapter-could-not-translate">ADR-0067</a>).</p>
 </li>
 </ul>
-<h3 id="changed-4">Changed</h3>
+<h3 id="changed-5">Changed</h3>
 <ul>
 <li>
 <p><strong>Breaking:</strong> <code>trail &lt;file&gt;</code> refuses a file in a log's directory, named
@@ -2130,7 +2251,7 @@ a <code>--source</code> of another tenant or project is refused, and <code>cap_a
 is held to the integer range the canonical form writes.
 The project is still alpha, and the <code>0.x</code> series makes no compatibility promise
 between minor versions.</p>
-<h3 id="security-4">Security</h3>
+<h3 id="security-5">Security</h3>
 <ul>
 <li><code>mcp.New</code> refuses an override whose <code>ReturnsTrust</code> or <code>ReturnsSensitivity</code>
 is a number the contract does not declare. Such an override loaded through
@@ -2149,7 +2270,7 @@ GHSA-333x-w4r6-6crp, GHSA-w74x-v6f9-j3xg, GHSA-wjr9-j795-jxcr and
 GHSA-xhq7-xmqj-769h. Both are packages below the server, at the version its
 fingerprints were taken from; nothing this project ships uses them.</li>
 </ul>
-<h3 id="added-5">Added</h3>
+<h3 id="added-6">Added</h3>
 <ul>
 <li><code>pkg/contract</code> exports <code>EffectRequires</code>, what <code>Validate</code> requires of each
 effect class
@@ -2296,7 +2417,7 @@ pass all 20 cases.</li>
 point's published metadata gives its identifier or evaluation endpoint as
 JSON <code>null</code>, as it does for any other value that is not a string.</li>
 </ul>
-<h3 id="changed-5">Changed</h3>
+<h3 id="changed-6">Changed</h3>
 <ul>
 <li>The <a href="/docs/reference/claude-code-hooks">built-in hook profile</a> is
 qualified on a newer release of its runtime too: all 20 cases passed on the
@@ -2361,7 +2482,7 @@ Among the pre-release audit's fixes: the receiver serves only the listener it
 locked, and <code>OBSERVE</code> counts a stale hand-out only for a call its policy let
 run. The project is still alpha, and the <code>0.x</code> series makes no compatibility
 promise between minor versions.</p>
-<h3 id="added-6">Added</h3>
+<h3 id="added-7">Added</h3>
 <ul>
 <li><code>guardana-control hook</code> takes a coding runtime's tool events to a plane's
 enforcement API: a call runs only when the plane answers <code>EXECUTE</code> of
@@ -2406,7 +2527,7 @@ connections, so a second plane could remove its socket and take its clients
 Built for Solaris, illumos or AIX, which have no <code>flock</code>, the receiver now
 refuses to listen, and <code>doctor</code> checks the lock file as <code>run</code> would.</li>
 </ul>
-<h3 id="changed-6">Changed</h3>
+<h3 id="changed-7">Changed</h3>
 <ul>
 <li>A call is handed out only while the policy bundle it was decided under is
 still installed and fresh. A bundle replaced, or past its staleness budget,
@@ -2433,7 +2554,7 @@ removes a socket a live receiver may hold, supervision reports a deadline not
 checked when an event of the run has no timestamp, and <code>react</code> reads the clock
 for each stop as it writes it. The project is still alpha, and the <code>0.x</code>
 series makes no compatibility promise between minor versions.</p>
-<h3 id="added-7">Added</h3>
+<h3 id="added-8">Added</h3>
 <ul>
 <li>A Python client of the <code>experimental</code> enforcement API, under
 <code>clients/python/</code> and imported as <code>guardana_control.enforce</code>
@@ -2461,7 +2582,7 @@ to PyPI by trusted publishing, with no stored token, and reads the index
 back. The dry run uploads a development release to TestPyPI the same way,
 from <code>main</code>.</li>
 </ul>
-<h3 id="changed-7">Changed</h3>
+<h3 id="changed-8">Changed</h3>
 <ul>
 <li>A change reaches <code>main</code> as one squash-merged pull request whose gate is
 CI's <code>make quality</code>, a maintainer's own included; only a release commit is
@@ -2517,7 +2638,7 @@ another account could rewrite. From this release a version is a plain
 (<a href="/docs/adr/0025-public-repository-merges-and-releases">ADR-0025</a>); the
 project is still alpha, and the <code>0.x</code> series still makes no compatibility
 promise between minor versions.</p>
-<h3 id="added-8">Added</h3>
+<h3 id="added-9">Added</h3>
 <ul>
 <li>The enforcement API contract, <code>guardana.control.enforce.v1alpha1</code>: the
 <code>admit</code>, <code>complete</code> and <code>abort</code> messages a tool outside MCP exchanges with
@@ -2571,7 +2692,7 @@ qualifying coding-agent hooks, reviewing tool-definition changes,
 simulating candidate policies and reviewing findings with an incident
 export. None is built.</li>
 </ul>
-<h3 id="changed-8">Changed</h3>
+<h3 id="changed-9">Changed</h3>
 <ul>
 <li>On an <code>enforce_api</code> plane <code>/metrics</code> writes the enforcement API adapter's
 counts (<code>enforce_*</code>) and the flag <code>listener_enforce_api</code>, and leaves out the
@@ -2703,7 +2824,7 @@ published release rather than the next one, the repository's GitHub settings
 have a read-only check, and a pause file replaced during a read is read
 again. 0.10.1-alpha was tagged with most of these changes and never
 published: its release job stopped at the new image scan.</p>
-<h3 id="added-9">Added</h3>
+<h3 id="added-10">Added</h3>
 <ul>
 <li>The release scans every binary it ships before anything is attested or
 published: each binary of every archive and the image's binary for
@@ -2717,7 +2838,7 @@ a user writes or reads with the version this release writes, the versions it
 reads and its stability, held to the code's constants by a test. The wire
 contract's <code>1.0</code> is the one stable format; the product is still 0.x.</li>
 </ul>
-<h3 id="changed-9">Changed</h3>
+<h3 id="changed-10">Changed</h3>
 <ul>
 <li>The website names the published release, which <code>docs/docs.json</code> sets once a
 release is out, rather than the newest dated section of this file, and each
@@ -2780,7 +2901,7 @@ run's own calls, so no run can get another one stopped, and a child run can
 now be stopped on its own. <code>procedure lint</code> and <code>procedure test</code> check a
 procedure with cases, and <code>findings export</code> reads the findings log with a
 cursor. The fixes come from an audit of this release's own changes.</p>
-<h3 id="security-5">Security</h3>
+<h3 id="security-6">Security</h3>
 <ul>
 <li>Built with Go 1.27.2, which fixes GO-2026-6599, GO-2026-6600, GO-2026-6603,
 GO-2026-6604, GO-2026-6605, GO-2026-6607, GO-2026-6608 and GO-2026-6610 in
@@ -2788,7 +2909,7 @@ GO-2026-6604, GO-2026-6605, GO-2026-6607, GO-2026-6608 and GO-2026-6610 in
 <code>mime/multipart</code> and <code>os</code>; <code>govulncheck</code> found the plane's calls reaching
 the HTTP/2 ones under 1.27.1.</li>
 </ul>
-<h3 id="added-10">Added</h3>
+<h3 id="added-11">Added</h3>
 <ul>
 <li>Procedure schema <code>0.2</code>, read beside <code>0.1</code>
 (<a href="/docs/adr/0047-a-procedure-states-its-exceptions-resources-and-children">ADR-0047</a>).
@@ -2827,7 +2948,7 @@ line as well as colour. It shows each finding's calls and their neighbours,
 or with <code>--view-all</code> every call up to a bound
 (<a href="/docs/reference/run-view">run view</a>).</li>
 </ul>
-<h3 id="changed-10">Changed</h3>
+<h3 id="changed-11">Changed</h3>
 <ul>
 <li>Every reader of a route (<code>route sign</code>, <code>react</code>, a plane at start, <code>doctor</code> and
 the <code>stops</code> commands) refuses one that names a rule or a rule version outside
@@ -2897,7 +3018,7 @@ when it has a second name: a checkout under a umask of 002 needs
 user. An upstream that asks for more input ends the call as failed. A second
 override of one tool is refused at start. <code>runs open --parent</code> refuses a
 child whose expiry would pass its parent's.</p>
-<h3 id="added-11">Added</h3>
+<h3 id="added-12">Added</h3>
 <ul>
 <li>A confirmed finding can stop the run it is about
 (<a href="/docs/adr/0046-a-finding-stops-one-run-through-a-signed-route">ADR-0046</a>).
@@ -2916,7 +3037,7 @@ stopped run's children are not stopped. <code>doctor</code>, <code>/healthz</cod
 report the route and the list; <code>examples/refund-supervision/</code> stops one of
 two runs on a live plane and lifts the stop.</li>
 </ul>
-<h3 id="changed-11">Changed</h3>
+<h3 id="changed-12">Changed</h3>
 <ul>
 <li>The policy key and the freshness key, in the configuration and in
 <code>guardana-control policy renew</code>, are compared as points up to their sign:
@@ -3043,7 +3164,7 @@ observed tool call, and supervision let the runtime's own report of a step
 count as the step. <a href="/docs/status">docs/status.md</a> says what is
 <code>implemented</code> and what is <code>experimental</code>. Nothing here is a security boundary
 yet.</p>
-<h3 id="added-12">Added</h3>
+<h3 id="added-13">Added</h3>
 <ul>
 <li><code>guardana-control coverage</code> prints, for each path an operator declares in an
 inventory, whether a plane enforces it, decides it without enforcing it, a
@@ -3068,7 +3189,7 @@ suspected at most, and a skipped step is never confirmed. No plane reads a
 finding, and no finding stops a run. <code>examples/refund-supervision/</code> runs it
 on a live plane.</li>
 </ul>
-<h3 id="changed-12">Changed</h3>
+<h3 id="changed-13">Changed</h3>
 <ul>
 <li>An upstream's answer, wire error, listed item or tool definition that quotes
 a credential the plane sends reaches the agent as a fixed answer, never with
@@ -3120,7 +3241,7 @@ accepted another account's directory; and the commit gate could stamp a
 commit that broke the wire contract. <a href="/docs/status">docs/status.md</a> says
 what is <code>implemented</code> and what is <code>experimental</code>. Nothing here is a security
 boundary yet.</p>
-<h3 id="added-13">Added</h3>
+<h3 id="added-14">Added</h3>
 <ul>
 <li>Observations: <code>guardana-control observe import</code> reads an agent runtime's
 OpenTelemetry GenAI spans (OTLP/JSON, conventions 1.41.0) for one source an
@@ -3137,7 +3258,7 @@ envelope's <code>trace_id</code> and <code>span_id</code>, so a trail can be joi
 runtime's traces. A missing or malformed value leaves both empty and changes
 nothing else.</li>
 </ul>
-<h3 id="changed-13">Changed</h3>
+<h3 id="changed-14">Changed</h3>
 <ul>
 <li>The plan follows <a href="/docs/adr/0039-many-channels-into-one-core">ADR-0039</a>:
 MCP is one channel of several. The next milestone is one task under
@@ -3240,7 +3361,7 @@ release gate counted a pull request run and could be passed by a tag named
 another account owned; and a stateful listener kept any number of sessions
 open. <a href="/docs/status">docs/status.md</a> says what is <code>implemented</code> and what is
 <code>experimental</code>. Nothing here is a security boundary yet.</p>
-<h3 id="added-14">Added</h3>
+<h3 id="added-15">Added</h3>
 <ul>
 <li><code>examples/evidence-report -state &lt;dir&gt;</code> follows a trail one export after
 another and raises local alerts: a JSON line each, appended to
@@ -3285,7 +3406,7 @@ refuses the key. <code>/metrics</code> carries
 <li><code>guardana-control policy explain</code> prints a <code>clock</code> line: <code>usable</code>, or why
 the clock stopped the decision.</li>
 </ul>
-<h3 id="changed-14">Changed</h3>
+<h3 id="changed-15">Changed</h3>
 <ul>
 <li>
 <p><strong>Breaking:</strong> a plane's configuration needs five more keys:
@@ -3452,7 +3573,7 @@ refusal printed a header credential; and some MCP clients refused the plane's
 answers as schema errors. <a href="/docs/status">docs/status.md</a> says what is
 <code>implemented</code> and what is <code>experimental</code>. Nothing here is a security boundary
 yet.</p>
-<h3 id="added-15">Added</h3>
+<h3 id="added-16">Added</h3>
 <ul>
 <li><code>guardana-control policy explain &lt;case&gt;</code> decides one case as <code>policy test</code>
 does and says how: the decision's verdict, action, mode, policy digest and
@@ -3512,7 +3633,7 @@ plane without <code>runs.dir</code> behaves as before. A stdio plane no longer w
 start lines into the protocol stream.
 <a href="/docs/status">docs/status.md</a> says what is <code>implemented</code> and what is
 <code>experimental</code>. Nothing here is a security boundary yet.</p>
-<h3 id="added-16">Added</h3>
+<h3 id="added-17">Added</h3>
 <ul>
 <li>Runs an operator opens
 (<a href="/docs/adr/0034-a-run-the-operator-opens-has-an-identity-of-its-own">ADR-0034</a>):
@@ -3525,7 +3646,7 @@ restart, and a held call resumes only from its own run. A refused token is
 answered with HTTP 401 or the JSON-RPC error <code>-31102</code>, and the refusals are
 counted by cause. A plane without <code>runs.dir</code> is unchanged.</li>
 </ul>
-<h3 id="changed-15">Changed</h3>
+<h3 id="changed-16">Changed</h3>
 <ul>
 <li>The release job waits for a maintainer to approve it in the <code>release</code>
 environment before it builds; <a href="https://github.com/guardana/control/blob/main/RELEASING.md">RELEASING.md</a> has the step.</li>
@@ -3547,7 +3668,7 @@ are a demo archive that runs without Go, an evidence export another program
 resumes by cursor, and the documentation on the website.
 <a href="/docs/status">docs/status.md</a> says what is <code>implemented</code> and what is
 <code>experimental</code>. Nothing here is a security boundary yet.</p>
-<h3 id="changed-16">Changed</h3>
+<h3 id="changed-17">Changed</h3>
 <ul>
 <li><code>mode</code> has no default: a configuration that names no enforcement mode is
 refused at load instead of starting a plane in <code>OBSERVE</code>, which stops nothing
@@ -3558,7 +3679,7 @@ default (<a href="/docs/adr/0032-the-enforcement-mode-has-no-default">ADR-0032</
 <code>dev --decision-point=silent</code>, which the old command lacks and now needs.
 <code>dev</code> refuses a system without process groups before it starts anything.</li>
 </ul>
-<h3 id="added-17">Added</h3>
+<h3 id="added-18">Added</h3>
 <ul>
 <li>A website for <code>control.guardana.dev</code> in <code>site/</code>: one static page with
 no script and nothing loaded from another host, whose diagrams
@@ -3619,7 +3740,7 @@ the gateway beside the archives, and pages that say what the plane
 protects, what it records and which failures it survives.
 <a href="/docs/status">docs/status.md</a> says what is <code>implemented</code> and what is
 <code>experimental</code>. Nothing here is a security boundary yet.</p>
-<h3 id="added-18">Added</h3>
+<h3 id="added-19">Added</h3>
 <ul>
 <li>Reason code <code>APPROVAL_STATE_UNKNOWN</code> (44, <code>INDETERMINATE</code>): a lost hold
 whose approval the plane could not read or trust closes with it, where
@@ -3645,7 +3766,7 @@ and where it stops; what a record holds, where it goes and how long it
 stays (<a href="/docs/concepts/threat-model">docs/concepts/threat-model.md</a>,
 <a href="/docs/concepts/privacy">docs/concepts/privacy.md</a>).</li>
 </ul>
-<h3 id="changed-17">Changed</h3>
+<h3 id="changed-18">Changed</h3>
 <ul>
 <li>A stdio upstream no longer inherits the plane's environment. It gets
 <code>PATH</code>, <code>HOME</code>, <code>LANG</code>, <code>LC_ALL</code>, <code>TMPDIR</code> and <code>USER</code>, each where the
@@ -3686,7 +3807,7 @@ Such an answer could be read as refused or as unavailable instead.</li>
 <p>The first public release. <a href="/docs/status">docs/status.md</a> says what is
 <code>implemented</code> and what is <code>experimental</code>. Nothing here is a security boundary
 yet.</p>
-<h3 id="added-19">Added</h3>
+<h3 id="added-20">Added</h3>
 <ul>
 <li>Wire contracts, frozen at <code>1.0</code>: eight protobuf files for the action
 envelope, the decision, approvals, results, events, findings, policy bundles
