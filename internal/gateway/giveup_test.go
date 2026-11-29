@@ -277,18 +277,26 @@ func TestASpentHoldNoSpenderTakesIsClosedAtTheSweep(t *testing.T) {
 // the approval up on the rejection, and the plane stopped before it closed
 // the trail. The restart judges the inbox again, where a valid rejection wins
 // over every approval, so the close records carol's rejection. With carol
-// revoked since, her rejection is no answer the plane can stand behind, and
-// the close records alice's approval as granted and never resumed.
+// granted another project since, her rejection is refused and left out, and
+// the close records alice's approval as granted and never resumed. With carol
+// revoked since, her rejection no longer authenticates, a file nobody can
+// judge beside alice's approval, so the close names no answer: it records the
+// plane's own approval as expired and the state unknown.
 func TestASignedRejectionGivenUpLiveWinsTheReconciledClose(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		revoked  bool
+		roster   []any
+		outcome  controlv1.EventKind
+		verdict  controlv1.Verdict
 		code     string
 		state    controlv1.ApprovalState
 		approver string
 	}{
-		{"carol still answers for the project", false, codeApprovalRejected, rejected, "authn:roster/roster-a:carol"},
-		{"carol revoked since", true, codeApprovalNotResumed, approved, "authn:roster/roster-a:alice"},
+		{"carol still answers for the project", nil, kindApprovalDecided, verdictDeny, codeApprovalRejected, rejected, "authn:roster/roster-a:carol"},
+		{"carol granted another project since", append(standardRoster()[:2], rosterEntry("carol", [3]string{holdTenant, "proj-2", "admin"})),
+			kindApprovalDecided, verdictDeny, codeApprovalNotResumed, approved, "authn:roster/roster-a:alice"},
+		{"carol revoked since", standardRoster()[:2], kindApprovalExpired, verdictIndeterminate, codeApprovalStateUnknown,
+			controlv1.ApprovalState_APPROVAL_STATE_EXPIRED, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newAuthorityRig(t, gateway.AuthoritySigned, "")
@@ -296,16 +304,13 @@ func TestASignedRejectionGivenUpLiveWinsTheReconciledClose(t *testing.T) {
 			r.box.file(id, signedBy(t, "carol", answerTo(r.requested, approvals.DecisionReject, nil)))
 			r.box.file(id, signedBy(t, "alice", answerTo(r.requested, approvals.DecisionApprove, nil)))
 			giveUp(t, r.h.ledger, r.requested)
-			if tc.revoked {
-				r.world.write(t, "roster-a", 2, standardRoster()[:2])
+			if tc.roster != nil {
+				r.world.write(t, "roster-a", 2, tc.roster)
 			}
 			r.expectReconciled(tc.code)
-			trail := r.h.trailOf("req-1")
-			if len(trail) != 5 || trail[3].GetKind() != kindApprovalDecided {
-				t.Fatalf("the reconciled trail is %v; want APPROVAL_DECIDED before the block", kindsOf(trail))
-			}
+			trail := expectClosedLostHold(t, r.h, tc.outcome, tc.verdict, tc.code)
 			if a := trail[3].GetApproval(); a.GetState() != tc.state || a.GetApproverId() != tc.approver {
-				t.Errorf("APPROVAL_DECIDED carries %s by %q; want %s by %q", a.GetState(), a.GetApproverId(), tc.state, tc.approver)
+				t.Errorf("%s carries %s by %q; want %s by %q", tc.outcome, a.GetState(), a.GetApproverId(), tc.state, tc.approver)
 			}
 		})
 	}
