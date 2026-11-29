@@ -52,6 +52,9 @@ func openUnwritten(root *os.Root, name string) (LiveFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := Lock(f); err != nil {
+		return nil, errors.Join(err, f.Close())
+	}
 	info, err := f.Stat()
 	if err != nil {
 		return nil, errors.Join(err, f.Close())
