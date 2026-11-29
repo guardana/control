@@ -229,10 +229,11 @@ call.</p>
 </li>
 <li>
 <p><strong>Breaking:</strong> <code>pause list</code> of an unsigned file now prints a first line
-<code>for tenant &lt;t&gt; project &lt;p&gt;; a plane of another tenant or project reads this file as unknown</code>
+<code>for tenant &lt;t&gt; project &lt;p&gt;; a plane of another tenant or project, or under signed, reads this file as unknown</code>
 before the entries or <code>no entries</code>. Scripts that parse the output must skip
-or handle this line. The console shows the same line for a readable file,
-signed or not, and <code>/api/state</code> gains <code>pause.tenancy</code>.</p>
+or handle this line. The console shows the same line for an unsigned file,
+and for a signed one names its plane too; <code>/api/state</code> gains
+<code>pause.tenancy</code>.</p>
 </li>
 <li>
 <p><code>pause init</code> over a file it does not rewrite now names why after
@@ -315,11 +316,12 @@ It would have caught the 0.19.0 loss.</li>
 <h3 id="fixed">Fixed</h3>
 <ul>
 <li>
-<p>Outside <code>signed</code>, with <code>pause.file</code> set, a <code>tenant_id</code> or <code>project_id</code>
-over 256 bytes is refused at load:
-<code>tenant_id: &lt;n&gt; bytes, past the 256 the unsigned pause file at pause.file can name</code>
+<p>With <code>pause.file</code> set, a <code>tenant_id</code> or <code>project_id</code> over 256 bytes is
+refused at load under every authority:
+<code>tenant_id: &lt;n&gt; bytes, past the 256 the pause file at pause.file can name</code>
 (same for <code>project_id</code>). Before, such a plane loaded and then failed to
-start reading its pause file.</p>
+start reading its pause file outside <code>signed</code>, or blocked every call under
+it.</p>
 </li>
 <li>
 <p>A writer of a directory of segments now holds an exclusive lock on the log

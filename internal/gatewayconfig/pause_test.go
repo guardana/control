@@ -152,12 +152,12 @@ func lockedTree(t *testing.T, file, target string) string {
 	return path
 }
 
-// TestAnUnsignedPauseFileHoldsThePlanesIDs: the unsigned pause file names the
-// plane's tenant and project in at most 256 bytes each, so outside the signed
+// TestAPauseFileHoldsThePlanesIDs: a pause file, signed or not, names
+// the plane's tenant and project in at most 256 bytes each, so under every
 // authority a pause file is refused at load for a tenant_id or project_id one
-// byte longer, naming the key; at 256 bytes, with no pause file, and under the
-// signed authority the configuration loads.
-func TestAnUnsignedPauseFileHoldsThePlanesIDs(t *testing.T) {
+// byte longer, naming the key; at 256 bytes and with no pause file the
+// configuration loads.
+func TestAPauseFileHoldsThePlanesIDs(t *testing.T) {
 	const file = "\npause:\n  file: pause/pause.json\n"
 	with := func(key, value, add string) string {
 		old := "\n" + key + ": acme\n"
@@ -172,7 +172,8 @@ func TestAnUnsignedPauseFileHoldsThePlanesIDs(t *testing.T) {
 	}
 	at, over := strings.Repeat("a", 256), strings.Repeat("a", 257)
 	for _, key := range []string{"tenant_id", "project_id"} {
-		for name, add := range map[string]string{"memory": file, "directory": fileProvider + file} {
+		for name, add := range map[string]string{"memory": file, "directory": fileProvider + file,
+			"signed": signedBlock + file + "  floor_dir: pausefloor\n"} {
 			if _, err := Load(with(key, at, add), os.Environ()); err != nil {
 				t.Errorf("%s, %s of 256 bytes: %v", name, key, err)
 			}
@@ -180,12 +181,12 @@ func TestAnUnsignedPauseFileHoldsThePlanesIDs(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), key+": 257 bytes") || !strings.Contains(err.Error(), "256") {
 				t.Errorf("%s, %s of 257 bytes: %v; want a refusal naming the key and the bound", name, key, err)
 			}
+			if name == "signed" {
+				continue
+			}
 			if _, err := Load(with(key, over, strings.TrimSuffix(add, file)), os.Environ()); err != nil {
 				t.Errorf("%s, %s of 257 bytes and no pause file: %v", name, key, err)
 			}
-		}
-		if _, err := Load(with(key, over, signedBlock+file+"  floor_dir: pausefloor\n"), os.Environ()); err != nil {
-			t.Errorf("signed, %s of 257 bytes: %v", key, err)
 		}
 	}
 }

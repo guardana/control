@@ -44,9 +44,9 @@ type scopeReply struct {
 // pauseState reads the file with every check a plane's read makes of the
 // file itself, so a file refused here is one a plane reading it blocks every
 // call under. The converse does not hold: a plane of another tenant or
-// project than the file names, or whose roster does not take a signed file,
-// refuses a file shown here as clear or paused, so the page names the
-// tenancy.
+// project than the file names, a plane under signed reading an unsigned file,
+// and another plane or one whose roster does not take a signed file refuse a
+// file shown here as clear or paused, so the page names the tenancy.
 func pauseState(file string) *pauseReply {
 	out := &pauseReply{File: keytext.Printable(file), Entries: []entryReply{}}
 	doc, err := pause.List(file)
@@ -55,12 +55,13 @@ func pauseState(file string) *pauseReply {
 		out.Status = "Unreadable: a plane reading this file blocks every call."
 		return out
 	}
-	tenancy := doc.Tenancy
-	if doc.Signed != nil {
-		tenancy = pause.Tenancy{Tenant: doc.Signed.Tenant, Project: doc.Signed.Project}
+	if h := doc.Signed; h != nil {
+		out.Tenancy = "For plane " + keytext.Printable(h.PlaneID) + " tenant " + keytext.Printable(h.Tenant) + " project " +
+			keytext.Printable(h.Project) + "; another plane, or a plane of another tenant or project, reads this file as unknown."
+	} else {
+		out.Tenancy = "For tenant " + keytext.Printable(doc.Tenancy.Tenant) + " project " + keytext.Printable(doc.Tenancy.Project) +
+			"; a plane of another tenant or project, or under signed, reads this file as unknown."
 	}
-	out.Tenancy = "For tenant " + keytext.Printable(tenancy.Tenant) + " project " + keytext.Printable(tenancy.Project) +
-		"; a plane of another tenant or project reads this file as unknown."
 	out.State, out.Status = "clear", "Clear: this file pauses nothing."
 	if len(doc.Entries) > 0 {
 		out.State, out.Status = "paused", "Paused:"

@@ -88,10 +88,11 @@ verify one.
   as the file's owner before `run`; with the old file the plane blocks every
   call.
 - **Breaking:** `pause list` of an unsigned file now prints a first line
-  `for tenant <t> project <p>; a plane of another tenant or project reads this file as unknown`
+  `for tenant <t> project <p>; a plane of another tenant or project, or under signed, reads this file as unknown`
   before the entries or `no entries`. Scripts that parse the output must skip
-  or handle this line. The console shows the same line for a readable file,
-  signed or not, and `/api/state` gains `pause.tenancy`.
+  or handle this line. The console shows the same line for an unsigned file,
+  and for a signed one names its plane too; `/api/state` gains
+  `pause.tenancy`.
 - `pause init` over a file it does not rewrite now names why after
   `exists already: <file>: `: a version `5` file, a version `1` or `2` file
   the plane would refuse, a signed file, or a mode or owner the plane refuses.
@@ -169,11 +170,12 @@ verify one.
 
 ### Fixed
 
-- Outside `signed`, with `pause.file` set, a `tenant_id` or `project_id`
-  over 256 bytes is refused at load:
-  `tenant_id: <n> bytes, past the 256 the unsigned pause file at pause.file can name`
+- With `pause.file` set, a `tenant_id` or `project_id` over 256 bytes is
+  refused at load under every authority:
+  `tenant_id: <n> bytes, past the 256 the pause file at pause.file can name`
   (same for `project_id`). Before, such a plane loaded and then failed to
-  start reading its pause file.
+  start reading its pause file outside `signed`, or blocked every call under
+  it.
 
 - A writer of a directory of segments now holds an exclusive lock on the log
   directory itself, so a second writer (`prune` beside a running `collect`)

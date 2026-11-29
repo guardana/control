@@ -16,7 +16,7 @@ import (
 
 // acmeOrders is what the page says of the tenancy of the file newPauseFile
 // makes.
-const acmeOrders = "For tenant acme project orders; a plane of another tenant or project reads this file as unknown."
+const acmeOrders = "For tenant acme project orders; a plane of another tenant or project, or under signed, reads this file as unknown."
 
 func newPauseFile(t *testing.T) string {
 	t.Helper()

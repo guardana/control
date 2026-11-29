@@ -393,9 +393,10 @@ func pauseFloorInitCommand(args []string, stdout, stderr io.Writer) int {
 // for the operator, and this is the operator's own view of the file. The file
 // is read with every check a plane's read makes of the file itself, so
 // whatever refuses it here a plane refuses too, and it says so. A file listed
-// here may still be refused by a plane: one of another tenant or project, or
-// a signed file the plane's roster does not take, which this cannot judge.
-// The first line names the tenancy for that reason.
+// here may still be refused by a plane: an unsigned file by a plane of
+// another tenant or project or under signed, a signed file by another plane
+// or one whose roster does not take it, which this cannot judge. The first
+// line names the tenancy for that reason.
 func pauseListCommand(args []string, stdout, stderr io.Writer) int {
 	doc, err := pause.List(args[0])
 	if err != nil {
@@ -406,7 +407,7 @@ func pauseListCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(&b, "signed by key %s for plane %s tenant %s project %s at serial %d; the plane checks the signature, this listing does not\n",
 			oneLine(h.KeyID), oneLine(h.PlaneID), oneLine(h.Tenant), oneLine(h.Project), h.Serial)
 	} else {
-		fmt.Fprintf(&b, "for tenant %s project %s; a plane of another tenant or project reads this file as unknown\n",
+		fmt.Fprintf(&b, "for tenant %s project %s; a plane of another tenant or project, or under signed, reads this file as unknown\n",
 			oneLine(doc.Tenant), oneLine(doc.Project))
 	}
 	if len(doc.Entries) == 0 {

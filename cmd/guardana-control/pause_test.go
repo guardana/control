@@ -35,7 +35,7 @@ func initialized(t *testing.T) string {
 }
 
 // acmeOrders is the line pause list opens with for a file initialized names.
-const acmeOrders = "for tenant acme project orders; a plane of another tenant or project reads this file as unknown\n"
+const acmeOrders = "for tenant acme project orders; a plane of another tenant or project, or under signed, reads this file as unknown\n"
 
 // fileBytes is the pause file as it stands, so a refusal can be shown to
 // have written nothing.
@@ -344,7 +344,7 @@ func TestPauseListOpensWithTheFilesTenancy(t *testing.T) {
 	if code, _, stderr := invoke(t, "pause", "init", "--tenant", "globex", "--project", "billing", path); code != exitOK {
 		t.Fatalf("pause init answered %d: %s", code, stderr)
 	}
-	const first = "for tenant globex project billing; a plane of another tenant or project reads this file as unknown\n"
+	const first = "for tenant globex project billing; a plane of another tenant or project, or under signed, reads this file as unknown\n"
 	if code, stdout, _ := invoke(t, "pause", "list", path); code != exitOK || stdout != first+"no entries\n" {
 		t.Errorf("list of a new file answered %d: %q", code, stdout)
 	}

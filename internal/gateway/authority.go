@@ -192,26 +192,34 @@ func (p *Pipeline) answerFor(ctx context.Context, h heldFacts, now time.Time) ju
 
 // claimed is the directory kind's answer: the one claim filed under the
 // request id and the approval id the plane minted, judged later field by
-// field. Two such claims, one in a state this build does not name, one in no
-// state at all, and one whose record does not name the hold's tenant and
-// project under the directory kind are not an answer the plane can judge;
-// otherHold says the last was met, whatever other claim stands beside it. A
+// field. A claim whose record does not name the hold's tenant and project
+// under the directory kind, two claims, one in a state this build does not
+// name, and one in no state at all are not an answer the plane can judge;
+// otherHold says the first was met, whatever other claim stands beside it. A
 // record of format 2.0 names none of the three.
 func claimed(h heldFacts, claims []Claim) (_ judged, otherHold bool) {
-	var answer *controlv1.Approval
+	var mine []*controlv1.Approval
 	for _, c := range claims {
 		a := c.Approval
 		if a.GetRequestId() != h.approval.GetRequestId() || a.GetApprovalId() != h.approval.GetApprovalId() {
 			continue
 		}
 		if c.Authority != AuthorityDirectory || c.Tenant != h.ids.TenantID || c.Project != h.ids.ProjectID {
-			return judged{}, true
+			otherHold = true
+			continue
 		}
-		_, named := controlv1.ApprovalState_name[int32(a.GetState())]
-		if answer != nil || !named || a.GetState() == controlv1.ApprovalState_APPROVAL_STATE_UNSPECIFIED {
+		mine = append(mine, a)
+	}
+	if otherHold || len(mine) > 1 {
+		return judged{}, otherHold
+	}
+	var answer *controlv1.Approval
+	if len(mine) == 1 {
+		answer = mine[0]
+		_, named := controlv1.ApprovalState_name[int32(answer.GetState())]
+		if !named || answer.GetState() == controlv1.ApprovalState_APPROVAL_STATE_UNSPECIFIED {
 			return judged{}, false
 		}
-		answer = a
 	}
 	return judged{readable: true, approval: answer, proof: answer.GetApproverId()}, false
 }

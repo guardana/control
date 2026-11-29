@@ -37,7 +37,9 @@ an override its upstream's `environment` too, and in an override `TRANSACT` and 
 need the upstream's `tenant_id`; a tool's `name` and `provider`, an upstream's `name`,
 which is every call's `action.provider`, `project_id`, `plane_id`, the `listener.principal.*` and
 `listener.agent.*` keys, and the plane's and each upstream's
-`tenant_id` and `environment` are identifiers of at most 1024 bytes too. An identifier is held to the contract's rule
+`tenant_id` and `environment` are identifiers of at most 1024 bytes too, and with
+`pause.file` set the plane's `tenant_id` and `project_id` of at most 256, what a pause
+file can name. An identifier is held to the contract's rule
 ([contracts](../contracts.md#decoding-and-validation)): invalid UTF-8 is refused, and so
 are White_Space at either end and, anywhere, a space other than U+0020, a code point in
 Cc, Cf, Zl or Zp, or a Default_Ignorable_Code_Point. An `enforce_api` listener serves the enforcement API on the Unix

@@ -239,10 +239,11 @@ refused, naming why. <code>pause add</code> takes one
 <code>--provider &lt;p&gt;</code>, <code>--action &lt;k&gt;</code> (<code>tool</code>, <code>prompt</code> or <code>resource</code>) with
 <code>--provider &lt;p&gt;</code> and a tool's <code>--name &lt;n&gt;</code>, <code>--run &lt;id&gt;</code>, <code>--agent &lt;id&gt;</code> or
 <code>--principal &lt;id&gt;</code>. <code>&lt;f&gt;</code> is relative to the working directory. It prints only
-the id it drew, which <code>pause remove &lt;file&gt; &lt;id&gt;</code> takes; removing the last entry
-leaves a file pausing nothing, as a missing file blocks every call. <code>pause list</code>
-first names an unsigned file's tenant and project (a plane of another tenant or
-project reads it as unknown), then each entry with its reason, or <code>no entries</code>.</p>
+the id it drew, for <code>pause remove &lt;file&gt; &lt;id&gt;</code>; removing the last entry leaves a
+file pausing nothing, as a missing file blocks every call. <code>pause list</code> first
+names an unsigned file's tenant and project (only a plane of that tenant and
+project outside <code>signed</code> reads it), then each entry with its reason, or
+<code>no entries</code>.</p>
 <p>Outside <code>signed</code>, write access to the pause file is the authority to pause
 and to lift: any process of the plane's user can empty the file, so run the
 commands as that user. They refuse, writing nothing, a file or directory the group or

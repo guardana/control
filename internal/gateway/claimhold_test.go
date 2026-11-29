@@ -60,18 +60,26 @@ func TestAClaimOfAnotherHoldIsUnreadable(t *testing.T) {
 			r.expectReconciled("APPROVAL_STATE_UNKNOWN")
 		})
 	}
-	for name, own := range map[string]bool{"the hold's own, then another hold's": true, "another hold's, then the hold's own": false} {
+	for name, kinds := range map[string][]string{
+		"the hold's own, then another hold's":           {"own", "other"},
+		"another hold's, then the hold's own":           {"other", "own"},
+		"the hold's own twice, then another hold's":     {"own", "own", "other"},
+		"one in no state it names, then another hold's": {"unnamed", "other"},
+	} {
 		t.Run(name, func(t *testing.T) {
 			r := newAuthorityRig(t, gateway.AuthorityDirectory, "alice")
 			good := gateway.Claim{Approval: claimOf(r.requested, "alice"), Authority: gateway.AuthorityDirectory, Tenant: holdTenant, Project: holdProject}
-			other := good
-			other.Tenant = "tenant-2"
-			first, second := good, other
-			if !own {
-				first, second = other, good
+			for _, k := range kinds {
+				c := good
+				switch k {
+				case "other":
+					c.Tenant = "tenant-2"
+				case "unnamed":
+					c.Approval = proto.CloneOf(c.Approval)
+					c.Approval.State = controlv1.ApprovalState(99)
+				}
+				r.box.claimAs(r.requested.GetApprovalId(), c)
 			}
-			r.box.claimAs(r.requested.GetApprovalId(), first)
-			r.box.claimAs(r.requested.GetApprovalId(), second)
 
 			r.h.clock.set(base().Add(2 * time.Minute))
 			d := r.h.admit(retry(t, "req-9"), refundArgs())

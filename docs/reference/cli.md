@@ -111,10 +111,11 @@ refused, naming why. `pause add` takes one
 `--provider <p>`, `--action <k>` (`tool`, `prompt` or `resource`) with
 `--provider <p>` and a tool's `--name <n>`, `--run <id>`, `--agent <id>` or
 `--principal <id>`. `<f>` is relative to the working directory. It prints only
-the id it drew, which `pause remove <file> <id>` takes; removing the last entry
-leaves a file pausing nothing, as a missing file blocks every call. `pause list`
-first names an unsigned file's tenant and project (a plane of another tenant or
-project reads it as unknown), then each entry with its reason, or `no entries`.
+the id it drew, for `pause remove <file> <id>`; removing the last entry leaves a
+file pausing nothing, as a missing file blocks every call. `pause list` first
+names an unsigned file's tenant and project (only a plane of that tenant and
+project outside `signed` reads it), then each entry with its reason, or
+`no entries`.
 
 Outside `signed`, write access to the pause file is the authority to pause
 and to lift: any process of the plane's user can empty the file, so run the
