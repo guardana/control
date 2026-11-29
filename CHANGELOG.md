@@ -45,6 +45,48 @@ verify one.
   `recordlog:` for shared log refusals. Refusals specific to segments keep
   `segmentlog:`.
 
+- Under `approvals.authority: signed`, the plane reads the part of an inbox
+  name before the first `.` without regard to ASCII letter case. A name
+  holding a byte outside ASCII is read for every approval. A file the
+  plane cannot hold to its name makes the batch unjudged. An inbox writer
+  can keep a held call `INDETERMINATE`. A non-ASCII name can do so for all
+  holds, as an inbox past 4096 names already does. Before, an inbox writer
+  could take another operator's rejection name with another approval's body
+  or junk, or vary case on a folding volume, and the sticky bit kept the
+  operator from removing it, letting another approval run the call.
+
+- Answers failing authentication, including answers signed by a key a
+  newer roster no longer names, count under cause `unauthenticated`; another
+  approval's body counts `other_approval`. Non-ASCII names (read for every
+  approval), names matching the approval id before the first dot
+  case-insensitively but not as spelled (wrong case, `<id>.notes`, refused
+  labels), envelopes lacking one signature, differing key ids, and unaccepted
+  labels count `misnamed`. These leave the batch unjudged (`/healthz` and
+  `pipeline_answers_refused_total{cause}` show `batch_unjudged`). A valid
+  rejection wins; without one the hold stands, the call is `INDETERMINATE`,
+  and a reconciliation closes it `APPROVAL_STATE_UNKNOWN`. When the first name
+  is taken, `approvals approve|reject --key` files under labels `-2` through
+  `-16`. It refuses with `filed earlier` only when this account owns the
+  file, its signature verifies under this key, its body names this key, the
+  decision, and the held call (tenant, project, request, approval, action
+  digest, bundle digest), and the opened inbox lists that exact name within
+  bounds (4096 names, 16 answers per approval). The plane must count the
+  answer: an approval dated between hold and command clock (out-of-window
+  approvals are passed over), or any rejection. Owner and listing are read
+  through the opened directory, never again by path. Other files are passed
+  over for the next free label; stderr prints
+  `<taken> is held by a file that is not this answer (owned by uid N)`
+  when not this account's own answer to this held call, and
+  `<taken> opens this answer, filed earlier, but the plane may not read it under that name`
+  when it is this answer but unlisted under that exact name, followed by
+  `; the answer is filed as <name> instead`. With a clock before the hold,
+  `approvals approve --key` refuses without writing and hints to set the
+  clock; `reject` still signs. Earlier, owning the file at the name alone
+  counted as filed earlier, so another account could hard-link any file this
+  account owns under the rejection's name and keep the rejection from being
+  filed. Before, unauthenticated answers, including answers from revoked
+  keys, were left out and the command refused a taken name.
+
 - The guides "Connect an existing MCP setup", "Supervise and stop a run" and
   "Check a security-testing agent" and the example profiles
   `examples/connect-a-filesystem-server/plane.yaml` and
@@ -70,6 +112,17 @@ verify one.
   events the collector received while the old credential sat in a readable
   `plane.yaml` as possibly sent by another local account.
 
+### Added
+
+- `make check-demo-files`, in `make quality` on every pull request, reads
+  `.goreleaser.yaml` without building. It fails when a file of
+  `examples/vulnerable-mcp-agent` that git lists (Go sources aside) is
+  matched by no demo archive `src`, a `src` there matches no such file,
+  `call.sh`'s matching `src` gives no mode or a mode other than `0755`, or
+  `call.sh` is not `100755` in git's index (or not executable on disk in a
+  tree without `.git`). It refuses a configuration shape it does not read.
+  It would have caught the 0.19.0 loss.
+
 ### Fixed
 
 - A writer of a directory of segments now holds an exclusive lock on the log
@@ -90,6 +143,23 @@ verify one.
   on the same directory, because while an earlier writer runs there, one
   writer per log rests on `segments.lock` and the live segment's lock, as
   before.
+
+- Before, a retry read the ledger, then closed on a refusal. It now gives up
+  the approval (`not resumed`) first. Give-up and spend share one
+  compare-and-swap in both ledgers. If spend wins, the spender runs once and
+  the closing retry gets `DENY` `APPROVAL_ALREADY_USED` on its trail. If
+  give-up wins, the waiting retry is held anew and nothing runs. A closing
+  retry that finds the hold taken is held anew, replacing 0.19.1's
+  `EVIDENCE_UNAVAILABLE` or `APPROVAL_ALREADY_USED`. The expiry sweep gives up
+  the approval first and closes `DENY` `APPROVAL_EXPIRED`, or `DENY`
+  `APPROVAL_NOT_RESUMED` if already spent. A spender that loses the hold is
+  blocked `INDETERMINATE` `EVIDENCE_UNAVAILABLE` on its trail. With a full
+  ledger, retries get `EVIDENCE_UNAVAILABLE` instead of `APPROVAL_REJECTED`
+  until the sweep records expiry without a mark. The ledger needs room under
+  `approvals.max_records` for a mark per hold that ends within one approval
+  lifetime, beside the spends; at the bound every mark is refused and calls
+  fail closed. On restart with a hold journal, the authority's answer decides a
+  given-up hold's close.
 
 - `runs prune` puts a signed runs directory's marker and pruned records in
   the archive's only directory, `records/`, so `runs list` reads the archive
