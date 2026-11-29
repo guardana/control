@@ -223,14 +223,11 @@ func (v *view) Open(s Segment) (recordlog.Content, error) {
 	if s.State != StateSealed && s.State != StateLive {
 		return nil, fmt.Errorf("%w: segment %d is %s", ErrPrune, s.Seq, s.State)
 	}
-	root, err := os.OpenRoot(v.cfg.Dir + string(os.PathSeparator) + ".")
+	root, err := v.openInspected()
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
-	if err := v.inspectedAt(root); err != nil {
-		return nil, err
-	}
 	f, err := openRead(root, s.File)
 	if errors.Is(err, fs.ErrNotExist) {
 		if s.State == StateLive {
@@ -256,16 +253,22 @@ func (v *view) Open(s Segment) (recordlog.Content, error) {
 	return content{SectionReader: io.NewSectionReader(f, 0, size), f: f}, nil
 }
 
-// inspectedAt refuses, as moved, a root that is not the directory inspected.
-func (v *view) inspectedAt(root *os.Root) error {
+// openInspected opens the directory at the path, refusing as moved one that
+// is not the directory inspected.
+func (v *view) openInspected() (*os.Root, error) {
+	root, err := os.OpenRoot(v.cfg.Dir + string(os.PathSeparator) + ".")
+	if err != nil {
+		return nil, err
+	}
 	at, err := root.Stat(".")
 	switch {
 	case err != nil:
-		return err
 	case v.dir == nil || !os.SameFile(at, v.dir):
-		return fmt.Errorf("%w: %s no longer names the directory inspected", ErrMoved, v.cfg.Dir)
+		err = fmt.Errorf("%w: %s no longer names the directory inspected", ErrMoved, v.cfg.Dir)
+	default:
+		return root, nil
 	}
-	return nil
+	return nil, errors.Join(err, root.Close())
 }
 
 // eof is what an empty segment reads.

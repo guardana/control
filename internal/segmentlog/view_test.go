@@ -287,6 +287,34 @@ func TestALiveFileOpenedBeforeASealsRenameCompletedIsMoved(t *testing.T) {
 	_ = l.release()
 }
 
+// copyAtPath moves the directory at dir to aside and puts a copy of each of
+// its files at dir.
+func copyAtPath(t *testing.T, dir, aside string) {
+	t.Helper()
+	if err := os.Rename(dir, aside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range dirNames(t, aside) {
+		putAt(t, filepath.Join(dir, name), fileText(t, filepath.Join(aside, name)))
+	}
+}
+
+// appendText appends text to the file at path as it is, a newline or not.
+func appendText(t *testing.T, path, text string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0) //nolint:gosec // G304: the test's own directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString(text)
+	if err := errors.Join(err, f.Close()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestALiveSegmentOpenedThroughAnotherDirectoryAtThePathIsMoved: a view's
 // live segment opened while a copy of the log, held by a writer with a line
 // begun, stands at the path is ErrMoved; the inspected directory back at the
@@ -304,24 +332,9 @@ func TestALiveSegmentOpenedThroughAnotherDirectoryAtThePathIsMoved(t *testing.T)
 	}
 	live := r.Manifest().Live
 	inspectedDir := cfg.Dir + ".inspected"
-	if err := os.Rename(cfg.Dir, inspectedDir); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(cfg.Dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range dirNames(t, inspectedDir) {
-		putAt(t, filepath.Join(cfg.Dir, name), fileText(t, filepath.Join(inspectedDir, name)))
-	}
+	copyAtPath(t, cfg.Dir, inspectedDir)
 	copyWriter := openLog(t, cfg)
-	f, err := os.OpenFile(filepath.Join(cfg.Dir, LiveName), os.O_WRONLY|os.O_APPEND, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = f.WriteString("bb")
-	if err := errors.Join(err, f.Close()); err != nil {
-		t.Fatal(err)
-	}
+	appendText(t, filepath.Join(cfg.Dir, LiveName), "bb")
 	if c, err := r.Open(live); !errors.Is(err, ErrMoved) {
 		if c != nil {
 			_ = c.Close()
