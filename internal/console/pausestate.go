@@ -9,11 +9,13 @@ import (
 
 // pauseReply is the pause file as `pause list` reads it. State is "clear",
 // "paused" or "unreadable"; an unreadable file carries its refusal in Error.
-// Status is what the page says of the file.
+// Status is what the page says of the file, and Tenancy what it says of the
+// tenant and project a readable file names.
 type pauseReply struct {
 	File    string       `json:"file"`
 	State   string       `json:"state"`
 	Status  string       `json:"status"`
+	Tenancy string       `json:"tenancy"`
 	Error   string       `json:"error,omitempty"`
 	Entries []entryReply `json:"entries"`
 }
@@ -39,8 +41,12 @@ type scopeReply struct {
 	ID       string `json:"id"`
 }
 
-// pauseState reads the file with every check a plane's read makes, so a file
-// refused here is one a plane reading it blocks every call under.
+// pauseState reads the file with every check a plane's read makes of the
+// file itself, so a file refused here is one a plane reading it blocks every
+// call under. The converse does not hold: a plane of another tenant or
+// project than the file names, or whose roster does not take a signed file,
+// refuses a file shown here as clear or paused, so the page names the
+// tenancy.
 func pauseState(file string) *pauseReply {
 	out := &pauseReply{File: keytext.Printable(file), Entries: []entryReply{}}
 	doc, err := pause.List(file)
@@ -49,6 +55,12 @@ func pauseState(file string) *pauseReply {
 		out.Status = "Unreadable: a plane reading this file blocks every call."
 		return out
 	}
+	tenancy := doc.Tenancy
+	if doc.Signed != nil {
+		tenancy = pause.Tenancy{Tenant: doc.Signed.Tenant, Project: doc.Signed.Project}
+	}
+	out.Tenancy = "For tenant " + keytext.Printable(tenancy.Tenant) + " project " + keytext.Printable(tenancy.Project) +
+		"; a plane of another tenant or project reads this file as unknown."
 	out.State, out.Status = "clear", "Clear: this file pauses nothing."
 	if len(doc.Entries) > 0 {
 		out.State, out.Status = "paused", "Paused:"

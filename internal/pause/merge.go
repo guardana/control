@@ -73,21 +73,15 @@ func merge(ctx context.Context, path string, t Tenancy, backup []byte, write boo
 // or 2, whose entries it carries; it refuses a signed one with ErrSigned and
 // one of another tenancy with ErrOtherTenancy.
 func decodeBackup(backup []byte, t Tenancy) (Document, error) {
-	if len(backup) > MaxFileBytes {
-		return Document{}, fmt.Errorf("%w: %d bytes, the bound is %d", ErrTooLarge, len(backup), MaxFileBytes)
+	carried, version, err := ReadUnsignedV2(backup)
+	if version != SchemaVersion {
+		return carried, err
 	}
-	top, err := members(backup, true)
-	if err != nil {
-		return Document{}, malformed("%v", err)
-	}
-	if _, signed := top["payloadType"]; signed {
-		return Document{}, ErrSigned
-	}
-	u, version, err := parseAny(backup)
+	u, err := Parse(backup)
 	switch {
 	case err != nil:
 		return Document{}, err
-	case version == SchemaVersion && u.Tenancy != t:
+	case u.Tenancy != t:
 		return Document{}, fmt.Errorf("%w: it names tenant %s project %s", ErrOtherTenancy, u.Tenant, u.Project)
 	}
 	return u.Document, nil

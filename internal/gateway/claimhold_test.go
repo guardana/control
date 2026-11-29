@@ -60,6 +60,29 @@ func TestAClaimOfAnotherHoldIsUnreadable(t *testing.T) {
 			r.expectReconciled("APPROVAL_STATE_UNKNOWN")
 		})
 	}
+	for name, own := range map[string]bool{"the hold's own, then another hold's": true, "another hold's, then the hold's own": false} {
+		t.Run(name, func(t *testing.T) {
+			r := newAuthorityRig(t, gateway.AuthorityDirectory, "alice")
+			good := gateway.Claim{Approval: claimOf(r.requested, "alice"), Authority: gateway.AuthorityDirectory, Tenant: holdTenant, Project: holdProject}
+			other := good
+			other.Tenant = "tenant-2"
+			first, second := good, other
+			if !own {
+				first, second = other, good
+			}
+			r.box.claimAs(r.requested.GetApprovalId(), first)
+			r.box.claimAs(r.requested.GetApprovalId(), second)
+
+			r.h.clock.set(base().Add(2 * time.Minute))
+			d := r.h.admit(retry(t, "req-9"), refundArgs())
+			if got := r.outcomeOf(d); got != "indeterminate" {
+				t.Fatalf("the retry came to %s (action %d, %v); want indeterminate", got, d.Action, d.Decision.GetReasonCodes())
+			}
+			if got := r.h.p.Stats().Answers[gateway.AnswerOtherHold]; got != 1 {
+				t.Errorf("the plane counted %d answer(s) of another hold, want 1", got)
+			}
+		})
+	}
 	t.Run("the hold's own, after a restart", func(t *testing.T) {
 		r := newAuthorityRig(t, gateway.AuthorityDirectory, "alice")
 		r.arrange("alice")
@@ -71,16 +94,17 @@ func TestAClaimOfAnotherHoldIsUnreadable(t *testing.T) {
 // back each claim naming the tenant and project of the envelope it holds and
 // the directory kind. An approval held there under the plane's approval and
 // request ids for an envelope of another tenant or project is no answer the
-// plane can judge: the retry is INDETERMINATE. The same approval held for
-// the plane's own envelope runs.
+// plane can judge: the retry is INDETERMINATE, counted as another hold's.
+// The same approval held for the plane's own envelope runs.
 func TestAMemoryClaimOfAnotherHoldIsUnreadable(t *testing.T) {
 	for name, c := range map[string]struct {
-		edit func(*controlv1.ActionEnvelope)
-		want string
+		edit    func(*controlv1.ActionEnvelope)
+		want    string
+		counted uint64
 	}{
-		"the hold's own":  {nil, "runs"},
-		"another tenant":  {func(e *controlv1.ActionEnvelope) { e.TenantId = "tenant-2" }, "indeterminate"},
-		"another project": {func(e *controlv1.ActionEnvelope) { e.ProjectId = "proj-2" }, "indeterminate"},
+		"the hold's own":  {nil, "runs", 0},
+		"another tenant":  {func(e *controlv1.ActionEnvelope) { e.TenantId = "tenant-2" }, "indeterminate", 1},
+		"another project": {func(e *controlv1.ActionEnvelope) { e.ProjectId = "proj-2" }, "indeterminate", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			answers := &gateway.MemoryApprovals{}
@@ -116,6 +140,9 @@ func TestAMemoryClaimOfAnotherHoldIsUnreadable(t *testing.T) {
 			r := &authorityRig{t: t, h: h, requested: held.Approval}
 			if got := r.outcomeOf(d); got != c.want {
 				t.Fatalf("the retry came to %s (action %d, %v); want %s", got, d.Action, d.Decision.GetReasonCodes(), c.want)
+			}
+			if got := h.p.Stats().Answers[gateway.AnswerOtherHold]; got != c.counted {
+				t.Errorf("the plane counted %d answer(s) of another hold, want %d", got, c.counted)
 			}
 		})
 	}

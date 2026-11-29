@@ -87,8 +87,9 @@ func TestAVersion1FileIsCarriedAsWritten(t *testing.T) {
 		t.Errorf("the tool entry read as %+v", got)
 	}
 	runIn1 := dirWith(t, `{"schema_version":"1","entries":[`+entryJSON("r", runScope, "")+`]}`, 0o600)
-	if _, err := pause.Init(context.Background(), runIn1, ordersPlane); !errors.Is(err, pause.ErrExists) {
-		t.Errorf("a version 1 file naming a run was carried: %v", err)
+	if _, err := pause.Init(context.Background(), runIn1, ordersPlane); !errors.Is(err, pause.ErrExists) || !errors.Is(err, pause.ErrMalformed) ||
+		!strings.Contains(err.Error(), "names no run, agent or principal") {
+		t.Errorf("a version 1 file naming a run: %v; want ErrExists naming why it is not carried", err)
 	}
 }
 
@@ -409,32 +410,42 @@ func largest(i int, fill string) pause.Entry {
 }
 
 // TestTheEntryBoundBitesBeforeTheByteBound: 64 entries with every field at its
-// bound render within the 163840-byte bound whatever their text is, so the
-// document is written and read back; a 65th is refused for the count, not for
-// the size.
+// bound render within the 163840-byte bound whatever their text is, in a file
+// of the shortest tenancy and of the widest, a 256-byte tenant and project
+// each escaped at twice its length, so the document is written and read back;
+// a 65th is refused for the count, not for the size.
 func TestTheEntryBoundBitesBeforeTheByteBound(t *testing.T) {
-	for _, fill := range []string{`"`, `\`, "<", "&", "\u2028", "e"} {
-		t.Run(fmt.Sprintf("%q", fill), func(t *testing.T) {
-			var doc pause.Document
-			for i := range 64 {
-				doc.Entries = append(doc.Entries, largest(i, fill))
-			}
-			out, err := pause.Marshal(pause.Unsigned{Tenancy: ordersPlane, Document: doc})
-			if err != nil {
-				t.Fatalf("Marshal of 64 entries at their bounds: %v", err)
-			}
-			if len(out) > 163840 {
-				t.Errorf("the rendering is %d bytes, past the byte bound", len(out))
-			}
-			if back, err := pause.Parse(out); err != nil || len(back.Entries) != 64 {
-				t.Errorf("the rendering reads back as %d entries, %v", len(back.Entries), err)
-			}
-			doc.Entries = append(doc.Entries, largest(64, fill))
-			_, err = pause.Marshal(pause.Unsigned{Tenancy: ordersPlane, Document: doc})
-			if !errors.Is(err, pause.ErrMalformed) || errors.Is(err, pause.ErrTooLarge) || !strings.Contains(err.Error(), "65 entries") {
-				t.Errorf("Marshal of 65 entries = %v; want the entry bound", err)
-			}
-		})
+	widest := pause.Tenancy{Tenant: strings.Repeat(`"`, 256), Project: strings.Repeat(`\`, 256)}
+	for _, tenancy := range []pause.Tenancy{ordersPlane, widest} {
+		for _, fill := range []string{`"`, `\`, "<", "&", "\u2028", "e"} {
+			t.Run(fmt.Sprintf("%d %q", len(tenancy.Tenant), fill), func(t *testing.T) { entryBoundFirst(t, tenancy, fill) })
+		}
+	}
+}
+
+// entryBoundFirst renders MaxEntries entries of fill at their bounds in a
+// file of tenancy within the byte bound, and refuses one more by the entry
+// bound.
+func entryBoundFirst(t *testing.T, tenancy pause.Tenancy, fill string) {
+	t.Helper()
+	var doc pause.Document
+	for i := range 64 {
+		doc.Entries = append(doc.Entries, largest(i, fill))
+	}
+	out, err := pause.Marshal(pause.Unsigned{Tenancy: tenancy, Document: doc})
+	if err != nil {
+		t.Fatalf("Marshal of 64 entries at their bounds: %v", err)
+	}
+	if len(out) > 163840 {
+		t.Errorf("the rendering is %d bytes, past the byte bound", len(out))
+	}
+	if back, err := pause.Parse(out); err != nil || len(back.Entries) != 64 || back.Tenancy != tenancy {
+		t.Errorf("the rendering reads back as %d entries, %v", len(back.Entries), err)
+	}
+	doc.Entries = append(doc.Entries, largest(64, fill))
+	_, err = pause.Marshal(pause.Unsigned{Tenancy: tenancy, Document: doc})
+	if !errors.Is(err, pause.ErrMalformed) || errors.Is(err, pause.ErrTooLarge) || !strings.Contains(err.Error(), "65 entries") {
+		t.Errorf("Marshal of 65 entries = %v; want the entry bound", err)
 	}
 }
 

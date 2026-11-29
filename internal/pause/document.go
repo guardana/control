@@ -17,8 +17,8 @@ import (
 // and writes, which names the tenant and project it pauses in. Versions
 // carryVersion and subsetVersion name neither, and subsetVersion names no
 // run, agent or principal either: a plane refuses both, and only Init and
-// Merge read them, to carry their entries into SchemaVersion. The numbers are
-// not the signed file's.
+// Merge read them, through ReadUnsignedV2, to carry their entries into
+// SchemaVersion. The numbers are not the signed file's.
 const (
 	SchemaVersion = "5"
 	carryVersion  = "2"
@@ -77,13 +77,14 @@ type Unsigned struct {
 }
 
 // Parse reads an unsigned pause file of SchemaVersion strictly. It refuses,
-// with ErrTooLarge, a document over MaxFileBytes; with ErrVersion, any other
-// schema version, a carryVersion or subsetVersion file naming the command
-// that carries it; and with ErrMalformed, anything else it cannot read
-// exactly: text that is not UTF-8 or not one JSON object, an unknown,
-// repeated or missing member, a value of the wrong type, out of its bound or
-// its set, a tenant or project Tenancy.Check refuses, more than MaxEntries
-// entries, and two entries under one id.
+// with ErrTooLarge, a document over MaxFileBytes; with ErrSigned, a signed
+// file; with ErrVersion, any other schema version, a carryVersion or
+// subsetVersion file naming the command that carries it; and with
+// ErrMalformed, anything else it cannot read exactly: text that is not UTF-8
+// or not one JSON object, an unknown, repeated or missing member, a value of
+// the wrong type, out of its bound or its set, a tenant or project
+// Tenancy.Check refuses, more than MaxEntries entries, and two entries under
+// one id.
 func Parse(raw []byte) (Unsigned, error) {
 	u, version, err := parseAny(raw)
 	switch {
@@ -98,17 +99,19 @@ func Parse(raw []byte) (Unsigned, error) {
 
 // ReadUnsignedV2 reads raw as an unsigned pause file of version 2 or 1,
 // which names no tenant or project, with every check Parse makes but the
-// version. A plane refuses both versions; what this reads is for a caller
-// that carries the entries into SchemaVersion, as Init and Merge do.
-func ReadUnsignedV2(raw []byte) (Document, error) {
+// version, and returns the version it read. A plane refuses both versions;
+// what this reads is for a caller that carries the entries into
+// SchemaVersion, as Init and Merge do. A SchemaVersion file is refused with
+// ErrVersion, its version returned: it is read with Parse.
+func ReadUnsignedV2(raw []byte) (Document, string, error) {
 	u, version, err := parseAny(raw)
 	switch {
 	case err != nil:
-		return Document{}, err
+		return Document{}, "", err
 	case version == SchemaVersion:
-		return Document{}, fmt.Errorf("%w: %q is read with Parse", ErrVersion, version)
+		return Document{}, version, fmt.Errorf("%w: %q names its tenant and project and is read with Parse", ErrVersion, version)
 	}
-	return u.Document, nil
+	return u.Document, version, nil
 }
 
 // parseAny is Parse that also reads a carryVersion or subsetVersion file,
@@ -123,6 +126,9 @@ func parseAny(raw []byte) (Unsigned, string, error) {
 	top, err := members(raw, true)
 	if err != nil {
 		return Unsigned{}, "", malformed("%v", err)
+	}
+	if _, signed := top["payloadType"]; signed {
+		return Unsigned{}, "", fmt.Errorf("%w: it is read as a signed file", ErrSigned)
 	}
 	version, err := member(top, "schema_version", str)
 	if err != nil {

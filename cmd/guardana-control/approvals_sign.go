@@ -40,7 +40,7 @@ func signAnswer(command, decision string, ans answer, dir, id string, stdout, st
 		return fail(stderr, command, fmt.Errorf("--key: %w", err))
 	}
 	defer clear(key)
-	a, raw, planeAccount, err := signedFromRecord(dir, id, decision, ans.reason, key, time.Now())
+	a, raw, requestedAt, planeAccount, err := signedFromRecord(dir, id, decision, ans.reason, key, time.Now())
 	if err != nil {
 		return failHinted(stderr, command, err)
 	}
@@ -48,7 +48,7 @@ func signAnswer(command, decision string, ans answer, dir, id string, stdout, st
 		writeLine(stderr, brand.CLI+": "+command+": this account owns the approvals directory, which is the plane's account: "+
 			"an answer it signs separates nothing, since the plane's account can then sign as this operator; sign from an operator's own account")
 	}
-	name, taken, takenByThis, err := fileInInbox(ans.inbox, a, raw, publicHalf(key))
+	name, taken, takenByThis, err := fileInInbox(ans.inbox, a, raw, publicHalf(key), requestedAt)
 	if err != nil {
 		return failHinted(stderr, command, fmt.Errorf("--inbox %s: %w", oneLine(ans.inbox), err))
 	}
@@ -67,23 +67,26 @@ func signAnswer(command, decision string, ans answer, dir, id string, stdout, st
 }
 
 // signedFromRecord reads the plane's record of approvalID from dir and signs
-// the answer to it at now. planeAccount reports whether this process owns
-// dir, which makes it the plane's account.
-func signedFromRecord(dir, approvalID, decision, reason string, key ed25519.PrivateKey, now time.Time) (a approvals.Answer, raw []byte, planeAccount bool, err error) {
+// the answer to it at now, returning the time the plane held the request.
+// planeAccount reports whether this process owns dir, which makes it the
+// plane's account.
+func signedFromRecord(dir, approvalID, decision, reason string, key ed25519.PrivateKey, now time.Time) (
+	a approvals.Answer, raw []byte, requestedAt time.Time, planeAccount bool, err error,
+) {
 	r, err := approvals.OpenReader(dir)
 	if err != nil {
-		return approvals.Answer{}, nil, false, err
+		return approvals.Answer{}, nil, time.Time{}, false, err
 	}
 	planeAccount = r.PlaneAccount()
 	rec, err := r.Held(context.Background(), approvalID)
 	if err = errors.Join(err, r.Close()); err != nil {
-		return approvals.Answer{}, nil, false, err
+		return approvals.Answer{}, nil, time.Time{}, false, err
 	}
 	if a, err = approvals.AnswerFor(rec, decision, reason, now, policykey.KeyID(publicHalf(key))); err != nil {
-		return approvals.Answer{}, nil, false, err
+		return approvals.Answer{}, nil, time.Time{}, false, err
 	}
 	raw, err = signedAnswerFile(a, key)
-	return a, raw, planeAccount, err
+	return a, raw, rec.Approval.GetRequestedAt().AsTime(), planeAccount, err
 }
 
 // signedAnswerFile signs a with key under the operator answer payload type
@@ -117,17 +120,17 @@ func heldText(dir, taken string, takenByThis bool) string {
 // in for that account through it.
 var ownedHere = ownedByCaller
 
-// fileInInbox files raw, the answer a signed by pub, in the inbox at dir
-// under the first label of a's that no file holds, and returns that name, the
-// first name, where it was taken, and whether that file opens a's answer
-// filed earlier. Any account that may write the inbox can take a name, can
+// fileInInbox files raw, the answer a signed by pub to a hold requested at
+// requestedAt, in the inbox at dir under the first label of a's that no file
+// holds, and returns that name, the first name, where it was taken, and
+// whether that file opens a's answer filed earlier. Any account that may write the inbox can take a name, can
 // hard-link any file this account owns there, and once the inbox is open can
 // move it and put another directory at dir, so a file is read through the
 // directory opened and passed over unless this account owns it, it is a's
 // answer filed earlier and the inbox lists its name as the plane reads it,
 // which refuses the answer as filed. Once every label is taken the answer is
 // refused, naming the account that owns the first.
-func fileInInbox(dir string, a approvals.Answer, raw []byte, pub ed25519.PublicKey) (name, taken string, takenByThis bool, err error) {
+func fileInInbox(dir string, a approvals.Answer, raw []byte, pub ed25519.PublicKey, requestedAt time.Time) (name, taken string, takenByThis bool, err error) {
 	in, err := inbox.OpenInbox(dir)
 	if err != nil {
 		return "", "", false, err
@@ -145,7 +148,7 @@ func fileInInbox(dir string, a approvals.Answer, raw []byte, pub ed25519.PublicK
 		case !errors.Is(fileErr, approvals.ErrAnswerFiled):
 			return "", "", false, fileErr
 		}
-		earlier := ownedIn(in, next) && filedEarlier(in, next, a, pub)
+		earlier := ownedIn(in, next) && filedEarlier(in, next, a, pub, requestedAt)
 		if earlier && in.ListsExactly(next) {
 			return "", "", false, fmt.Errorf("%w: %s is this account's own, filed earlier", approvals.ErrAnswerFiled, next)
 		}
@@ -166,8 +169,9 @@ func ownedIn(in *inbox.Inbox, name string) bool {
 // filedEarlier reports whether the file at name in in is a's answer filed
 // earlier: one envelope of the answer payload type, its one signature
 // verifying under pub, whose body is pub's answer to a's hold with a's
-// decision. A file that cannot be read as one is not.
-func filedEarlier(in *inbox.Inbox, name string, a approvals.Answer, pub ed25519.PublicKey) bool {
+// decision, dated as the plane counts it by a's time. A file that cannot be
+// read as one is not.
+func filedEarlier(in *inbox.Inbox, name string, a approvals.Answer, pub ed25519.PublicKey, requestedAt time.Time) bool {
 	env, err := in.FiledEnvelope(name)
 	if err != nil || env.PayloadType != operators.AnswerPayloadType || len(env.Signatures) != 1 {
 		return false
@@ -177,11 +181,19 @@ func filedEarlier(in *inbox.Inbox, name string, a approvals.Answer, pub ed25519.
 		return false
 	}
 	earlier, err := approvals.ReadAnswer(env.Payload)
-	return err == nil && earlier.KeyID == a.KeyID && earlier.Decision == a.Decision && sameHold(earlier, a)
+	return err == nil && earlier.KeyID == a.KeyID && earlier.Decision == a.Decision && sameHold(earlier, a) &&
+		countedBy(earlier, requestedAt, a.DecidedAt)
+}
+
+// countedBy reports whether the plane, its clock at now, counts x, an answer
+// to a hold requested at requestedAt: an approval only when decided within
+// that window, a rejection however it is dated.
+func countedBy(x approvals.Answer, requestedAt, now time.Time) bool {
+	return x.Decision == approvals.DecisionReject || !x.DecidedAt.Before(requestedAt) && !x.DecidedAt.After(now)
 }
 
 // sameHold reports whether two answers bind the same held call in every
-// member the plane compares with its hold.
+// identity member the plane compares with its hold.
 func sameHold(x, y approvals.Answer) bool {
 	return x.Tenant == y.Tenant && x.Project == y.Project && x.RequestID == y.RequestID &&
 		x.ApprovalID == y.ApprovalID && x.ActionDigest == y.ActionDigest && x.BundleDigest == y.BundleDigest

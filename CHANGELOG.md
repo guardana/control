@@ -13,6 +13,38 @@ verify one.
 
 ### Security
 
+- `collect` checks for an earlier copy of a resent record through the open
+  directory, applying the same file type, owner and mode checks as on write.
+  A segment file writable by another account fails the log on such a resend.
+  `collect` refuses that record and every later append until it opens the
+  log again.
+
+### Changed
+
+- `trail segments <dir>` adds a third line with
+  `kind=segments max_line_bytes=786432 segment_bytes=unknown max_bytes=unknown budget_refusals=unknown`.
+  The byte bounds and budget refusal count are local to `collect`.
+- For a directory of segments, `trail <dir>`, `writer_held` in
+  `trail export <dir>`, and `trail segments <dir>` ask the directory's own
+  lock, `segments.lock` and the live segment's lock in order. When the
+  directory's own lock cannot be asked, the answer is unknown at once and
+  neither file's lock is asked. Otherwise any held lock answers held;
+  between `segments.lock` and the live segment's lock, a lock that cannot be
+  asked beside one that is held answers held. If the path no longer names
+  that directory or its lock cannot be asked, or, with none held,
+  `segments.lock` is missing or either file's lock cannot be asked,
+  `trail segments` exits 1 with
+  `trail segments: recordlog: whether a writer holds the log is unknown`. A
+  missing live segment counts as free when the locks are free. `trail` and
+  `trail export` refuse the same way if the live segment ends in a partial
+  line. Both read each segment through the directory they inspected; if the
+  path names another directory by the time a segment is opened, the read
+  starts again, and after three such moves in a row it is refused with
+  `recordlog: the segment moved while it was opened: 3 times running`.
+- `collect`, `trail`, `trail export`, `trail segments` and `prune` use
+  `recordlog:` for shared log refusals. Refusals specific to segments keep
+  `segmentlog:`.
+
 - Under `approvals.authority: signed`, the plane reads the part of an inbox
   name before the first `.` without regard to ASCII letter case. A name
   holding a byte outside ASCII is read for every approval. A file the
@@ -23,24 +55,81 @@ verify one.
   or junk, or vary case on a folding volume, and the sticky bit kept the
   operator from removing it, letting another approval run the call.
 
-### Changed
+- **Breaking:** A `listener.principal.tenant_id` that differs from `tenant_id`
+  is now refused at load under `directory` and `memory` too (before: only under
+  `signed`):
+  `listener.principal.tenant_id: "<x>" is not tenant_id "<y>"; a plane serves one tenant, so leave it unset or set it to tenant_id (ADR-0089)`.
+  To upgrade: leave it unset or set it to `tenant_id`.
+- **Breaking:** Under `directory` and `memory`, an answered approval record
+  counts only if it names the hold's tenant, its project and the `directory`
+  authority; under `memory` the store reports each claim with the held call's
+  tenant and project. Any other record, and a `2.0` record (it names none of
+  them), is unreadable: a retry is blocked `INDETERMINATE`
+  `EVIDENCE_UNAVAILABLE` and the hold stays; at restart the hold closes
+  `APPROVAL_STATE_UNKNOWN`. Each is counted in
+  `guardana_control_pipeline_answers_refused_total` under cause `other_hold`.
+  A hold made before the upgrade is a `2.0` record, and answering it after the
+  upgrade keeps it `2.0`, so it never releases its call: let it expire within
+  `approvals.ttl`, then have the agent issue the call again, which makes a new
+  hold to answer.
+- **Breaking:** The unsigned pause file is version `5` and names `tenant` and
+  `project`
+  (`{"schema_version":"5","tenant":"<t>","project":"<p>","entries":[...]}`).
+  A plane reads a file of another tenant or project as unknown: every call
+  blocked `PAUSE_STATE_UNAVAILABLE`, `/healthz` 503 and `doctor` naming
+  `another tenant or project`. Versions `1` and `2` are refused as an unknown
+  version, naming the fix. `pause init` now requires `--tenant` and
+  `--project`; it creates a version `5` file or rewrites a version `1` or `2`
+  file in place as `5`, keeping its entries. `pause add`, `pause remove` and
+  the console keep the file's tenant and project and refuse a version `1` or
+  `2` file. `state restore` carries a backup's version `1` or `2` pause file
+  to `5` for the plane's tenant and project. To upgrade: stop the plane, then
+  run `guardana-control pause init --tenant <tenant_id> --project <project_id> <pause.file>`
+  as the file's owner before `run`; with the old file the plane blocks every
+  call.
+- **Breaking:** `pause list` of an unsigned file now prints a first line
+  `for tenant <t> project <p>; a plane of another tenant or project reads this file as unknown`
+  before the entries or `no entries`. Scripts that parse the output must skip
+  or handle this line. The console shows the same line for a readable file,
+  signed or not, and `/api/state` gains `pause.tenancy`.
+- `pause init` over a file it does not rewrite now names why after
+  `exists already: <file>: `: a version `5` file, a version `1` or `2` file
+  the plane would refuse, a signed file, or a mode or owner the plane refuses.
+  Under `signed`, `pause add` and `pause remove` with `--key` on a leftover
+  unsigned version `1` or `2` file answer
+  `the pause file is not signed, and the authority is signed`.
 
-- Answers failing authentication (including those signed by a key a newer
-  roster no longer names) count under cause `unauthenticated`. Wrong case or
-  bad labels count `misnamed` and another approval's body `other_approval`,
-  making the batch unjudged (`/healthz` and
-  `pipeline_answers_refused_total{cause}` show `batch_unjudged`). Either way
-  a valid rejection wins; without one the hold stands, the call is
-  `INDETERMINATE`, and a reconciliation closes it `APPROVAL_STATE_UNKNOWN`.
-  `approvals approve|reject --key` uses `-2` through `-16` unless the
-  directory lists the exact name holding this account's verified answer,
-  skipping case-folded links; stderr reports `<taken> is held by a file that
-  is not this answer (owned by uid N)` and the filed name. Earlier, owning
-  the file at the name alone counted as "filed earlier", so another account
-  could hard-link any file this account owns under the rejection's name and
-  keep the rejection from being filed. Before, unauthenticated answers,
-  including answers from revoked keys, were left out and the command refused
-  a taken name.
+- Answers failing authentication, including answers signed by a key a
+  newer roster no longer names, count under cause `unauthenticated`; another
+  approval's body counts `other_approval`. Non-ASCII names (read for every
+  approval), names matching the approval id before the first dot
+  case-insensitively but not as spelled (wrong case, `<id>.notes`, refused
+  labels), envelopes lacking one signature, differing key ids, and unaccepted
+  labels count `misnamed`. These leave the batch unjudged (`/healthz` and
+  `pipeline_answers_refused_total{cause}` show `batch_unjudged`). A valid
+  rejection wins; without one the hold stands, the call is `INDETERMINATE`,
+  and a reconciliation closes it `APPROVAL_STATE_UNKNOWN`. When the first name
+  is taken, `approvals approve|reject --key` files under labels `-2` through
+  `-16`. It refuses with `filed earlier` only when this account owns the
+  file, its signature verifies under this key, its body names this key, the
+  decision, and the held call (tenant, project, request, approval, action
+  digest, bundle digest), and the opened inbox lists that exact name within
+  bounds (4096 names, 16 answers per approval). The plane must count the
+  answer: an approval dated between hold and command clock (out-of-window
+  approvals are passed over), or any rejection. Owner and listing are read
+  through the opened directory, never again by path. Other files are passed
+  over for the next free label; stderr prints
+  `<taken> is held by a file that is not this answer (owned by uid N)`
+  when not this account's own answer to this held call, and
+  `<taken> opens this answer, filed earlier, but the plane may not read it under that name`
+  when it is this answer but unlisted under that exact name, followed by
+  `; the answer is filed as <name> instead`. With a clock before the hold,
+  `approvals approve --key` refuses without writing and hints to set the
+  clock; `reject` still signs. Earlier, owning the file at the name alone
+  counted as filed earlier, so another account could hard-link any file this
+  account owns under the rejection's name and keep the rejection from being
+  filed. Before, unauthenticated answers, including answers from revoked
+  keys, were left out and the command refused a taken name.
 
 - The guides "Connect an existing MCP setup", "Supervise and stop a run" and
   "Check a security-testing agent" and the example profiles
@@ -67,7 +156,69 @@ verify one.
   events the collector received while the old credential sat in a readable
   `plane.yaml` as possibly sent by another local account.
 
+### Added
+
+- `make check-demo-files`, in `make quality` on every pull request, reads
+  `.goreleaser.yaml` without building. It fails when a file of
+  `examples/vulnerable-mcp-agent` that git lists (Go sources aside) is
+  matched by no demo archive `src`, a `src` there matches no such file,
+  `call.sh`'s matching `src` gives no mode or a mode other than `0755`, or
+  `call.sh` is not `100755` in git's index (or not executable on disk in a
+  tree without `.git`). It refuses a configuration shape it does not read.
+  It would have caught the 0.19.0 loss.
+
 ### Fixed
+
+- Outside `signed`, with `pause.file` set, a `tenant_id` or `project_id`
+  over 256 bytes is refused at load:
+  `tenant_id: <n> bytes, past the 256 the unsigned pause file at pause.file can name`
+  (same for `project_id`). Before, such a plane loaded and then failed to
+  start reading its pause file.
+
+- A writer of a directory of segments now holds an exclusive lock on the log
+  directory itself, so a second writer (`prune` beside a running `collect`)
+  is refused with `segmentlog: the directory is held by another writer` even
+  with `segments.lock` unlinked or replaced and no live segment. Before,
+  such a `prune` could open beside the collector, and the collector's next
+  seal left a log that refused to open with
+  `segment-00000001.jsonl is named sealed and is not there`. The log also
+  refuses a live segment its opener did not lock
+  (`segmentlog: the live file was opened and not locked`). After a seal, a
+  `collect` that finds a file holding bytes at `live.jsonl` when it opens
+  the next live segment fails the log and writes nothing to that file, with
+  `segmentlog: the live file no longer holds what the log counted: live.jsonl held N bytes when it was opened`;
+  before, it appended onto those bytes and the next seal named a segment by
+  counts that did not match its file, which only the next open refused. Stop
+  every `collect` and `prune` of an earlier version before running this one
+  on the same directory, because while an earlier writer runs there, one
+  writer per log rests on `segments.lock` and the live segment's lock, as
+  before.
+
+- Before, a retry read the ledger, then closed on a refusal. It now gives up
+  the approval (`not resumed`) first. Give-up and spend share one
+  compare-and-swap in both ledgers. If spend wins, the spender runs once and
+  the closing retry gets `DENY` `APPROVAL_ALREADY_USED` on its trail. If
+  give-up wins, the waiting retry is held anew and nothing runs. A closing
+  retry that finds the hold taken is held anew, replacing 0.19.1's
+  `EVIDENCE_UNAVAILABLE` or `APPROVAL_ALREADY_USED`. The expiry sweep gives up
+  the approval first and closes `DENY` `APPROVAL_EXPIRED`, or `DENY`
+  `APPROVAL_NOT_RESUMED` if already spent. A spender that loses the hold is
+  blocked `INDETERMINATE` `EVIDENCE_UNAVAILABLE` on its trail. With a full
+  ledger, retries get `EVIDENCE_UNAVAILABLE` instead of `APPROVAL_REJECTED`
+  until the sweep records expiry without a mark. The ledger needs room under
+  `approvals.max_records` for a mark per hold that ends within one approval
+  lifetime, beside the spends; at the bound every mark is refused and calls
+  fail closed. On restart with a hold journal, the authority's answer decides a
+  given-up hold's close.
+
+- `runs prune` puts a signed runs directory's marker and pruned records in
+  the archive's only directory, `records/`, so `runs list` reads the archive
+  as a runs directory. It refuses an archive path at or under the runs
+  directory, including `records/` and `state/`, through any link or mount,
+  and a path whose place cannot be judged, creating or removing nothing.
+  Before, a signed archive held records at its top, so no command read it
+  as a runs directory, and an archive under `state/` was made, after which
+  the plane refused to start.
 
 - `guardana-gateway doctor` now fails its `upstreams` check, in every mode
   (`OBSERVE` included), when a tool name is listed more than once, within or

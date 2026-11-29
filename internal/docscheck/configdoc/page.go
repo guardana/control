@@ -187,8 +187,9 @@ func lead(listDefault, classificationRule string) string {
 		"either; `signed` needs, and every other authority refuses, `approvals.inbox_dir`, apart\n" +
 		"from those three, every `trust.*` and `operators.*` key, `plane_id`, the plane's own\n" +
 		"identifier, and with `pause.file`\n" +
-		"`pause.floor_dir`, which may not be, hold or sit in the pause file's directory; `signed` refuses\n" +
-		"a `listener.principal.tenant_id` other than `tenant_id`, since such a plane serves one tenant; and `APPROVE` needs\n" +
+		"`pause.floor_dir`, which may not be, hold or sit in the pause file's directory; `memory`,\n" +
+		"`directory` and `signed` refuse a `listener.principal.tenant_id` other than `tenant_id`, since a plane serves one\n" +
+		"tenant; and `APPROVE` needs\n" +
 		"`directory` or `signed`, since nothing outside the process answers a request held in\n" +
 		"memory. " + classificationRule + " An `enforce_api` listener serves the enforcement API on the Unix\n" +
 		"socket `listener.socket` names, at most 103 bytes as it resolves; the plane checks that\n" +

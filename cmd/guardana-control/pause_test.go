@@ -34,6 +34,9 @@ func initialized(t *testing.T) string {
 	return path
 }
 
+// acmeOrders is the line pause list opens with for a file initialized names.
+const acmeOrders = "for tenant acme project orders; a plane of another tenant or project reads this file as unknown\n"
+
 // fileBytes is the pause file as it stands, so a refusal can be shown to
 // have written nothing.
 func fileBytes(t *testing.T, path string) string {
@@ -55,7 +58,7 @@ var drawnID = regexp.MustCompile(`^[A-Z2-7]{26}$`)
 // printed.
 func TestPauseCommandsWriteWhatTheyPrint(t *testing.T) {
 	path := initialized(t)
-	if code, stdout, _ := invoke(t, "pause", "list", path); code != exitOK || stdout != "no entries\n" {
+	if code, stdout, _ := invoke(t, "pause", "list", path); code != exitOK || stdout != acmeOrders+"no entries\n" {
 		t.Fatalf("list of a new file answered %d: %q", code, stdout)
 	}
 	if doc, err := pause.List(path); err != nil || len(doc.Entries) != 0 {
@@ -320,7 +323,7 @@ func TestPauseInitRewritesAFileThatNamesNoTenancy(t *testing.T) {
 	if code != exitOK || stdout != want {
 		t.Fatalf("pause init over a version 2 file answered %d with %q and %q; want %q", code, stdout, stderr, want)
 	}
-	if code, listed, _ := invoke(t, "pause", "list", path); code != exitOK || !strings.HasPrefix(listed, "P1 provider orders created ") {
+	if code, listed, _ := invoke(t, "pause", "list", path); code != exitOK || !strings.HasPrefix(listed, acmeOrders+"P1 provider orders created ") {
 		t.Errorf("the rewritten file lists %d %q", code, listed)
 	}
 	at := time.Date(2026, 9, 24, 12, 0, 0, 0, time.UTC)
@@ -331,4 +334,35 @@ func TestPauseInitRewritesAFileThatNamesNoTenancy(t *testing.T) {
 		t.Errorf("the plane of acme/billing reads it as %s", s.State())
 	}
 	expectRefusal(t, "pause init", "exists already", "pause", "init", "--tenant", "acme", "--project", "orders", path)
+}
+
+// TestPauseListOpensWithTheFilesTenancy: the first line names the tenant and
+// project the file pauses in, which list cannot hold to a plane's, and says
+// what a plane of another makes of it; the entries follow it.
+func TestPauseListOpensWithTheFilesTenancy(t *testing.T) {
+	path := pauseDir(t)
+	if code, _, stderr := invoke(t, "pause", "init", "--tenant", "globex", "--project", "billing", path); code != exitOK {
+		t.Fatalf("pause init answered %d: %s", code, stderr)
+	}
+	const first = "for tenant globex project billing; a plane of another tenant or project reads this file as unknown\n"
+	if code, stdout, _ := invoke(t, "pause", "list", path); code != exitOK || stdout != first+"no entries\n" {
+		t.Errorf("list of a new file answered %d: %q", code, stdout)
+	}
+	if code, _, stderr := invoke(t, "pause", "add", "--global", "--reason", "drill", path); code != exitOK {
+		t.Fatalf("pause add answered %d: %s", code, stderr)
+	}
+	entry := regexp.MustCompile(`^` + regexp.QuoteMeta(first) + `[A-Z2-7]{26} global created [0-9TZ:-]+ reason "drill"\n$`)
+	if code, stdout, _ := invoke(t, "pause", "list", path); code != exitOK || !entry.MatchString(stdout) {
+		t.Errorf("list of one entry answered %d: %q", code, stdout)
+	}
+}
+
+// TestPauseInitShowsItsTenancyAsRequired: the help form names --tenant and
+// --project outside the brackets of what a signed file adds, since an
+// unsigned file needs them too.
+func TestPauseInitShowsItsTenancyAsRequired(t *testing.T) {
+	const form = "pause init --tenant <t> --project <p> [--key <k> --plane-id <id>\n      [--serial <n>]] <file>"
+	if !strings.Contains(helpText(), form) {
+		t.Errorf("the help does not show %q", form)
+	}
 }

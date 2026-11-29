@@ -325,11 +325,8 @@ func (h Header) checkUnbound() error {
 	if err := checkName("keyId", h.KeyID, MaxIDBytes); err != nil {
 		return malformed("%v", err)
 	}
-	if err := checkName("tenant", h.Tenant, MaxNameBytes); err != nil {
-		return malformed("%v", err)
-	}
-	if err := checkName("project", h.Project, MaxNameBytes); err != nil {
-		return malformed("%v", err)
+	if err := (Tenancy{Tenant: h.Tenant, Project: h.Project}).Check(); err != nil {
+		return err
 	}
 	if err := checkFile(h.File); err != nil {
 		return err

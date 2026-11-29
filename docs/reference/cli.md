@@ -2,7 +2,7 @@
 title: Command line
 summary: The two binaries, what each prints as its help, and the exit statuses they share.
 type: reference
-covers: [cmd/guardana-control/**, cmd/guardana-gateway/**, internal/policykey/**, internal/pause/**, internal/trailfile/**, internal/segmentlog/**]
+covers: [cmd/guardana-control/**, cmd/guardana-gateway/**, internal/policykey/**, internal/pause/**, internal/trailfile/**, internal/recordlog/**, internal/segmentlog/**]
 ---
 
 # Command line
@@ -75,15 +75,16 @@ refuse on a platform without permission bits
 ([ADR-0018](../adr/0018-keys-and-bundles-on-disk.md)).
 
 Flags come first. `--key` signs from the plane's hold record (operators'
-group, `0750` directory, `0640` files) and files
-`<approval id>.<key id>-<decision>.answer` (`0644`) without overwriting.
-It warns when run as the plane's account. Signed holds refuse `--approver-id`.
-If taken, it refuses ("is this account's own, filed earlier") only for this
-account's own answer: one envelope of the answer type, exactly one signature
-verifying under this key, body naming this key, approval and decision.
-Otherwise it files under the next free label (`-2` through `-16`), reports both
-names and owner UID on stderr, the filed path on stdout, and exits 0. With
-all 16 taken, it refuses, naming the first name and its owner.
+group, `0750` directory, `0640` files), files
+`<approval id>.<key id>-<decision>.answer` (`0644`) without overwriting, and
+warns under the plane's account. Signed holds refuse `--approver-id`.
+`approve` refuses on pre-request clocks. If taken, it refuses ("is this account's
+own, filed earlier") only for an owned answer envelope, one signature this key
+verifies, body naming this key, decision, held call, exact inbox listing, and,
+for approvals, dates between request and command clock. Otherwise it files
+under the next free label (`-2` through `-16`), reporting both names and owner
+UID on stderr, path on stdout, exit 0. With 16 taken it refuses, naming the
+first and owner.
 
 `approvals list` reads the plane's directory from a signed operator's
 account without writing. For each record it prints the state, both digests
@@ -101,18 +102,19 @@ Both commands write nothing and refuse absent, already answered or expired
 approval ids and approver ids or reasons over their bounds. One line per
 refusal says what to do.
 
-The `pause` commands write and read the pause file a plane names in
-`pause.file` ([ADR-0019](../adr/0019-an-operator-can-pause-calls.md)).
-`pause init` creates the file, pausing nothing, and
-refuses a name that is taken. `pause add` takes exactly one scope: `--global`;
-`--provider <p>`, an upstream by its configured name; `--action <k>`
-(`tool`, `prompt` or `resource`) with `--provider <p>`, and for a tool
-`--name <n>`, the name the plane routes by; `--run <id>`; `--agent <id>`; or
-`--principal <id>`, each as [pausing calls](../concepts/enforcement-modes.md#pausing-calls) says. `<f>` is the pause file, relative to the working directory. It prints
-only the id it drew for the entry, and `pause remove <file> <id>`
-takes that id; removing the last entry leaves a file pausing nothing,
-because a missing file blocks every call. `pause list` prints one line per
-entry, its reason included, or `no entries`.
+The `pause` commands write and read `pause.file`
+([ADR-0019](../adr/0019-an-operator-can-pause-calls.md)).
+`pause init --tenant <t> --project <p>` creates their version `5` file pausing
+nothing, or rewrites a `1` or `2` file in place, entries kept; any other file is
+refused, naming why. `pause add` takes one
+[scope](../concepts/enforcement-modes.md#pausing-calls): `--global`,
+`--provider <p>`, `--action <k>` (`tool`, `prompt` or `resource`) with
+`--provider <p>` and a tool's `--name <n>`, `--run <id>`, `--agent <id>` or
+`--principal <id>`. `<f>` is relative to the working directory. It prints only
+the id it drew, which `pause remove <file> <id>` takes; removing the last entry
+leaves a file pausing nothing, as a missing file blocks every call. `pause list`
+first names an unsigned file's tenant and project (a plane of another tenant or
+project reads it as unknown), then each entry with its reason, or `no entries`.
 
 Outside `signed`, write access to the pause file is the authority to pause
 and to lift: any process of the plane's user can empty the file, so run the
@@ -164,7 +166,7 @@ usage:
       [--reason <text>] <dir> <approval-id>
   guardana-control approvals reject (--key <file> --inbox <dir> | --approver-id <id>)
       [--reason <text>] <dir> <approval-id>
-  guardana-control pause init [--key <k> --plane-id <id> --tenant <t> --project <p>
+  guardana-control pause init --tenant <t> --project <p> [--key <k> --plane-id <id>
       [--serial <n>]] <file>
   guardana-control pause add (--global | --provider <p> [--action <k> [--name <n>]]
       | --run <id> | --agent <id> | --principal <id>) [--reason <r>]

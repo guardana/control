@@ -195,8 +195,8 @@ func (p *Pipeline) answerFor(ctx context.Context, h heldFacts, now time.Time) ju
 // field. Two such claims, one in a state this build does not name, one in no
 // state at all, and one whose record does not name the hold's tenant and
 // project under the directory kind are not an answer the plane can judge;
-// otherHold says the last was met. A record of format 2.0 names none of the
-// three.
+// otherHold says the last was met, whatever other claim stands beside it. A
+// record of format 2.0 names none of the three.
 func claimed(h heldFacts, claims []Claim) (_ judged, otherHold bool) {
 	var answer *controlv1.Approval
 	for _, c := range claims {
@@ -204,12 +204,12 @@ func claimed(h heldFacts, claims []Claim) (_ judged, otherHold bool) {
 		if a.GetRequestId() != h.approval.GetRequestId() || a.GetApprovalId() != h.approval.GetApprovalId() {
 			continue
 		}
+		if c.Authority != AuthorityDirectory || c.Tenant != h.ids.TenantID || c.Project != h.ids.ProjectID {
+			return judged{}, true
+		}
 		_, named := controlv1.ApprovalState_name[int32(a.GetState())]
 		if answer != nil || !named || a.GetState() == controlv1.ApprovalState_APPROVAL_STATE_UNSPECIFIED {
 			return judged{}, false
-		}
-		if c.Authority != AuthorityDirectory || c.Tenant != h.ids.TenantID || c.Project != h.ids.ProjectID {
-			return judged{}, true
 		}
 		answer = a
 	}
