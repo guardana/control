@@ -79,3 +79,26 @@ func TestARepeatWhoseSealedSegmentOthersMayWriteIsRefused(t *testing.T) {
 		t.Errorf("a new event after the refused resend = %v, want ErrFailed", err)
 	}
 }
+
+// TestAnUnlinkedDirectoryLockLeavesALiveWritersTailHeld: with segments.lock
+// unlinked under a running collector, its partial line is still a line being
+// written, never a gap.
+func TestAnUnlinkedDirectoryLockLeavesALiveWritersTailHeld(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "log")
+	l := openTestLog(t, logConfig(dir))
+	appendTo(t, l, event(1))
+	appendLive(t, dir, partialTail)
+	if err := os.Remove(filepath.Join(dir, segmentlog.LockName)); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := ReadPath(dir, DefaultMaxLines)
+	if err != nil || !rep.Held {
+		t.Errorf("trail: held=%v err=%v, want held", rep.Held, err)
+	}
+	var out bytes.Buffer
+	tr, err := ExportLog(dir, Query{Limit: 10}, &out)
+	if err != nil || !tr.WriterHeld || bytes.Contains(out.Bytes(), []byte(gapPartialTail)) {
+		t.Errorf("export: writer_held=%v err=%v gap=%v, want held and no partial_tail gap", tr.WriterHeld, err,
+			bytes.Contains(out.Bytes(), []byte(gapPartialTail)))
+	}
+}

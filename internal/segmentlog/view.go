@@ -16,6 +16,7 @@ import (
 // seal or prune while a view is held; Open notices a segment that moved.
 type view struct {
 	cfg     settings
+	dir     os.FileInfo
 	tenant  string
 	project string
 	logID   string
@@ -43,10 +44,15 @@ func inspect(cfg settings) (*view, error) {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
+	dir, err := root.Stat(".")
+	if err != nil {
+		return nil, err
+	}
 	v, err := readView(root, cfg)
 	if err != nil {
 		return nil, err
 	}
+	v.dir = dir
 	inspected()
 	f, err := openRead(root, LiveName)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -214,13 +220,14 @@ func (c content) Close() error {
 // begins with the line it began with when the view was read, or whose
 // manifest, read again once the file is open, names a segment the view did
 // not, was sealed since, and is ErrMoved; so is one a seal named sealed and
-// has not yet renamed, and a sealed segment pruned since. A live segment that
-// held no line and has no file is empty.
+// has not yet renamed, a sealed segment pruned since, and any segment once
+// the path no longer names the directory inspected. A live segment that held
+// no line and has no file is empty.
 func (v *view) Open(s Segment) (recordlog.Content, error) {
 	if s.State != StateSealed && s.State != StateLive {
 		return nil, fmt.Errorf("%w: segment %d is %s", ErrPrune, s.Seq, s.State)
 	}
-	root, err := os.OpenRoot(v.cfg.Dir + string(os.PathSeparator) + ".")
+	root, err := v.openInspected()
 	if err != nil {
 		return nil, err
 	}
@@ -248,6 +255,24 @@ func (v *view) Open(s Segment) (recordlog.Content, error) {
 		return nil, errors.Join(err, f.Close())
 	}
 	return content{SectionReader: io.NewSectionReader(f, 0, size), f: f}, nil
+}
+
+// openInspected opens the directory at the path, refusing as moved one that
+// is not the directory inspected.
+func (v *view) openInspected() (*os.Root, error) {
+	root, err := os.OpenRoot(v.cfg.Dir + string(os.PathSeparator) + ".")
+	if err != nil {
+		return nil, err
+	}
+	at, err := root.Stat(".")
+	switch {
+	case err != nil:
+	case v.dir == nil || !os.SameFile(at, v.dir):
+		err = fmt.Errorf("%w: %s no longer names the directory inspected", ErrMoved, v.cfg.Dir)
+	default:
+		return root, nil
+	}
+	return nil, errors.Join(err, root.Close())
 }
 
 // eof is what an empty segment reads.
@@ -295,18 +320,64 @@ func (v *view) check(f *os.File, s Segment) (int64, error) {
 	return info.Size(), nil
 }
 
-// Holding asks whether a writer holds the log's directory now: free when it
-// has no lock file, unknown when the directory or the lock file cannot be
-// opened or asked.
+// Holding asks whether a writer holds the log now: first the lock on the
+// directory itself, which a writer holds for its whole life and no change to
+// a name in it drops, opened through the directory inspected; then the lock
+// file's and the live file's, which a writer locks too. Held when any is
+// held. Unknown when the directory at the path is no longer the one
+// inspected, when a lock cannot be asked, or when the lock file is missing,
+// as a writer makes it before the manifest and so it was removed. Free only
+// when every lock asked is free; a missing live file asks nothing.
 func (v *view) Holding() recordlog.Holding {
 	root, err := os.OpenRoot(v.cfg.Dir + string(os.PathSeparator) + ".")
 	if err != nil {
 		return recordlog.HoldingUnknown
 	}
 	defer func() { _ = root.Close() }()
-	f, err := openRead(root, LockName)
+	if dir := v.dirHolding(root); dir != recordlog.HoldingFree {
+		return dir
+	}
+	lock := heldAt(root, LockName, recordlog.HoldingUnknown)
+	if lock == recordlog.HoldingHeld {
+		return lock
+	}
+	live := heldAt(root, LiveName, recordlog.HoldingFree)
+	switch {
+	case live == recordlog.HoldingHeld:
+		return live
+	case lock == recordlog.HoldingUnknown:
+		return lock
+	}
+	return live
+}
+
+// dirHolding asks the lock on the directory root holds, unknown unless it is
+// the directory inspected.
+func (v *view) dirHolding(root *os.Root) recordlog.Holding {
+	d, err := root.Open(".")
+	if err != nil {
+		return recordlog.HoldingUnknown
+	}
+	defer func() { _ = d.Close() }()
+	if info, err := d.Stat(); err != nil || v.dir == nil || !os.SameFile(info, v.dir) {
+		return recordlog.HoldingUnknown
+	}
+	held, err := HeldByWriter(d)
+	switch {
+	case err != nil:
+		return recordlog.HoldingUnknown
+	case held:
+		return recordlog.HoldingHeld
+	}
+	return recordlog.HoldingFree
+}
+
+// heldAt asks whether a writer holds the lock of the file at name in root,
+// answering absent when there is no such file.
+func heldAt(root *os.Root, name string, absent recordlog.Holding) recordlog.Holding {
+	f, err := openRead(root, name)
 	if errors.Is(err, fs.ErrNotExist) {
-		return recordlog.HoldingFree
+		return absent
 	}
 	if err != nil {
 		return recordlog.HoldingUnknown

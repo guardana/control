@@ -50,7 +50,11 @@ type LiveFile interface {
 // recordlog.Config.
 type Options struct {
 	// OpenLive opens the live segment by name in the directory root holds,
-	// the one the log judged and locked, creating it when absent.
+	// the one the log judged and locked, creating it when absent, and locks
+	// it with Lock, so a reader of an older build that asks the live file
+	// finds the writer. The log refuses a live file no writer holds the lock
+	// of once OpenLive returns. A second writer is refused by the lock on the
+	// directory itself, which no unlink or replace of a name in it drops.
 	OpenLive func(root *os.Root, name string) (LiveFile, error)
 }
 

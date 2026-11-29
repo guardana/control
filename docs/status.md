@@ -364,9 +364,14 @@ answered, and no file there reads as spent or given up. Under `directory` and
 ([ADR-0066](adr/0066-each-decision-about-authority-is-a-port.md)); under
 `signed` an answer counts only signed by a roster operator granted the call's
 tenant and project, from an inbox the plane's own account owns, refused
-otherwise at start and at every read, and the console, which holds no operator key, shows a signed
-hold and the command that signs it and answers nothing, and writes no pause
-under `signed` or into a signed pause file; a `dev` plane runs `signed` with an
+otherwise at start and at every read; any inbox writer (operators' group, no
+grant needed) can hold any held call `INDETERMINATE` with a file named for its
+approval the plane cannot judge, including a revoked operator's earlier
+answer, a valid rejection notwithstanding, until the hold's expiry or the
+files' removal, and a non-ASCII name holds every held call so, but it can
+never make a call run; the console, which holds no
+operator key, shows a signed hold and the command that signs it and answers
+nothing, and writes no pause under `signed` or into a signed pause file; a `dev` plane runs `signed` with an
 operator key in its own state directory, so its own account approves and pauses;
 a `memory` plane keeps no hold journal and does not close a lost hold; a hold
 journal restored from a copy older than its approval's spend is read as live, so
@@ -375,6 +380,21 @@ closed and its chain forks, though nothing runs twice: restore is B14's,
 `planned`; the page's printed token and the session it trades for are the only
 thing between it and another local account or a web page, and it cannot tell
 whether a plane reads its pause file; signed webhook callbacks are `planned`.
+Two spenders that hit a give-up each hold anew, so approving both runs the
+action twice, once per approval. The plane trusts a ledger mark by its name,
+and planting one needs write access to the plane's own directory. A sweep
+whose give-up the ledger refuses closes the hold expired with no mark, so a
+spend that lands then leaves the ledger spent beside a trail that says
+expired. A rejection read just before the expiry and given up beside a sweep
+at the expiry is recorded as an expiry. A ledger that cannot take a mark turns
+a rejection of that hold into an expiry on the trail. `approvals.max_records`
+needs room for a mark per hold that ends within one approval lifetime, nothing
+ties it to `approvals.max_held`, and at the bound every spend is blocked
+`INDETERMINATE`. Under `signed`, a restart over a hold given up live on a
+rejection beside a valid approval records that approval and closes
+`APPROVAL_NOT_RESUMED` if the rejection's signer lost the project grant. If
+the signer is off the roster, the close records no answer and is
+`INDETERMINATE` `APPROVAL_STATE_UNKNOWN`. Nothing runs either way.
 
 ### candidate-policy
 
@@ -675,14 +695,20 @@ quarantines what a collector refuses, and drains one run at a time;
 - `adapters/otel/` also reads what the exporter sends, strictly, answers only
   after the records are synced, and refuses 401 a request without the
   collector's bearer credential
-- `internal/segmentlog/` keeps a directory of segments bound to one tenant and
-  project, sealed at a byte bound, refused past a log bound, pruned only by an
-  operator with a tombstone first, and completed or refused after a crash
+- `internal/recordlog/` declares the port: `Log` appends, seals, prunes, reads
+  back the lines it wrote and counts its statistics; `Reader` reads the
+  manifest and opens segments without a lock, and says whether a writer holds
+  the log as held, free or unknown, unknown never read as free.
+- `internal/segmentlog/` is its one kind, `segments`: it keeps a directory of
+  segments bound to one tenant and project, sealed at a byte bound, refused
+  past a log bound, pruned only by an operator with a tombstone first, and
+  completed or refused after a crash.
 - `internal/trailfile/` writes each live segment under an exclusive lock,
   refuses another project's event, cuts a torn last line at open, and reads a
-  file or every segment back with each trail's chain checked;
-  `guardana-gateway collect` (a unix socket, `--tenant`, `--project`,
-  `--credential-file`), `trail`, `trail segments` and `prune`
+  file or every segment back with each trail's chain checked; `trail segments`
+  prints the log's statistics; `guardana-gateway collect` (a unix socket,
+  `--tenant`, `--project`, `--credential-file`), `trail`, `trail segments` and
+  `prune`
 - [guides/watch-a-plane-without-a-collector.md](guides/watch-a-plane-without-a-collector.md)
 - [ADR-0020](adr/0020-a-trail-and-counters-without-a-collector.md)
 - [ADR-0072](adr/0072-the-collector-keeps-bounded-segments-of-one-project-behind-a-credential.md)
@@ -1082,7 +1108,11 @@ unless every mechanism refuses it.
 The secret and dependency scan fails unless the dependency scanner read every
 `go.mod`, `uv.lock` and `package-lock.json` the repository holds, and
 `make scan-repo-files-probe` fails unless it refuses a planted secret, a
-lockfile left unread and a missing scanner. The documentation check judges every
+lockfile left unread and a missing scanner. `make check-demo-files` reads the
+demo archive's `files:` in `.goreleaser.yaml` against the demo directory
+without building, refusing a shape it does not read, and
+`make check-demo-files-probe` fails unless each of its planted cases passes or
+is refused as named. The documentation check judges every
 page's frontmatter, type, `covers`, budget and diagrams and pins every rendered
 page and block to its generator
 ([ADR-0015](adr/0015-documentation-structure-and-checks.md)); `make docs-impact`

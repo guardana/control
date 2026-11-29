@@ -286,3 +286,77 @@ func TestALiveFileOpenedBeforeASealsRenameCompletedIsMoved(t *testing.T) {
 	}
 	_ = l.release()
 }
+
+// copyAtPath moves the directory at dir to aside and puts a copy of each of
+// its files at dir.
+func copyAtPath(t *testing.T, dir, aside string) {
+	t.Helper()
+	if err := os.Rename(dir, aside); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range dirNames(t, aside) {
+		putAt(t, filepath.Join(dir, name), fileText(t, filepath.Join(aside, name)))
+	}
+}
+
+// appendText appends text to the file at path as it is, a newline or not.
+func appendText(t *testing.T, path, text string) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0) //nolint:gosec // G304: the test's own directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.WriteString(text)
+	if err := errors.Join(err, f.Close()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestALiveSegmentOpenedThroughAnotherDirectoryAtThePathIsMoved: a view's
+// live segment opened while a copy of the log, held by a writer with a line
+// begun, stands at the path is ErrMoved; the inspected directory back at the
+// path, it opens and reads what the view found.
+func TestALiveSegmentOpenedThroughAnotherDirectoryAtThePathIsMoved(t *testing.T) {
+	cfg := config(logDir(t), 64, 256)
+	l := openLog(t, cfg)
+	mustAppend(t, l, "aaa")
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Inspect(readConfig(cfg.Dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := r.Manifest().Live
+	inspectedDir := cfg.Dir + ".inspected"
+	copyAtPath(t, cfg.Dir, inspectedDir)
+	copyWriter := openLog(t, cfg)
+	appendText(t, filepath.Join(cfg.Dir, LiveName), "bb")
+	if c, err := r.Open(live); !errors.Is(err, ErrMoved) {
+		if c != nil {
+			_ = c.Close()
+		}
+		t.Errorf("the live segment opened through a copy at the path = %v, want ErrMoved", err)
+	}
+	if err := copyWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(cfg.Dir, cfg.Dir+".copy"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(inspectedDir, cfg.Dir); err != nil {
+		t.Fatal(err)
+	}
+	c, err := r.Open(live)
+	if err != nil {
+		t.Fatalf("the live segment opened with the inspected directory back = %v", err)
+	}
+	defer func() { _ = c.Close() }()
+	raw, err := io.ReadAll(io.NewSectionReader(c, 0, c.Size()))
+	if err != nil || string(raw) != "aaa\n" {
+		t.Errorf("the live segment read = %q, %v, want %q", raw, err, "aaa\n")
+	}
+}
