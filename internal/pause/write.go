@@ -199,16 +199,10 @@ func update(ctx context.Context, path string, s *Signer, change func(Document) (
 	var signed SignedDocument
 	err := locked(ctx, path, func(root *os.Root) error {
 		f, raw, err := loadIn(root, path, ownedByThisUser)
-		switch {
-		case s != nil && f.unsigned && (err == nil || errors.Is(err, ErrVersion)):
-			return fmt.Errorf("%w: %s", ErrUnsigned, path)
-		case err != nil:
+		if err := writeKind(path, f, err, s != nil); err != nil {
 			return err
-		case s == nil && f.signed != nil:
-			return fmt.Errorf("%w: %s", ErrSigned, path)
-		case s != nil && f.signed == nil:
-			return fmt.Errorf("%w: %s", ErrUnsigned, path)
-		case s != nil:
+		}
+		if s != nil {
 			if err := judgeFrom(path, *f.signed, *s); err != nil {
 				return err
 			}
@@ -228,6 +222,24 @@ func update(ctx context.Context, path string, s *Signer, change func(Document) (
 		return err
 	})
 	return signed, err
+}
+
+// writeKind refuses the file f a write to path read, with readErr, unless it
+// is of the write's kind: a signed write to an unsigned file of any version
+// answers ErrUnsigned, as a signed plane's read does, and an unsigned write to
+// a signed file ErrSigned.
+func writeKind(path string, f file, readErr error, signed bool) error {
+	switch {
+	case signed && f.unsigned && (readErr == nil || errors.Is(readErr, ErrVersion)):
+		return fmt.Errorf("%w: %s", ErrUnsigned, path)
+	case readErr != nil:
+		return readErr
+	case !signed && f.signed != nil:
+		return fmt.Errorf("%w: %s", ErrSigned, path)
+	case signed && f.signed == nil:
+		return fmt.Errorf("%w: %s", ErrUnsigned, path)
+	}
+	return nil
 }
 
 // judgeFrom refuses from, the signed file a write starts from, unless it is

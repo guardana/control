@@ -98,12 +98,13 @@ func TestAClaimOfAnotherHoldIsUnreadable(t *testing.T) {
 // The same approval held for the plane's own envelope runs.
 func TestAMemoryClaimOfAnotherHoldIsUnreadable(t *testing.T) {
 	for name, c := range map[string]struct {
-		edit func(*controlv1.ActionEnvelope)
-		want string
+		edit    func(*controlv1.ActionEnvelope)
+		want    string
+		counted uint64
 	}{
-		"the hold's own":  {nil, "runs"},
-		"another tenant":  {func(e *controlv1.ActionEnvelope) { e.TenantId = "tenant-2" }, "indeterminate"},
-		"another project": {func(e *controlv1.ActionEnvelope) { e.ProjectId = "proj-2" }, "indeterminate"},
+		"the hold's own":  {nil, "runs", 0},
+		"another tenant":  {func(e *controlv1.ActionEnvelope) { e.TenantId = "tenant-2" }, "indeterminate", 1},
+		"another project": {func(e *controlv1.ActionEnvelope) { e.ProjectId = "proj-2" }, "indeterminate", 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			answers := &gateway.MemoryApprovals{}
@@ -140,12 +141,8 @@ func TestAMemoryClaimOfAnotherHoldIsUnreadable(t *testing.T) {
 			if got := r.outcomeOf(d); got != c.want {
 				t.Fatalf("the retry came to %s (action %d, %v); want %s", got, d.Action, d.Decision.GetReasonCodes(), c.want)
 			}
-			counted := uint64(1)
-			if c.edit == nil {
-				counted = 0
-			}
-			if got := h.p.Stats().Answers[gateway.AnswerOtherHold]; got != counted {
-				t.Errorf("the plane counted %d answer(s) of another hold, want %d", got, counted)
+			if got := h.p.Stats().Answers[gateway.AnswerOtherHold]; got != c.counted {
+				t.Errorf("the plane counted %d answer(s) of another hold, want %d", got, c.counted)
 			}
 		})
 	}
