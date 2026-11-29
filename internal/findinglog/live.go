@@ -87,7 +87,7 @@ func (l *liveFile) claim() error {
 	if err != nil {
 		return err
 	}
-	_, committed, err := scanLog(io.NewSectionReader(l.f, 0, end), false, nil)
+	committed, err := scanLog(io.NewSectionReader(l.f, 0, end), false, nil)
 	if err != nil {
 		return err
 	}

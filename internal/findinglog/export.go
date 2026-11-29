@@ -198,7 +198,7 @@ func segmentCommitted(r io.ReaderAt, size int64) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	_, committed, err := scanLog(io.NewSectionReader(r, 0, end), false, nil)
+	committed, err := scanLog(io.NewSectionReader(r, 0, end), false, nil)
 	return committed, err
 }
 
@@ -240,7 +240,7 @@ func judgeCommitted(r io.ReaderAt, size int64) (int64, string, error) {
 	if err != nil {
 		return 0, "", err
 	}
-	_, committed, err := scanLog(io.NewSectionReader(r, 0, end), true, nil)
+	committed, err := scanLog(io.NewSectionReader(r, 0, end), true, nil)
 	if err != nil || committed == 0 {
 		return committed, identityNone, err
 	}

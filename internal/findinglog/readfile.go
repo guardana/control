@@ -110,7 +110,7 @@ func readCommitted(r io.ReaderAt, size int64) (Committed, int64, error) {
 		return Committed{}, 0, err
 	}
 	var c Committed
-	_, committed, err := scanLog(io.NewSectionReader(r, 0, end), true, c.keep)
+	committed, err := scanLog(io.NewSectionReader(r, 0, end), true, c.keep)
 	if err != nil {
 		return Committed{}, 0, err
 	}

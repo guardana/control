@@ -37,17 +37,7 @@ func FuzzReadLog(f *testing.F) {
 			t.Fatalf("the committed writes end at %d of %d bytes", committed, len(body))
 		}
 		wholeWrites(t, got)
-		var again []byte
-		for _, rec := range got {
-			l, err := marshalLine(rec)
-			if err != nil {
-				t.Fatalf("the writer refuses a record the reader returned: %v", err)
-			}
-			again = append(again, l...)
-		}
-		if !bytes.Equal(again, bytes.Join(c.Lines, nil)) {
-			t.Fatalf("the lines read are not the lines the writer writes for their records")
-		}
+		again := rewritten(t, c)
 		read, end, err := readCommitted(bytes.NewReader(again), int64(len(again)))
 		back := read.Records
 		if err != nil || len(back) != len(got) || end != int64(len(again)) {
@@ -77,4 +67,22 @@ func wholeWrites(t *testing.T, got []*findingv1alpha1.Record) {
 			t.Fatalf("a header after the first record: %v", got)
 		}
 	}
+}
+
+// rewritten is what the writer writes for the records c holds, which must be
+// the lines c holds for them.
+func rewritten(t *testing.T, c Committed) []byte {
+	t.Helper()
+	var again []byte
+	for _, rec := range c.Records {
+		l, err := marshalLine(rec)
+		if err != nil {
+			t.Fatalf("the writer refuses a record the reader returned: %v", err)
+		}
+		again = append(again, l...)
+	}
+	if !bytes.Equal(again, bytes.Join(c.Lines, nil)) {
+		t.Fatalf("the lines read are not the lines the writer writes for their records")
+	}
+	return again
 }

@@ -33,18 +33,17 @@ func (f *lineFault) Error() string {
 
 func (f *lineFault) Unwrap() error { return ErrDamaged }
 
-// scanLog reads r as whole log lines and returns the index of the findings
-// every report closes, with the length up to the end of the last report, or
-// of the log's header when no report follows it. The findings after it are a
-// write a crash cut before its report, so they are read and judged but not
-// indexed. A line that is not one record in the writer's form, a carriage
-// return, a key carried twice, a report whose findings written is not the
-// number of findings of its write and a header anywhere but the first line
-// of a single-file log, which header says r is, are ErrDamaged: the writer
-// leaves none of them. When keep is not nil, it is handed the header, then
-// each write's records with their lines, newline included, once the write's
-// report closes it.
-func scanLog(r io.Reader, header bool, keep func([]*findingv1alpha1.Record, [][]byte)) (index, int64, error) {
+// scanLog reads r as whole log lines and returns the length up to the end of
+// the last report, or of the log's header when no report follows it. The
+// findings after it are a write a crash cut before its report, so they are
+// read and judged but not committed. A line that is not one record in the
+// writer's form, a carriage return, a key carried twice, a report whose
+// findings written is not the number of findings of its write and a header
+// anywhere but the first line of a single-file log, which header says r is,
+// are ErrDamaged: the writer leaves none of them. When keep is not nil, it is
+// handed the header, then each write's records with their lines, newline
+// included, once the write's report closes it.
+func scanLog(r io.Reader, header bool, keep func([]*findingv1alpha1.Record, [][]byte)) (int64, error) {
 	reader := bufio.NewReaderSize(r, MaxLineBytes+1)
 	ids, pending := index{}, index{}
 	var write []*findingv1alpha1.Record
@@ -54,17 +53,17 @@ func scanLog(r io.Reader, header bool, keep func([]*findingv1alpha1.Record, [][]
 		line, err := reader.ReadSlice('\n')
 		switch {
 		case errors.Is(err, bufio.ErrBufferFull):
-			return nil, 0, &lineFault{number: number, offset: offset, over: true}
+			return 0, &lineFault{number: number, offset: offset, over: true}
 		case errors.Is(err, io.EOF) && len(line) == 0:
-			return ids, committed, nil
+			return committed, nil
 		case err != nil:
-			return nil, 0, fmt.Errorf("reading line %d: %w", number, err)
+			return 0, fmt.Errorf("reading line %d: %w", number, err)
 		}
 		record, err := ids.read(pending, line, header && number == 1)
 		if err != nil {
 			fault := &lineFault{number: number, offset: offset}
 			errors.As(err, &fault.field)
-			return nil, 0, fault
+			return 0, fault
 		}
 		offset += int64(len(line))
 		if keep != nil {

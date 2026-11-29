@@ -86,18 +86,7 @@ func threeSegmentObservationLog(t *testing.T, dir string) *observelog.Log {
 // pruned, the log keeping its id and read without the pruned write.
 func TestPrunePrunesAFindingsLog(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "findings")
-	l, err := findinglog.Open(findinglog.Config{Dir: dir, Tenant: "tenant-a", Project: "project-a", SegmentBytes: 1, MaxBytes: 1 << 20})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = l.Close() })
-	for range 3 {
-		if _, err := l.Write(context.Background(), nil, &findingv1alpha1.SuperviseReport{SchemaVersion: "0.1", TenantId: "tenant-a",
-			ProjectId: "project-a", RunId: "run-0123456789abcdef0123456789abcdef", Read: &findingv1alpha1.ReadCounts{EventsTaken: 1},
-			Procedure: &findingv1alpha1.ProcedureRef{ProcedureId: "refund", Version: "1", Digest: strings.Repeat("a", 64)}}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	l := threeSegmentFindingsLog(t, dir)
 	id := l.Manifest().LogID
 	var stdout, stderr bytes.Buffer
 	if status := run(context.Background(), []string{"prune", "--through", "1", dir}, &stdout, &stderr); status != exitFail ||
@@ -118,6 +107,25 @@ func TestPrunePrunesAFindingsLog(t *testing.T) {
 		t.Errorf("the findings log read after the prune: %d records, %d pruned, log %q, %v; want 2, 1 and %q",
 			len(read.Records), read.Pruned, read.LogID, err, id)
 	}
+}
+
+// threeSegmentFindingsLog is a findings log in dir, held open, of three
+// writes, each in a segment of its own.
+func threeSegmentFindingsLog(t *testing.T, dir string) *findinglog.Log {
+	t.Helper()
+	l, err := findinglog.Open(findinglog.Config{Dir: dir, Tenant: "tenant-a", Project: "project-a", SegmentBytes: 1, MaxBytes: 1 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	for range 3 {
+		if _, err := l.Write(context.Background(), nil, &findingv1alpha1.SuperviseReport{SchemaVersion: "0.1", TenantId: "tenant-a",
+			ProjectId: "project-a", RunId: "run-0123456789abcdef0123456789abcdef", Read: &findingv1alpha1.ReadCounts{EventsTaken: 1},
+			Procedure: &findingv1alpha1.ProcedureRef{ProcedureId: "refund", Version: "1", Digest: strings.Repeat("a", 64)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return l
 }
 
 // TestTheNamedLineBoundTakesEveryNamedLogsLine: a bound below a log's own

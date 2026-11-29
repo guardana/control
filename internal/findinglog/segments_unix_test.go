@@ -262,15 +262,20 @@ func TestADuplicateAcrossASealAndAReopenIsWrittenOnce(t *testing.T) {
 func TestALogIsBoundToOneTenantAndProject(t *testing.T) {
 	dir := logDir(t)
 	l := openLog(t, dir)
-	otherReport := report()
-	otherReport.ProjectId = "project-b"
-	if _, err := l.Write(bg, nil, otherReport); !errors.Is(err, ErrBinding) {
-		t.Errorf("a report of another project = %v, want ErrBinding", err)
-	}
-	f := finding(idA, confirmed, "repeated_denial")
-	f.TenantId = "tenant-b"
-	if _, err := l.Write(bg, []*findingv1alpha1.FindingRecord{f}, report()); !errors.Is(err, ErrBinding) {
-		t.Errorf("a finding of another tenant = %v, want ErrBinding", err)
+	for name, other := range map[string]func(tenant, project *string){
+		"another tenant":  func(tenant, _ *string) { *tenant = "tenant-b" },
+		"another project": func(_, project *string) { *project = "project-b" },
+	} {
+		r := report()
+		other(&r.TenantId, &r.ProjectId)
+		if _, err := l.Write(bg, nil, r); !errors.Is(err, ErrBinding) {
+			t.Errorf("a report of %s = %v, want ErrBinding", name, err)
+		}
+		f := finding(idA, confirmed, "repeated_denial")
+		other(&f.TenantId, &f.ProjectId)
+		if _, err := l.Write(bg, []*findingv1alpha1.FindingRecord{f}, report()); !errors.Is(err, ErrBinding) {
+			t.Errorf("a finding of %s = %v, want ErrBinding", name, err)
+		}
 	}
 	if b := heldBytes(t, livePath(dir)); len(b) != 0 {
 		t.Errorf("the refused writes left %q", b)
@@ -324,6 +329,13 @@ func TestTheSingleFileIsReadAndExportedAndNeverWritten(t *testing.T) {
 		!bytes.Equal(bytes.Join(c.Lines, nil), []byte(body)) {
 		t.Errorf("ReadDir of the single file = %d records, %d lines, log id %q, %v", len(c.Records), len(c.Lines), c.LogID, err)
 	}
+	singleFileExported(t, dir)
+}
+
+// singleFileExported checks the export of the single file in dir: version
+// 0.2, naming pruned_before 0 and the file, and its one write.
+func singleFileExported(t *testing.T, dir string) {
+	t.Helper()
 	x, err := exportOf(t, dir, ExportQuery{Limit: 10})
 	mustDo(t, err)
 	if x.header["version"] != "0.2" || x.header["pruned_before"] != float64(0) || len(x.records) != 2 ||

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	findingv1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1"
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
@@ -242,4 +243,29 @@ func TestNotifyPassesTheVariablesEnvNames(t *testing.T) {
 	if !strings.Contains("\n"+string(env), "\nNOTIFY_CLI_TOKEN=for-the-program\n") {
 		t.Errorf("the program's environment lacks the variable --env named:\n%s", env)
 	}
+}
+
+// TestNotifySaysWhatWasPruned: an alert in a pruned segment is not read,
+// and the run says how many segments are gone.
+func TestNotifySaysWhatWasPruned(t *testing.T) {
+	r := notifyRig{findings: ntOwnerDir(t), state: ntOwnerDir(t), record: ntOwnerDir(t)}
+	log, err := findinglog.Open(findinglog.Config{Dir: r.findings, Tenant: "tenant-a", Project: "project-a", SegmentBytes: 1, MaxBytes: 1 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{ntAlertID, ntInformID} {
+		if _, err := log.Write(context.Background(), []*findingv1alpha1.FindingRecord{
+			ntFinding(id, findingv1alpha1.Escalation_ESCALATION_ALERT)}, ntReport()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := segmentlog.Prune(r.findings, 1, findinglog.MaxLineBytes, time.Now); err != nil {
+		t.Fatal(err)
+	}
+	status, stdout, stderr := r.notify(t, "ok", "--init")
+	wantNotify(t, "a log with a pruned segment", status, stdout, stderr, exitOK,
+		"helper-stdout\npruned: 1 segment(s) of the log, whose alerts were not read\n1 delivered, 0 already delivered, 0 failed, 0 inform left\n")
 }

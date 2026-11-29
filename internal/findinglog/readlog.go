@@ -106,7 +106,7 @@ func readLog(dir string) (Committed, error) {
 	}
 	defer done()
 	var c Committed
-	_, committed, err := scanLog(r, false, c.keep)
+	committed, err := scanLog(r, false, c.keep)
 	if err != nil {
 		return Committed{}, err
 	}
