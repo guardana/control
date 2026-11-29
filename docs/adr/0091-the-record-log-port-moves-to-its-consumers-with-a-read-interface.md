@@ -61,15 +61,20 @@ more consumers.
 - The `segments` kind takes the log directory's exclusive lock through the
   directory it judged before taking `segments.lock` and holds it until
   close. `segments.lock` stays for readers and writers of earlier builds.
-  Name changes leave the directory locked, so only one writer holds the
-  log with or without a live segment. Readers ask the directory's lock
-  through the directory they inspected, then `segments.lock`, then the live
+  Name changes leave the directory locked, so only one writer holds the log
+  with or without a live segment. Readers ask the directory's lock through
+  the directory they inspected, then `segments.lock`, then the live
   segment's lock. Any held lock answers held. The answer is free if every
   lock asked is free and unknown otherwise. Outside the port,
   `Options.OpenLive` must lock the returned file with `segmentlog.Lock`.
-  Once it returns, the kind reopens the file and asks its lock: it refuses
-  open or fails the log on append with `ErrLiveUnlocked`. The conformance
-  suite uses the package's test opener, which locks.
+  Once it returns, the kind reopens the file and asks its lock. A lock that
+  answers free refuses the open, or fails the log on append, with
+  `ErrLiveUnlocked`. A lock that cannot be asked refuses the open with that
+  error, or refuses that append with it and leaves the log usable (the next
+  append asks again). When the kind opens a new live segment on append
+  (after a seal), the file must hold no bytes; one that does fails the log
+  with `ErrLiveChanged`. The conformance suite uses the package's test
+  opener, which locks.
 
 ## Security / compatibility impact
 
@@ -79,13 +84,15 @@ A dependency test refuses an import of the kind, or of file-system types, from
 the port package.
 
 Writers (`collect`, `prune`) lock the log directory exclusively before
-`segments.lock`. Earlier writers and readers ask only `segments.lock` (and an
-earlier reader reads a missing `segments.lock` as free). While an earlier
-writer runs there, one writer per log rests on `segments.lock` alone, as
-before. Stop every earlier `collect` and `prune` before running this version
-there. File systems unable to lock directories refuse the writer opening the
-log (reporting the lock error); readers there answer that whether a writer
-holds the log is unknown. Nothing falls back to the lock file alone.
+`segments.lock`. Earlier writers lock `segments.lock` and the live segment's
+file they open. Earlier `trail` and `trail export` ask only the live segment's
+lock; only earlier `trail segments` asks `segments.lock` (and reads a missing
+`segments.lock` as free). While an earlier writer runs there, one writer per
+log rests on `segments.lock` and the live segment's lock, as before. Stop every
+earlier `collect` and `prune` before running this version there. File systems
+unable to lock directories refuse the writer opening the log (reporting the
+lock error); readers there answer that whether a writer holds the log is
+unknown. Nothing falls back to the lock file alone.
 
 ## Alternatives considered
 

@@ -183,15 +183,20 @@ evidence trail; ADR-0092 adds <code>0.2</code>.</li>
 <li>The <code>segments</code> kind takes the log directory's exclusive lock through the
 directory it judged before taking <code>segments.lock</code> and holds it until
 close. <code>segments.lock</code> stays for readers and writers of earlier builds.
-Name changes leave the directory locked, so only one writer holds the
-log with or without a live segment. Readers ask the directory's lock
-through the directory they inspected, then <code>segments.lock</code>, then the live
+Name changes leave the directory locked, so only one writer holds the log
+with or without a live segment. Readers ask the directory's lock through
+the directory they inspected, then <code>segments.lock</code>, then the live
 segment's lock. Any held lock answers held. The answer is free if every
 lock asked is free and unknown otherwise. Outside the port,
 <code>Options.OpenLive</code> must lock the returned file with <code>segmentlog.Lock</code>.
-Once it returns, the kind reopens the file and asks its lock: it refuses
-open or fails the log on append with <code>ErrLiveUnlocked</code>. The conformance
-suite uses the package's test opener, which locks.</li>
+Once it returns, the kind reopens the file and asks its lock. A lock that
+answers free refuses the open, or fails the log on append, with
+<code>ErrLiveUnlocked</code>. A lock that cannot be asked refuses the open with that
+error, or refuses that append with it and leaves the log usable (the next
+append asks again). When the kind opens a new live segment on append
+(after a seal), the file must hold no bytes; one that does fails the log
+with <code>ErrLiveChanged</code>. The conformance suite uses the package's test
+opener, which locks.</li>
 </ul>
 <h2 id="security--compatibility-impact">Security / compatibility impact</h2>
 <p>No file format, export, cursor or command line changes for the evidence trail;
@@ -199,13 +204,15 @@ what changes is where the port is declared and that every read goes through it.
 A dependency test refuses an import of the kind, or of file-system types, from
 the port package.</p>
 <p>Writers (<code>collect</code>, <code>prune</code>) lock the log directory exclusively before
-<code>segments.lock</code>. Earlier writers and readers ask only <code>segments.lock</code> (and an
-earlier reader reads a missing <code>segments.lock</code> as free). While an earlier
-writer runs there, one writer per log rests on <code>segments.lock</code> alone, as
-before. Stop every earlier <code>collect</code> and <code>prune</code> before running this version
-there. File systems unable to lock directories refuse the writer opening the
-log (reporting the lock error); readers there answer that whether a writer
-holds the log is unknown. Nothing falls back to the lock file alone.</p>
+<code>segments.lock</code>. Earlier writers lock <code>segments.lock</code> and the live segment's
+file they open. Earlier <code>trail</code> and <code>trail export</code> ask only the live segment's
+lock; only earlier <code>trail segments</code> asks <code>segments.lock</code> (and reads a missing
+<code>segments.lock</code> as free). While an earlier writer runs there, one writer per
+log rests on <code>segments.lock</code> and the live segment's lock, as before. Stop every
+earlier <code>collect</code> and <code>prune</code> before running this version there. File systems
+unable to lock directories refuse the writer opening the log (reporting the
+lock error); readers there answer that whether a writer holds the log is
+unknown. Nothing falls back to the lock file alone.</p>
 <h2 id="alternatives-considered">Alternatives considered</h2>
 <ul>
 <li>Moving the existing types as they are: the port would still hand out file

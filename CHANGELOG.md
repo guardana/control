@@ -26,15 +26,21 @@ verify one.
   The byte bounds and budget refusal count are local to `collect`.
 - For a directory of segments, `trail <dir>`, `writer_held` in
   `trail export <dir>`, and `trail segments <dir>` ask the directory's own
-  lock, `segments.lock` and the live segment's lock in order. Any held lock
-  answers held; a lock that cannot be asked beside one that is held answers
-  held. If the path no longer names that directory or its lock cannot be
-  asked, or, with none held, `segments.lock` is missing or either file's
-  lock cannot be asked, `trail segments` exits 1 with
-  `trail segments: recordlog: whether a writer holds the log is unknown`.
-  A missing live segment counts as free when the locks are free.
-  `trail` and `trail export` refuse the same way if the live segment ends in
-  a partial line.
+  lock, `segments.lock` and the live segment's lock in order. When the
+  directory's own lock cannot be asked, the answer is unknown at once and
+  neither file's lock is asked. Otherwise any held lock answers held;
+  between `segments.lock` and the live segment's lock, a lock that cannot be
+  asked beside one that is held answers held. If the path no longer names
+  that directory or its lock cannot be asked, or, with none held,
+  `segments.lock` is missing or either file's lock cannot be asked,
+  `trail segments` exits 1 with
+  `trail segments: recordlog: whether a writer holds the log is unknown`. A
+  missing live segment counts as free when the locks are free. `trail` and
+  `trail export` refuse the same way if the live segment ends in a partial
+  line. Both read each segment through the directory they inspected; if the
+  path names another directory by the time a segment is opened, the read
+  starts again, and after three such moves in a row it is refused with
+  `recordlog: the segment moved while it was opened: 3 times running`.
 - `collect`, `trail`, `trail export`, `trail segments` and `prune` use
   `recordlog:` for shared log refusals. Refusals specific to segments keep
   `segmentlog:`.
@@ -66,19 +72,24 @@ verify one.
 
 ### Fixed
 
-- A writer of a directory of segments now holds an exclusive lock on the
-  log directory itself, so a second writer (`prune` beside a running
-  `collect`) is refused with
-  `segmentlog: the directory is held by another writer` even with
-  `segments.lock` unlinked or replaced and no live segment. Before, such a
-  `prune` could open beside the collector, and the collector's next seal
-  left a log that refused to open with
+- A writer of a directory of segments now holds an exclusive lock on the log
+  directory itself, so a second writer (`prune` beside a running `collect`)
+  is refused with `segmentlog: the directory is held by another writer` even
+  with `segments.lock` unlinked or replaced and no live segment. Before,
+  such a `prune` could open beside the collector, and the collector's next
+  seal left a log that refused to open with
   `segment-00000001.jsonl is named sealed and is not there`. The log also
   refuses a live segment its opener did not lock
-  (`segmentlog: the live file was opened and not locked`).
-  Stop every `collect` and `prune` of an earlier version before running
-  this one on the same directory, because while an earlier writer runs
-  there, one writer per log rests on `segments.lock` alone, as before.
+  (`segmentlog: the live file was opened and not locked`). After a seal, a
+  `collect` that finds a file holding bytes at `live.jsonl` when it opens
+  the next live segment fails the log and writes nothing to that file, with
+  `segmentlog: the live file no longer holds what the log counted: live.jsonl held N bytes when it was opened`;
+  before, it appended onto those bytes and the next seal named a segment by
+  counts that did not match its file, which only the next open refused. Stop
+  every `collect` and `prune` of an earlier version before running this one
+  on the same directory, because while an earlier writer runs there, one
+  writer per log rests on `segments.lock` and the live segment's lock, as
+  before.
 
 - `runs prune` puts a signed runs directory's marker and pruned records in
   the archive's only directory, `records/`, so `runs list` reads the archive
