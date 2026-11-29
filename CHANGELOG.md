@@ -82,7 +82,27 @@ verify one.
   events the collector received while the old credential sat in a readable
   `plane.yaml` as possibly sent by another local account.
 
+### Added
+
+- `make check-demo-files`, in `make quality` on every pull request, reads
+  `.goreleaser.yaml` without building. It fails when a file of
+  `examples/vulnerable-mcp-agent` that git lists (Go sources aside) is
+  matched by no demo archive `src`, a `src` there matches no such file,
+  `call.sh`'s matching `src` gives no mode or a mode other than `0755`, or
+  `call.sh` is not `100755` in git's index (or not executable on disk in a
+  tree without `.git`). It refuses a configuration shape it does not read.
+  It would have caught the 0.19.0 loss.
+
 ### Fixed
+
+- `runs prune` puts a signed runs directory's marker and pruned records in
+  the archive's only directory, `records/`, so `runs list` reads the archive
+  as a runs directory. It refuses an archive path at or under the runs
+  directory, including `records/` and `state/`, through any link or mount,
+  and a path whose place cannot be judged, creating or removing nothing.
+  Before, a signed archive held records at its top, so no command read it
+  as a runs directory, and an archive under `state/` was made, after which
+  the plane refused to start.
 
 - `guardana-gateway doctor` now fails its `upstreams` check, in every mode
   (`OBSERVE` included), when a tool name is listed more than once, within or
