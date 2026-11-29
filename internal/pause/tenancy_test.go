@@ -145,8 +145,8 @@ func TestPauseInitCarriesAFileThatNamesNoTenancy(t *testing.T) {
 }
 
 // TestPauseInitRefusesAVersion5FileAndNeedsATenancy: init over a version 5
-// file refuses with ErrExists and changes nothing; a new file reads clear;
-// a tenancy without a project is refused.
+// file refuses with ErrExists naming the version and changes nothing; a new
+// file reads clear; a tenancy without a project is refused.
 func TestPauseInitRefusesAVersion5FileAndNeedsATenancy(t *testing.T) {
 	ctx := context.Background()
 	path := dirWith(t, fileOf("acme", "billing"), 0o600)
@@ -154,8 +154,8 @@ func TestPauseInitRefusesAVersion5FileAndNeedsATenancy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pause.Init(ctx, path, ordersPlane); !errors.Is(err, pause.ErrExists) {
-		t.Errorf("Init over a version 5 file: %v; want ErrExists", err)
+	if _, err := pause.Init(ctx, path, ordersPlane); !errors.Is(err, pause.ErrExists) || !strings.Contains(err.Error(), "of version 5, which names its tenant and project") {
+		t.Errorf("Init over a version 5 file: %v; want ErrExists naming its version", err)
 	}
 	if after, err := os.ReadFile(filepath.Clean(path)); err != nil || string(after) != string(before) {
 		t.Errorf("a refused Init changed the file: %v", err)
@@ -263,13 +263,13 @@ func TestAPollerOfAnUnsignedFileNeedsTheTenancy(t *testing.T) {
 // and every other version.
 func TestReadUnsignedV2ReadsOnlyTheCarriedVersions(t *testing.T) {
 	for _, version := range []string{"1", "2"} {
-		doc, err := pause.ReadUnsignedV2([]byte(`{"schema_version":"` + version + `","entries":[` + entryJSON("a", globalScope, "") + `]}`))
-		if err != nil || len(doc.Entries) != 1 || doc.Entries[0].ID != "a" {
-			t.Errorf("version %s: %+v, %v", version, doc, err)
+		doc, read, err := pause.ReadUnsignedV2([]byte(`{"schema_version":"` + version + `","entries":[` + entryJSON("a", globalScope, "") + `]}`))
+		if err != nil || read != version || len(doc.Entries) != 1 || doc.Entries[0].ID != "a" {
+			t.Errorf("version %s: %+v, %q, %v", version, doc, read, err)
 		}
 	}
 	for _, body := range []string{fileOf("acme", "orders"), docJSONVersion("3"), docJSONVersion("4")} {
-		if _, err := pause.ReadUnsignedV2([]byte(body)); !errors.Is(err, pause.ErrVersion) {
+		if _, _, err := pause.ReadUnsignedV2([]byte(body)); !errors.Is(err, pause.ErrVersion) {
 			t.Errorf("%s: %v; want ErrVersion", body, err)
 		}
 	}

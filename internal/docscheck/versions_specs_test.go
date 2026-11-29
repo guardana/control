@@ -155,7 +155,7 @@ func versionSpecs() map[string]versionSpec {
 				if _, err := pause.Parse([]byte(`{"schema_version":` + strconv.Quote(v) + `,"tenant":"t","project":"p","entries":[]}`)); !errors.Is(err, pause.ErrVersion) {
 					return false, nil
 				}
-				if _, err := pause.ReadUnsignedV2([]byte(`{"schema_version":` + strconv.Quote(v) + `,"entries":[]}`)); !errors.Is(err, pause.ErrVersion) {
+				if _, _, err := pause.ReadUnsignedV2([]byte(`{"schema_version":` + strconv.Quote(v) + `,"entries":[]}`)); !errors.Is(err, pause.ErrVersion) {
 					return false, nil
 				}
 				body := `{"alg":"ed25519","entries":[],"keyId":"k","project":"p","schema_version":` + strconv.Quote(v) + `,"serial":1,"tenant":"t"}`
