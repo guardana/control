@@ -165,7 +165,7 @@ usage:
       [--reason <text>] <dir> <approval-id>
   guardana-control approvals reject (--key <file> --inbox <dir> | --approver-id <id>)
       [--reason <text>] <dir> <approval-id>
-  guardana-control pause init [--key <k> --plane-id <id> --tenant <t> --project <p>
+  guardana-control pause init --tenant <t> --project <p> [--key <k> --plane-id <id>
       [--serial <n>]] <file>
   guardana-control pause add (--global | --provider <p> [--action <k> [--name <n>]]
       | --run <id> | --agent <id> | --principal <id>) [--reason <r>]
