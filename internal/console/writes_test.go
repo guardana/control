@@ -21,7 +21,7 @@ func newPauseFile(t *testing.T) string {
 		t.Fatal(err)
 	}
 	file := filepath.Join(dir, "pause.json")
-	if err := pause.Init(context.Background(), file); err != nil {
+	if _, err := pause.Init(context.Background(), file, pause.Tenancy{Tenant: "acme", Project: "orders"}); err != nil {
 		t.Fatal(err)
 	}
 	return file
