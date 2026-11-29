@@ -59,8 +59,8 @@ const (
 	CauseClock        Cause = "clock unusable"
 	CauseStale        Cause = "stale"
 	CauseAhead        Cause = "read ahead"
-	// CauseVersion is a route or a list of a format this build no longer
-	// serves, or a list of another version than its route's.
+	// CauseVersion is a route or a list of a format no reader serves, or a
+	// list of another version than its route's.
 	CauseVersion Cause = "another format version"
 	// The causes only a list an operator signed can have.
 	CauseUnsigned       Cause = "a header that does not verify"

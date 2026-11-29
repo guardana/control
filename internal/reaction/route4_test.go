@@ -171,7 +171,7 @@ func TestAV1Alpha4WiderRuleNeedsALifetimeAndRepeatedDenialTwo(t *testing.T) {
 	}
 }
 
-// retiredRouteDoc is a v1alpha1 route, as an earlier build signed one.
+// retiredRouteDoc is a v1alpha1 route document.
 func retiredRouteDoc() string {
 	return withLift(`{"kind":"reaction-route/v1alpha1","lift_public_key":"LIFTKEY","route_id":"refunds","rules":[` +
 		`{"digest":"` + procDigest + `","expires_seconds":3600,"procedure_id":"refund","rule_id":"STEP_OUTSIDE_PROCEDURE",` +
@@ -338,5 +338,49 @@ func TestAPrincipalStopStopsItsPrincipal(t *testing.T) {
 	}
 	if s, _, _ := snap.ForSubject(reaction.Subject{Tenant: r4Tenant, Agent: r4Agent, Principal: "user-8"}, clock0, time.Time{}); s != reaction.Clear {
 		t.Fatalf("another principal: %s", s)
+	}
+}
+
+// stopOfRule4 is a 4.0 stop of procedure under rule at version, of scope and
+// subject, created 30 minutes before clock0 and lasting an hour.
+func stopOfRule4(t testing.TB, procedure, scope, subject, rule, version string) string {
+	created := clock0.Add(-30 * time.Minute)
+	return line4(t, map[string]any{"kind": "stop", "version": "4.0", "entry_id": reaction.EntryID("fnd-old"),
+		"tenant_id": r4Tenant, "project_id": r4Project, "run_id": "run-a", "finding_id": "fnd-old", "scope": scope,
+		"subject": subject, "procedure_id": procedure, "procedure_version": "1", "procedure_digest": refundDigest(t),
+		"rule_id": rule, "rule_version": version, "created_at": policy.FormatIssuedAt(created),
+		"expires_at": policy.FormatIssuedAt(created.Add(time.Hour))})
+}
+
+// Under a v1alpha4 route an agent or principal stop of a superseded or
+// retired rule version is refused as a rule the route does not name, though
+// the route names REPEATED_DENIAL 2 for refund at scope agent and for
+// refund-b at scope principal. A carry still brings a run's stop of such a
+// version, which STEP_OUTSIDE_PROCEDURE 1's run rule of refund keeps.
+func TestAV1Alpha4ListHoldsAWiderStopOnlyOfRepeatedDenialTwo(t *testing.T) {
+	r := route4(t)
+	judge := func(stop string) error {
+		_, err := reaction.Judge(r, reaction.Prefix{}, list4(header4(t, r), stop), clock0, poll)
+		return err
+	}
+	for _, c := range []struct{ procedure, scope, subject, rule, version string }{
+		{"refund", "agent", r4Agent, "REPEATED_DENIAL", "2"},
+		{"refund", "run", "run-a", "DENIED_ACTION_RETRIED_ARGUMENTS", "1"},
+		{"refund", "run", "run-a", "DEADLINE_EXCEEDED", "1"},
+	} {
+		if err := judge(stopOfRule4(t, c.procedure, c.scope, c.subject, c.rule, c.version)); err != nil {
+			t.Errorf("a %s stop of %s %s, a control: %v", c.scope, c.rule, c.version, err)
+		}
+	}
+	for _, c := range []struct{ procedure, scope, subject, rule, version string }{
+		{"refund", "agent", r4Agent, "DENIED_ACTION_RETRIED_ARGUMENTS", "1"},
+		{"refund", "agent", r4Agent, "DENIED_ACTION_RETRIED_RESOURCE", "1"},
+		{"refund", "agent", r4Agent, "REPEATED_DENIAL", "1"},
+		{"refund-b", "principal", r4Principal, "REPEATED_DENIAL", "1"},
+	} {
+		err := judge(stopOfRule4(t, c.procedure, c.scope, c.subject, c.rule, c.version))
+		if !errors.Is(err, reaction.ErrStopRefused) || !errors.Is(err, reaction.ErrClaimRule) {
+			t.Errorf("a %s stop of %s %s: %v, want it refused as a rule the route does not name", c.scope, c.rule, c.version, err)
+		}
 	}
 }

@@ -50,9 +50,10 @@ func (p *plane) stopSource() gateway.StopSource {
 // start refused for its list leaves the floor as it was. A route below its
 // floor, at it with another digest, or with no floor at all refuses the
 // start; the floor is never created here. Without a route it returns nil.
-// A route of a format no reader takes starts the plane with every call
-// blocked, its stop state Unknown for that refusal, rather than refusing
-// the start.
+// A route under the route key of a format no reader takes
+// (reaction.ErrRouteRetired) starts the plane with every call blocked, its
+// stop state Unknown for that refusal, rather than refusing the start; the
+// signed authority's reader refuses that format as any other kind.
 //
 // Under the signed authority the route is an operator's, taken through
 // authority; the list is read as an operator's, each read it accepts is held

@@ -19,7 +19,7 @@ import (
 )
 
 // retiredRouteFile is a v1alpha1 route of the plane's tenant, signed by the
-// plane's route key as route sign once wrote it.
+// plane's route key.
 func retiredRouteFile(t *testing.T) []byte {
 	t.Helper()
 	rule := stopRoute.Rules()[0]
@@ -45,7 +45,7 @@ func retiredRouteFile(t *testing.T) []byte {
 }
 
 // retiredList is a 1.0 list: a header under the plane's route and a stop of
-// run-a, as a v1alpha1 route's writer once wrote them.
+// run-a.
 func retiredList(t *testing.T) []byte {
 	t.Helper()
 	rule := stopRoute.Rules()[0]

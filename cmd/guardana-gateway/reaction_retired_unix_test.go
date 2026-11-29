@@ -5,7 +5,10 @@ package main
 import (
 	"crypto/ed25519"
 	"encoding/base64"
+	"errors"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/guardana/control/internal/canon"
@@ -19,8 +22,7 @@ import (
 const codeStopStateUnavailable = "STOP_STATE_UNAVAILABLE"
 
 // writeRetiredRoute writes in dir a v1alpha1 route of the listener's tenant
-// under the fixture's rule, signed by the route key as route sign once
-// signed one.
+// under the fixture's rule, signed by the route key.
 func writeRetiredRoute(t *testing.T, dir string) {
 	t.Helper()
 	doc, err := canon.Canonicalize(map[string]any{
@@ -68,5 +70,63 @@ func TestAPlaneOverARetiredRouteBlocksEveryCall(t *testing.T) {
 	}
 	if n := rp.up.count(toolReadTicket); n != 0 {
 		t.Errorf("the blocked call reached the upstream %d times", n)
+	}
+}
+
+// writeUnsignedRetiredRoute writes at path, for the signed authority, an
+// envelope whose body is a v1alpha1 route naming dave's key and whose
+// signature is no one's.
+func writeUnsignedRetiredRoute(t *testing.T, path string) {
+	t.Helper()
+	keyID := policykey.KeyID(signedTestPublic("dave"))
+	doc, err := canon.Canonicalize(map[string]any{
+		"kind": reaction.RetiredRouteKind, "alg": "ed25519", "keyId": keyID, "route_id": fixtureRouteID, "serial": 1,
+		"tenant_id": "acme", "scope": "run",
+		"lift_public_key": base64.StdEncoding.EncodeToString(liftSigningKey().Public().(ed25519.PublicKey)),
+		"rules": []any{map[string]any{"procedure_id": "refund", "version": "3", "digest": fixtureProcedure,
+			"rule_id": fixtureRule, "rule_version": "1", "expires_seconds": 3600}},
+	})
+	noErr(t, err)
+	raw, err := reaction.MarshalRouteFile(reaction.Envelope{PayloadType: reaction.SignedRoutePayloadType, Payload: doc,
+		Signatures: []reaction.Signature{{KeyID: keyID, Signature: make([]byte, ed25519.SignatureSize)}}})
+	noErr(t, err)
+	writeTestFile(t, path, raw)
+}
+
+// TestASignedPlaneRefusesToStartOverAnUnsignedRetiredRoute: under the signed
+// authority a route is no one's before it verifies, so a v1alpha1 body in an
+// envelope no one signed is refused as any other kind is, the start refused
+// and no floor raised, where the directory plane over a v1alpha1 route its
+// route key signed starts with every call blocked
+// (TestAPlaneOverARetiredRouteBlocksEveryCall). Doctor says the same.
+func TestASignedPlaneRefusesToStartOverAnUnsignedRetiredRoute(t *testing.T) {
+	tr := signedStopsTree(t)
+	writeUnsignedRetiredRoute(t, filepath.Join(tr.dir, "route.json"))
+	placedApart(t)
+	doctorPlaneOwned = true
+	status, out, _, line := doctorRun(t, tr, "fail    reaction ")
+	doctorPlaneOwned = false
+	if status != exitFail || !strings.Contains(line, reaction.ErrRouteKind.Error()) || !strings.HasSuffix(line, "; run refuses to start on it") {
+		t.Errorf("signed doctor over an unsigned v1alpha1 route = %d, reaction line %q:\n%s", status, line, out)
+	}
+
+	p, err := buildOneAccount(t, tr)
+	if p != nil || !errors.Is(err, reaction.ErrRouteKind) || errors.Is(err, reaction.ErrRouteRetired) {
+		t.Errorf("a signed start over an unsigned v1alpha1 route = %v, %v; want the start refused with %q", p != nil, err, reaction.ErrRouteKind)
+	}
+	expectNoFloorRaised(t, tr, "a signed start over an unsigned v1alpha1 route")
+}
+
+// TestDoctorSaysAPlaneOverARetiredRouteStartsBlocked: doctor fails a
+// v1alpha1 route its route key signed and says what run does on it: it
+// starts with every call blocked.
+func TestDoctorSaysAPlaneOverARetiredRouteStartsBlocked(t *testing.T) {
+	tr := newTree(t)
+	tr.withReaction(t)
+	writeRetiredRoute(t, tr.dir)
+	line := doctorLine(t, tr, "fail    reaction ")
+	want := "reaction.route: " + reaction.ErrRouteRetired.Error() + "; run starts on it with every call blocked"
+	if !strings.HasSuffix(line, want) {
+		t.Errorf("the reaction line is %q, want it to end %q", line, want)
 	}
 }

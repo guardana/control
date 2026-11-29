@@ -7,16 +7,16 @@ import (
 )
 
 // RetiredRouteKind is the kind of a route signed with the route key that
-// named no project and stopped runs alone. No reader takes one, and nothing
-// is carried from its list.
+// names no project and stops runs alone. No reader takes one, and nothing is
+// carried from its list.
 const RetiredRouteKind = "reaction-route/v1alpha1"
 
 // RetiredListVersion is the version of the list of a RetiredRouteKind
 // route. No judge takes a line of it.
 const RetiredListVersion = "1.0"
 
-// The refusals of the route and the list a route key signed before routes
-// named their project, each naming the commands that replace them.
+// The refusals of a RetiredRouteKind route and a RetiredListVersion list,
+// each naming the commands that replace them.
 const (
 	ErrRouteRetired Error = "reaction: a " + RetiredRouteKind + " route is not served; write a " + RouteKind +
 		" route naming project_id and a scope per rule, sign it with route sign, and start its list with stops init"

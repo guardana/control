@@ -50,10 +50,12 @@ func (r Route) Permits(c StopClaim) error {
 // permitsListed is Permits for a stop line of a list: a stop naming a rule
 // version StoppingRules superseded, which only a carry writes, is permitted
 // as a stop of the version that replaced it, with that rule's lifetime, and
-// one naming a retired version as permitsRetired says.
+// one naming a retired version as permitsRetired says. Under a v1alpha4
+// route only a stop of a run is: there an agent or a principal is stopped
+// only under REPEATED_DENIAL version 2, which a route names (ADR-0089).
 func (r Route) permitsListed(c StopClaim) error {
 	err := r.Permits(c)
-	if !errors.Is(err, ErrClaimRule) {
+	if !errors.Is(err, ErrClaimRule) || (r.format == FormatV1Alpha4 && c.Scope != ScopeRun) {
 		return err
 	}
 	if current, superseded := replacement(c.RuleID, c.RuleVersion); superseded {
