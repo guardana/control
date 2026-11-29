@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/brand"
 	"github.com/guardana/control/internal/findinglog"
+	"github.com/guardana/control/internal/segmentlog"
 )
 
 const (
@@ -34,11 +36,11 @@ type notifyRig struct {
 func newNotifyRig(t *testing.T) notifyRig {
 	t.Helper()
 	r := notifyRig{findings: ntOwnerDir(t), state: ntOwnerDir(t), record: ntOwnerDir(t)}
-	l, err := findinglog.Open(r.findings)
+	l, err := findinglog.Open(findinglog.Config{Dir: r.findings, Tenant: "tenant-a", Project: "project-a"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = l.Write([]*findingv1alpha1.FindingRecord{
+	_, err = l.Write(context.Background(), []*findingv1alpha1.FindingRecord{
 		ntFinding(ntAlertID, findingv1alpha1.Escalation_ESCALATION_ALERT),
 		ntFinding(ntInformID, findingv1alpha1.Escalation_ESCALATION_INFORM),
 	}, ntReport())
@@ -113,7 +115,7 @@ func (r notifyRig) received(t *testing.T) string {
 // alertLine is the log's line that carries the alert, read from the file.
 func (r notifyRig) alertLine(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(r.findings, findinglog.FileName))
+	b, err := os.ReadFile(filepath.Join(r.findings, segmentlog.LiveName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +206,7 @@ func TestNotifyExitsOneOnAWriteNoWriterWillClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.OpenFile(filepath.Join(r.findings, findinglog.FileName), os.O_WRONLY|os.O_APPEND, 0)
+	f, err := os.OpenFile(filepath.Join(r.findings, segmentlog.LiveName), os.O_WRONLY|os.O_APPEND, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

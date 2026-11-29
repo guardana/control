@@ -27,8 +27,9 @@ const (
 const forbidden fs.FileMode = 0o077
 
 // state is one state directory, held under its lock for one run. digest is
-// the hex SHA-256 of the findings log's first line, newline included, or
-// empty while the log the state started on had none.
+// the hex SHA-256 of what names the findings log: a log of segments' id, or
+// a single-file log's first line, newline included; it is empty while the
+// log the state started on held no record.
 type state struct {
 	root   *os.Root
 	lock   *os.File
@@ -151,10 +152,11 @@ func (s *state) readDigest() error {
 	return nil
 }
 
-// checkLog refuses a findings log whose first line is not the one the state
-// recorded, and records it when the state has none yet.
-func (s *state) checkLog(first []byte) error {
-	sum := sha256.Sum256(first)
+// checkLog refuses a findings log whose identity, as deliveries.all names
+// it, is not the one the state recorded, and records it when the state has
+// none yet.
+func (s *state) checkLog(id []byte) error {
+	sum := sha256.Sum256(id)
 	got := hex.EncodeToString(sum[:])
 	switch {
 	case s.digest == got:

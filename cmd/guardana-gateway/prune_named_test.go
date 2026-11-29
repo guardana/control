@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	findingv1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1"
 	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1alpha1"
 	"github.com/guardana/control/internal/findinglog"
 	"github.com/guardana/control/internal/observe"
@@ -78,6 +79,45 @@ func threeSegmentObservationLog(t *testing.T, dir string) *observelog.Log {
 		}
 	}
 	return l
+}
+
+// TestPrunePrunesAFindingsLog: prune takes a findings log as it takes an
+// observation log: refused while supervise holds it, then its first segment
+// pruned, the log keeping its id and read without the pruned write.
+func TestPrunePrunesAFindingsLog(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "findings")
+	l, err := findinglog.Open(findinglog.Config{Dir: dir, Tenant: "tenant-a", Project: "project-a", SegmentBytes: 1, MaxBytes: 1 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = l.Close() })
+	for range 3 {
+		if _, err := l.Write(context.Background(), nil, &findingv1alpha1.SuperviseReport{SchemaVersion: "0.1", TenantId: "tenant-a",
+			ProjectId: "project-a", RunId: "run-0123456789abcdef0123456789abcdef", Read: &findingv1alpha1.ReadCounts{EventsTaken: 1},
+			Procedure: &findingv1alpha1.ProcedureRef{ProcedureId: "refund", Version: "1", Digest: strings.Repeat("a", 64)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := l.Manifest().LogID
+	var stdout, stderr bytes.Buffer
+	if status := run(context.Background(), []string{"prune", "--through", "1", dir}, &stdout, &stderr); status != exitFail ||
+		!strings.Contains(stderr.String(), "held") {
+		t.Errorf("a prune while supervise holds the log: %d, %q; want exit %d naming the writer", status, stderr.String(), exitFail)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if status := run(context.Background(), []string{"prune", "--through", "1", dir}, &stdout, &stderr); status != exitOK ||
+		!strings.Contains(stdout.String(), "segments through 1 are pruned") {
+		t.Fatalf("prune: %d, %q, %q", status, stdout.String(), stderr.String())
+	}
+	read, err := findinglog.ReadDir(dir)
+	if err != nil || read.Pruned != 1 || len(read.Records) != 2 || read.LogID != id {
+		t.Errorf("the findings log read after the prune: %d records, %d pruned, log %q, %v; want 2, 1 and %q",
+			len(read.Records), read.Pruned, read.LogID, err, id)
+	}
 }
 
 // TestTheNamedLineBoundTakesEveryNamedLogsLine: a bound below a log's own

@@ -1,14 +1,12 @@
 package notify
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -19,7 +17,8 @@ import (
 
 // Options name one run.
 type Options struct {
-	// FindingsDir holds the findings log, findinglog.FileName.
+	// FindingsDir holds the findings log: a log of segments, or the
+	// single file findinglog.FileName.
 	FindingsDir string
 	// StateDir is the state, a directory only this account may enter.
 	StateDir string
@@ -48,6 +47,9 @@ type Summary struct {
 	// Unclosed counts the bytes past the log's last write a report closed
 	// when no writer held the log: a write that will never be closed.
 	Unclosed int64
+	// Pruned counts the segments of the log an operator pruned, whose
+	// alerts the run did not read: those not delivered before are lost.
+	Pruned int
 	// Failures name each failed delivery by its key, in log order.
 	Failures []Failure
 }
@@ -59,19 +61,15 @@ type Failure struct {
 }
 
 // fileOps are the calls a mark makes on the delivered list, so a test can
-// make either fail between a program's exit and the mark, and the open of
-// the log for its lines, so a test can change the log after it was judged.
+// make either fail between a program's exit and the mark, and the read of
+// the log, so a test can change what it returns.
 type fileOps struct {
 	write   func(*os.File, []byte) (int, error)
 	sync    func(*os.File) error
-	openLog func(path string) (*os.File, error)
+	readLog func(dir string) (findinglog.Committed, error)
 }
 
-var osOps = fileOps{write: (*os.File).Write, sync: (*os.File).Sync, openLog: openLog}
-
-func openLog(path string) (*os.File, error) {
-	return os.OpenFile(path, os.O_RDONLY|openFlags, 0) //nolint:gosec // G304: the operator's findings directory, which ReadFile has just judged
-}
+var osOps = fileOps{write: (*os.File).Write, sync: (*os.File).Sync, readLog: findinglog.ReadDir}
 
 // Run hands each alert of the findings log that the state has not marked, in
 // log order, to the program: the record on its standard input as the one
@@ -82,8 +80,8 @@ func openLog(path string) (*os.File, error) {
 // counted and left alone.
 //
 // An error stops the run where it stands: a state or a log refused, a log
-// whose first line is not the one the state recorded (ErrOtherLog), a log
-// line that is not the record read for it (ErrChanged), a state another run
+// that is not the one the state recorded (ErrOtherLog), a log line that is
+// not the record read for it (ErrChanged), a state another run
 // holds (ErrLocked), ctx done, or a mark that did not reach the disk
 // (ErrMark), whose record the next run delivers again.
 func Run(ctx context.Context, o Options) (Summary, error) { return run(ctx, o, osOps) }
@@ -142,54 +140,58 @@ type deliveries struct {
 	sum Summary
 }
 
-// all reads the log once through findinglog, which judges it and returns the
-// records its reports close, and once raw, for the bytes of each record's
-// line: the n records are the file's first n lines. Bytes past the last
-// committed write that no writer holds are counted as Unclosed.
+// all reads the log once through findinglog, which judges it and returns
+// the records its reports close with their lines. Bytes past the last
+// committed write that no writer holds are counted as Unclosed, and the
+// segments pruned as Pruned.
 func (d *deliveries) all(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	path := filepath.Join(d.o.FindingsDir, findinglog.FileName)
-	records, tail, err := findinglog.ReadFileTail(path)
+	c, err := d.s.ops.readLog(d.o.FindingsDir)
 	if err != nil {
 		return err
 	}
-	if !tail.Held {
-		d.sum.Unclosed = tail.Bytes
+	if !c.Tail.Held {
+		d.sum.Unclosed = c.Tail.Bytes
 	}
-	if len(records) == 0 {
+	d.sum.Pruned = c.Pruned
+	if len(c.Records) == 0 {
 		return nil
 	}
-	f, err := d.s.ops.openLog(path)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-	return d.each(ctx, records, bufio.NewReaderSize(f, findinglog.MaxLineBytes+1))
+	return d.each(ctx, identity(c), c.Records, c.Lines)
 }
 
-// each handles records, each with its line from lines. Every line must be
-// its record, delivered or not, report or finding, before anything is
-// decided on it: a line that is not is a log changed since it was judged.
-func (d *deliveries) each(ctx context.Context, records []*findingv1alpha1.Record, lines *bufio.Reader) error {
+// identity is what names the log to the state: a log of segments' id, which
+// a prune keeps, or a single-file log's first line, newline included.
+func identity(c findinglog.Committed) []byte {
+	if c.LogID != "" {
+		return []byte(c.LogID)
+	}
+	return c.Lines[0]
+}
+
+// each handles records, each with its line, in a log named by id. Every
+// line must be its record, delivered or not, report or finding, before
+// anything is decided on it: a line that is not was changed since it was
+// judged.
+func (d *deliveries) each(ctx context.Context, id []byte, records []*findingv1alpha1.Record, lines [][]byte) error {
 	for i, rec := range records {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		line, err := lines.ReadSlice('\n')
-		if err != nil {
-			return fmt.Errorf("%w: line %d of %d: %w", ErrChanged, i+1, len(records), err)
+		if i >= len(lines) {
+			return fmt.Errorf("%w: line %d of %d is missing", ErrChanged, i+1, len(records))
 		}
-		if err := sameRecord(line, rec); err != nil {
-			return err
+		if err := sameRecord(lines[i], rec); err != nil {
+			return fmt.Errorf("line %d of %d: %w", i+1, len(records), err)
 		}
 		if i == 0 {
-			if err := d.s.checkLog(line); err != nil {
+			if err := d.s.checkLog(id); err != nil {
 				return err
 			}
 		}
-		if err := d.one(ctx, rec, line); err != nil {
+		if err := d.one(ctx, rec, lines[i]); err != nil {
 			return err
 		}
 	}

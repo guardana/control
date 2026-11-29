@@ -77,7 +77,7 @@ func newDamagedState(t *testing.T) damagedState {
 	copyTree(t, filepath.Join("..", "..", "testdata", "procedure"), st.procedure)
 	copyTree(t, casesDir, filepath.Join(copies, "cases"))
 	tearHalfALine(t, filepath.Join(st.stops, stoplist.FileName))
-	tearHalfALine(t, filepath.Join(st.findings, findinglog.FileName))
+	tearHalfALine(t, filepath.Join(st.findings, segmentlog.LiveName))
 	tearHalfALine(t, filepath.Join(st.observe, segmentlog.LiveName))
 	tearHalfALine(t, filepath.Join(st.coverage, segmentlog.LiveName))
 	st.roots = []string{filepath.Dir(approvalsDir), filepath.Dir(filepath.Dir(st.pause)), stopTr.dir,
@@ -145,12 +145,12 @@ func (st damagedState) holdAsWriters(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = plane.Close() })
-	findings, err := findinglog.Open(st.findings)
+	findings, err := findinglog.Open(findinglog.Config{Dir: st.findings, Tenant: "acme", Project: "orders"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = findings.Close() })
-	tearHalfALine(t, filepath.Join(st.findings, findinglog.FileName))
+	tearHalfALine(t, filepath.Join(st.findings, segmentlog.LiveName))
 	for _, dir := range []string{st.observe, st.coverage} {
 		bound, err := segmentlog.Inspect(recordlog.Config{Kind: recordlog.KindSegments, Location: dir,
 			Bounds: recordlog.Bounds{MaxLineBytes: 1 << 10}})

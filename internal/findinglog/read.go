@@ -39,14 +39,16 @@ func (f *lineFault) Unwrap() error { return ErrDamaged }
 // write a crash cut before its report, so they are read and judged but not
 // indexed. A line that is not one record in the writer's form, a carriage
 // return, a key carried twice, a report whose findings written is not the
-// number of findings of its write and a header after the first line are
-// ErrDamaged: the writer leaves none of them. When keep is not nil, it is
-// handed the header, then each write's records once the write's report
-// closes it.
-func scanLog(r io.Reader, keep func([]*findingv1alpha1.Record)) (index, int64, error) {
+// number of findings of its write and a header anywhere but the first line
+// of a single-file log, which header says r is, are ErrDamaged: the writer
+// leaves none of them. When keep is not nil, it is handed the header, then
+// each write's records with their lines, newline included, once the write's
+// report closes it.
+func scanLog(r io.Reader, header bool, keep func([]*findingv1alpha1.Record, [][]byte)) (index, int64, error) {
 	reader := bufio.NewReaderSize(r, MaxLineBytes+1)
 	ids, pending := index{}, index{}
 	var write []*findingv1alpha1.Record
+	var lines [][]byte
 	var offset, committed int64
 	for number := 1; ; number++ {
 		line, err := reader.ReadSlice('\n')
@@ -58,7 +60,7 @@ func scanLog(r io.Reader, keep func([]*findingv1alpha1.Record)) (index, int64, e
 		case err != nil:
 			return nil, 0, fmt.Errorf("reading line %d: %w", number, err)
 		}
-		record, err := ids.read(pending, line, number == 1)
+		record, err := ids.read(pending, line, header && number == 1)
 		if err != nil {
 			fault := &lineFault{number: number, offset: offset}
 			errors.As(err, &fault.field)
@@ -67,14 +69,15 @@ func scanLog(r io.Reader, keep func([]*findingv1alpha1.Record)) (index, int64, e
 		offset += int64(len(line))
 		if keep != nil {
 			write = append(write, record)
+			lines = append(lines, bytes.Clone(line))
 		}
 		if record.GetSuperviseReport() != nil || record.GetLogHeader() != nil {
 			ids.add(pending)
 			clear(pending)
 			committed = offset
 			if keep != nil {
-				keep(write)
-				write = nil
+				keep(write, lines)
+				write, lines = nil, nil
 			}
 		}
 	}
@@ -82,14 +85,14 @@ func scanLog(r io.Reader, keep func([]*findingv1alpha1.Record)) (index, int64, e
 
 // read judges one whole line and adds a finding to pending. A report must
 // count the findings of its write, pending, as the writer sets it, and only
-// the first line may be the header.
-func (ids index) read(pending index, line []byte, first bool) (*findingv1alpha1.Record, error) {
+// a line header says may be one is the header.
+func (ids index) read(pending index, line []byte, header bool) (*findingv1alpha1.Record, error) {
 	r, err := unmarshalLine(line)
 	if err != nil {
 		return nil, err
 	}
-	if r.GetLogHeader() != nil && !first {
-		return nil, fieldError("log_header: not the first line")
+	if r.GetLogHeader() != nil && !header {
+		return nil, fieldError("log_header: not the first line of a single-file log")
 	}
 	if rep := r.GetSuperviseReport(); rep != nil && rep.GetFindingsWritten() != uint64(len(pending)) {
 		return nil, errors.New("a report that miscounts its write")
@@ -116,8 +119,9 @@ func (ids index) read(pending index, line []byte, first bool) (*findingv1alpha1.
 // newline. Only the last MaxLineBytes+1 bytes are read: a writer leaves at
 // most MaxLineBytes after the last newline, so a newline that is not among
 // them is ErrDamaged. So is a tail that cannot be the start of a line the
-// writer writes, which is no write a crash cut.
-func lastLineEnd(f io.ReaderAt, size int64) (int64, error) {
+// writer writes, which is no write a crash cut; header says the file is a
+// single-file log, whose first line may be a header.
+func lastLineEnd(f io.ReaderAt, size int64, header bool) (int64, error) {
 	if size == 0 {
 		return 0, nil
 	}
@@ -131,7 +135,7 @@ func lastLineEnd(f io.ReaderAt, size int64) (int64, error) {
 	switch {
 	case start == 0 && size > MaxLineBytes:
 		return 0, fmt.Errorf("%w: more than %d bytes follow the last newline", ErrDamaged, MaxLineBytes)
-	case start < len(tail) && !torn(tail[start:], end == 0):
+	case start < len(tail) && !torn(tail[start:], header && end == 0):
 		return 0, fmt.Errorf("%w: the bytes after the last newline are not the start of a log line", ErrDamaged)
 	}
 	return end, nil
@@ -156,8 +160,8 @@ var openings = func() []opening {
 }()
 
 // torn reports whether tail can be what a crash left of a line the writer
-// wrote; first says whether it starts the file, the one place the writer
-// writes a header. A whole JSON value can, only when it reads as one record
+// wrote; first says whether it starts a single-file log, the one place a
+// header stands. A whole JSON value can, only when it reads as one record
 // in the writer's form: the write was cut between the object and its
 // newline. Anything shorter can only when it agrees with one opening as far
 // as either goes and is a proper prefix of one JSON value.

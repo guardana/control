@@ -120,6 +120,9 @@ func notifyLines(sum notify.Summary) []string {
 	if sum.Unclosed != 0 {
 		out = append(out, fmt.Sprintf("unclosed: %d bytes after the last write a report closed, and no writer holds the log", sum.Unclosed))
 	}
+	if sum.Pruned != 0 {
+		out = append(out, fmt.Sprintf("pruned: %d segment(s) of the log, whose alerts were not read", sum.Pruned))
+	}
 	return append(out, fmt.Sprintf("%d delivered, %d already delivered, %d failed, %d inform left",
 		sum.Delivered, sum.AlreadyDelivered, sum.Failed, sum.Inform))
 }

@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"slices"
 	"syscall"
 	"time"
@@ -100,7 +99,7 @@ func react(ctx context.Context, a reactArgs, clock func() time.Time, stdout, std
 	if err != nil {
 		return fail(stderr, reactName, err)
 	}
-	records, err := findinglog.ReadFile(filepath.Join(a.findings, findinglog.FileName))
+	findings, err := findinglog.ReadDir(a.findings)
 	if err != nil {
 		return fail(stderr, reactName, fmt.Errorf("--findings %s: %w", a.findings, err))
 	}
@@ -112,11 +111,11 @@ func react(ctx context.Context, a reactArgs, clock func() time.Time, stdout, std
 	}
 	r := newReactor(ctx, route, list, lookup, a.stops, clock)
 	r.lockWait = a.lockWait
-	err = r.each(records)
+	err = r.each(findings.Records)
 	if cerr := closeRuns(); cerr != nil {
 		err = errors.Join(err, fmt.Errorf("--runs %s: %w", a.runs, cerr))
 	}
-	lines := slices.Concat(r.written, r.unwritten, []string{fmt.Sprintf(
+	lines := slices.Concat(r.written, r.unwritten, prunedFindings(findings.Pruned), []string{fmt.Sprintf(
 		"stops %d, covered %d, already named %d, not stopping %d, not written %d",
 		r.stops, r.covered, r.alreadyNamed, r.skipped, len(r.unwritten))})
 	if werr := emit(stdout, stderr, reactName, lines, a.stops); werr != exitOK {
@@ -129,6 +128,16 @@ func react(ctx context.Context, a reactArgs, clock func() time.Time, stdout, std
 		return fail(stderr, reactName, fmt.Errorf("%d finding(s) the route allows were not written", len(r.unwritten)))
 	}
 	return exitOK
+}
+
+// prunedFindings says that pruned segments of the findings log were not
+// read. A pass still acts on the segments left: refusing them would stop no
+// run the pruned findings named and leave the others running too.
+func prunedFindings(pruned int) []string {
+	if pruned == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("findings log: %d segment(s) pruned, their findings not read", pruned)}
 }
 
 // lookupRun is runs.Plane's Lookup, or runs.Admin's on a signed layout.
