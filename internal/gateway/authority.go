@@ -49,12 +49,21 @@ const (
 type AnswerBatch struct {
 	State   BatchState
 	Signed  []trust.Envelope
-	Claimed []*controlv1.Approval
+	Claimed []Claim
 	// Unjudged is a complete batch beside which the authority found a file
 	// named for the approval that it could not judge as an answer: it may
 	// stand where a rejection was refused. A valid rejection in Signed still
 	// wins; anything else reads as unavailable.
 	Unjudged bool
+}
+
+// Claim is one claimed answer and what the record it was read from says of
+// the hold it answers: the authority the hold was held under, its tenant and
+// its project. A record that names none of them leaves them empty.
+type Claim struct {
+	Approval        *controlv1.Approval
+	Authority       AuthorityKind
+	Tenant, Project string
 }
 
 // AuthorityKind is how a plane takes an approver's answer. It is a closed
@@ -174,27 +183,37 @@ func (p *Pipeline) answerFor(ctx context.Context, h heldFacts, now time.Time) ju
 		p.counts.answerRefused(AnswerBatchUnjudged)
 		return judged{}
 	}
-	return claimed(h, batch.Claimed)
+	j, otherHold := claimed(h, batch.Claimed)
+	if otherHold {
+		p.counts.answerRefused(AnswerOtherHold)
+	}
+	return j
 }
 
 // claimed is the directory kind's answer: the one claim filed under the
 // request id and the approval id the plane minted, judged later field by
-// field. Two such claims, one in a state this
-// build does not name, or one in no state at all, are not an answer the plane
-// can judge.
-func claimed(h heldFacts, claims []*controlv1.Approval) judged {
+// field. Two such claims, one in a state this build does not name, one in no
+// state at all, and one whose record does not name the hold's tenant and
+// project under the directory kind are not an answer the plane can judge;
+// otherHold says the last was met. A record of format 2.0 names none of the
+// three.
+func claimed(h heldFacts, claims []Claim) (_ judged, otherHold bool) {
 	var answer *controlv1.Approval
-	for _, a := range claims {
+	for _, c := range claims {
+		a := c.Approval
 		if a.GetRequestId() != h.approval.GetRequestId() || a.GetApprovalId() != h.approval.GetApprovalId() {
 			continue
 		}
 		_, named := controlv1.ApprovalState_name[int32(a.GetState())]
 		if answer != nil || !named || a.GetState() == controlv1.ApprovalState_APPROVAL_STATE_UNSPECIFIED {
-			return judged{}
+			return judged{}, false
+		}
+		if c.Authority != AuthorityDirectory || c.Tenant != h.ids.TenantID || c.Project != h.ids.ProjectID {
+			return judged{}, true
 		}
 		answer = a
 	}
-	return judged{readable: true, approval: answer, proof: answer.GetApproverId()}
+	return judged{readable: true, approval: answer, proof: answer.GetApproverId()}, false
 }
 
 // judgeSigned is the signed kind's fold. Each answer is authenticated, read,
