@@ -75,15 +75,16 @@ refuse on a platform without permission bits
 ([ADR-0018](../adr/0018-keys-and-bundles-on-disk.md)).
 
 Flags come first. `--key` signs from the plane's hold record (operators'
-group, `0750` directory, `0640` files) and files
-`<approval id>.<key id>-<decision>.answer` (`0644`) without overwriting.
-It warns when run as the plane's account. Signed holds refuse `--approver-id`.
-If taken, it refuses ("is this account's own, filed earlier") only for this
-account's own answer: one envelope of the answer type, exactly one signature
-verifying under this key, body naming this key, approval and decision.
-Otherwise it files under the next free label (`-2` through `-16`), reports both
-names and owner UID on stderr, the filed path on stdout, and exits 0. With
-all 16 taken, it refuses, naming the first name and its owner.
+group, `0750` directory, `0640` files), files
+`<approval id>.<key id>-<decision>.answer` (`0644`) without overwriting, and
+warns under the plane's account. Signed holds refuse `--approver-id`.
+`approve` refuses on pre-request clocks. If taken, it refuses ("is this account's
+own, filed earlier") only for an owned answer envelope, one signature this key
+verifies, body naming this key, decision, held call, exact inbox listing, and,
+for approvals, dates between request and command clock. Otherwise it files
+under the next free label (`-2` through `-16`), reporting both names and owner
+UID on stderr, path on stdout, exit 0. With 16 taken it refuses, naming the
+first and owner.
 
 `approvals list` reads the plane's directory from a signed operator's
 account without writing. For each record it prints the state, both digests

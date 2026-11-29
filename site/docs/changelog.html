@@ -154,21 +154,37 @@ operator from removing it, letting another approval run the call.</li>
 <h3 id="changed">Changed</h3>
 <ul>
 <li>
-<p>Answers failing authentication (including those signed by a key a newer
-roster no longer names) count under cause <code>unauthenticated</code>. Wrong case or
-bad labels count <code>misnamed</code> and another approval's body <code>other_approval</code>,
-making the batch unjudged (<code>/healthz</code> and
-<code>pipeline_answers_refused_total{cause}</code> show <code>batch_unjudged</code>). Either way
-a valid rejection wins; without one the hold stands, the call is
-<code>INDETERMINATE</code>, and a reconciliation closes it <code>APPROVAL_STATE_UNKNOWN</code>.
-<code>approvals approve|reject --key</code> uses <code>-2</code> through <code>-16</code> unless the
-directory lists the exact name holding this account's verified answer,
-skipping case-folded links; stderr reports <code>&lt;taken&gt; is held by a file that is not this answer (owned by uid N)</code> and the filed name. Earlier, owning
-the file at the name alone counted as &quot;filed earlier&quot;, so another account
-could hard-link any file this account owns under the rejection's name and
-keep the rejection from being filed. Before, unauthenticated answers,
-including answers from revoked keys, were left out and the command refused
-a taken name.</p>
+<p>Answers failing authentication, including answers signed by a key a
+newer roster no longer names, count under cause <code>unauthenticated</code>; another
+approval's body counts <code>other_approval</code>. Non-ASCII names (read for every
+approval), names matching the approval id before the first dot
+case-insensitively but not as spelled (wrong case, <code>&lt;id&gt;.notes</code>, refused
+labels), envelopes lacking one signature, differing key ids, and unaccepted
+labels count <code>misnamed</code>. These leave the batch unjudged (<code>/healthz</code> and
+<code>pipeline_answers_refused_total{cause}</code> show <code>batch_unjudged</code>). A valid
+rejection wins; without one the hold stands, the call is <code>INDETERMINATE</code>,
+and a reconciliation closes it <code>APPROVAL_STATE_UNKNOWN</code>. When the first name
+is taken, <code>approvals approve|reject --key</code> files under labels <code>-2</code> through
+<code>-16</code>. It refuses with <code>filed earlier</code> only when this account owns the
+file, its signature verifies under this key, its body names this key, the
+decision, and the held call (tenant, project, request, approval, action
+digest, bundle digest), and the opened inbox lists that exact name within
+bounds (4096 names, 16 answers per approval). The plane must count the
+answer: an approval dated between hold and command clock (out-of-window
+approvals are passed over), or any rejection. Owner and listing are read
+through the opened directory, never again by path. Other files are passed
+over for the next free label; stderr prints
+<code>&lt;taken&gt; is held by a file that is not this answer (owned by uid N)</code>
+when not this account's own answer to this held call, and
+<code>&lt;taken&gt; opens this answer, filed earlier, but the plane may not read it under that name</code>
+when it is this answer but unlisted under that exact name, followed by
+<code>; the answer is filed as &lt;name&gt; instead</code>. With a clock before the hold,
+<code>approvals approve --key</code> refuses without writing and hints to set the
+clock; <code>reject</code> still signs. Earlier, owning the file at the name alone
+counted as filed earlier, so another account could hard-link any file this
+account owns under the rejection's name and keep the rejection from being
+filed. Before, unauthenticated answers, including answers from revoked
+keys, were left out and the command refused a taken name.</p>
 </li>
 <li>
 <p>The guides &quot;Connect an existing MCP setup&quot;, &quot;Supervise and stop a run&quot; and
