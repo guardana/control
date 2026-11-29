@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -49,6 +50,9 @@ func (p *plane) stopSource() gateway.StopSource {
 // start refused for its list leaves the floor as it was. A route below its
 // floor, at it with another digest, or with no floor at all refuses the
 // start; the floor is never created here. Without a route it returns nil.
+// A route of a format no reader takes starts the plane with every call
+// blocked, its stop state Unknown for that refusal, rather than refusing
+// the start.
 //
 // Under the signed authority the route is an operator's, taken through
 // authority; the list is read as an operator's, each read it accepts is held
@@ -68,6 +72,9 @@ func openStops(cfg *gatewayconfig.Config, logger *slog.Logger, authority *stopsA
 		route, err = readSignedRoute(cfg, authority.voucher, authority.planeOwned)
 		read = authority.read()
 	}
+	if errors.Is(err, reaction.ErrRouteRetired) {
+		return retiredStops(cfg, logger, err)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -85,6 +92,19 @@ func openStops(cfg *gatewayconfig.Config, logger *slog.Logger, authority *stopsA
 	logger.Info("the reaction route starts", "route_id", route.ID(), "serial", route.Serial(), "digest", route.Digest(),
 		"floor", routeFloorText(floor), "list_id", snap.Header().ListID, "state", snap.State().String())
 	return &planeStops{route: route, floor: floor, poller: poller}, nil
+}
+
+// retiredStops is the stop state of a plane whose route no reader takes:
+// Unknown for why on every read, the list never read and the floor left as
+// it was.
+func retiredStops(cfg *gatewayconfig.Config, logger *slog.Logger, why error) (*planeStops, error) {
+	poller, err := stoplist.Refused(stoplist.Options{Dir: cfg.Resolve(cfg.Reaction.Stops),
+		Interval: cfg.Reaction.PollInterval, Clock: time.Now, Logger: logger}, why)
+	if err != nil {
+		return nil, fmt.Errorf("reaction.stops: %w", err)
+	}
+	logger.Error("the reaction route is not served; every call is blocked", "detail", why.Error())
+	return &planeStops{poller: poller}, nil
 }
 
 // openStopList opens the reader of the stop list judged against route, read

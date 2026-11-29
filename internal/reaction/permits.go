@@ -12,8 +12,7 @@ import (
 // the procedure and rule of the finding behind it, and its two times.
 type StopClaim struct {
 	TenantID string
-	// ProjectID and Scope are a stop's under a route an operator signed,
-	// and empty under a v1alpha1 one.
+	// ProjectID and Scope are the stop's project and scope.
 	ProjectID, Scope                               string
 	ProcedureID, ProcedureVersion, ProcedureDigest string
 	RuleID, RuleVersion                            string
@@ -70,16 +69,11 @@ func (r Route) permitsListed(c StopClaim) error {
 // permitsRetired permits a stop naming a retired rule version, which only a
 // carry writes and the route no longer names, only within what the route
 // grants now: a rule of the route names its procedure at its scope, which is
-// run (none under a v1alpha1 route) or, for a version a route could let stop
-// an agent or a principal, one of those, and the stop lasts no longer than
-// that rule's lifetime. Its tenant and project are the route's, as Permits
-// found.
+// run or, for a version a route could let stop an agent or a principal, one
+// of those, and the stop lasts no longer than that rule's lifetime. Its
+// tenant and project are the route's, as Permits found.
 func (r Route) permitsRetired(c StopClaim, mayWiden bool) error {
-	runScope := ScopeRun
-	if r.format == FormatV1Alpha1 {
-		runScope = ""
-	}
-	if c.Scope != runScope && (!mayWiden || !wider(c.Scope)) {
+	if c.Scope != ScopeRun && (!mayWiden || !wider(c.Scope)) {
 		return ErrClaimScope
 	}
 	var err error = ErrClaimRule

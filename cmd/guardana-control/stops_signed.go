@@ -39,7 +39,7 @@ func rosterRoute(routeFlag, path, roster, rootKey, dir, planeID string, note *ro
 		return reaction.Route{}, fmt.Errorf("%s %s: %w", routeFlag, path, err)
 	}
 	if env.PayloadType != reaction.SignedRoutePayloadType {
-		return reaction.Route{}, fmt.Errorf("%s %s: not a route an operator signed; a v1alpha1 route is verified with --public-key", routeFlag, path)
+		return reaction.Route{}, fmt.Errorf("%s %s: not a route an operator signed; a v1alpha4 route is verified with --public-key", routeFlag, path)
 	}
 	claimed, err := reaction.ParseRoute(env.Payload)
 	if err != nil {
