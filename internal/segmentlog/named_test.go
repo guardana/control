@@ -193,8 +193,7 @@ func TestPruneTakesALogOfAnyConsumer(t *testing.T) {
 
 // TestALogOfAnotherKindIsRefused: a writer of another kind of record is
 // refused a named log, as is a reader given another kind or one reading a
-// log named by none; a reader given no kind reads any; a writer given a log
-// id with no kind, or a kind with none, is refused.
+// log named by none; a reader given no kind reads any.
 func TestALogOfAnotherKindIsRefused(t *testing.T) {
 	named := config(logDir(t), 8, 64)
 	named.LogID, named.LogKind = "log-1", "notes"
@@ -224,6 +223,11 @@ func TestALogOfAnotherKindIsRefused(t *testing.T) {
 	if r, err := Inspect(rc); r != nil || !errors.Is(err, ErrLogKind) {
 		t.Errorf("a reader of notes over a log named by none: %v, %v; want ErrLogKind", r, err)
 	}
+}
+
+// TestAWriterGivesALogIDAndAKindTogether: a writer given a log id with no
+// kind, or a kind with no log id, is refused.
+func TestAWriterGivesALogIDAndAKindTogether(t *testing.T) {
 	for name, cfg := range map[string]settings{"an id alone": {LogID: "log-2"}, "a kind alone": {LogKind: "notes"}} {
 		c := config(logDir(t), 8, 64)
 		c.LogID, c.LogKind = cfg.LogID, cfg.LogKind

@@ -69,7 +69,7 @@ func TestALiveTailThatGrewSinceTheReadIsHeld(t *testing.T) {
 			Lines: 1, Bytes: int64(len(line)), First: sha256.Sum256([]byte(line)), Last: sha256.Sum256([]byte(line)), File: "live.jsonl"}}
 		if grows {
 			r.grow = func() {
-				f, err := os.OpenFile(live, os.O_WRONLY|os.O_APPEND, 0)
+				f, err := os.OpenFile(live, os.O_WRONLY|os.O_APPEND, 0) //nolint:gosec // G304: the test's own temporary file
 				if err == nil {
 					_, err = f.WriteString(` 1"` + "\n")
 					err = errors.Join(err, f.Close())
