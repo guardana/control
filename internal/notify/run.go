@@ -158,7 +158,9 @@ type deliveries struct {
 // committed write that no writer holds are counted as Unclosed, the
 // segments pruned as Pruned, and those past the state's mark as
 // PrunedUnread. A log of segments is held to the state's log, and the mark
-// to the log, before anything is counted against the mark, records or none.
+// to the log, before anything is counted against the mark, records or none;
+// only a log of segments leaves a mark, so a single-file log under a marked
+// state is another log.
 func (d *deliveries) all(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -170,10 +172,13 @@ func (d *deliveries) all(ctx context.Context) error {
 	if !c.Tail.Held {
 		d.sum.Unclosed = c.Tail.Bytes
 	}
-	if c.LogID != "" {
+	switch {
+	case c.LogID != "":
 		if err := d.s.checkLog(identity(c)); err != nil {
 			return err
 		}
+	case d.s.through > 0:
+		return fmt.Errorf("%w: it is a single-file log, and the state marks a log of segments read through segment %d", ErrOtherLog, d.s.through)
 	}
 	if err := d.s.notAhead(c.Through); err != nil {
 		return err

@@ -173,3 +173,34 @@ func TestAnotherLogIsNamedBeforeTheMark(t *testing.T) {
 		t.Errorf("the refusal %q is also a damaged state", err)
 	}
 }
+
+// TestASingleFileUnderAMarkedStateIsAnotherLog: only a log of segments
+// leaves a mark, so a state marked over one and run over a single-file log
+// is refused as another log, never as a state ahead of it, records or none.
+func TestASingleFileUnderAMarkedStateIsAnotherLog(t *testing.T) {
+	r := newRig(t)
+	r.writeSealed(t, finding(idA, confirmed, alert), finding(idB, confirmed, alert))
+	r.run(t, r.options(true))
+	if got := r.markOf(t); got != "1\n" {
+		t.Fatalf("the mark after segment 1 = %q, want 1", got)
+	}
+	before := r.received(t)
+	for _, records := range []bool{true, false} {
+		single := ownerDir(t)
+		if records {
+			writeSingle(t, single, idC)
+		} else {
+			mustDo(t, os.WriteFile(filepath.Join(single, findinglog.FileName), nil, 0o600))
+		}
+		o := r.options(false)
+		o.FindingsDir = single
+		_, err := Run(t.Context(), o)
+		wantIs(t, fmt.Sprintf("a state marked through 1 over a single-file log, records %v", records), err, ErrOtherLog)
+		if errors.Is(err, ErrState) {
+			t.Errorf("the refusal %q is also a damaged state", err)
+		}
+	}
+	if got := r.received(t); got != before {
+		t.Errorf("a run refused as another log delivered %q", strings.TrimPrefix(got, before))
+	}
+}

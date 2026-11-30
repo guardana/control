@@ -74,17 +74,7 @@ func TestAnAlertOfAPrunedSegmentIsNotDelivered(t *testing.T) {
 // another directory is another log to that state.
 func TestARunReadsTheSingleFile(t *testing.T) {
 	r := rig{findings: ownerDir(t), state: ownerDir(t), record: t.TempDir()}
-	var body []byte
-	for _, rec := range []*findingv1alpha1.Record{
-		{Record: &findingv1alpha1.Record_LogHeader{LogHeader: &findingv1alpha1.LogHeader{SchemaVersion: "0.2", LogId: "log-" + idA[4:]}}},
-		{Record: &findingv1alpha1.Record_FindingRecord{FindingRecord: finding(idA, confirmed, alert)}},
-		{Record: &findingv1alpha1.Record_SuperviseReport{SuperviseReport: withWritten(report(), 1)}},
-	} {
-		line, err := findinglog.Line(rec)
-		mustDo(t, err)
-		body = append(append(body, line...), '\n')
-	}
-	mustDo(t, os.WriteFile(filepath.Join(r.findings, findinglog.FileName), body, 0o600))
+	writeSingle(t, r.findings, idA)
 	wantSummary(t, r.run(t, r.options(true)), 1, 0, 0, 0)
 	segments := newRig(t)
 	segments.write(t, finding(idB, confirmed, alert))
@@ -92,6 +82,23 @@ func TestARunReadsTheSingleFile(t *testing.T) {
 	o.FindingsDir = segments.findings
 	_, err := Run(t.Context(), o)
 	wantIs(t, "a log of segments to a state of the single file", err, ErrOtherLog)
+}
+
+// writeSingle writes in dir the single-file log of one supervision that
+// found id.
+func writeSingle(t *testing.T, dir, id string) {
+	t.Helper()
+	var body []byte
+	for _, rec := range []*findingv1alpha1.Record{
+		{Record: &findingv1alpha1.Record_LogHeader{LogHeader: &findingv1alpha1.LogHeader{SchemaVersion: "0.2", LogId: "log-" + id[4:]}}},
+		{Record: &findingv1alpha1.Record_FindingRecord{FindingRecord: finding(id, confirmed, alert)}},
+		{Record: &findingv1alpha1.Record_SuperviseReport{SuperviseReport: withWritten(report(), 1)}},
+	} {
+		line, err := findinglog.Line(rec)
+		mustDo(t, err)
+		body = append(append(body, line...), '\n')
+	}
+	mustDo(t, os.WriteFile(filepath.Join(dir, findinglog.FileName), body, 0o600))
 }
 
 func withWritten(r *findingv1alpha1.SuperviseReport, n uint64) *findingv1alpha1.SuperviseReport {

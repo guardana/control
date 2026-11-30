@@ -33,8 +33,9 @@ const (
 	// ErrLocked is a state another run holds.
 	ErrLocked Error = "notify: the state is held by another run"
 	// ErrOtherLog is a findings log that is not the one the state recorded:
-	// a log of segments of another log id, or a single-file log of another
-	// first line.
+	// a log of segments of another log id, a single-file log of another
+	// first line, or a single-file log under a state that marks a log of
+	// segments.
 	ErrOtherLog Error = "notify: the findings log is not the one this state delivers from"
 	// ErrTooLarge is a delivered list past MaxDeliveredBytes, or a mark that
 	// would take it past.
