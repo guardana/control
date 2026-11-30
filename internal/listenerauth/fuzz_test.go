@@ -37,20 +37,27 @@ func FuzzParse(f *testing.F) {
 		if len(raw) > listenerauth.MaxFileBytes || len(lines) == 0 || len(lines) >= listenerauth.MaxLines {
 			t.Fatalf("accepted %d bytes in %d lines", len(raw), len(lines))
 		}
-		seen := map[[32]byte]bool{}
-		spelled := []string{listenerauth.Format}
-		for _, l := range lines {
-			if len(l.PrincipalID) > listenerauth.MaxPrincipalLen || contract.CheckID(l.PrincipalID) != nil {
-				t.Fatalf("accepted the id %q", l.PrincipalID)
-			}
-			if seen[l.Digest] {
-				t.Fatal("accepted one digest twice")
-			}
-			seen[l.Digest] = true
-			spelled = append(spelled, l.PrincipalID+" sha256:"+hex.EncodeToString(l.Digest[:])+" "+l.Expires.UTC().Format(time.RFC3339))
-		}
-		if back := strings.Join(spelled, "\n") + "\n"; back != string(raw) {
+		if back := spellBack(t, lines); back != string(raw) {
 			t.Fatalf("read %q, spells back %q", raw, back)
 		}
 	})
+}
+
+// spellBack is the file lines spell, failing the case on an id out of bound
+// or a digest given twice.
+func spellBack(t *testing.T, lines []listenerauth.Line) string {
+	t.Helper()
+	seen := map[[32]byte]bool{}
+	spelled := []string{listenerauth.Format}
+	for _, l := range lines {
+		if len(l.PrincipalID) > listenerauth.MaxPrincipalLen || contract.CheckID(l.PrincipalID) != nil {
+			t.Fatalf("accepted the id %q", l.PrincipalID)
+		}
+		if seen[l.Digest] {
+			t.Fatal("accepted one digest twice")
+		}
+		seen[l.Digest] = true
+		spelled = append(spelled, l.PrincipalID+" sha256:"+hex.EncodeToString(l.Digest[:])+" "+l.Expires.UTC().Format(time.RFC3339))
+	}
+	return strings.Join(spelled, "\n") + "\n"
 }

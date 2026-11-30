@@ -109,7 +109,6 @@ func servedTokenPlane(t *testing.T) (*plane, string, *atomic.Int64) {
 // the two principals, naming no token.
 func TestATokenFileListenerRefusesEveryRequestWithoutAValidBearerToken(t *testing.T) {
 	p, url, reached := servedTokenPlane(t)
-	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_order","arguments":{"id":"1"}}}`
 	for _, c := range []struct {
 		name    string
 		headers []string
@@ -120,27 +119,52 @@ func TestATokenFileListenerRefusesEveryRequestWithoutAValidBearerToken(t *testin
 		{"two headers", []string{"Bearer " + aliceToken, "Bearer " + aliceToken}},
 		{"a basic credential", []string{"Basic " + aliceToken}},
 	} {
-		req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(call))
-		if err != nil {
-			t.Fatal(err)
-		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "application/json, text/event-stream")
-		for _, h := range c.headers {
-			req.Header.Add("Authorization", h)
-		}
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatalf("%s: %v", c.name, err)
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("WWW-Authenticate") != "Bearer" {
-			t.Errorf("%s: answered %d, WWW-Authenticate %q; want 401 and Bearer", c.name, resp.StatusCode, resp.Header.Get("WWW-Authenticate"))
+		if status, challenge := postToolCall(t, url, c.headers); status != http.StatusUnauthorized || challenge != "Bearer" {
+			t.Errorf("%s: answered %d, WWW-Authenticate %q; want 401 and Bearer", c.name, status, challenge)
 		}
 	}
 	if n := reached.Load(); n != 0 {
 		t.Fatalf("refused requests reached the upstream %d time(s)", n)
 	}
+	callAsAlice(t, url)
+	if n := reached.Load(); n != 1 {
+		t.Errorf("alice's call reached the upstream %d time(s), want once", n)
+	}
+	_, body := p.healthAt(time.Now())
+	listener, _ := body["listener"].(map[string]any)
+	if listener["authenticator"] != "token_file" || listener["principals"] != float64(2) || listener["refused"] != float64(5) {
+		t.Errorf("the health answer's listener is %v, want token_file, 2 principals and 5 refused", listener)
+	}
+	if raw, err := json.Marshal(body); err != nil || strings.Contains(string(raw), tokenDigest(aliceToken)) || strings.Contains(string(raw), aliceToken) {
+		t.Errorf("the health answer names alice's token or its digest (%v): %s", err, raw)
+	}
+}
+
+// postToolCall posts one tools/call to url with each of headers as an
+// Authorization header, and returns the status and the challenge it answered.
+func postToolCall(t *testing.T, url string, headers []string) (int, string) {
+	t.Helper()
+	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_order","arguments":{"id":"1"}}}`
+	req, err := http.NewRequest(http.MethodPost, url, strings.NewReader(call))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	for _, h := range headers {
+		req.Header.Add("Authorization", h)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode, resp.Header.Get("WWW-Authenticate")
+}
+
+// callAsAlice connects to url with alice's token and calls read_order once.
+func callAsAlice(t *testing.T, url string) {
+	t.Helper()
 	client := sdk.NewClient(&sdk.Implementation{Name: "agent-a", Version: "0"}, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -152,17 +176,6 @@ func TestATokenFileListenerRefusesEveryRequestWithoutAValidBearerToken(t *testin
 	defer func() { _ = cs.Close() }()
 	if _, err := cs.CallTool(ctx, &sdk.CallToolParams{Name: "read_order", Arguments: map[string]any{"id": "1"}}); err != nil {
 		t.Fatalf("alice's call: %v", err)
-	}
-	if n := reached.Load(); n != 1 {
-		t.Errorf("alice's call reached the upstream %d time(s), want once", n)
-	}
-	_, body := p.healthAt(time.Now())
-	listener, _ := body["listener"].(map[string]any)
-	if listener["authenticator"] != "token_file" || listener["principals"] != float64(2) || listener["refused"] != float64(5) {
-		t.Errorf("the health answer's listener is %v, want token_file, 2 principals and 5 refused", listener)
-	}
-	if raw, err := json.Marshal(body); err != nil || strings.Contains(string(raw), tokenDigest(aliceToken)) || strings.Contains(string(raw), aliceToken) {
-		t.Errorf("the health answer names alice's token or its digest (%v): %s", err, raw)
 	}
 }
 

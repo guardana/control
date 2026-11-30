@@ -23,10 +23,10 @@ type PrincipalSource uint8
 const (
 	// SourceUnset is no source; New refuses it.
 	SourceUnset PrincipalSource = iota
-	// SourceConfigured: every call is the principal Listener names.
+	// SourceConfigured is the principal Listener names, for every call.
 	SourceConfigured
-	// SourceAuthenticated: a call's principal is the one its listener
-	// authenticated, Admission.Authenticated, and a call with none names no
+	// SourceAuthenticated is the principal the call's listener
+	// authenticated, Admission.Authenticated; a call with none names no
 	// principal.
 	SourceAuthenticated
 )

@@ -36,11 +36,11 @@ func ParseKind(s string) (Kind, error) {
 type State uint8
 
 const (
-	// Unavailable: the authenticator could not judge the token.
+	// Unavailable is an answer of an authenticator that could not judge the token.
 	Unavailable State = iota
-	// Refused: the token names no principal, or one whose line has expired.
+	// Refused is a token that names no principal, or one whose line has expired.
 	Refused
-	// Authenticated: the token names PrincipalID until Expires.
+	// Authenticated is a token that names PrincipalID until Expires.
 	Authenticated
 )
 

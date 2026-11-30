@@ -120,7 +120,7 @@ func TestParseRefusesEachMalformedFile(t *testing.T) {
 		"an expiry with a fraction":   file(strings.Replace(ok, "00:00:00Z", "00:00:00.5Z", 1)),
 		"an expiry that is no date":   file(strings.Replace(ok, "2026-07-01", "2026-02-30", 1)),
 		"an expiry in lower case":     file(strings.Replace(ok, "T00:00:00Z", "t00:00:00z", 1)),
-		"an id refused as an id":      file(strings.Replace(ok, "carol", "car​ol", 1)),
+		"an id refused as an id":      file(strings.Replace(ok, "carol", "car\u200bol", 1)),
 		"an empty id":                 file(strings.TrimPrefix(ok, "carol")),
 		"a carriage return":           []byte(strings.ReplaceAll(string(file(ok)), "\n", "\r\n")),
 		"a blank line":                file(ok, ""),
