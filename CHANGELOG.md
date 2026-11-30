@@ -208,7 +208,9 @@ verify one.
 ### Added
 
 - Added the experimental `token_file` authenticator for MCP HTTP. The plane
-  reads `listener.authenticator.token_file` at startup. The listener checks
+  reads `listener.authenticator.token_file` at startup. `guardana-gateway state
+  backup` never copies that file of token digests; keep it yourself, since the
+  plane refuses to start without it. The listener checks
   bearer tokens before forwarding requests and uses the authenticated principal
   for runs and principal stops and pauses. It answers `401` to a request without
   a valid token and `503` when it cannot judge one. The plane refuses

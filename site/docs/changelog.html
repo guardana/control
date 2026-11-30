@@ -362,7 +362,8 @@ you meant for one principal.</p>
 <ul>
 <li>
 <p>Added the experimental <code>token_file</code> authenticator for MCP HTTP. The plane
-reads <code>listener.authenticator.token_file</code> at startup. The listener checks
+reads <code>listener.authenticator.token_file</code> at startup. <code>guardana-gateway state backup</code> never copies that file of token digests; keep it yourself, since the
+plane refuses to start without it. The listener checks
 bearer tokens before forwarding requests and uses the authenticated principal
 for runs and principal stops and pauses. It answers <code>401</code> to a request without
 a valid token and <code>503</code> when it cannot judge one. The plane refuses
