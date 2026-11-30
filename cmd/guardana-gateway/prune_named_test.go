@@ -48,7 +48,7 @@ func TestPrunePrunesAnObservationLog(t *testing.T) {
 // has its first pruned, keeps its log id, and is read without it.
 func firstPruned(t *testing.T, dir string) {
 	t.Helper()
-	v, err := segmentlog.Inspect(recordlog.Config{Kind: recordlog.KindSegments, Location: dir,
+	v, err := segmentlog.Inspect(recordlog.Config{Kind: recordlog.KindSegments, Location: dir, AnyKind: true,
 		Bounds: recordlog.Bounds{MaxLineBytes: 1 << 20}})
 	if err != nil {
 		t.Fatal(err)

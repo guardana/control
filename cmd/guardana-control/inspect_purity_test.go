@@ -176,7 +176,7 @@ func (st damagedState) holdAsWriters(t *testing.T) {
 	t.Cleanup(func() { _ = findings.Close() })
 	tearHalfALine(t, filepath.Join(st.findings, segmentlog.LiveName))
 	for _, dir := range []string{st.observe, st.coverage} {
-		bound, err := segmentlog.Inspect(recordlog.Config{Kind: recordlog.KindSegments, Location: dir,
+		bound, err := segmentlog.Inspect(recordlog.Config{Kind: recordlog.KindSegments, Location: dir, AnyKind: true,
 			Bounds: recordlog.Bounds{MaxLineBytes: 1 << 10}})
 		if err != nil {
 			t.Fatal(err)

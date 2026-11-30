@@ -83,7 +83,7 @@ func TestAWriterOpensALogOfItsOwnVersion(t *testing.T) {
 }
 
 // TestAReaderAskingAnotherLogIDIsRefused: a reader given no log id reads a
-// named log, and one asking another id is refused.
+// named log when it reads any kind, and one asking another id is refused.
 func TestAReaderAskingAnotherLogIDIsRefused(t *testing.T) {
 	named := config(logDir(t), 8, 64)
 	named.LogID, named.LogKind = "log-1", "notes"
@@ -93,10 +93,11 @@ func TestAReaderAskingAnotherLogIDIsRefused(t *testing.T) {
 	}
 	_ = l.Close()
 	rc := readConfig(named.Dir)
+	rc.AnyKind = true
 	if r, err := Inspect(rc); err != nil || r.Manifest().LogID != "log-1" {
 		t.Errorf("a reader with no log id: %v", err)
 	}
-	rc.LogID = "log-2"
+	rc.AnyKind, rc.LogID = false, "log-2"
 	if r, err := Inspect(rc); r != nil || !errors.Is(err, ErrBinding) {
 		t.Errorf("a reader asking another log id: %v, %v; want ErrBinding", r, err)
 	}
@@ -193,7 +194,7 @@ func TestPruneTakesALogOfAnyConsumer(t *testing.T) {
 
 // TestALogOfAnotherKindIsRefused: a writer of another kind of record is
 // refused a named log, as is a reader given another kind or one reading a
-// log named by none; a reader given no kind reads any.
+// log named by none.
 func TestALogOfAnotherKindIsRefused(t *testing.T) {
 	named := config(logDir(t), 8, 64)
 	named.LogID, named.LogKind = "log-1", "notes"
@@ -209,9 +210,6 @@ func TestALogOfAnotherKindIsRefused(t *testing.T) {
 		t.Errorf("a writer of memos over a log of notes: %v, %v; want ErrLogKind naming both", l, err)
 	}
 	rc := readConfig(named.Dir)
-	if r, err := Inspect(rc); err != nil || r.Manifest().LogKind != "notes" {
-		t.Errorf("a reader given no kind: %v", err)
-	}
 	rc.LogKind = "memos"
 	if r, err := Inspect(rc); r != nil || !errors.Is(err, ErrLogKind) {
 		t.Errorf("a reader of memos over a log of notes: %v, %v; want ErrLogKind", r, err)
@@ -222,6 +220,64 @@ func TestALogOfAnotherKindIsRefused(t *testing.T) {
 	rc.LogKind = "notes"
 	if r, err := Inspect(rc); r != nil || !errors.Is(err, ErrLogKind) {
 		t.Errorf("a reader of notes over a log named by none: %v, %v; want ErrLogKind", r, err)
+	}
+}
+
+// TestAReaderGivenNeitherReadsOnlyALogNamedByNone: a reader given neither a
+// log id nor a kind reads a log named by none and refuses a named one,
+// unless it reads any kind.
+func TestAReaderGivenNeitherReadsOnlyALogNamedByNone(t *testing.T) {
+	named := config(logDir(t), 8, 64)
+	named.LogID, named.LogKind = "log-1", "notes"
+	l, err := openKind(named)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = l.Close()
+	rc := readConfig(named.Dir)
+	if r, err := Inspect(rc); r != nil || !errors.Is(err, ErrLogKind) || !strings.Contains(err.Error(), `"notes"`) {
+		t.Errorf("a reader given no log id and no kind over a log of notes: %v, %v; want ErrLogKind naming it", r, err)
+	}
+	rc.AnyKind = true
+	if r, err := Inspect(rc); err != nil || r.Manifest().LogKind != "notes" {
+		t.Errorf("a reader of any kind: %v", err)
+	}
+	plain := config(logDir(t), 8, 64)
+	_ = openLog(t, plain).Close()
+	rc = readConfig(plain.Dir)
+	for _, anyKind := range []bool{false, true} {
+		rc.AnyKind = anyKind
+		if r, err := Inspect(rc); err != nil || r.Manifest().LogID != "" {
+			t.Errorf("a reader given no log id and no kind, any kind %t, over a log named by none: %v", anyKind, err)
+		}
+	}
+}
+
+// TestAnyKindIsAReadersAlone: any kind asked of a writer, or of a reader
+// given a log id or a kind, is refused.
+func TestAnyKindIsAReadersAlone(t *testing.T) {
+	cfg := config(logDir(t), 8, 64)
+	w, err := Open(recordlog.Config{Kind: cfg.Kind, Location: cfg.Dir, Tenant: cfg.Tenant, Project: cfg.Project, AnyKind: true,
+		Bounds: recordlog.Bounds{SegmentBytes: cfg.SegmentBytes, MaxBytes: cfg.MaxBytes, MaxLineBytes: cfg.MaxLineBytes}, Now: cfg.Now},
+		Options{OpenLive: cfg.OpenLive})
+	if w != nil || !errors.Is(err, ErrConfig) {
+		t.Errorf("a writer of any kind: %v, %v; want ErrConfig", w, err)
+	}
+	if _, err := os.Stat(cfg.Dir); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the refused writer made its directory: %v", err)
+	}
+	named := config(logDir(t), 8, 64)
+	named.LogID, named.LogKind = "log-1", "notes"
+	l, err := openKind(named)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = l.Close()
+	for name, rc := range map[string]recordlog.Config{"a log id": {LogID: "log-1"}, "a kind": {LogKind: "notes"}} {
+		rc.Kind, rc.Location, rc.AnyKind, rc.Bounds = recordlog.KindSegments, named.Dir, true, recordlog.Bounds{MaxLineBytes: 1 << 10}
+		if r, err := Inspect(rc); r != nil || !errors.Is(err, ErrConfig) {
+			t.Errorf("a reader of any kind given %s: %v, %v; want ErrConfig", name, r, err)
+		}
 	}
 }
 

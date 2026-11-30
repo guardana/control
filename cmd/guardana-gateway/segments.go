@@ -26,7 +26,7 @@ const pruneForm = "--through <segment> <dir>"
 // nothing else. It exits 1 when the directory is no log this build reads, or
 // whether a collector holds it is unknown.
 func trailSegments(dir string, stdout, stderr io.Writer) int {
-	v, err := trailfile.InspectLog(dir)
+	v, err := inspectAny(dir)
 	if err != nil {
 		return fail(stderr, "trail segments", err)
 	}
@@ -69,6 +69,13 @@ func trailSegments(dir string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
+// inspectAny opens the log of segments in dir to read it as it is now,
+// whatever its kind: a trail, an observation or a findings log.
+func inspectAny(dir string) (recordlog.Reader, error) {
+	return segmentlog.Inspect(recordlog.Config{Kind: recordlog.KindSegments, Location: dir, AnyKind: true,
+		Bounds: recordlog.Bounds{MaxLineBytes: evidence.MaxLineBytes}})
+}
+
 func declarePrune(flags *flag.FlagSet) commandFunc {
 	through := flags.Int("through", 0, "prune every sealed segment up to and including this `segment` number")
 	return func(_ context.Context, args []string, stdout, stderr io.Writer) int {
@@ -92,7 +99,7 @@ func declarePrune(flags *flag.FlagSet) commandFunc {
 // writer holds it, each sealed segment checked against its manifest. A writer
 // holding the log is refused, so it is stopped first.
 func prune(dir string, through int, stdout, stderr io.Writer) int {
-	v, err := trailfile.InspectLog(dir)
+	v, err := inspectAny(dir)
 	if err != nil {
 		return fail(stderr, "prune", err)
 	}

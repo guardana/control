@@ -65,6 +65,7 @@ type settings struct {
 	Dir             string
 	Tenant, Project string
 	LogID, LogKind  string
+	AnyKind         bool
 	// SegmentBytes, MaxBytes and MaxLineBytes are the port's bounds; a live
 	// segment holding a line is sealed before an append would pass
 	// SegmentBytes, whatever the bound then says, so a full log holds a
@@ -81,7 +82,8 @@ type settings struct {
 
 func settingsOf(cfg recordlog.Config, opt Options) settings {
 	return settings{Kind: cfg.Kind, Dir: cfg.Location, Tenant: cfg.Tenant, Project: cfg.Project, LogID: cfg.LogID,
-		LogKind: cfg.LogKind, SegmentBytes: cfg.Bounds.SegmentBytes, MaxBytes: cfg.Bounds.MaxBytes, MaxLineBytes: cfg.Bounds.MaxLineBytes,
+		LogKind: cfg.LogKind, AnyKind: cfg.AnyKind,
+		SegmentBytes: cfg.Bounds.SegmentBytes, MaxBytes: cfg.Bounds.MaxBytes, MaxLineBytes: cfg.Bounds.MaxLineBytes,
 		MaxSegments: cfg.Bounds.MaxSegments, OpenLive: opt.OpenLive, Visit: cfg.Visit, Now: cfg.Now}
 }
 
@@ -105,19 +107,32 @@ func (s *settings) checkShared() error {
 	if err := checkKind(s.Kind); err != nil {
 		return err
 	}
+	if err := s.checkNames(); err != nil {
+		return err
+	}
 	switch {
 	case s.Dir == "":
 		return fmt.Errorf("%w: no directory", ErrConfig)
-	case s.LogID != "" && contract.CheckIdentifier(s.LogID) != nil:
-		return fmt.Errorf("%w: the log id is no identifier", ErrConfig)
-	case s.LogKind != "" && contract.CheckIdentifier(s.LogKind) != nil:
-		return fmt.Errorf("%w: the log kind is no identifier", ErrConfig)
 	case s.MaxLineBytes < 1:
 		return fmt.Errorf("%w: line bound %d", ErrConfig, s.MaxLineBytes)
 	case s.MaxSegments < 0 || s.MaxSegments > MaxSegments:
 		return fmt.Errorf("%w: a bound of %d segments, from 1 to %d", ErrConfig, s.MaxSegments, MaxSegments)
 	case s.MaxSegments == 0:
 		s.MaxSegments = MaxSegments
+	}
+	return nil
+}
+
+// checkNames refuses a log id or a log kind that is no identifier, and any
+// kind asked for beside either.
+func (s *settings) checkNames() error {
+	switch {
+	case s.LogID != "" && contract.CheckIdentifier(s.LogID) != nil:
+		return fmt.Errorf("%w: the log id is no identifier", ErrConfig)
+	case s.LogKind != "" && contract.CheckIdentifier(s.LogKind) != nil:
+		return fmt.Errorf("%w: the log kind is no identifier", ErrConfig)
+	case s.AnyKind && (s.LogID != "" || s.LogKind != ""):
+		return fmt.Errorf("%w: any kind is asked for with a log id or a log kind", ErrConfig)
 	}
 	return nil
 }

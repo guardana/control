@@ -49,6 +49,10 @@ type Config struct {
 	// none. A new log records it, and a writer or a reader given one refuses
 	// a log of another kind.
 	LogKind string
+	// AnyKind lets a reader given neither LogID nor LogKind read a log of
+	// any kind. Without it, that reader refuses a log a log id or a kind
+	// names as ErrLogKind, and no writer opens with it.
+	AnyKind bool
 	Bounds  Bounds
 	// Visit, when set, is handed every whole line the log holds at open,
 	// sealed segments first and in order; an error refuses the open.

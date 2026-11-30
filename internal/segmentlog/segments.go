@@ -76,6 +76,8 @@ func (cfg *settings) check() error {
 		return fmt.Errorf("%w: no live segment opener or no clock", ErrConfig)
 	case (cfg.LogID == "") != (cfg.LogKind == ""):
 		return fmt.Errorf("%w: a writer gives a log id and a log kind together, or neither", ErrConfig)
+	case cfg.AnyKind:
+		return fmt.Errorf("%w: a writer opens a log of one kind, never any", ErrConfig)
 	case cfg.SegmentBytes == 0 && cfg.MaxBytes == 0:
 	case cfg.SegmentBytes < 1 || cfg.MaxBytes/2 < cfg.SegmentBytes:
 		return fmt.Errorf("%w: a segment bound of %d and a log bound of %d; the log bound is at least twice the segment's",
