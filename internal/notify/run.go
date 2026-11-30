@@ -157,10 +157,9 @@ type deliveries struct {
 // the records its reports close with their lines. Bytes past the last
 // committed write that no writer holds are counted as Unclosed, the
 // segments pruned as Pruned, and those past the state's mark as
-// PrunedUnread. A log of segments is held to the state's log, and the mark
-// to the log, before anything is counted against the mark, records or none;
-// only a log of segments leaves a mark, so a single-file log under a marked
-// state is another log.
+// PrunedUnread. The log is held to the state's, as sameLog holds it, and
+// the mark to the log, before anything is counted against the mark, records
+// or none.
 func (d *deliveries) all(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -172,13 +171,8 @@ func (d *deliveries) all(ctx context.Context) error {
 	if !c.Tail.Held {
 		d.sum.Unclosed = c.Tail.Bytes
 	}
-	switch {
-	case c.LogID != "":
-		if err := d.s.checkLog(identity(c)); err != nil {
-			return err
-		}
-	case d.s.through > 0:
-		return fmt.Errorf("%w: it is a single-file log, and the state marks a log of segments read through segment %d", ErrOtherLog, d.s.through)
+	if err := d.sameLog(c); err != nil {
+		return err
 	}
 	if err := d.s.notAhead(c.Through); err != nil {
 		return err
@@ -188,6 +182,23 @@ func (d *deliveries) all(ctx context.Context) error {
 		return nil
 	}
 	return d.each(ctx, identity(c), c.Records, c.Lines)
+}
+
+// sameLog refuses c unless it is the log the state recorded, or the state
+// recorded none. A log of segments is held to it by its id. Only a log of
+// segments leaves a mark, so a single-file log under a marked state is
+// another log, and one holding no line has none to name it, so it is another
+// log to a state that recorded one.
+func (d *deliveries) sameLog(c findinglog.Committed) error {
+	switch {
+	case c.LogID != "":
+		return d.s.checkLog(identity(c))
+	case d.s.through > 0:
+		return fmt.Errorf("%w: it is a single-file log, and the state marks a log of segments read through segment %d", ErrOtherLog, d.s.through)
+	case d.s.digest != "" && len(c.Records) == 0:
+		return fmt.Errorf("%w: it is a single-file log holding no line, and the state names the log it delivered from", ErrOtherLog)
+	}
+	return nil
 }
 
 // identity is what names the log to the state: a log of segments' id, which

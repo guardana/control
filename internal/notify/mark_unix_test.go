@@ -204,3 +204,28 @@ func TestASingleFileUnderAMarkedStateIsAnotherLog(t *testing.T) {
 		t.Errorf("a run refused as another log delivered %q", strings.TrimPrefix(got, before))
 	}
 }
+
+// TestAnEmptySingleFileUnderAStateBoundToALogIsAnotherLog: a state that
+// delivered from a log of segments it never marked names that log, so a
+// single-file log with no line to name it is another log; a new state over
+// that empty file runs, delivering nothing.
+func TestAnEmptySingleFileUnderAStateBoundToALogIsAnotherLog(t *testing.T) {
+	r := newRig(t)
+	r.write(t, finding(idA, confirmed, alert))
+	wantSummary(t, r.run(t, r.options(true)), 1, 0, 0, 0)
+	if got := r.markOf(t); got != "" {
+		t.Fatalf("the mark of a log no segment of which is sealed = %q, want none", got)
+	}
+	before := r.received(t)
+	empty := ownerDir(t)
+	mustDo(t, os.WriteFile(filepath.Join(empty, findinglog.FileName), nil, 0o600))
+	o := r.options(false)
+	o.FindingsDir = empty
+	_, err := Run(t.Context(), o)
+	wantIs(t, "a state bound to a log of segments over an empty single-file log", err, ErrOtherLog)
+	if got := r.received(t); got != before {
+		t.Errorf("a run refused as another log delivered %q", strings.TrimPrefix(got, before))
+	}
+	fresh := rig{findings: empty, state: ownerDir(t), record: t.TempDir()}
+	wantSummary(t, fresh.run(t, fresh.options(true)), 0, 0, 0, 0)
+}
