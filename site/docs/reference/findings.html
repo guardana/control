@@ -253,7 +253,7 @@ It writes <code>header</code>, <code>finding_record</code>, <code>supervise_repo
 <code>trailer</code> records. Each <code>finding_record</code> and <code>supervise_report</code> carries its log
 line.</p>
 <p>The header's <code>file</code> names the starting file (<code>live.jsonl</code>,
-<code>segment-NNNNNNNN.jsonl</code> or <code>findings.jsonl</code>) in <code>&lt;dir&gt;</code> as given, cleaned. Its <code>pruned_before</code>
+<code>segment-NNNNNNNN.jsonl</code> or <code>findings.jsonl</code>) in <code>&lt;dir&gt;</code> made absolute. Its <code>pruned_before</code>
 counts segments pruned before the first one exported and is <code>0</code> for a single
 file.</p>
 <p>Like <code>notify</code>, the export reads without a lock through the last write a report

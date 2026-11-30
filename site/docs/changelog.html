@@ -188,14 +188,18 @@ expired and those from another log as from another file (exit <code>2</code>). R
 without <code>--after</code> on cursor expiry. Every reader treats a directory as damaged
 and exits <code>2</code> if <code>observations.jsonl</code> or <code>findings.jsonl</code> sits beside
 <code>live.jsonl</code> or a <code>segment-*.jsonl</code> that no <code>segments.json</code> names. Every
-writer and reader of an observation, findings or trail log takes a log
-directory's path cleaned as text, so <code>b/link/../log</code> names <code>b/log</code> whatever
-<code>b/link</code> points to: <code>observe import</code> and <code>supervise</code> write there, and
-<code>coverage</code>, <code>supervise</code>, <code>react</code>, <code>notify</code>, both exports, <code>guardana-gateway trail</code>, <code>trail export</code>, <code>trail segments</code> and <code>prune</code> read there. A link before
-the cleaned path's last element is followed as usual. An abandoned partial
-line is a gap (exit <code>1</code>), and a directory holding both forms is damage (exit
-<code>2</code>). The header's <code>file</code> of all three exports names the segment's file, or
-<code>findings.jsonl</code>, in that directory as given, cleaned, with no link resolved. <code>observe export &lt;file&gt;</code> exits <code>2</code>
+writer and reader of an observation, findings or trail log names a log
+directory by one absolute path: the path given, made absolute against the
+working directory as the shell names it (<code>PWD</code>, which keeps a link's name
+after <code>cd</code>), and cleaned as text. So <code>b/link/../log</code> names <code>b/log</code> whatever
+<code>b/link</code> points to, as does <code>../log</code> after <code>cd b/link</code>; a link before the
+path's last element is followed as usual. <code>observe import</code> and <code>supervise</code>
+write there, and <code>coverage</code>, <code>supervise</code>, <code>react</code>, <code>notify</code>, both exports,
+<code>guardana-gateway trail</code>, <code>trail export</code>, <code>trail segments</code> and <code>prune</code> read
+there. An empty path is refused. An abandoned partial line is a gap (exit
+<code>1</code>), and a directory holding both forms is damage (exit <code>2</code>). The header's
+<code>file</code> of all three exports names the segment's file, or <code>findings.jsonl</code>, in
+that absolute directory, a relative path included, with no link resolved. <code>observe export &lt;file&gt;</code> exits <code>2</code>
 without writing when the file's directory, as written or as resolved, holds a
 manifest, naming the log's directory to export instead, or holds segments no
 manifest names or both forms (damage), or when the path no longer names the

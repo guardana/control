@@ -58,15 +58,18 @@ verify one.
   without `--after` on cursor expiry. Every reader treats a directory as damaged
   and exits `2` if `observations.jsonl` or `findings.jsonl` sits beside
   `live.jsonl` or a `segment-*.jsonl` that no `segments.json` names. Every
-  writer and reader of an observation, findings or trail log takes a log
-  directory's path cleaned as text, so `b/link/../log` names `b/log` whatever
-  `b/link` points to: `observe import` and `supervise` write there, and
-  `coverage`, `supervise`, `react`, `notify`, both exports, `guardana-gateway
-  trail`, `trail export`, `trail segments` and `prune` read there. A link before
-  the cleaned path's last element is followed as usual. An abandoned partial
-  line is a gap (exit `1`), and a directory holding both forms is damage (exit
-  `2`). The header's `file` of all three exports names the segment's file, or
-  `findings.jsonl`, in that directory as given, cleaned, with no link resolved. `observe export <file>` exits `2`
+  writer and reader of an observation, findings or trail log names a log
+  directory by one absolute path: the path given, made absolute against the
+  working directory as the shell names it (`PWD`, which keeps a link's name
+  after `cd`), and cleaned as text. So `b/link/../log` names `b/log` whatever
+  `b/link` points to, as does `../log` after `cd b/link`; a link before the
+  path's last element is followed as usual. `observe import` and `supervise`
+  write there, and `coverage`, `supervise`, `react`, `notify`, both exports,
+  `guardana-gateway trail`, `trail export`, `trail segments` and `prune` read
+  there. An empty path is refused. An abandoned partial line is a gap (exit
+  `1`), and a directory holding both forms is damage (exit `2`). The header's
+  `file` of all three exports names the segment's file, or `findings.jsonl`, in
+  that absolute directory, a relative path included, with no link resolved. `observe export <file>` exits `2`
   without writing when the file's directory, as written or as resolved, holds a
   manifest, naming the log's directory to export instead, or holds segments no
   manifest names or both forms (damage), or when the path no longer names the
