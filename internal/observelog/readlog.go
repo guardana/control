@@ -24,8 +24,12 @@ const moveRetries = 3
 // log as ReadCommitted reads it, or a log of segments as ReadLog does. A
 // directory holding both, or a segment and no manifest, beside the single
 // file or not, is ErrDamaged, and one holding neither is ErrNoLog, which
-// matches fs.ErrNotExist too.
+// matches fs.ErrNotExist too. dir is judged and read by its links resolved.
 func ReadDir(dir string) (Committed, error) {
+	dir, err := resolveDir(dir)
+	if err != nil {
+		return Committed{}, err
+	}
 	single, segments, err := forms(dir)
 	switch {
 	case err != nil:
@@ -39,6 +43,18 @@ func ReadDir(dir string) (Committed, error) {
 		return ReadLog(dir)
 	}
 	return Committed{}, noLog(dir)
+}
+
+// resolveDir is dir with its links resolved, the one directory a reader
+// judges and reads: the text of a path with a link before a ".." cleans to
+// another directory than the kernel reaches. A dir that does not exist holds
+// no log.
+func resolveDir(dir string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("%w: %s: %w", ErrNoLog, strconv.Quote(dir), fs.ErrNotExist)
+	}
+	return resolved, err
 }
 
 // noLog refuses dir, which holds neither the single-file log nor a

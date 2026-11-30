@@ -50,8 +50,12 @@ func (c *Committed) keep(write []*findingv1alpha1.Record, lines [][]byte) {
 // log as ReadFileTail reads it, or a log of segments as ReadLog does. A
 // directory holding both, or a segment and no manifest, beside the single
 // file or not, is ErrDamaged, and one holding neither is ErrNoLog, which
-// matches fs.ErrNotExist too.
+// matches fs.ErrNotExist too. dir is judged and read by its links resolved.
 func ReadDir(dir string) (Committed, error) {
+	dir, err := resolveDir(dir)
+	if err != nil {
+		return Committed{}, err
+	}
 	single, err := present(filepath.Join(dir, FileName))
 	if err != nil {
 		return Committed{}, err
@@ -68,9 +72,21 @@ func ReadDir(dir string) (Committed, error) {
 		}
 		return readFileTail(filepath.Join(dir, FileName))
 	case segments:
-		return ReadLog(dir)
+		return readSegments(dir)
 	}
 	return Committed{}, noLog(dir)
+}
+
+// resolveDir is dir with its links resolved, the one directory a reader
+// judges and reads: the text of a path with a link before a ".." cleans to
+// another directory than the kernel reaches. A dir that does not exist holds
+// no log.
+func resolveDir(dir string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("%w: %s: %w", ErrNoLog, strconv.Quote(dir), fs.ErrNotExist)
+	}
+	return resolved, err
 }
 
 // noLog refuses dir, which holds neither the single-file log nor a
@@ -117,8 +133,18 @@ func present(path string) (bool, error) {
 // bound to, and a write that begins in a sealed segment with no report after
 // it are ErrDamaged. What follows the last report, all of it in the live
 // segment, is a write still open, left out and counted in Tail; the segments
-// gone are counted as Pruned.
+// gone are counted as Pruned. dir is read, and asked whether a writer holds
+// its live segment, by its links resolved.
 func ReadLog(dir string) (Committed, error) {
+	dir, err := resolveDir(dir)
+	if err != nil {
+		return Committed{}, err
+	}
+	return readSegments(dir)
+}
+
+// readSegments is ReadLog of dir, its links resolved.
+func readSegments(dir string) (Committed, error) {
 	for range moveRetries {
 		c, err := readLog(dir)
 		if errors.Is(err, recordlog.ErrMoved) {

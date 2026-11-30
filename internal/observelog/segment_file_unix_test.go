@@ -104,9 +104,11 @@ func TestADirectoryIsExportedOnlyAsALogOfSegments(t *testing.T) {
 	line := string(importReportLine(t, report("2026-10-04T10:05:00Z")))
 	single := logDir(t)
 	writeFile(t, filepath.Join(single, FileName), line)
+	resolved, err := filepath.EvalSymlinks(single)
+	mustDo(t, err)
 	var out bytes.Buffer
-	_, err := ExportPath(single, Query{Limit: 10}, &out)
-	if !errors.Is(err, ErrSingleFileDir) || !strings.Contains(fmt.Sprint(err), strconv.Quote(filepath.Join(single, FileName))) || out.Len() != 0 {
+	_, err = ExportPath(single, Query{Limit: 10}, &out)
+	if !errors.Is(err, ErrSingleFileDir) || !strings.Contains(fmt.Sprint(err), strconv.Quote(filepath.Join(resolved, FileName))) || out.Len() != 0 {
 		t.Errorf("ExportPath of the single file's directory = %v, %d bytes written; want ErrSingleFileDir naming the file and nothing", err, out.Len())
 	}
 	writeFile(t, livePath(single), line)
