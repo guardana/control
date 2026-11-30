@@ -144,6 +144,38 @@ func TestSegmentsNoManifestNamesAreDamage(t *testing.T) {
 	}
 }
 
+// TestSegmentsBesideTheSingleFileAreDamage: a directory holding the
+// single-file log and a segment no manifest names is a log of segments that
+// lost its manifest beside it, damage to the reader and to the export; the
+// single file alone still reads and exports.
+func TestSegmentsBesideTheSingleFileAreDamage(t *testing.T) {
+	for _, name := range []string{segmentlog.LiveName, "segment-00000001.jsonl"} {
+		dir := logDir(t)
+		l := openLog(t, dir)
+		write(t, l, finding(idA, confirmed, "repeated_denial"))
+		write(t, l, finding(idB, confirmed, "repeated_denial"))
+		mustDo(t, l.Close())
+		if name != segmentlog.LiveName {
+			mustDo(t, os.Rename(livePath(dir), filepath.Join(dir, name)))
+		}
+		mustDo(t, os.Remove(filepath.Join(dir, segmentlog.ManifestName)))
+		singleFile(t, dir, header02)
+		c, err := ReadDir(dir)
+		if !errors.Is(err, ErrDamaged) || !strings.Contains(fmt.Sprint(err), "no manifest names them") {
+			t.Errorf("ReadDir of the single file beside %s = %d records, %v; want ErrDamaged naming the segments", name, len(c.Records), err)
+		}
+		if x, err := exportOf(t, dir, ExportQuery{Limit: 10}); !errors.Is(err, ErrDamaged) {
+			t.Errorf("ExportDir of the single file beside %s = %v with %d records, %v; want ErrDamaged", name, x.trailer, len(x.records), err)
+		}
+	}
+	alone := logDir(t)
+	singleFile(t, alone, header02+finding01+report01)
+	if c, err := ReadDir(alone); err != nil || len(c.Records) != 3 {
+		t.Errorf("ReadDir of the single file alone = %d records, %v; want the header and its write", len(c.Records), err)
+	}
+	singleFileExported(t, alone)
+}
+
 // TestTheLiveSegmentsLockAloneHoldsTheLog: with the directory's lock and
 // segments.lock free, a lock on the live segment alone, as a writer of
 // another build takes it, makes a reader find the log held and refuses a

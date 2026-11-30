@@ -120,6 +120,22 @@ func TestCoverageRefusesSegmentsNoManifestNames(t *testing.T) {
 	}
 }
 
+// TestCoverageRefusesSegmentsBesideTheSingleFile: a log directory holding
+// the single-file log and a segment no manifest names is damage, never the
+// single file read alone.
+func TestCoverageRefusesSegmentsBesideTheSingleFile(t *testing.T) {
+	tr := newCoverageTree(t, "")
+	tr.importFresh(t)
+	if err := os.Remove(filepath.Join(tr.log, segmentlog.ManifestName)); err != nil {
+		t.Fatal(err)
+	}
+	writeFixture(t, filepath.Join(tr.log, observelog.FileName), "")
+	code, stdout, stderr := invoke(t, tr.args("--plane", tr.plane)...)
+	if code != exitUsage || stdout != "" || !strings.Contains(stderr, "no manifest names them") {
+		t.Errorf("coverage of the single file beside segments: exit %d, stdout %q, stderr %q; want 2 naming the damage", code, stdout, stderr)
+	}
+}
+
 // TestSuperviseSaysWhatRestsOnAPrunedSourceIsNotChecked: a source whose log
 // had a segment pruned is read for what is left, and the rules that read its
 // reports are not checked, naming the count; supervise exits 1, never 2.

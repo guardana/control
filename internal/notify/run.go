@@ -84,10 +84,11 @@ var osOps = fileOps{write: (*os.File).Write, sync: (*os.File).Sync, readLog: fin
 // counted and left alone.
 //
 // An error stops the run where it stands: a state or a log refused, a log
-// that is not the one the state recorded (ErrOtherLog), a log line that is
-// not the record read for it (ErrChanged), a state another run
-// holds (ErrLocked), ctx done, or a mark that did not reach the disk
-// (ErrMark), whose record the next run delivers again.
+// that is not the one the state recorded (ErrOtherLog), a state that read
+// past the log's last sealed segment (ErrState), a log line that is not the
+// record read for it (ErrChanged), a state another run holds (ErrLocked),
+// ctx done, or a mark that did not reach the disk (ErrMark), whose record
+// the next run delivers again.
 //
 // A run with no error and no Failure records in the state the last sealed
 // segment of a log of segments it read through, so a later run counts as
@@ -156,8 +157,8 @@ type deliveries struct {
 // the records its reports close with their lines. Bytes past the last
 // committed write that no writer holds are counted as Unclosed, the
 // segments pruned as Pruned, and those past the state's mark as
-// PrunedUnread. A log of segments is held to the state's log before
-// anything is counted against the mark, records or none.
+// PrunedUnread. A log of segments is held to the state's log, and the mark
+// to the log, before anything is counted against the mark, records or none.
 func (d *deliveries) all(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -169,10 +170,13 @@ func (d *deliveries) all(ctx context.Context) error {
 	if !c.Tail.Held {
 		d.sum.Unclosed = c.Tail.Bytes
 	}
-	if len(c.Records) == 0 && c.LogID != "" {
+	if c.LogID != "" {
 		if err := d.s.checkLog(identity(c)); err != nil {
 			return err
 		}
+	}
+	if err := d.s.notAhead(c.Through); err != nil {
+		return err
 	}
 	d.sum.Pruned, d.sum.PrunedUnread, d.through = c.Pruned, max(c.Pruned-d.s.through, 0), c.Through
 	if len(c.Records) == 0 {

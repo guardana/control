@@ -156,6 +156,41 @@ func TestSegmentsNoManifestNamesAreDamage(t *testing.T) {
 	}
 }
 
+// TestSegmentsBesideTheSingleFileAreDamage: a directory holding the
+// single-file log and a segment no manifest names is a log of segments that
+// lost its manifest beside it, damage to the reader and to an export of the
+// single file by its path; the single file alone still reads and exports.
+func TestSegmentsBesideTheSingleFileAreDamage(t *testing.T) {
+	for _, name := range []string{segmentlog.LiveName, "segment-00000001.jsonl"} {
+		dir := logDir(t)
+		l := openLog(t, dir)
+		write(t, l, report("2026-10-04T10:00:00Z"), observation(spanA, "search_docs", "2026-10-04T10:00:00Z"))
+		mustDo(t, l.Close())
+		if name != segmentlog.LiveName {
+			mustDo(t, os.Rename(livePath(dir), filepath.Join(dir, name)))
+		}
+		mustDo(t, os.Remove(filepath.Join(dir, segmentlog.ManifestName)))
+		single := filepath.Join(dir, FileName)
+		writeFile(t, single, "")
+		c, err := ReadDir(dir)
+		if !errors.Is(err, ErrDamaged) || !strings.Contains(fmt.Sprint(err), "no manifest names them") {
+			t.Errorf("ReadDir of the single file beside %s = %d records, %v; want ErrDamaged naming the segments", name, len(c.Records), err)
+		}
+		var out bytes.Buffer
+		if _, err := ExportPath(single, Query{Limit: 10}, &out); !errors.Is(err, ErrDamaged) || out.Len() != 0 {
+			t.Errorf("ExportPath of the single file beside %s = %v, %d bytes written; want ErrDamaged and nothing", name, err, out.Len())
+		}
+	}
+	made := logDir(t)
+	write(t, openLog(t, made), report("2026-10-04T10:05:00Z"), observation(spanA, "read_file", "2026-10-04T10:05:00Z"))
+	alone := filepath.Join(logDir(t), FileName)
+	writeFile(t, alone, string(contents(t, livePath(made))))
+	if c, err := ReadDir(filepath.Dir(alone)); err != nil || len(c.Records) != 2 {
+		t.Errorf("ReadDir of the single file alone = %d records, %v; want its write", len(c.Records), err)
+	}
+	exportsTheSingleFile(t, alone)
+}
+
 // TestTheLiveSegmentsLockAloneHoldsTheLog: with the directory's lock and
 // segments.lock free, a lock on the live segment alone, as a writer of
 // another build takes it, makes a reader find the log held and refuses a

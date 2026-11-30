@@ -144,9 +144,9 @@ func exportFormat() lineexport.Format {
 // ExportDir exports the findings log in dir, of either form: a log of
 // segments, one segment at a time, as ExportLog does, or the single-file log
 // as ExportFile does. A directory holding both, or a segment and no
-// manifest, is ErrDamaged, and one holding neither is ErrNoLog, which
-// matches fs.ErrNotExist too. Nothing is written before any of these
-// refusals.
+// manifest, beside the single file or not, is ErrDamaged, and one holding
+// neither is ErrNoLog, which matches fs.ErrNotExist too. Nothing is written
+// before any of these refusals.
 func ExportDir(dir string, q ExportQuery, w io.Writer) (lineexport.Trailer, error) {
 	single, err := present(filepath.Join(dir, FileName))
 	if err != nil {
@@ -159,6 +159,9 @@ func ExportDir(dir string, q ExportQuery, w io.Writer) (lineexport.Trailer, erro
 	case single && segments:
 		return lineexport.Trailer{}, fmt.Errorf("%w: %s holds the single-file log and a log of segments", ErrDamaged, strconv.Quote(dir))
 	case single:
+		if err := noOrphan(dir); err != nil {
+			return lineexport.Trailer{}, err
+		}
 		return ExportFile(filepath.Join(dir, FileName), q, w)
 	case segments:
 		return ExportLog(dir, q, w)

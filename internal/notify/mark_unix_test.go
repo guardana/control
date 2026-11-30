@@ -4,6 +4,7 @@ package notify
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -114,4 +115,61 @@ func TestAnEmptyLogOfSegmentsIsHeldToTheStatesLog(t *testing.T) {
 	o.FindingsDir = newRig(t).findings
 	_, err := Run(t.Context(), o)
 	wantIs(t, "an empty log of segments to a state of another", err, ErrOtherLog)
+}
+
+// TestAMarkAheadOfTheLogIsRefused: a mark past the log's last sealed segment
+// would count a prune of segments the state never read as read, so it is a
+// state ahead of its log, refused before any delivery and with or without a
+// record; a mark at that segment runs.
+func TestAMarkAheadOfTheLogIsRefused(t *testing.T) {
+	r := newRig(t)
+	r.writeSealed(t, finding(idA, confirmed, alert), finding(idB, confirmed, alert))
+	r.run(t, r.options(true))
+	if got := r.markOf(t); got != "1\n" {
+		t.Fatalf("the mark after segment 1 = %q, want 1", got)
+	}
+	mark := filepath.Join(r.state, throughName)
+	mustDo(t, os.WriteFile(mark, []byte("11\n"), 0o600))
+	_, err := Run(t.Context(), r.options(false))
+	wantIs(t, "a mark of 11 over a log sealed through 1", err, ErrState)
+	if !strings.Contains(fmt.Sprint(err), "ahead of its log") || !strings.Contains(fmt.Sprint(err), "init") {
+		t.Errorf("the refusal %q names neither the state ahead of its log nor the step", err)
+	}
+	mustDo(t, os.WriteFile(mark, []byte("1\n"), 0o600))
+	wantSummary(t, r.run(t, r.options(false)), 0, 2, 0, 0)
+	before := r.received(t)
+	r.writeSealed(t, finding(idC, confirmed, alert), finding(idD, confirmed, alert))
+	r.prune(t, 3)
+	mustDo(t, os.WriteFile(mark, []byte("13\n"), 0o600))
+	_, err = Run(t.Context(), r.options(false))
+	wantIs(t, "a mark of 13 over a log sealed through 3", err, ErrState)
+	if got := r.received(t); got != before {
+		t.Errorf("a run refused for its mark delivered %q", strings.TrimPrefix(got, before))
+	}
+	mustDo(t, os.WriteFile(mark, []byte("3\n"), 0o600))
+	wantPruned(t, "a mark at the last sealed segment", r.run(t, r.options(false)), 3, 0)
+
+	empty := newRig(t)
+	empty.run(t, empty.options(true))
+	mustDo(t, os.WriteFile(filepath.Join(empty.state, throughName), []byte("10\n"), 0o600))
+	_, err = Run(t.Context(), empty.options(false))
+	wantIs(t, "a mark of 10 over an empty log", err, ErrState)
+}
+
+// TestAnotherLogIsNamedBeforeTheMark: a state run over another log that
+// holds records and is sealed through less than the state's mark is refused
+// as another log, never as a state ahead of it.
+func TestAnotherLogIsNamedBeforeTheMark(t *testing.T) {
+	r := newRig(t)
+	r.writeSealed(t, finding(idA, confirmed, alert), finding(idB, confirmed, alert))
+	r.run(t, r.options(true))
+	other := newRig(t)
+	other.write(t, finding(idC, confirmed, alert))
+	o := r.options(false)
+	o.FindingsDir = other.findings
+	_, err := Run(t.Context(), o)
+	wantIs(t, "a state marked through 1 over another log sealed through none", err, ErrOtherLog)
+	if errors.Is(err, ErrState) {
+		t.Errorf("the refusal %q is also a damaged state", err)
+	}
 }

@@ -181,6 +181,17 @@ func (s *state) readThroughMark() error {
 	return nil
 }
 
+// notAhead refuses a mark past through, the log's last sealed segment: a
+// state ahead of its log would count a later prune of segments it never
+// read as read.
+func (s *state) notAhead(through int) error {
+	if s.through <= through {
+		return nil
+	}
+	return fmt.Errorf("%w: it is ahead of its log: %s names segment %d and the log is sealed through %d; "+
+		"start a new, empty state directory with init, which delivers every alert again", ErrState, throughName, s.through, through)
+}
+
 // readThrough records that a run read the log through segment n, when that
 // is past the mark.
 func (s *state) readThrough(n int) error {

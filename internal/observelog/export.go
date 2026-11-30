@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1alpha1"
 	"github.com/guardana/control/internal/brand"
@@ -98,7 +99,9 @@ func exportFormat() lineexport.Format {
 
 // ExportPath exports the observation log at path: a log of segments, one
 // segment at a time, as ExportLog does when path is a directory, and the
-// single-file log as ExportFile does otherwise.
+// single-file log as ExportFile does otherwise. A file named FileName whose
+// directory holds a log of segments too, or a segment no manifest names, is
+// ErrDamaged, as ReadDir finds that directory, and nothing is written.
 func ExportPath(path string, q Query, w io.Writer) (lineexport.Trailer, error) {
 	info, err := os.Stat(path)
 	switch {
@@ -106,6 +109,10 @@ func ExportPath(path string, q Query, w io.Writer) (lineexport.Trailer, error) {
 		return lineexport.Trailer{}, err
 	case info.IsDir():
 		return ExportLog(path, q, w)
+	case filepath.Base(path) == FileName:
+		if err := singleAlone(filepath.Dir(path)); err != nil {
+			return lineexport.Trailer{}, err
+		}
 	}
 	return ExportFile(path, q, w)
 }

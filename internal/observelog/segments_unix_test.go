@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -273,7 +275,8 @@ func exportsTheSingleFile(t *testing.T, single string) {
 }
 
 // TestReadDirReadsOneFormOfLog: a directory holding neither form is no log,
-// and one holding both is damaged.
+// and one holding both is damaged, to ReadDir and to an export of the
+// single file by its path.
 func TestReadDirReadsOneFormOfLog(t *testing.T) {
 	if _, err := ReadDir(logDir(t)); !errors.Is(err, ErrNoLog) {
 		t.Errorf("ReadDir of an empty directory = %v, want ErrNoLog", err)
@@ -283,6 +286,11 @@ func TestReadDirReadsOneFormOfLog(t *testing.T) {
 	writeFile(t, filepath.Join(both, FileName), "")
 	if _, err := ReadDir(both); !errors.Is(err, ErrDamaged) {
 		t.Errorf("ReadDir of a directory holding both forms = %v, want ErrDamaged", err)
+	}
+	var out bytes.Buffer
+	_, err := ExportPath(filepath.Join(both, FileName), Query{Limit: 10}, &out)
+	if !errors.Is(err, ErrDamaged) || !strings.Contains(fmt.Sprint(err), "holds the single-file log and a log of segments") || out.Len() != 0 {
+		t.Errorf("ExportPath of the single file beside a log of segments = %v, %d bytes written; want ErrDamaged naming both forms and nothing", err, out.Len())
 	}
 }
 
