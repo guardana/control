@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -183,5 +184,24 @@ func TestCoverageRefusesAnAbsentSourceWhoseLogWasPruned(t *testing.T) {
 	code, stdout, stderr := invoke(t, tr.args()...)
 	if code != exitUsage || stdout != "" || !strings.Contains(stderr, "absent, and 1 segment(s) of its log were pruned") {
 		t.Errorf("coverage of an absent source with a pruned log: exit %d, stdout %q, stderr %q; want 2 naming the prune", code, stdout, stderr)
+	}
+}
+
+// TestObserveExportRefusesASegmentOrBothForms: a segment named on its own
+// exits 2 naming the log's directory, and a directory holding a log of
+// segments and the single file exits 2 naming both, with nothing written.
+func TestObserveExportRefusesASegmentOrBothForms(t *testing.T) {
+	tr := newObserveTree(t)
+	if code, stdout, stderr := invoke(t, tr.importArgs()...); code != exitOK {
+		t.Fatalf("the import: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	code, stdout, stderr := invoke(t, "observe", "export", filepath.Join(tr.log, segmentlog.LiveName))
+	if code != exitUsage || stdout != "" || !strings.Contains(stderr, "segment of a log") || !strings.Contains(stderr, strconv.Quote(tr.log)) {
+		t.Errorf("observe export of the live segment: exit %d, stdout %q, stderr %q; want 2 naming the log's directory", code, stdout, stderr)
+	}
+	writeFixture(t, filepath.Join(tr.log, observelog.FileName), "")
+	code, stdout, stderr = invoke(t, "observe", "export", tr.log)
+	if code != exitUsage || stdout != "" || !strings.Contains(stderr, "holds the single-file log and a log of segments") {
+		t.Errorf("observe export of a directory holding both forms: exit %d, stdout %q, stderr %q; want 2 naming both", code, stdout, stderr)
 	}
 }

@@ -21,6 +21,10 @@ const (
 	// read and exported but never written: a log of segments takes a
 	// directory of its own.
 	ErrSingleFile Error = "observelog: the directory holds the single-file log, " + FileName + ", which is read and exported but never written"
+	// ErrSegmentFile is a file in a log of segments' directory exported on
+	// its own: as a single-file log it would count none of the segments
+	// pruned before it and be held to none of the log's binding.
+	ErrSegmentFile Error = "observelog: the file is a segment of a log; name the log's directory"
 	// ErrNoLog is a directory that holds no observation log of either form.
 	ErrNoLog Error = "observelog: the directory holds no observation log"
 	// ErrBinding is a record of another tenant or project than the log is

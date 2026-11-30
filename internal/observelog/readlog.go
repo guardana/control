@@ -26,16 +26,10 @@ const moveRetries = 3
 // file or not, is ErrDamaged, and one holding neither is ErrNoLog, which
 // matches fs.ErrNotExist too.
 func ReadDir(dir string) (Committed, error) {
-	single, err := present(filepath.Join(dir, FileName))
-	if err != nil {
-		return Committed{}, err
-	}
-	segments, err := present(filepath.Join(dir, segmentlog.ManifestName))
+	single, segments, err := forms(dir)
 	switch {
 	case err != nil:
 		return Committed{}, err
-	case single && segments:
-		return Committed{}, fmt.Errorf("%w: %s holds the single-file log and a log of segments", ErrDamaged, strconv.Quote(dir))
 	case single:
 		if err := noOrphan(dir); err != nil {
 			return Committed{}, err
@@ -71,17 +65,19 @@ func noOrphan(dir string) error {
 	return nil
 }
 
-// singleAlone refuses dir, which holds the single-file log, as ErrDamaged
-// when it holds a log of segments too, or a segment no manifest names.
-func singleAlone(dir string) error {
-	segments, err := present(filepath.Join(dir, segmentlog.ManifestName))
-	switch {
-	case err != nil:
-		return err
-	case segments:
-		return fmt.Errorf("%w: %s holds the single-file log and a log of segments", ErrDamaged, strconv.Quote(dir))
+// forms reports whether dir holds the single-file log and whether it holds
+// a log of segments' manifest; a directory holding both is ErrDamaged.
+func forms(dir string) (single, segments bool, err error) {
+	if single, err = present(filepath.Join(dir, FileName)); err != nil {
+		return false, false, err
 	}
-	return noOrphan(dir)
+	if segments, err = present(filepath.Join(dir, segmentlog.ManifestName)); err != nil {
+		return false, false, err
+	}
+	if single && segments {
+		return false, false, fmt.Errorf("%w: %s holds the single-file log and a log of segments", ErrDamaged, strconv.Quote(dir))
+	}
+	return single, segments, nil
 }
 
 func present(path string) (bool, error) {
