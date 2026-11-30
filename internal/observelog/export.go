@@ -100,34 +100,99 @@ func exportFormat() lineexport.Format {
 
 // ExportPath exports the observation log at path: a log of segments, one
 // segment at a time, as ExportLog does when path is a directory, and the
-// single-file log as ExportFile does otherwise. The directory of the log,
-// path or the file's own, is judged as ReadDir judges it, whatever the
-// file's name: one holding the single file and a log of segments, or a
-// segment no manifest names, is ErrDamaged, and a file in a log of
-// segments' directory is ErrSegmentFile, naming that directory. Nothing is
-// written before any of these refusals.
+// single-file log as ExportFile does otherwise. The log's directory is
+// judged as the text of path spells it and as its links resolve, which
+// differ when a link comes before a "..". A directory holding both forms, or
+// a segment no manifest names, is ErrDamaged. A directory named holding the
+// single file alone is ErrSingleFileDir, and one holding neither form
+// ErrNoLog. A file is judged once opened, held to the file path resolves to,
+// and is ErrSegmentFile in a log of segments' directory, naming it. Nothing
+// is written before any of these refusals.
 func ExportPath(path string, q Query, w io.Writer) (lineexport.Trailer, error) {
 	info, err := os.Stat(path)
-	if err != nil {
-		return lineexport.Trailer{}, err
-	}
-	dir := path
-	if !info.IsDir() {
-		dir = filepath.Dir(path)
-	}
-	_, segments, err := forms(dir)
 	switch {
 	case err != nil:
 		return lineexport.Trailer{}, err
 	case info.IsDir():
+		if err := judgeLog(path); err != nil {
+			return lineexport.Trailer{}, err
+		}
 		return ExportLog(path, q, w)
-	case segments:
-		return lineexport.Trailer{}, fmt.Errorf("%w: %s; export the log as %s", ErrSegmentFile, strconv.Quote(path), strconv.Quote(dir))
 	}
-	if err := noOrphan(dir); err != nil {
+	f, opened, err := openJudged(path)
+	if err != nil {
 		return lineexport.Trailer{}, err
 	}
-	return ExportFile(path, q, w)
+	defer func() { _ = f.Close() }()
+	if err := judgeOpened(path, opened); err != nil {
+		return lineexport.Trailer{}, err
+	}
+	return exportLog(path, f, opened.Size(), func() (bool, error) { return heldByWriter(f) }, q, w)
+}
+
+// judgeLog refuses the directory at path, as its text spells it or as its
+// links resolve, unless it holds a log of segments alone.
+func judgeLog(path string) error {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
+	}
+	if err := judgeLogDir(path); err != nil {
+		return err
+	}
+	return judgeLogDir(resolved)
+}
+
+// judgeLogDir refuses dir unless it holds a log of segments: the single
+// file there is exported by its own path.
+func judgeLogDir(dir string) error {
+	single, segments, err := forms(dir)
+	switch {
+	case err != nil:
+		return err
+	case segments:
+		return nil
+	case single:
+		if err := noOrphan(dir); err != nil {
+			return err
+		}
+		return fmt.Errorf("%w: %s", ErrSingleFileDir, strconv.Quote(filepath.Join(dir, FileName)))
+	}
+	return noLog(dir)
+}
+
+// judgeOpened refuses the file opened at path unless path, its links
+// resolved, names that file now, or when its directory, as the text of path
+// spells it or as the kernel reached it, holds a log of segments.
+func judgeOpened(path string, opened os.FileInfo) error {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
+	}
+	at, err := os.Stat(resolved)
+	switch {
+	case err != nil:
+		return err
+	case !os.SameFile(opened, at):
+		return fmt.Errorf("observelog: %s named another file once opened", strconv.Quote(path))
+	}
+	if err := judgeFileDir(path, filepath.Dir(path)); err != nil {
+		return err
+	}
+	return judgeFileDir(path, filepath.Dir(resolved))
+}
+
+// judgeFileDir refuses the file at path when dir holds a log of segments or
+// a segment no manifest names.
+func judgeFileDir(path, dir string) error {
+	_, segments, err := forms(dir)
+	switch {
+	case err != nil:
+		return err
+	case segments:
+		return fmt.Errorf("%w: %s; export the log as %s", ErrSegmentFile, strconv.Quote(path), strconv.Quote(dir))
+	}
+	return noOrphan(dir)
 }
 
 // ExportLog exports one segment of the log of segments in dir as Export

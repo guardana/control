@@ -69,22 +69,18 @@ func TestAFileBesideOrphanSegmentsIsDamage(t *testing.T) {
 }
 
 // TestAnotherSpellingOfTheSingleFileIsJudgedByItsDirectory: on a volume
-// that folds case, Observations.jsonl is the single file, so beside an
-// orphan segment it is damage as observations.jsonl is.
+// that folds case, Observations.jsonl is the single file, so beside a log of
+// segments it is the damage of both forms in one directory, not a segment
+// file nor a single file of its own.
 func TestAnotherSpellingOfTheSingleFileIsJudgedByItsDirectory(t *testing.T) {
 	dir := logDir(t)
-	line := string(importReportLine(t, report("2026-10-04T10:05:00Z")))
-	writeFile(t, livePath(dir), line)
+	mustDo(t, openLogAndClose(dir))
 	spelled := filepath.Join(dir, "Observations.jsonl")
-	writeFile(t, spelled, line)
+	writeFile(t, spelled, string(singleWrite(t)))
 	if _, err := os.Lstat(filepath.Join(dir, FileName)); errors.Is(err, fs.ErrNotExist) {
 		t.Skip("the volume is case-sensitive, so Observations.jsonl is not another spelling of " + FileName)
 	}
-	var out bytes.Buffer
-	if _, err := ExportPath(spelled, Query{Limit: 10}, &out); !errors.Is(err, ErrDamaged) ||
-		!strings.Contains(fmt.Sprint(err), "no manifest names them") || out.Len() != 0 {
-		t.Errorf("ExportPath of Observations.jsonl beside an orphan segment = %v, %d bytes written; want ErrDamaged naming the segments", err, out.Len())
-	}
+	wantDamaged(t, "Observations.jsonl beside a log of segments", spelled, "holds the single-file log and a log of segments")
 }
 
 // TestADirectoryHoldingBothFormsIsNotExported: a log of segments beside the
@@ -98,4 +94,44 @@ func TestADirectoryHoldingBothFormsIsNotExported(t *testing.T) {
 	if !errors.Is(err, ErrDamaged) || !strings.Contains(fmt.Sprint(err), "holds the single-file log and a log of segments") || out.Len() != 0 {
 		t.Errorf("ExportPath of a directory holding both forms = %v, %d bytes written; want ErrDamaged naming both forms and nothing", err, out.Len())
 	}
+}
+
+// TestADirectoryIsExportedOnlyAsALogOfSegments: a directory holding the
+// single file alone is refused naming the file to export instead; one
+// holding a segment no manifest names, beside the single file or not, is
+// damage; and one holding neither form is no log.
+func TestADirectoryIsExportedOnlyAsALogOfSegments(t *testing.T) {
+	line := string(importReportLine(t, report("2026-10-04T10:05:00Z")))
+	single := logDir(t)
+	writeFile(t, filepath.Join(single, FileName), line)
+	var out bytes.Buffer
+	_, err := ExportPath(single, Query{Limit: 10}, &out)
+	if !errors.Is(err, ErrSingleFileDir) || !strings.Contains(fmt.Sprint(err), strconv.Quote(filepath.Join(single, FileName))) || out.Len() != 0 {
+		t.Errorf("ExportPath of the single file's directory = %v, %d bytes written; want ErrSingleFileDir naming the file and nothing", err, out.Len())
+	}
+	writeFile(t, livePath(single), line)
+	wantDamaged(t, "a directory holding the single file and an orphan segment", single, "no manifest names them")
+	orphans := logDir(t)
+	writeFile(t, livePath(orphans), line)
+	wantDamaged(t, "a directory holding an orphan segment", orphans, "no manifest names them")
+	if _, err := ExportPath(logDir(t), Query{Limit: 10}, &out); !errors.Is(err, ErrNoLog) || out.Len() != 0 {
+		t.Errorf("ExportPath of an empty directory = %v, %d bytes written; want ErrNoLog and nothing", err, out.Len())
+	}
+}
+
+// TestADirectoryPastALinkIsJudgedByTheDirectoryReached: b/link/../log names
+// b/log, a log of segments, while the kernel reaches a/log, a log of
+// segments beside the single file, so the export is damage.
+func TestADirectoryPastALinkIsJudgedByTheDirectoryReached(t *testing.T) {
+	base := linkedBase(t)
+	for _, dir := range []string{filepath.Join(base, "a", "log"), filepath.Join(base, "b", "log")} {
+		if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+			mustDo(t, os.Mkdir(dir, 0o700))
+		}
+		l := openLog(t, dir)
+		write(t, l, report("2026-10-04T10:05:00Z"))
+		mustDo(t, l.Close())
+	}
+	writeFile(t, filepath.Join(base, "a", "log", FileName), "")
+	wantDamaged(t, "a directory past b/link holding both forms", base+"/b/link/../log", "holds the single-file log and a log of segments")
 }

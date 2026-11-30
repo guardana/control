@@ -205,3 +205,32 @@ func TestObserveExportRefusesASegmentOrBothForms(t *testing.T) {
 		t.Errorf("observe export of a directory holding both forms: exit %d, stdout %q, stderr %q; want 2 naming both", code, stdout, stderr)
 	}
 }
+
+// TestObserveExportJudgesASegmentPastALink: a segment named past a link and
+// "..", whose text cleans to a directory that does not exist, exits 2 as a
+// segment of the log the kernel reaches; the log's directory holding only
+// the single file exits 2 naming the file to export.
+func TestObserveExportJudgesASegmentPastALink(t *testing.T) {
+	tr := newObserveTree(t)
+	if code, stdout, stderr := invoke(t, tr.importArgs()...); code != exitOK {
+		t.Fatalf("the import: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	b := filepath.Join(filepath.Dir(tr.log), "b")
+	if err := os.Mkdir(b, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(tr.log, filepath.Join(b, "link")); err != nil {
+		t.Fatal(err)
+	}
+	past := b + "/link/../log/" + segmentlog.LiveName
+	code, stdout, stderr := invoke(t, "observe", "export", past)
+	if code != exitUsage || stdout != "" || !strings.Contains(stderr, "segment of a log") {
+		t.Errorf("observe export of %s: exit %d, stdout %q, stderr %q; want 2 naming the log's directory", past, code, stdout, stderr)
+	}
+	single := t.TempDir()
+	writeFixture(t, filepath.Join(single, observelog.FileName), "")
+	code, stdout, stderr = invoke(t, "observe", "export", single)
+	if code != exitUsage || stdout != "" || !strings.Contains(stderr, "export the file by its path") {
+		t.Errorf("observe export of the single file's directory: exit %d, stdout %q, stderr %q; want 2 naming the file", code, stdout, stderr)
+	}
+}
