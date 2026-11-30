@@ -55,8 +55,11 @@ type healthAnswer struct {
 	Pause pauseAnswer `json:"pause"`
 	// Stops is the stop state as a call admitted now would be decided
 	// under it.
-	Stops    stopsAnswer `json:"stops"`
-	Problems []string    `json:"problems,omitempty"`
+	Stops stopsAnswer `json:"stops"`
+	// Listener is the listener's authenticator: its kind, the principals it
+	// names and the requests it refused, never a token or a digest.
+	Listener map[string]any `json:"listener"`
+	Problems []string       `json:"problems,omitempty"`
 }
 
 // pauseAnswer is the pause state without a reason in it: the state, how many
@@ -222,6 +225,7 @@ func (p *plane) health(src gateway.PauseSource, clock func() time.Time) (healthA
 		Trust:     p.trustHealth(context.Background()),
 		Operators: p.operatorsHealth(context.Background()),
 		Exporter:  exporterCounters(p.exporter.Stats()),
+		Listener:  listenerHealth(p.listenerStatus()),
 	}
 	answer.Approvals["sweep"] = p.sweeps.counters()
 	if p.enforce != nil {

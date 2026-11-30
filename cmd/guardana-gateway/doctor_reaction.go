@@ -56,6 +56,9 @@ func (d *examination) reaction(context.Context) (string, string, string) {
 	}
 	snap := poller.Current()
 	now := time.Now()
+	if err := listenerStopsLapse(d.cfg, snap.Entries(), now); err != nil {
+		return verdictFail, "reaction", err.Error() + "; run refuses to start on it"
+	}
 	entries, active := snap.ActiveEntries(now, now)
 	checked := d.printStops(entries)
 	d.printShortLifetimes(route)

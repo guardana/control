@@ -57,7 +57,9 @@ func (c *Config) checkListener() error {
 // checkAuthenticator refuses the token_file kind on a listener that takes no
 // bearer token, stdio and the enforcement API, or without its file, and a
 // file under any other kind, which would read as authentication nobody
-// performs.
+// performs. It refuses token_file under the signed authority too: the file
+// the plane's account owns would decide which principal an operator's stop
+// or pause matches.
 func (c *Config) checkAuthenticator() error {
 	l := c.Listener
 	tokenFile := l.AuthenticatorKind == string(listenerauth.KindTokenFile)
@@ -65,6 +67,9 @@ func (c *Config) checkAuthenticator() error {
 	case tokenFile && (l.Kind == ListenerStdio || l.Kind == ListenerEnforceAPI):
 		return fmt.Errorf("listener.authenticator.kind: %s authenticates a bearer token on an MCP HTTP listener, and the kind is %s, which carries none",
 			listenerauth.KindTokenFile, l.Kind)
+	case tokenFile && c.Approvals.Authority == AuthoritySigned:
+		return fmt.Errorf("listener.authenticator.kind: %s reads who calls from a file the plane's account owns, and under the %s authority "+
+			"nothing the plane's account may change decides which principal an operator's stop or pause matches", listenerauth.KindTokenFile, AuthoritySigned)
 	case tokenFile && l.AuthenticatorTokenFile == "":
 		return fmt.Errorf("listener.authenticator.token_file: no value, and the %s kind reads its tokens from it", listenerauth.KindTokenFile)
 	case !tokenFile && l.AuthenticatorTokenFile != "":

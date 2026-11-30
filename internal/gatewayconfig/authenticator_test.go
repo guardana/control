@@ -46,8 +46,9 @@ func TestTheAuthenticatorIsNoneUnlessATokenFileIsNamed(t *testing.T) {
 }
 
 // TestTheAuthenticatorKeysRefuseWhatTheyCannotServe: token_file without a
-// file, a file under none, token_file on stdio and on the enforcement API,
-// and a kind this build lacks are refused, each naming its key.
+// file, a file under none, token_file on stdio, on the enforcement API and
+// under the signed authority, and a kind this build lacks are refused, each
+// naming its key; none on each, and token_file under directory, load.
 func TestTheAuthenticatorKeysRefuseWhatTheyCannotServe(t *testing.T) {
 	stdio := strings.Replace(without(t, "  address: 127.0.0.1:8080"), "kind: stateless_http", "kind: stdio", 1)
 	for name, c := range map[string]struct {
@@ -61,6 +62,8 @@ func TestTheAuthenticatorKeysRefuseWhatTheyCannotServe(t *testing.T) {
 		"token_file on the enforcement API": {enforceDocument, "token_file", "tokens",
 			[]string{"listener.authenticator.kind", "enforce_api"}},
 		"another kind": {compose(""), "oauth", "", []string{"listener.authenticator.kind"}},
+		"token_file under signed": {compose(signedBlock), "token_file", "tokens",
+			[]string{"listener.authenticator.kind", "signed"}},
 	} {
 		_, err := loadAuthenticator(t, c.doc, c.kind, c.file)
 		if err == nil {
@@ -73,10 +76,13 @@ func TestTheAuthenticatorKeysRefuseWhatTheyCannotServe(t *testing.T) {
 			}
 		}
 	}
-	for name, doc := range map[string]string{"stdio": stdio, "enforce_api": enforceDocument} {
+	for name, doc := range map[string]string{"stdio": stdio, "enforce_api": enforceDocument, "signed": compose(signedBlock)} {
 		if _, err := loadAuthenticator(t, doc, "none", ""); err != nil {
 			t.Errorf("none on %s was refused: %v", name, err)
 		}
+	}
+	if _, err := loadAuthenticator(t, compose(fileProvider), "token_file", "tokens"); err != nil {
+		t.Errorf("token_file under the directory authority was refused: %v", err)
 	}
 }
 
