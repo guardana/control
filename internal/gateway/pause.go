@@ -147,8 +147,9 @@ func (c *call) planeState() planeState {
 }
 
 // stopSubject is what the call is matched against the stop list by: the
-// tenant, principal and agent the plane's configuration names, whatever the
-// envelope or a run record says, and the opened run as the listener resolved
+// tenant and agent the plane's configuration names and the principal
+// principal names, whatever the envelope or a run record says, and the
+// opened run as the listener resolved
 // it and the plane checked it against the envelope, never a run id the agent
 // sent or a local run the plane minted. A call with no opened run names no
 // run, which no stop of a run matches; a stop of the agent or principal
@@ -157,19 +158,35 @@ func (c *call) planeState() planeState {
 // names it.
 func (c *call) stopSubject() reaction.Subject {
 	l := c.p.cfg.Listener
-	who := reaction.Subject{Tenant: l.TenantID, Agent: l.AgentID, Principal: l.PrincipalID}
+	who := reaction.Subject{Tenant: l.TenantID, Agent: l.AgentID, Principal: c.principal()}
 	if run := c.flow.opened; run != nil && run.Who.TenantID == l.TenantID {
 		who.Run = run.ID
 	}
 	return who
 }
 
+// principal is who a principal stop matches the call by: the principal the
+// configuration names, or under SourceAuthenticated the one the listener
+// authenticated for the call. A call nobody authenticated names none, so an
+// active principal stop reads as unknown for it, never as clear.
+func (c *call) principal() string {
+	if c.p.cfg.ListenerPrincipal == SourceAuthenticated {
+		return c.in.Authenticated
+	}
+	return c.p.cfg.Listener.PrincipalID
+}
+
 // vouched is the identity the plane vouches for the call: the opened run the
 // listener resolved and the plane held to the envelope's identity, and the
-// principal and agent the adapter set from the listener's configuration.
-// Neither the run context nor anything else the client sent reaches it.
+// principal and agent the adapter set from the listener's configuration, or
+// under SourceAuthenticated the principal the listener authenticated, none
+// for a call nobody authenticated. Neither the run context nor anything else
+// the client sent reaches it.
 func (c *call) vouched() pause.Vouched {
 	who := pause.Vouched{Principal: c.in.Envelope.GetPrincipal().GetId(), Agent: c.in.Envelope.GetAgent().GetId()}
+	if c.p.cfg.ListenerPrincipal == SourceAuthenticated {
+		who.Principal = c.in.Authenticated
+	}
 	if run := c.flow.opened; run != nil {
 		who.Run, who.Root = run.ID, run.Root
 	}

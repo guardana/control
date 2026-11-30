@@ -15,6 +15,22 @@ import (
 // approval when Config.MaxHeldPerRun is zero.
 const DefaultMaxHeldPerRun = 16
 
+// PrincipalSource is where a call's principal comes from, for what a
+// principal stop and a principal pause match. The zero value is refused by
+// New.
+type PrincipalSource uint8
+
+const (
+	// SourceUnset is no source; New refuses it.
+	SourceUnset PrincipalSource = iota
+	// SourceConfigured: every call is the principal Listener names.
+	SourceConfigured
+	// SourceAuthenticated: a call's principal is the one its listener
+	// authenticated, Admission.Authenticated, and a call with none names no
+	// principal.
+	SourceAuthenticated
+)
+
 // Config configures a Pipeline once, at New.
 type Config struct {
 	// Mode is the plane's enforcement mode, applied after the decision to
@@ -50,10 +66,16 @@ type Config struct {
 	// call.
 	Stops StopSource
 	// Listener is the tenant, principal and agent the plane serves, from its
-	// own configuration: a stop of an agent or a principal is matched against
-	// it, and a stop of a run within its tenant. Neither the envelope nor a
+	// own configuration: a stop of an agent, a stop of a principal under
+	// SourceConfigured, and a stop of a run within its tenant are matched
+	// against it. Neither the envelope nor a
 	// run record reaches it, so no client can rename its way past a stop.
 	Listener RunIdentity
+	// ListenerPrincipal says whether a principal stop and a principal pause
+	// match Listener's principal or the one each call's listener
+	// authenticated. It is SourceAuthenticated exactly when the adapter
+	// authenticates.
+	ListenerPrincipal PrincipalSource
 	// Sink takes every event of every trail.
 	Sink evidence.Sink
 	// Approvals holds the requests the plane holds, and their projections an
@@ -132,6 +154,9 @@ func checkConfig(cfg Config) (string, Capabilities, error) {
 	if err := checkAdapter(cfg.Mode, name, caps); err != nil {
 		return "", Capabilities{}, err
 	}
+	if err := checkPrincipalSource(cfg.ListenerPrincipal, caps); err != nil {
+		return "", Capabilities{}, err
+	}
 	if err := checkRuns(cfg, caps.PresentsRuns); err != nil {
 		return "", Capabilities{}, err
 	}
@@ -151,6 +176,17 @@ func checkConfig(cfg Config) (string, Capabilities, error) {
 		return "", Capabilities{}, ErrIDSource
 	}
 	return name, caps, nil
+}
+
+// checkPrincipalSource refuses a source that is unset or unknown, and one
+// the adapter's listener contradicts: only a listener that authenticates
+// marks a call's principal, and over one a configured principal is no
+// caller's.
+func checkPrincipalSource(s PrincipalSource, caps Capabilities) error {
+	if (s == SourceConfigured && !caps.Authenticates) || (s == SourceAuthenticated && caps.Authenticates) {
+		return nil
+	}
+	return fmt.Errorf("%w: source %d, and the adapter authenticates: %t", ErrPrincipalSource, s, caps.Authenticates)
 }
 
 // checkStops refuses a stop source a plane could not match a call against:
