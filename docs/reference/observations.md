@@ -160,19 +160,19 @@ logs and failed writes prevent completion (`2`). A write refused after sync, or
 a log that will not close, can leave the import recorded, so reimporting counts
 duplicates.
 
-`observe export <log>` exports one segment by directory or the single file by
-path. It refuses directories holding only `observations.jsonl`. It writes
-unfiltered `guardana.control.observation-export` version `0.2` with the evidence
-export's shape and exit codes
+`observe export <log>` exports one segment by the log's directory, not a
+segment's path, or the single file by path. It refuses directories holding only
+`observations.jsonl`. It writes unfiltered `guardana.control.observation-export`
+`0.2` with the evidence export's shape and exit codes
 ([ADR-0035](../adr/0035-a-versioned-evidence-export-and-a-bounded-query.md)).
 The header's `pruned_before` counts earlier pruned segments (`0` for single
 files). `observation` and `import_report` records, gaps (`malformed`,
 `unsupported_version`, `carriage_return`, `conflicting_observation_id`,
 `too_long`, `partial_tail`), duplicates and a trailer with a resume cursor
-follow. Segment cursors name `log_id`, segment number and first-line SHA-256. It
-rejects cursors for pruned segments as expired and those from other or recreated
-logs as from another file (exit `2`). Export stops before records outside the
-log's tenant or project (exit `2`, no trailer).
+follow. Segment cursors name `log_id`, segment number and first-line SHA-256.
+Cursors of pruned segments are expired, those of other or recreated logs another
+file's (exit `2`). Export stops before records outside the log's tenant or
+project (exit `2`, no trailer).
 
 It reads only this account's regular files without links, extra names or group
 or other access. It reads through the last import report and rereads unfinished

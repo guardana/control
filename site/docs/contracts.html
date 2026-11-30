@@ -1519,8 +1519,12 @@ SHA-256 of <code>guardana.control.segments/</code>, the log id, <code>/</code>, 
 in decimal, <code>/</code>, and the 32 bytes of the SHA-256 of its first line. If a log is
 made again in the same directory, a cursor from the old log is refused as from
 another file. A record whose tenant or project differs from the log's is damage.
-Export stops before writing it and exits <code>2</code> without a trailer. Trail logs use
-manifest <code>0.1</code> and their keys omit the log id.</p>
+Export stops before writing it and exits <code>2</code> without a trailer. Every reader
+of an observation or findings log, <code>observe export</code> of a file by its path
+included, refuses as damage, exit <code>2</code>, a directory holding a log of segments and
+the single file (<code>observations.jsonl</code> or <code>findings.jsonl</code>), and one holding
+segments no manifest names. Trail logs use manifest <code>0.1</code> and their keys omit
+the log id.</p>
 <ul>
 <li>Without <code>--after</code> the export reads the first segment not pruned.</li>
 <li><code>end_reached</code> is <code>true</code> only at the end of the last segment that held a line,

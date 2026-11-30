@@ -187,8 +187,11 @@ expired and those from another log as from another file (exit <code>2</code>). R
 without <code>--after</code> on cursor expiry. Every reader treats a directory as damaged
 and exits <code>2</code> if <code>observations.jsonl</code> or <code>findings.jsonl</code> sits beside
 <code>live.jsonl</code> or a <code>segment-*.jsonl</code> that no <code>segments.json</code> names, and
-<code>observe export &lt;dir&gt;/observations.jsonl</code> also exits <code>2</code> if the directory
-contains <code>segments.json</code> or an unlisted segment. For either kind of log,
+<code>observe export &lt;file&gt;</code> of any name exits <code>2</code> without writing when its
+directory holds a manifest, naming the log's directory to export instead, or a
+segment no manifest names (damage); a file alone in its directory is exported.
+<code>observe export &lt;dir&gt;</code> refuses a directory holding only <code>observations.jsonl</code>,
+or holding it beside a log of segments (damage, exit <code>2</code>). For either kind of log,
 <code>guardana-gateway trail &lt;dir&gt;</code> reports that the log holds another kind of
 record and exits <code>1</code>, <code>guardana-gateway trail export &lt;dir&gt;</code> reports the same
 error and exits <code>2</code> without writing export output, and <code>guardana-gateway trail segments</code> and <code>guardana-gateway prune</code> still accept the log. <code>0.19</code> reads
@@ -229,8 +232,9 @@ project differs from the log's and exits <code>2</code> without a trailer.
 For segments, trailer <code>identity</code> is <code>log_id</code>. A <code>0.1</code> single-file cursor
 still resumes its file. <code>notify</code> binds state to a segmented log's <code>log_id</code>
 immediately, even if the log has no records. For a single file, it binds
-state to the first line. It refuses state from <code>findings.jsonl</code> when used
-with the new log (exit <code>2</code>). <code>notify --init</code> refuses existing state (exit
+state to the first line. It refuses state from <code>findings.jsonl</code> used
+with the new log, and a state whose <code>log-read-through</code> mark is above <code>0</code> used
+with a single-file log, as another log's (exit <code>2</code>, nothing delivered). <code>notify --init</code> refuses existing state (exit
 <code>2</code>). Finish exporting the old file before switching to a new or absent
 directory per project. Use a new, empty <code>--state</code> directory and run <code>notify --init</code> for the new log. If <code>log-read-through</code> names a segment past the log's
 last sealed segment, <code>notify</code> exits <code>2</code> without printing or delivering

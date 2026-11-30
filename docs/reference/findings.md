@@ -90,8 +90,9 @@ delivered alerts again.
 refused if state already exists. For a segmented log, the state binds to the
 manifest's `log_id` even if the log is empty, and stays bound through pruning.
 For a single file, it binds to the first line. `notify` refuses state from
-another log with exit `2`. A new log needs an empty `--state` directory and
-`--init`.
+another log with exit `2`, and so a state whose `log-read-through` mark is above
+`0` run over a single-file log, before delivering anything. A new log needs an
+empty `--state` directory and `--init`.
 
 For a segmented log, `log-read-through` records the last sealed segment the run
 read through. `notify` updates it only after a run with no error or failed

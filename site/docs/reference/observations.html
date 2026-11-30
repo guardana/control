@@ -365,19 +365,19 @@ records. Refusal or conflict gives <code>1</code>. Usage errors, refused descrip
 logs and failed writes prevent completion (<code>2</code>). A write refused after sync, or
 a log that will not close, can leave the import recorded, so reimporting counts
 duplicates.</p>
-<p><code>observe export &lt;log&gt;</code> exports one segment by directory or the single file by
-path. It refuses directories holding only <code>observations.jsonl</code>. It writes
-unfiltered <code>guardana.control.observation-export</code> version <code>0.2</code> with the evidence
-export's shape and exit codes
+<p><code>observe export &lt;log&gt;</code> exports one segment by the log's directory, not a
+segment's path, or the single file by path. It refuses directories holding only
+<code>observations.jsonl</code>. It writes unfiltered <code>guardana.control.observation-export</code>
+<code>0.2</code> with the evidence export's shape and exit codes
 (<a href="/docs/adr/0035-a-versioned-evidence-export-and-a-bounded-query">ADR-0035</a>).
 The header's <code>pruned_before</code> counts earlier pruned segments (<code>0</code> for single
 files). <code>observation</code> and <code>import_report</code> records, gaps (<code>malformed</code>,
 <code>unsupported_version</code>, <code>carriage_return</code>, <code>conflicting_observation_id</code>,
 <code>too_long</code>, <code>partial_tail</code>), duplicates and a trailer with a resume cursor
-follow. Segment cursors name <code>log_id</code>, segment number and first-line SHA-256. It
-rejects cursors for pruned segments as expired and those from other or recreated
-logs as from another file (exit <code>2</code>). Export stops before records outside the
-log's tenant or project (exit <code>2</code>, no trailer).</p>
+follow. Segment cursors name <code>log_id</code>, segment number and first-line SHA-256.
+Cursors of pruned segments are expired, those of other or recreated logs another
+file's (exit <code>2</code>). Export stops before records outside the log's tenant or
+project (exit <code>2</code>, no trailer).</p>
 <p>It reads only this account's regular files without links, extra names or group
 or other access. It reads through the last import report and rereads unfinished
 appends from the end, outside <code>scanned_bytes</code>. They count as <code>tail_bytes</code> while
