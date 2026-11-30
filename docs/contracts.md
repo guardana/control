@@ -1250,11 +1250,12 @@ Export stops before writing it and exits `2` without a trailer. Every reader of
 an observation or findings log, `observe export` of a file by its path included,
 refuses as damage, exit `2`, a directory holding a log of segments and the
 single file (`observations.jsonl` or `findings.jsonl`), and one holding segments
-no manifest names. A reader given a directory resolves its links once and
-judges, reads and names only that directory, so `b/link/../log` reads where
-`b/link` points, and the export header's `file` names the segment's file, or
-`findings.jsonl`, there; a directory that does not exist, or a dangling link, is
-no log, named as given. The `trail export` header names the directory as given. Trail logs use manifest `0.1` and their keys omit
+no manifest names. Every writer and reader takes a log directory's path cleaned
+as text, so `b/link/../log` names `b/log` whatever `b/link` points to; a link
+before the cleaned path's last element is followed as usual. The header's `file`
+of all three exports names the segment's file, or `findings.jsonl`, in that
+directory as given, cleaned, with no link resolved. A directory that does not
+exist is no log, named as given; `supervise` and `observe import` create it. Trail logs use manifest `0.1` and their keys omit
 the log id.
 
 - Without `--after` the export reads the first segment not pruned.

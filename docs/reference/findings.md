@@ -124,8 +124,7 @@ It writes `header`, `finding_record`, `supervise_report`, `gap`, `duplicate` and
 line.
 
 The header's `file` names the starting file (`live.jsonl`,
-`segment-NNNNNNNN.jsonl` or `findings.jsonl`) in `<dir>` with its links
-resolved. Its `pruned_before`
+`segment-NNNNNNNN.jsonl` or `findings.jsonl`) in `<dir>` as given, cleaned. Its `pruned_before`
 counts segments pruned before the first one exported and is `0` for a single
 file.
 

@@ -58,14 +58,15 @@ verify one.
   without `--after` on cursor expiry. Every reader treats a directory as damaged
   and exits `2` if `observations.jsonl` or `findings.jsonl` sits beside
   `live.jsonl` or a `segment-*.jsonl` that no `segments.json` names. Every
-  reader given an observation or findings log's directory (`coverage`,
-  `supervise`, `react`, `notify` and both exports) resolves its links once and
-  judges, reads and names only that directory: with `b/link` pointing to
-  `a/log`, `b/link/../log` reads `a/log` whatever `b/log` holds, so an abandoned
-  partial line there is a gap (exit `1`), and a directory it reaches holding
-  both forms is damage (exit `2`). The export header's `file` names the
-  segment's file, or `findings.jsonl`, in that directory (on macOS,
-  `/private/tmp/...` for a path under `/tmp`). `observe export <file>` exits `2`
+  writer and reader of an observation, findings or trail log takes a log
+  directory's path cleaned as text, so `b/link/../log` names `b/log` whatever
+  `b/link` points to: `observe import` and `supervise` write there, and
+  `coverage`, `supervise`, `react`, `notify`, both exports, `guardana-gateway
+  trail`, `trail export`, `trail segments` and `prune` read there. A link before
+  the cleaned path's last element is followed as usual. An abandoned partial
+  line is a gap (exit `1`), and a directory holding both forms is damage (exit
+  `2`). The header's `file` of all three exports names the segment's file, or
+  `findings.jsonl`, in that directory as given, cleaned, with no link resolved. `observe export <file>` exits `2`
   without writing when the file's directory, as written or as resolved, holds a
   manifest, naming the log's directory to export instead, or holds segments no
   manifest names or both forms (damage), or when the path no longer names the
