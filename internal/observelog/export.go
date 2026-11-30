@@ -122,7 +122,7 @@ func ExportPath(path string, q Query, w io.Writer) (lineexport.Trailer, error) {
 	case info.IsDir():
 		return ExportLog(path, q, w)
 	case segments:
-		return lineexport.Trailer{}, fmt.Errorf("%w: %s; give the log's directory, %s", ErrSegmentFile, strconv.Quote(path), strconv.Quote(dir))
+		return lineexport.Trailer{}, fmt.Errorf("%w: %s; export the log as %s", ErrSegmentFile, strconv.Quote(path), strconv.Quote(dir))
 	}
 	if err := noOrphan(dir); err != nil {
 		return lineexport.Trailer{}, err
