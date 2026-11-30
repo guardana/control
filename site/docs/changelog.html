@@ -83,6 +83,7 @@
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
+<li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
@@ -149,6 +150,85 @@ log again.</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
+<li>
+<p><strong>Breaking:</strong> <code>observe import --log &lt;dir&gt;</code> creates and appends to a log of
+segments with <code>segments.json</code> (<code>guardana.control.segments</code> <code>0.2</code>, with
+<code>log_id</code> followed by the required <code>kind</code> set to <code>observations</code>), <code>live.jsonl</code>,
+sealed <code>segment-NNNNNNNN.jsonl</code> and <code>segments.lock</code>. Observation log writers
+and readers refuse findings logs (exit <code>2</code>). Import creates a missing
+directory with mode <code>0700</code>. It refuses a parent directory if the group or
+others can write to it and it lacks the sticky bit, or if its owner is
+neither the current account nor <code>root</code> (exit <code>2</code>). It seals a segment past
+64 MiB and refuses appends past 1 GiB of unpruned segments without pruning.
+The log is bound to the descriptor's tenant and project. Import refuses
+a tenant or project mismatch (exit <code>2</code>) and names the descriptor's tenant
+and project. <code>guardana-gateway prune --through &lt;n&gt; &lt;dir&gt;</code> prunes as for a
+trail and refuses while an import holds the log. Reimport writes observations
+again if their segments were pruned. Import refuses a directory holding
+<code>observations.jsonl</code> (exit <code>2</code>), leaves it untouched and prints
+<code>give --log a new directory, which the import makes a log of segments</code>.
+Give <code>--log</code> a new, empty directory per project. <code>coverage</code>, <code>supervise</code> and
+<code>observe export</code> still read the old file. If observation segments were pruned,
+<code>coverage</code> reads what remains, prints
+<code>log of &lt;source id&gt; not whole: &lt;n&gt; segment(s) of it were pruned, so what it holds is not the source's whole log</code>, and exits <code>1</code>. <code>supervise</code> holds the
+source in doubt, names the count, skips the two rules that rest on it and
+exits <code>1</code>. This continues until a new log starts. Move the directory aside
+with no import running to start a new log. If the source's descriptor was
+removed, <code>coverage</code> refuses its pruned log (exit <code>2</code>). <code>coverage</code>, <code>supervise</code>,
+<code>react</code>, <code>notify</code> and <code>findings export</code> treat a directory that holds
+<code>live.jsonl</code> or a <code>segment-*.jsonl</code> file without <code>segments.json</code> as damage
+(exit <code>2</code>).
+<code>observe export &lt;log&gt;</code> reads a directory one segment per export or the
+single file. Both use <code>guardana.control.observation-export</code> <code>0.2</code> with header
+<code>pruned_before</code>. Update readers for <code>0.2</code> and <code>pruned_before</code>. Export stops
+before writing a record whose tenant or project differs from the log's and
+exits <code>2</code> without a trailer. Cursors from pruned segments are refused as
+expired and those from another log as from another file (exit <code>2</code>). Restart
+without <code>--after</code> on cursor expiry. <code>0.19</code> reads neither segmented logs nor
+<code>0.2</code> manifests.</p>
+</li>
+<li>
+<p><strong>Breaking:</strong> <code>supervise --findings &lt;dir&gt;</code> writes a log of segments with the
+same segment and size limits as the observation log. It creates a missing
+directory with mode <code>0700</code>. The log uses <code>segments.json</code>
+(<code>guardana.control.segments</code> <code>0.2</code>, with <code>log_id</code> followed by the required
+<code>kind</code> set to <code>findings</code>) and names sealed segments <code>segment-NNNNNNNN.jsonl</code>.
+Findings log writers and readers refuse observation logs (exit <code>2</code>).
+<code>supervise</code> refuses a parent directory if the group or others can write to
+it and it lacks the sticky bit, or if its owner is neither the current
+account nor <code>root</code> (exit <code>2</code>). Writes past 1 GiB of unpruned segments append
+nothing (exit <code>2</code>). The log is bound to the run's tenant and project.
+<code>supervise</code> refuses a tenant or project mismatch (exit <code>2</code>) with
+<code>give each project a findings log of its own</code>. It leaves <code>findings.jsonl</code>
+untouched and refuses its directory (exit <code>2</code>) with
+<code>give --findings a new directory, which supervise makes a log of segments</code>.
+<code>react</code>, <code>notify</code> and <code>findings export</code> still read it.
+<code>guardana-gateway prune --through &lt;n&gt; &lt;dir&gt;</code> prunes unless <code>supervise</code>
+holds the log. Reruns write rediscovered findings from pruned segments as new.
+If any segments were pruned, <code>react</code> prints
+<code>findings log: &lt;n&gt; segment(s) pruned, their findings not read</code> and exits <code>1</code>.
+<code>notify</code> writes the number of the last sealed segment it read through to
+<code>log-read-through</code> only after a run with no errors or failed deliveries.
+If any pruned segment is past that mark, it prints
+<code>pruned: &lt;n&gt; segment(s) of the log, whose alerts were not read</code> and exits <code>1</code>.
+With new state, <code>notify</code> counts every pruned segment. If it already read
+through every pruned segment, an otherwise successful run exits <code>0</code>.
+<code>findings export</code> emits <code>0.2</code> for both forms.
+The header adds <code>pruned_before</code> and names the starting segment in <code>file</code>.
+Segment cursors use segment keys with unchanged spelling. Export exits <code>2</code>,
+reporting an expired cursor for a pruned segment or a log mismatch for a
+cursor from another log. It stops before writing a record whose tenant or
+project differs from the log's and exits <code>2</code> without a trailer.
+For segments, trailer <code>identity</code> is <code>log_id</code>. A <code>0.1</code> single-file cursor
+still resumes its file. <code>notify</code> binds state to a segmented log's <code>log_id</code>
+immediately, even if the log has no records. For a single file, it binds
+state to the first line. It refuses state from <code>findings.jsonl</code> when used
+with the new log (exit <code>2</code>). <code>notify --init</code> refuses existing state
+(exit <code>2</code>). Finish exporting the old file before switching to a new or
+absent directory per project. Use a new, empty <code>--state</code> directory and run
+<code>notify --init</code> for the new log. Deduplicate across exports by finding id
+and verdict.</p>
+</li>
 <li>
 <p><strong>Breaking:</strong> Outside <code>signed</code>, <code>reaction-route/v1alpha1</code> routes and <code>1.0</code>
 stop lists are refused, naming <code>route sign</code> and <code>stops init</code>; nothing is
@@ -537,7 +617,7 @@ with exit 2 before any program runs, and no value is printed. The program
 got the whole environment, a credential included. A program that reads a
 token, a proxy or a certificate path from its environment no longer gets
 it, and may still exit 0: name each variable it needs with <code>--env</code>
-(<a href="/docs/reference/supervision#notify">supervision</a>).</li>
+(<a href="/docs/reference/findings#notify">findings</a>).</li>
 </ul>
 <h3 id="added-1">Added</h3>
 <ul>
@@ -4083,6 +4163,7 @@ independence of this project from Guardana
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
+<li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>

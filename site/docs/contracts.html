@@ -83,6 +83,7 @@
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
+<li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
@@ -1510,6 +1511,16 @@ the 32 bytes of the SHA-256 of its first line. The header's <code>source</code> 
 cursor's <code>&lt;first&gt;</code> are that key, so two segments that begin with one line keep
 their cursors apart, and a segment keeps its key when it is sealed. The
 header's <code>file</code> is the segment's.</p>
+<p><code>observe export &lt;dir&gt;</code> and <code>findings export --findings &lt;dir&gt;</code> read a log of
+segments (ADR-0092) one segment per export, as <code>trail export</code> does. The
+<code>0.2</code> manifest includes <code>log_id</code> followed by the required <code>kind</code> field
+(<code>observations</code> or <code>findings</code>). The segment key is the SHA-256 of
+<code>guardana.control.segments/</code>, the log id, <code>/</code>, the segment's number in decimal,
+<code>/</code>, and the 32 bytes of the SHA-256 of its first line. If a log is made again
+in the same directory, a cursor from the old log is refused as from another
+file. A record whose tenant or project differs from the log's is damage.
+Export stops before writing it and exits <code>2</code> without a trailer.
+Trail logs use manifest <code>0.1</code> and their keys omit the log id.</p>
 <ul>
 <li>Without <code>--after</code> the export reads the first segment not pruned.</li>
 <li><code>end_reached</code> is <code>true</code> only at the end of the last segment that held a line,
@@ -2254,6 +2265,7 @@ closing records.</p>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
+<li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
