@@ -104,11 +104,9 @@ func TestADirectoryIsExportedOnlyAsALogOfSegments(t *testing.T) {
 	line := string(importReportLine(t, report("2026-10-04T10:05:00Z")))
 	single := logDir(t)
 	writeFile(t, filepath.Join(single, FileName), line)
-	resolved, err := filepath.EvalSymlinks(single)
-	mustDo(t, err)
 	var out bytes.Buffer
-	_, err = ExportPath(single, Query{Limit: 10}, &out)
-	if !errors.Is(err, ErrSingleFileDir) || !strings.Contains(fmt.Sprint(err), strconv.Quote(filepath.Join(resolved, FileName))) || out.Len() != 0 {
+	_, err := ExportPath(single, Query{Limit: 10}, &out)
+	if !errors.Is(err, ErrSingleFileDir) || !strings.Contains(fmt.Sprint(err), strconv.Quote(filepath.Join(single, FileName))) || out.Len() != 0 {
 		t.Errorf("ExportPath of the single file's directory = %v, %d bytes written; want ErrSingleFileDir naming the file and nothing", err, out.Len())
 	}
 	writeFile(t, livePath(single), line)
@@ -121,10 +119,11 @@ func TestADirectoryIsExportedOnlyAsALogOfSegments(t *testing.T) {
 	}
 }
 
-// TestADirectoryPastALinkIsJudgedByTheDirectoryReached: b/link/../log names
-// b/log, a log of segments, while the kernel reaches a/log, a log of
-// segments beside the single file, so the export is damage.
-func TestADirectoryPastALinkIsJudgedByTheDirectoryReached(t *testing.T) {
+// TestADirectoryPastALinkIsJudgedByTheDirectoryItsTextNames:
+// b/link/../log names b/log while the kernel reaches a/log, both logs of
+// segments: the export is damage when b/log holds the single file beside its
+// segments, and b/log's export when only a/log does.
+func TestADirectoryPastALinkIsJudgedByTheDirectoryItsTextNames(t *testing.T) {
 	base := linkedBase(t)
 	for _, dir := range []string{filepath.Join(base, "a", "log"), filepath.Join(base, "b", "log")} {
 		if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
@@ -135,5 +134,10 @@ func TestADirectoryPastALinkIsJudgedByTheDirectoryReached(t *testing.T) {
 		mustDo(t, l.Close())
 	}
 	writeFile(t, filepath.Join(base, "a", "log", FileName), "")
+	var out bytes.Buffer
+	if _, err := ExportPath(base+"/b/link/../log", Query{Limit: 10}, &out); err != nil || out.Len() == 0 {
+		t.Errorf("ExportPath past b/link with a/log holding both forms = %v, %d bytes written; want b/log exported", err, out.Len())
+	}
+	writeFile(t, filepath.Join(base, "b", "log", FileName), "")
 	wantDamaged(t, "a directory past b/link holding both forms", base+"/b/link/../log", "holds the single-file log and a log of segments")
 }

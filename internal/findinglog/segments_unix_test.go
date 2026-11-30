@@ -333,16 +333,13 @@ func TestTheSingleFileIsReadAndExportedAndNeverWritten(t *testing.T) {
 }
 
 // singleFileExported checks the export of the single file in dir: version
-// 0.2, naming pruned_before 0 and the file in dir as its links resolve, and
-// its one write.
+// 0.2, naming pruned_before 0 and the file in dir, and its one write.
 func singleFileExported(t *testing.T, dir string) {
 	t.Helper()
-	resolved, err := filepath.EvalSymlinks(dir)
-	mustDo(t, err)
 	x, err := exportOf(t, dir, ExportQuery{Limit: 10})
 	mustDo(t, err)
 	if x.header["version"] != "0.2" || x.header["pruned_before"] != float64(0) || len(x.records) != 2 ||
-		x.header["file"] != filepath.Join(resolved, FileName) {
+		x.header["file"] != filepath.Join(dir, FileName) {
 		t.Errorf("the single file's export = %v with %d records, want version 0.2 naming pruned_before 0 and its write", x.header, len(x.records))
 	}
 }

@@ -24,9 +24,9 @@ const moveRetries = 3
 // log as ReadCommitted reads it, or a log of segments as ReadLog does. A
 // directory holding both, or a segment and no manifest, beside the single
 // file or not, is ErrDamaged, and one holding neither is ErrNoLog, which
-// matches fs.ErrNotExist too. dir is judged and read by its links resolved.
+// matches fs.ErrNotExist too. dir is judged and read cleaned as text.
 func ReadDir(dir string) (Committed, error) {
-	dir, err := resolveDir(dir)
+	dir, err := cleanDir(dir)
 	if err != nil {
 		return Committed{}, err
 	}
@@ -45,16 +45,20 @@ func ReadDir(dir string) (Committed, error) {
 	return Committed{}, noLog(dir)
 }
 
-// resolveDir is dir with its links resolved, the one directory a reader
-// judges and reads: the text of a path with a link before a ".." cleans to
-// another directory than the kernel reaches. A dir that does not exist holds
-// no log.
-func resolveDir(dir string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(dir)
-	if errors.Is(err, fs.ErrNotExist) {
+// cleanDir is dir cleaned as text, the one directory a reader judges and
+// reads, as a writer given dir names it: by the path as spelled, the kernel
+// follows a link before a ".." to another directory than the text names. A
+// dir that does not exist holds no log.
+func cleanDir(dir string) (string, error) {
+	cleaned := filepath.Clean(dir)
+	_, err := os.Stat(cleaned)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return "", fmt.Errorf("%w: %s: %w", ErrNoLog, strconv.Quote(dir), fs.ErrNotExist)
+	case err != nil:
+		return "", err
 	}
-	return resolved, err
+	return cleaned, nil
 }
 
 // noLog refuses dir, which holds neither the single-file log nor a

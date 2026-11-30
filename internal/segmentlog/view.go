@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/guardana/control/internal/recordlog"
@@ -42,7 +43,7 @@ func inspect(cfg settings) (*view, error) {
 	if err := cfg.checkShared(); err != nil {
 		return nil, err
 	}
-	root, err := os.OpenRoot(cfg.Dir + string(os.PathSeparator) + ".")
+	root, err := openLogDir(cfg.Dir)
 	if err != nil {
 		return nil, err
 	}
@@ -276,10 +277,17 @@ func (v *view) Open(s Segment) (recordlog.Content, error) {
 	return content{SectionReader: io.NewSectionReader(f, 0, size), f: f}, nil
 }
 
+// openLogDir opens the directory dir names cleaned as text, as openDir names
+// it for a writer: by the path as spelled, the kernel follows a link before a
+// ".." to another directory than the text names.
+func openLogDir(dir string) (*os.Root, error) {
+	return os.OpenRoot(filepath.Clean(dir) + string(os.PathSeparator) + ".")
+}
+
 // openInspected opens the directory at the path, refusing as moved one that
 // is not the directory inspected.
 func (v *view) openInspected() (*os.Root, error) {
-	root, err := os.OpenRoot(v.cfg.Dir + string(os.PathSeparator) + ".")
+	root, err := openLogDir(v.cfg.Dir)
 	if err != nil {
 		return nil, err
 	}
@@ -348,7 +356,7 @@ func (v *view) check(f *os.File, s Segment) (int64, error) {
 // as a writer makes it before the manifest and so it was removed. Free only
 // when every lock asked is free; a missing live file asks nothing.
 func (v *view) Holding() recordlog.Holding {
-	root, err := os.OpenRoot(v.cfg.Dir + string(os.PathSeparator) + ".")
+	root, err := openLogDir(v.cfg.Dir)
 	if err != nil {
 		return recordlog.HoldingUnknown
 	}

@@ -28,8 +28,13 @@ const ErrSegmentFile Error = "trailfile: the file is a segment of a log; name th
 const moveRetries = 3
 
 // IsLog reports whether path names a directory, which only a log of trail
-// segments is to a reader of trails.
+// segments is to a reader of trails: when its text, cleaned, names one, the
+// directory a writer given path opens, or the kernel reaches one by the path
+// as spelled.
 func IsLog(path string) (bool, error) {
+	if info, err := os.Stat(filepath.Clean(path)); err == nil && info.IsDir() {
+		return true, nil
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return false, err

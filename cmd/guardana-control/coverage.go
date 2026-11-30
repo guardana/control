@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -299,11 +300,12 @@ func readSource(descriptor, logDir string) (coverage.Source, bool, error) {
 	return coverage.Source{Descriptor: desc, Records: log.Records, Unclosed: log.Unclosed, Pruned: log.Pruned}, true, nil
 }
 
-// readSourceLog reads the observation log in logDir, of either form. A log
-// some of whose segments were pruned is read for what is left and counted
-// in Pruned, which the map names not whole.
+// readSourceLog reads the observation log in logDir, of either form, the
+// directory its text names cleaned, as the reader reads it. A log some of
+// whose segments were pruned is read for what is left and counted in Pruned,
+// which the map names not whole.
 func readSourceLog(logDir string) (observelog.Committed, error) {
-	if err := ondisk.CheckDir(logDir, 0); err != nil {
+	if err := ondisk.CheckDir(filepath.Clean(logDir), 0); err != nil {
 		return observelog.Committed{}, refusedInput("log", logDir, err)
 	}
 	log, err := observelog.ReadDir(logDir)
