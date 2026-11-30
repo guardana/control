@@ -20,6 +20,7 @@ type view struct {
 	tenant  string
 	project string
 	logID   string
+	logKind string
 	dropped int
 	segs    []Segment
 	live    stats
@@ -31,7 +32,7 @@ var inspected = func() {}
 
 // inspect reads the log in cfg.Dir as it is: a manifest is required, and a
 // live segment is read to its last newline. A Tenant or Project given has to
-// be the manifest's. The manifest is read again once the live file was read,
+// be the manifest's, and so has a LogKind given. The manifest is read again once the live file was read,
 // or found absent: one naming a segment the first read did not means the live
 // segment was sealed since, and the file read may be the next one, so the
 // view is ErrMoved. Nothing is created, cut or removed.
@@ -93,7 +94,11 @@ func readView(root *os.Root, cfg settings) (*view, error) {
 	if cfg.LogID != "" && m.logID != cfg.LogID {
 		return nil, fmt.Errorf("%w: it is %s, not the log id asked for", ErrBinding, namedBy(m.logID))
 	}
-	return &view{cfg: cfg, tenant: m.tenant, project: m.project, logID: m.logID, dropped: m.dropped, segs: m.segs}, nil
+	if cfg.LogKind != "" && m.kind != cfg.LogKind {
+		return nil, fmt.Errorf("%w: a reader of a log of %q reads a log of %q", ErrLogKind, cfg.LogKind, m.kind)
+	}
+	return &view{cfg: cfg, tenant: m.tenant, project: m.project, logID: m.logID, logKind: m.kind, dropped: m.dropped,
+		segs: m.segs}, nil
 }
 
 // sealPending refuses, as moved, the live file of a view read after a seal
@@ -156,8 +161,8 @@ func (v *view) liveSegment() Segment {
 // Manifest is the log as the view found it, with the bytes after the live
 // segment's last newline as its Tail.
 func (v *view) Manifest() Manifest {
-	m := Manifest{Tenant: v.tenant, Project: v.project, LogID: v.logID, Dropped: v.dropped, Segments: slices.Clone(v.segs),
-		Live: v.liveSegment(), Retained: v.live.bytes, Tail: v.live.tail}
+	m := Manifest{Tenant: v.tenant, Project: v.project, LogID: v.logID, LogKind: v.logKind, Dropped: v.dropped,
+		Segments: slices.Clone(v.segs), Live: v.liveSegment(), Retained: v.live.bytes, Tail: v.live.tail}
 	for _, s := range v.segs {
 		if s.State == StateSealed {
 			m.Retained += s.Bytes

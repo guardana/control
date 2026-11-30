@@ -45,8 +45,9 @@ type segments struct {
 	// unlink or replace of a name in it can drop.
 	held *os.File
 	lock *os.File
-	// logID is the name the manifest gives the log, empty for none.
-	logID string
+	// logID is the name the manifest gives the log, empty for none, and
+	// logKind the records it names the log made to hold.
+	logID, logKind string
 	// dropped is how many segments before segs were pruned and their
 	// tombstones dropped.
 	dropped int
@@ -73,6 +74,8 @@ func (cfg *settings) check() error {
 	switch {
 	case cfg.OpenLive == nil || cfg.Now == nil:
 		return fmt.Errorf("%w: no live segment opener or no clock", ErrConfig)
+	case (cfg.LogID == "") != (cfg.LogKind == ""):
+		return fmt.Errorf("%w: a writer gives a log id and a log kind together, or neither", ErrConfig)
 	case cfg.SegmentBytes == 0 && cfg.MaxBytes == 0:
 	case cfg.SegmentBytes < 1 || cfg.MaxBytes/2 < cfg.SegmentBytes:
 		return fmt.Errorf("%w: a segment bound of %d and a log bound of %d; the log bound is at least twice the segment's",
@@ -223,7 +226,7 @@ func (l *segments) loadManifest(have found) error {
 	if err := l.opens(m); err != nil {
 		return err
 	}
-	l.logID = m.logID
+	l.logID, l.logKind = m.logID, m.kind
 	for seq := range have.sealed {
 		if seq <= m.dropped || seq > m.dropped+len(m.segs) {
 			return fmt.Errorf("%w: it does not name %s", ErrManifest, segmentFile(seq))
@@ -239,22 +242,25 @@ func (l *segments) newManifest(have found) error {
 	if have.live || len(have.sealed) > 0 {
 		return fmt.Errorf("%w: the directory holds segments and no manifest names them", ErrManifest)
 	}
-	body, err := encodeManifest(l.cfg.Tenant, l.cfg.Project, l.cfg.LogID, 0, nil)
+	body, err := encodeManifest(l.cfg.Tenant, l.cfg.Project, l.cfg.LogID, l.cfg.LogKind, 0, nil)
 	if err != nil {
 		return err
 	}
-	l.logID = l.cfg.LogID
+	l.logID, l.logKind = l.cfg.LogID, l.cfg.LogKind
 	return l.ops.replace(l.root, ManifestName, body)
 }
 
-// opens refuses a manifest of another binding than the writer's, or of the
-// other version.
+// opens refuses a manifest of another binding than the writer's, of the
+// other version, or of another kind of record.
 func (l *segments) opens(m decoded) error {
 	if m.tenant != l.cfg.Tenant || m.project != l.cfg.Project {
 		return fmt.Errorf("%w: it is bound to tenant %q and project %q", ErrBinding, m.tenant, m.project)
 	}
 	if (m.logID == "") != (l.cfg.LogID == "") {
 		return fmt.Errorf("%w: a writer of a log %s opens a log %s", ErrVersion, namedBy(l.cfg.LogID), namedBy(m.logID))
+	}
+	if m.kind != l.cfg.LogKind {
+		return fmt.Errorf("%w: a writer of a log of %q opens a log of %q", ErrLogKind, l.cfg.LogKind, m.kind)
 	}
 	return nil
 }
@@ -376,7 +382,7 @@ func (l *segments) openLive(have found) error {
 		return fmt.Errorf("%s: %w", LiveName, err)
 	}
 	if st.tail != 0 {
-		return fmt.Errorf("%w: %s ends in %d bytes after its last newline once opened", ErrManifest, LiveName, st.tail)
+		return fmt.Errorf("%w: %w: %s ends in %d bytes after its last newline once opened", ErrManifest, ErrLiveTorn, LiveName, st.tail)
 	}
 	l.live = st
 	return nil
@@ -444,7 +450,7 @@ func (l *segments) liveSegment() Segment {
 
 // manifest is the log now.
 func (l *segments) manifest() Manifest {
-	return Manifest{Tenant: l.cfg.Tenant, Project: l.cfg.Project, LogID: l.logID, Dropped: l.dropped,
+	return Manifest{Tenant: l.cfg.Tenant, Project: l.cfg.Project, LogID: l.logID, LogKind: l.logKind, Dropped: l.dropped,
 		Segments: slices.Clone(l.segs), Live: l.liveSegment(), Retained: l.retained()}
 }
 

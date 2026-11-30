@@ -116,13 +116,23 @@ func ExportPath(path string, q Query, w io.Writer) (lineexport.Trailer, error) {
 // report, as ReadLog reads it. A cursor is keyed by the log's id, so one of
 // another log is ErrCursorOtherFile, and one of a pruned segment is
 // ErrCursorExpired. The header's pruned_before counts the segments before
-// the one exported that are gone.
+// the one exported that are gone. A record of another tenant or project
+// than the log is bound to stops the export before it, as ErrDamaged, with
+// no trailer.
 func ExportLog(dir string, q Query, w io.Writer) (lineexport.Trailer, error) {
 	if err := q.check(); err != nil {
 		return lineexport.Trailer{}, err
 	}
+	bound := &binding{}
 	src := lineexport.LogSource{Dir: dir,
-		Open: func() (recordlog.Reader, error) { return segmentlog.Inspect(recordConfig(dir)) },
+		Open: func() (recordlog.Reader, error) {
+			v, err := segmentlog.Inspect(recordConfig(dir))
+			if err == nil {
+				m := v.Manifest()
+				*bound = binding{tenant: m.Tenant, project: m.Project}
+			}
+			return v, err
+		},
 		Committed: func(r io.ReaderAt, size int64) (func() (int64, error), error) {
 			committed, cuttable, err := committedEnd(r, size)
 			if err != nil || !cuttable {
@@ -131,7 +141,7 @@ func ExportLog(dir string, q Query, w io.Writer) (lineexport.Trailer, error) {
 			return func() (int64, error) { return committed, nil }, nil
 		}}
 	return lineexport.ExportLog(exportFormat(), src,
-		lineexport.Query{After: q.After, Limit: q.Limit, MaxBytes: q.MaxBytes, Echo: queryRecord(q)}, judge, w)
+		lineexport.Query{After: q.After, Limit: q.Limit, MaxBytes: q.MaxBytes, Echo: queryRecord(q)}, bound.judge, w)
 }
 
 func (q Query) check() error {
@@ -260,26 +270,44 @@ func lineEndingAt(r io.ReaderAt, end int64) (int64, []byte, error) {
 // again at a later receive time is a duplicate; an import report's id and
 // content are its line's digest.
 func judge(l lineexport.Line) lineexport.Verdict {
+	v, _ := judgeRecord(l)
+	return v
+}
+
+// judge is the package's judge for a log of segments bound to b: a record of
+// another tenant or project, which no writer bound to the log leaves, stops
+// the export before it.
+func (b *binding) judge(l lineexport.Line) lineexport.Verdict {
+	v, r := judgeRecord(l)
+	if r != nil && b.refuses(r) {
+		return lineexport.Verdict{Refuse: fmt.Errorf("%w: %w: the log is bound to tenant %q and project %q",
+			ErrDamaged, ErrBinding, b.tenant, b.project)}
+	}
+	return v
+}
+
+// judgeRecord is judge's verdict and, for a line that is a record, the record.
+func judgeRecord(l lineexport.Line) (lineexport.Verdict, *observev1.Record) {
 	r, err := observe.UnmarshalLine(l.Bytes)
 	switch {
 	case err != nil && (errors.Is(err, observe.ErrVersion) || unreadVersion(l.Body())):
-		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapVersion}
+		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapVersion}, nil
 	case err != nil:
-		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapMalformed}
+		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapMalformed}, nil
 	case bytes.IndexByte(l.Bytes, '\r') >= 0:
-		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapCR}
+		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapCR}, nil
 	case observe.CheckLineForm(l.Bytes) != nil:
-		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapMalformed}
+		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapMalformed}, nil
 	}
 	o := r.GetObservation()
 	if o == nil {
-		return lineexport.Verdict{Type: typeImportReport, ID: hex.EncodeToString(l.Sum[:]), Content: l.Sum}
+		return lineexport.Verdict{Type: typeImportReport, ID: hex.EncodeToString(l.Sum[:]), Content: l.Sum}, r
 	}
 	var content lineexport.Digest
 	if n, err := hex.Decode(content[:], []byte(observe.ContentDigest(o))); err != nil || n != len(content) {
-		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapMalformed}
+		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapMalformed}, nil
 	}
-	return lineexport.Verdict{Type: typeObservation, ID: o.GetObservationId(), Content: content}
+	return lineexport.Verdict{Type: typeObservation, ID: o.GetObservationId(), Content: content}, r
 }
 
 // unreadVersion reports a line the strict codec refused that names, as its

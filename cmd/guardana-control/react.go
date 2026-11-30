@@ -59,8 +59,8 @@ func reactFlagSet(command string, out io.Writer) *flag.FlagSet {
 }
 
 // reactCommand exits 0 when every finding the route allows is on the list,
-// 1 on any refusal, a finding it could not write among them, and 2 on a
-// usage error.
+// 1 on any refusal, a finding it could not write among them, or a findings
+// log some of whose segments were pruned, and 2 on a usage error.
 func reactCommand(args []string, stdout, stderr io.Writer) int {
 	flags, a := reactFlags(reactName, io.Discard)
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !a.set() ||
@@ -121,18 +121,28 @@ func react(ctx context.Context, a reactArgs, clock func() time.Time, stdout, std
 	if werr := emit(stdout, stderr, reactName, lines, a.stops); werr != exitOK {
 		return werr
 	}
+	return reactStatus(stderr, err, len(r.unwritten), findings.Pruned)
+}
+
+// reactStatus is the exit of a pass that ended in err, with unwritten
+// findings the route allows not written, over a log with pruned segments.
+func reactStatus(stderr io.Writer, err error, unwritten, pruned int) int {
 	switch {
 	case err != nil:
 		return fail(stderr, reactName, err)
-	case len(r.unwritten) > 0:
-		return fail(stderr, reactName, fmt.Errorf("%d finding(s) the route allows were not written", len(r.unwritten)))
+	case unwritten > 0:
+		return fail(stderr, reactName, fmt.Errorf("%d finding(s) the route allows were not written", unwritten))
+	case pruned > 0:
+		return exitFail
 	}
 	return exitOK
 }
 
 // prunedFindings says that pruned segments of the findings log were not
 // read. A pass still acts on the segments left: refusing them would stop no
-// run the pruned findings named and leave the others running too.
+// run the pruned findings named and leave the others running too. It keeps
+// no state that says a pruned segment was read before, so such a pass exits
+// 1 all the same.
 func prunedFindings(pruned int) []string {
 	if pruned == 0 {
 		return nil

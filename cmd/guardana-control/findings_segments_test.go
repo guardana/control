@@ -15,8 +15,8 @@ import (
 	"github.com/guardana/control/internal/segmentlog"
 )
 
-// singleFindingsLine is the header a single-file log made by an earlier
-// build starts with.
+// singleFindingsLine is the header a single-file findings log, which no
+// command writes, starts with.
 const singleFindingsLine = `{"logHeader":{"schemaVersion":"0.2","logId":"log-0123456789abcdef0123456789abcdef"}}` + "\n"
 
 // TestSuperviseRefusesTheSingleFindingsFile: a --findings directory holding
@@ -109,7 +109,8 @@ func sealedFindings(t *testing.T, dir string, findings ...*findingv1alpha1.Findi
 
 // TestReactReadsALogOfSegmentsAndSaysWhatWasPruned: the first segment, a
 // finding of the open run, was pruned; react stops the second run, whose
-// finding is in the segment left, and says one segment was not read.
+// finding is in the segment left, says one segment was not read, and exits 1:
+// keeping no state, it cannot know a pruned finding was acted on.
 func TestReactReadsALogOfSegmentsAndSaysWhatWasPruned(t *testing.T) {
 	tr := newStopTree(t)
 	now := time.Now()
@@ -119,8 +120,10 @@ func TestReactReadsALogOfSegmentsAndSaysWhatWasPruned(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, stdout, stderr := tr.react(t, log, now)
-	reacted(t, code, stdout, stderr,
-		"stop line 2 run "+tr.second+" finding "+fid(4)+" rule STEP_OUTSIDE_PROCEDURE expires_at "+runEnd(tr.runExpiry(t, tr.second)),
-		"findings log: 1 segment(s) pruned, their findings not read",
-		"stops 1, covered 0, already named 0, not stopping 0, not written 0")
+	want := "stop line 2 run " + tr.second + " finding " + fid(4) + " rule STEP_OUTSIDE_PROCEDURE expires_at " +
+		runEnd(tr.runExpiry(t, tr.second)) + "\nfindings log: 1 segment(s) pruned, their findings not read\n" +
+		"stops 1, covered 0, already named 0, not stopping 0, not written 0\n"
+	if code != exitFail || stderr != "" || stdout != want {
+		t.Errorf("react over a pruned log: exit %d, stderr %q, stdout\n%s\nwant 1 and\n%s", code, stderr, stdout, want)
+	}
 }

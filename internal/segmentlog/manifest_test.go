@@ -263,7 +263,7 @@ func fullOfTombstones(t *testing.T) settings {
 	}
 	segs = append(segs, Segment{Seq: MaxSegments, State: StateSealed, Lines: 1, Bytes: 4, First: sum("aaa"), Last: sum("aaa"),
 		SealedAt: at, File: segmentFile(MaxSegments)})
-	body, err := encodeManifest("t1", "p1", "", 0, segs)
+	body, err := encodeManifest("t1", "p1", "", "", 0, segs)
 	if err != nil {
 		t.Fatal(err)
 	}

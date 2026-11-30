@@ -166,8 +166,8 @@ func openSwitchable(t *testing.T, dir string) (*Log, *switchable) {
 	return l, sw
 }
 
-// singleFile puts body in dir as the single-file log, as a build before the
-// log of segments wrote it.
+// singleFile puts body in dir as the single-file log, a form this package
+// reads and exports and never writes.
 func singleFile(t *testing.T, dir, body string) string {
 	t.Helper()
 	path := filepath.Join(dir, FileName)
@@ -185,8 +185,8 @@ func headerWith(t testing.TB, id string) string {
 // headerA is a single-file log's log id.
 const headerA = "log-00000000000000000000000000000001"
 
-// singleWrite is a single-file log as a build before the log of segments
-// left it after one write of idA: its header, the finding and the report.
+// singleWrite is a single-file log holding one write of idA: its header, the
+// finding and the report.
 func singleWrite(t testing.TB) string {
 	t.Helper()
 	return headerWith(t, headerA) + line(t, findingRecord(finding(idA, confirmed, "repeated_denial"))) + line(t, writtenReport(1))

@@ -22,8 +22,9 @@ const moveRetries = 3
 
 // ReadDir reads the observation log in dir, of either form: the single-file
 // log as ReadCommitted reads it, or a log of segments as ReadLog does. A
-// directory holding both is refused, and one holding neither is ErrNoLog,
-// which matches fs.ErrNotExist too.
+// directory holding both is refused, one holding a segment and no manifest
+// is ErrDamaged, and one holding neither is ErrNoLog, which matches
+// fs.ErrNotExist too.
 func ReadDir(dir string) (Committed, error) {
 	single, err := present(filepath.Join(dir, FileName))
 	if err != nil {
@@ -40,7 +41,21 @@ func ReadDir(dir string) (Committed, error) {
 	case segments:
 		return ReadLog(dir)
 	}
-	return Committed{}, fmt.Errorf("%w: %s: %w", ErrNoLog, strconv.Quote(dir), fs.ErrNotExist)
+	return Committed{}, noLog(dir)
+}
+
+// noLog refuses dir, which holds neither the single-file log nor a
+// manifest: as ErrDamaged when it holds a segment no manifest names, which
+// is a log that lost its manifest, and otherwise as ErrNoLog.
+func noLog(dir string) error {
+	orphans, err := segmentlog.HoldsSegment(dir)
+	switch {
+	case err != nil:
+		return err
+	case orphans:
+		return fmt.Errorf("%w: %s holds segments and no manifest names them", ErrDamaged, strconv.Quote(dir))
+	}
+	return fmt.Errorf("%w: %s: %w", ErrNoLog, strconv.Quote(dir), fs.ErrNotExist)
 }
 
 func present(path string) (bool, error) {
@@ -56,11 +71,14 @@ func present(path string) (bool, error) {
 
 // ReadLog returns, in order, the records of the log of segments in dir that
 // an import report closes, from every segment not pruned, as the log stood
-// when read. It takes no lock and writes nothing. A line no writer of this
-// package leaves, a record of another tenant or project than the log is
-// bound to, and a sealed segment not closed by a report are ErrDamaged. What
-// follows the last report of the live segment is a write still open, left
-// out and reported as Unclosed; the segments gone are counted as Pruned.
+// when read. It takes no lock and writes nothing. The segments are read as
+// one run of lines, so a write whose report is in a later segment than its
+// first line is one write. A line no writer of this package leaves, a record
+// of another tenant or project than the log is bound to, and a write that
+// begins in a sealed segment with no report after it are ErrDamaged. What
+// follows the last report, all of it in the live segment, is a write still
+// open, left out and reported as Unclosed; the segments gone are counted as
+// Pruned.
 func ReadLog(dir string) (Committed, error) {
 	for range moveRetries {
 		c, err := readLog(dir)
@@ -107,6 +125,16 @@ func readLog(dir string) (Committed, error) {
 	return Committed{Records: out, Unclosed: committed < total || m.Tail > 0, Pruned: m.Dropped + pruned}, nil
 }
 
+// shorter refuses a segment that opened shorter than the log was read with:
+// a live one a writer's open cut since, by what followed its last report, is
+// read again as moved; a sealed one is damage.
+func shorter(s recordlog.Segment) error {
+	if s.State == recordlog.StateLive {
+		return fmt.Errorf("%w: the live segment is shorter than when the log was read", recordlog.ErrMoved)
+	}
+	return fmt.Errorf("%w: segment %d is shorter than the log names it", ErrDamaged, s.Seq)
+}
+
 // openSegments opens every segment of v that is not pruned and returns their
 // whole lines as one reader, in order, each to the length it had when
 // opened, with their length and what closes them.
@@ -132,7 +160,7 @@ func openSegments(v recordlog.Reader, m recordlog.Manifest) (io.Reader, int64, f
 		size := s.Bytes
 		if size > c.Size() {
 			done()
-			return nil, 0, nil, fmt.Errorf("%w: segment %d is shorter than the log names it", ErrDamaged, s.Seq)
+			return nil, 0, nil, shorter(s)
 		}
 		readers = append(readers, io.NewSectionReader(c, 0, size))
 		total += size

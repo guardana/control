@@ -132,8 +132,13 @@ const namedLineBound = evidence.MaxLineBytes
 
 // pruneNamed prunes a log a log id names, an observation or a findings log,
 // as its writer holds it, each sealed segment checked against the manifest.
+// A live segment a crash left ending in part of a line is refused, naming
+// the step that cuts it: only the log's own writer knows its lines.
 func pruneNamed(dir string, through int, _ recordlog.Manifest) (int64, int64, error) {
 	p, err := segmentlog.Prune(dir, through, namedLineBound, time.Now)
+	if errors.Is(err, segmentlog.ErrLiveTorn) {
+		return 0, 0, fmt.Errorf("%s: %w; open the log with its writer once, an import or supervise, then prune", strconv.Quote(dir), err)
+	}
 	if err != nil {
 		return 0, 0, fmt.Errorf("%s: %w", strconv.Quote(dir), err)
 	}

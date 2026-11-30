@@ -17,7 +17,7 @@ import (
 // and neither opens the other's.
 func TestALogIDWritesManifestVersion02(t *testing.T) {
 	named := config(logDir(t), 8, 64)
-	named.LogID = "log-1"
+	named.LogID, named.LogKind = "log-1", "notes"
 	l, err := openKind(named)
 	if err != nil {
 		t.Fatal(err)
@@ -30,7 +30,7 @@ func TestALogIDWritesManifestVersion02(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"format":"` + ManifestFormat + `","version":"0.2","tenant_id":"t1","project_id":"p1","log_id":"log-1","dropped":0,"segments":[]}` + "\n"
+	want := `{"format":"` + ManifestFormat + `","version":"0.2","tenant_id":"t1","project_id":"p1","log_id":"log-1","kind":"notes","dropped":0,"segments":[]}` + "\n"
 	if string(raw) != want {
 		t.Errorf("the manifest is %s, want %s", raw, want)
 	}
@@ -47,7 +47,7 @@ func TestALogIDWritesManifestVersion02(t *testing.T) {
 // id it was made with; an id that is no identifier is refused.
 func TestAWriterOpensALogOfItsOwnVersion(t *testing.T) {
 	named := config(logDir(t), 8, 64)
-	named.LogID = "log-1"
+	named.LogID, named.LogKind = "log-1", "notes"
 	l, err := openKind(named)
 	if err != nil {
 		t.Fatal(err)
@@ -56,12 +56,12 @@ func TestAWriterOpensALogOfItsOwnVersion(t *testing.T) {
 	plain := config(logDir(t), 8, 64)
 	_ = openLog(t, plain).Close()
 	unnamed := named
-	unnamed.LogID = ""
+	unnamed.LogID, unnamed.LogKind = "", ""
 	if l, err := openKind(unnamed); l != nil || !errors.Is(err, ErrVersion) {
 		t.Errorf("a writer with no log id of a named log: %v, %v; want ErrVersion", l, err)
 	}
 	other := plain
-	other.LogID = "log-2"
+	other.LogID, other.LogKind = "log-2", "notes"
 	if l, err := openKind(other); l != nil || !errors.Is(err, ErrVersion) {
 		t.Errorf("a writer with a log id of a log named by none: %v, %v; want ErrVersion", l, err)
 	}
@@ -76,7 +76,7 @@ func TestAWriterOpensALogOfItsOwnVersion(t *testing.T) {
 	}
 	_ = l.Close()
 	bad := config(logDir(t), 8, 64)
-	bad.LogID = " log-1"
+	bad.LogID, bad.LogKind = " log-1", "notes"
 	if l, err := openKind(bad); l != nil || !errors.Is(err, ErrConfig) {
 		t.Errorf("a log id that is no identifier: %v, %v; want ErrConfig", l, err)
 	}
@@ -86,7 +86,7 @@ func TestAWriterOpensALogOfItsOwnVersion(t *testing.T) {
 // named log, and one asking another id is refused.
 func TestAReaderAskingAnotherLogIDIsRefused(t *testing.T) {
 	named := config(logDir(t), 8, 64)
-	named.LogID = "log-1"
+	named.LogID, named.LogKind = "log-1", "notes"
 	l, err := openKind(named)
 	if err != nil {
 		t.Fatal(err)
@@ -102,12 +102,12 @@ func TestAReaderAskingAnotherLogIDIsRefused(t *testing.T) {
 	}
 }
 
-// TestManifest02IsReadInItsOneSpelling: a 0.2 manifest without its log id,
-// a 0.1 manifest with one, an empty log id and one out of place are each
-// refused; the one spelling is read.
+// TestManifest02IsReadInItsOneSpelling: a 0.2 manifest without its log id or
+// its kind, a 0.1 manifest with either, an empty one, one out of place and
+// one no identifier is are each refused; the one spelling is read.
 func TestManifest02IsReadInItsOneSpelling(t *testing.T) {
 	head := `{"format":"` + ManifestFormat + `",`
-	good := head + `"version":"0.2","tenant_id":"t1","project_id":"p1","log_id":"log-1","dropped":0,"segments":[]}` + "\n"
+	good := head + `"version":"0.2","tenant_id":"t1","project_id":"p1","log_id":"log-1","kind":"notes","dropped":0,"segments":[]}` + "\n"
 	if m, err := decodeManifest([]byte(good)); err != nil || m.logID != "log-1" {
 		t.Fatalf("the one spelling: %+v, %v", m, err)
 	}
@@ -118,6 +118,11 @@ func TestManifest02IsReadInItsOneSpelling(t *testing.T) {
 		"log_id out of place":  strings.Replace(strings.Replace(good, `"log_id":"log-1",`, "", 1), `"segments":[]`, `"segments":[],"log_id":"log-1"`, 1),
 		"log_id not an id":     strings.Replace(good, `"log-1"`, `"log-1 "`, 1),
 		"version 0.3":          strings.Replace(good, `"0.2"`, `"0.3"`, 1),
+		"0.2 without kind":     strings.Replace(good, `"kind":"notes",`, "", 1),
+		"0.2 with kind \"\"":   strings.Replace(good, `"notes"`, `""`, 1),
+		"kind out of place":    strings.Replace(strings.Replace(good, `"kind":"notes",`, "", 1), `"log_id"`, `"kind":"notes","log_id"`, 1),
+		"kind not an id":       strings.Replace(good, `"notes"`, `"notes "`, 1),
+		"0.1 with kind":        strings.Replace(strings.Replace(good, `"0.2"`, `"0.1"`, 1), `"log_id":"log-1",`, "", 1),
 	} {
 		if _, err := decodeManifest([]byte(raw)); err == nil {
 			t.Errorf("%s: read", name)
@@ -133,6 +138,9 @@ func TestALogIDFoldsIntoTheSegmentKey(t *testing.T) {
 	for _, id := range []string{"log-1", "log-2", ""} {
 		cfg := config(logDir(t), 8, 64)
 		cfg.LogID = id
+		if id != "" {
+			cfg.LogKind = "notes"
+		}
 		l, err := openKind(cfg)
 		if err != nil {
 			t.Fatal(err)
@@ -160,7 +168,7 @@ func TestALogIDFoldsIntoTheSegmentKey(t *testing.T) {
 // it, without a consumer's opener.
 func TestPruneTakesALogOfAnyConsumer(t *testing.T) {
 	cfg := config(logDir(t), 8, 64)
-	cfg.LogID = "log-1"
+	cfg.LogID, cfg.LogKind = "log-1", "notes"
 	l, err := openKind(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -180,5 +188,70 @@ func TestPruneTakesALogOfAnyConsumer(t *testing.T) {
 	}
 	if _, err := Prune(cfg.Dir, 2, 1<<10, time.Now); !errors.Is(err, ErrPrune) {
 		t.Errorf("a prune of the live segment: %v, want ErrPrune", err)
+	}
+}
+
+// TestALogOfAnotherKindIsRefused: a writer of another kind of record is
+// refused a named log, as is a reader given another kind or one reading a
+// log named by none; a reader given no kind reads any; a writer given a log
+// id with no kind, or a kind with none, is refused.
+func TestALogOfAnotherKindIsRefused(t *testing.T) {
+	named := config(logDir(t), 8, 64)
+	named.LogID, named.LogKind = "log-1", "notes"
+	l, err := openKind(named)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = l.Close()
+	other := named
+	other.LogKind = "memos"
+	if l, err := openKind(other); l != nil || !errors.Is(err, ErrLogKind) ||
+		!strings.Contains(err.Error(), `"memos"`) || !strings.Contains(err.Error(), `"notes"`) {
+		t.Errorf("a writer of memos over a log of notes: %v, %v; want ErrLogKind naming both", l, err)
+	}
+	rc := readConfig(named.Dir)
+	if r, err := Inspect(rc); err != nil || r.Manifest().LogKind != "notes" {
+		t.Errorf("a reader given no kind: %v", err)
+	}
+	rc.LogKind = "memos"
+	if r, err := Inspect(rc); r != nil || !errors.Is(err, ErrLogKind) {
+		t.Errorf("a reader of memos over a log of notes: %v, %v; want ErrLogKind", r, err)
+	}
+	plain := config(logDir(t), 8, 64)
+	_ = openLog(t, plain).Close()
+	rc = readConfig(plain.Dir)
+	rc.LogKind = "notes"
+	if r, err := Inspect(rc); r != nil || !errors.Is(err, ErrLogKind) {
+		t.Errorf("a reader of notes over a log named by none: %v, %v; want ErrLogKind", r, err)
+	}
+	for name, cfg := range map[string]settings{"an id alone": {LogID: "log-2"}, "a kind alone": {LogKind: "notes"}} {
+		c := config(logDir(t), 8, 64)
+		c.LogID, c.LogKind = cfg.LogID, cfg.LogKind
+		if l, err := openKind(c); l != nil || !errors.Is(err, ErrConfig) {
+			t.Errorf("a writer given %s: %v, %v; want ErrConfig", name, l, err)
+		}
+	}
+}
+
+// TestALogOpenedToPruneHoldsItsLiveFileAsRead: the live file a prune's open
+// holds, grown since by another hand, is refused when the log would seal it,
+// since the manifest would name bytes the log never read; a live file a
+// crash left ending in part of a line refuses the prune's open, which cuts
+// nothing.
+func TestALogOpenedToPruneHoldsItsLiveFileAsRead(t *testing.T) {
+	cfg := config(logDir(t), 8, 64)
+	l := openLog(t, cfg)
+	mustAppend(t, l, "aaa")
+	_ = l.Close()
+	cfg.OpenLive = openUnwritten
+	held := openLog(t, cfg)
+	writeIn(t, cfg.Dir, LiveName, "aaa\nbbb\n")
+	if err := held.Seal(); !errors.Is(err, ErrLiveChanged) {
+		t.Errorf("a seal of a live file grown since the open = %v, want ErrLiveChanged", err)
+	}
+	_ = held.Close()
+	writeIn(t, cfg.Dir, LiveName, "aaa\nbb")
+	if _, err := Prune(cfg.Dir, 1, 1<<10, time.Now); !errors.Is(err, ErrLiveTorn) {
+		t.Errorf("a prune over a live file ending in part of a line = %v, want ErrLiveTorn", err)
 	}
 }

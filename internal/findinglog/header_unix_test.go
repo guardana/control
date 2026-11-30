@@ -32,9 +32,9 @@ func TestALogOfSegmentsIsNamedByItsManifestAndHoldsNoHeader(t *testing.T) {
 	}
 }
 
-// TestASingleFileWithAHeaderReadsAsBefore: the header a build before the
-// log of segments wrote is the first record ReadDir returns, and a file
-// without one reads as the 0.9 writer left it.
+// TestASingleFileWithAHeaderReadsAsBefore: the header of a single-file log
+// is the first record ReadDir returns, and a file without one reads by its
+// records alone.
 func TestASingleFileWithAHeaderReadsAsBefore(t *testing.T) {
 	dir := logDir(t)
 	singleFile(t, dir, header02+finding01+report01)

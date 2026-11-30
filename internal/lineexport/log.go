@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -112,7 +114,8 @@ func openSegment(rf Refusals, src LogSource, cursor string) (Source, string, fun
 		PrunedBefore: prunedBefore(m, s.Seq), Identity: src.Identity,
 		Key: func(first Digest) Digest { return recordlog.LogSegmentKey(m.LogID, s.Seq, first) }}
 	if s.State == recordlog.StateLive {
-		out.Held = func() (bool, error) { return v.Holding().Held() }
+		path, size := filepath.Join(src.Dir, s.File), c.Size()
+		out.Held = func() (bool, error) { return LiveHeld(v, path, size) }
 	}
 	if src.Committed != nil {
 		if out.Committed, err = src.Committed(c, c.Size()); err != nil {
@@ -120,6 +123,25 @@ func openSegment(rf Refusals, src LogSource, cursor string) (Source, string, fun
 		}
 	}
 	return out, after, c.Close, nil
+}
+
+// LiveHeld asks whether a writer holds the log v read, whose live file at
+// path was read size bytes long. A log no writer holds now is held all the
+// same when that file is no longer size bytes long, or gone: a writer that
+// appended or sealed and let go since the read was still writing then.
+func LiveHeld(v recordlog.Reader, path string, size int64) (bool, error) {
+	held, err := v.Holding().Held()
+	if err != nil || held {
+		return held, err
+	}
+	info, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return true, nil
+	case err != nil:
+		return false, err
+	}
+	return info.Size() != size, nil
 }
 
 // resume answers for the segment a cursor names, moving past the end of a

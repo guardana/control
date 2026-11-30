@@ -63,21 +63,17 @@ func TestObserveImportRefusesAnotherProjectsSource(t *testing.T) {
 	}
 }
 
-// TestCoverageRefusesAPrunedLog: once a segment of the source's log is
-// pruned, coverage refuses the log rather than judge the source on what is
-// left of it.
-func TestCoverageRefusesAPrunedLog(t *testing.T) {
-	tr := newCoverageTree(t, "")
-	tr.importFresh(t)
-	if code, _, stderr := invoke(t, tr.args("--plane", tr.plane)...); code != exitOK {
-		t.Fatalf("coverage before the prune: exit %d, stderr %q", code, stderr)
-	}
-	read, err := observelog.ReadDir(tr.log)
+// sealFirstWrite writes the last import report of the log in dir again
+// under a segment bound of one byte, which seals what the log held into
+// segment 1.
+func sealFirstWrite(t *testing.T, dir string) {
+	t.Helper()
+	read, err := observelog.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	last := read.Records[len(read.Records)-1].GetImportReport()
-	log, err := observelog.Open(observelog.Config{Dir: tr.log, Tenant: last.GetTenantId(), Project: last.GetProjectId(),
+	log, err := observelog.Open(observelog.Config{Dir: dir, Tenant: last.GetTenantId(), Project: last.GetProjectId(),
 		SegmentBytes: 1, MaxBytes: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +84,15 @@ func TestCoverageRefusesAPrunedLog(t *testing.T) {
 	if err := log.Close(); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// TestCoverageSaysAPrunedLogIsNotWhole: once a segment of the source's log is
+// pruned, coverage reads what is left, names the source's log not whole with
+// the count of segments pruned, and exits 1.
+func TestCoverageSaysAPrunedLogIsNotWhole(t *testing.T) {
+	tr := newCoverageTree(t, "")
+	tr.importFresh(t)
+	sealFirstWrite(t, tr.log)
 	if code, _, stderr := invoke(t, tr.args("--plane", tr.plane)...); code != exitOK {
 		t.Fatalf("coverage with a segment sealed: exit %d, stderr %q", code, stderr)
 	}
@@ -95,7 +100,72 @@ func TestCoverageRefusesAPrunedLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, stdout, stderr := invoke(t, tr.args("--plane", tr.plane)...)
-	if code != exitUsage || stdout != "" || !strings.Contains(stderr, "1 segment(s) of the log were pruned") {
-		t.Errorf("coverage of a pruned log: exit %d, stdout %q, stderr %q; want 2 naming the pruned segment", code, stdout, stderr)
+	const want = "log of agent-runtime not whole: 1 segment(s) of it were pruned, so what it holds is not the source's whole log\n"
+	if code != exitFail || stderr != "" || !strings.Contains(stdout, want) {
+		t.Errorf("coverage of a pruned log: exit %d, stdout %q, stderr %q; want 1 saying %q", code, stdout, stderr, want)
+	}
+}
+
+// TestCoverageRefusesSegmentsNoManifestNames: a log directory holding the
+// live segment and no manifest is damage, never a source not heard yet.
+func TestCoverageRefusesSegmentsNoManifestNames(t *testing.T) {
+	tr := newCoverageTree(t, "")
+	tr.importFresh(t)
+	if err := os.Remove(filepath.Join(tr.log, segmentlog.ManifestName)); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := invoke(t, tr.args("--plane", tr.plane)...)
+	if code != exitUsage || stdout != "" || !strings.Contains(stderr, "no manifest names them") {
+		t.Errorf("coverage of segments with no manifest: exit %d, stdout %q, stderr %q; want 2 naming the damage", code, stdout, stderr)
+	}
+}
+
+// TestSuperviseSaysWhatRestsOnAPrunedSourceIsNotChecked: a source whose log
+// had a segment pruned is read for what is left, and the rules that read its
+// reports are not checked, naming the count; supervise exits 1, never 2.
+func TestSuperviseSaysWhatRestsOnAPrunedSourceIsNotChecked(t *testing.T) {
+	end := supBase.Add(5 * time.Second)
+	tr := newSupTree(t)
+	writeFixture(t, tr.procedure, supProcedure02)
+	descriptor, log := tr.source(t)
+	tr.importSpans(t, descriptor, log, spansLine(toolSpan("00f067aa0ba90001", "search_docs", tr.run, 1, end)), 0, 0)
+	sealFirstWrite(t, log)
+	if _, err := segmentlog.Prune(log, 1, 1<<20, time.Now); err != nil {
+		t.Fatal(err)
+	}
+	x := tr.export(t, tr.run, supBase, conformingCalls()...)
+	tr.closeRun(t, tr.run)
+	code, stdout, stderr := invoke(t, tr.args("--evidence", x, "--source", descriptor, "--log", log)...)
+	if code != exitFail || stderr != "" {
+		t.Fatalf("supervise over a pruned source: exit %d, stderr %q, stdout\n%s\nwant 1", code, stderr, stdout)
+	}
+	const why = `source "agent-runtime" is in doubt: 1 segment(s) of its log were pruned, so what it holds is not its whole log`
+	for _, rule := range []string{"STEP_OUTSIDE_PROCEDURE", "DENIED_ACTION_RETRIED_AROUND"} {
+		if want := "rule " + rule + " not checked: " + why; !strings.Contains(stdout, want) {
+			t.Errorf("stdout does not hold %q:\n%s", want, stdout)
+		}
+	}
+}
+
+// TestCoverageRefusesAnAbsentSourceWhoseLogWasPruned: a removed descriptor
+// whose log had a segment pruned is refused, since what the pruned segment
+// held, an egress source's hosts among it, is unknown; with the log whole
+// the same removed descriptor only leaves the path not covered.
+func TestCoverageRefusesAnAbsentSourceWhoseLogWasPruned(t *testing.T) {
+	tr := newCoverageTree(t, "")
+	tr.importFresh(t)
+	sealFirstWrite(t, tr.log)
+	if err := os.Remove(tr.source); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, stderr := invoke(t, tr.args()...); code != exitFail || stderr != "" {
+		t.Fatalf("coverage with the descriptor removed and the log whole: exit %d, stderr %q; want 1", code, stderr)
+	}
+	if _, err := segmentlog.Prune(tr.log, 1, 1<<20, time.Now); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := invoke(t, tr.args()...)
+	if code != exitUsage || stdout != "" || !strings.Contains(stderr, "absent, and 1 segment(s) of its log were pruned") {
+		t.Errorf("coverage of an absent source with a pruned log: exit %d, stdout %q, stderr %q; want 2 naming the prune", code, stdout, stderr)
 	}
 }

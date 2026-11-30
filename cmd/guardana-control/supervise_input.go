@@ -104,6 +104,7 @@ func readSupervisedSource(descriptor, logDir string) (supervise.Source, bool, er
 		HeartbeatSeconds: src.Descriptor.GetHeartbeatSeconds(),
 		Sampling:         src.Descriptor.GetSampling(),
 		Unclosed:         src.Unclosed,
+		Pruned:           src.Pruned,
 	}
 	out.LastHeard, out.Heard = observe.LastHeard(src.Descriptor, src.Records)
 	out.EveryRunDoubted, out.DoubtedRuns = observe.DoubtedRuns(src.Descriptor, src.Records)

@@ -43,8 +43,13 @@ type Config struct {
 	// log that exists keeps its own name, and one named when LogID is
 	// empty, or named by none when it is set, is refused. A reader given
 	// one refuses a log named otherwise.
-	LogID  string
-	Bounds Bounds
+	LogID string
+	// LogKind names the records a log a log id names holds, as its consumer
+	// calls them: a writer given a LogID gives one, and one given none gives
+	// none. A new log records it, and a writer or a reader given one refuses
+	// a log of another kind.
+	LogKind string
+	Bounds  Bounds
 	// Visit, when set, is handed every whole line the log holds at open,
 	// sealed segments first and in order; an error refuses the open.
 	Visit func(line []byte) error

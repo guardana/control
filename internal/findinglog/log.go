@@ -68,8 +68,9 @@ type Result struct {
 // in the writer's form, carries a finding id and verdict another line
 // carries, is a header, is of another tenant or project than the log, or is
 // not closed by a report. A directory holding the single-file log is refused
-// as ErrSingleFile, and a log bound to another tenant or project as
-// recordlog.ErrBinding.
+// as ErrSingleFile, a log bound to another tenant or project as
+// recordlog.ErrBinding, and a log of another kind of record, an observation
+// log, as recordlog.ErrLogKind.
 func Open(cfg Config) (*Log, error) { return open(cfg, osOps) }
 
 func open(cfg Config, ops fileOps) (*Log, error) {
@@ -110,11 +111,15 @@ func open(cfg Config, ops fileOps) (*Log, error) {
 	return l, nil
 }
 
+// logKind names the records a findings log holds in its manifest, so an
+// observation writer or reader refuses one.
+const logKind = "findings"
+
 // recordConfig is the record log in dir as a reader opens it. A findings log
 // is of the segments kind: no key selects another until a second kind
 // exists.
 func recordConfig(dir string) recordlog.Config {
-	return recordlog.Config{Kind: recordlog.KindSegments, Location: dir,
+	return recordlog.Config{Kind: recordlog.KindSegments, Location: dir, LogKind: logKind,
 		Bounds: recordlog.Bounds{MaxLineBytes: MaxLineBytes}}
 }
 

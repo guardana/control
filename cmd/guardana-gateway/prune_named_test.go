@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -133,5 +134,41 @@ func threeSegmentFindingsLog(t *testing.T, dir string) *findinglog.Log {
 func TestTheNamedLineBoundTakesEveryNamedLogsLine(t *testing.T) {
 	if namedLineBound < observe.MaxLineBytes || namedLineBound < findinglog.MaxLineBytes {
 		t.Errorf("the named line bound %d is below a named log's line bound", namedLineBound)
+	}
+}
+
+// TestPruneOfATornLiveSegmentNamesTheStep: a live segment a crash left
+// ending in part of a line refuses the prune, which writes nothing and
+// names what makes the log prunable: its writer opening it once.
+func TestPruneOfATornLiveSegmentNamesTheStep(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "log")
+	l := threeSegmentObservationLog(t, dir)
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	live := filepath.Join(dir, segmentlog.LiveName)
+	f, err := os.OpenFile(live, os.O_WRONLY|os.O_APPEND, 0) //nolint:gosec // G304: the test's own temporary directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(`{"observ`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := os.ReadFile(filepath.Join(dir, segmentlog.ManifestName)) //nolint:gosec // G304: the test's own temporary directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	status := run(context.Background(), []string{"prune", "--through", "1", dir}, &stdout, &stderr)
+	const want = "open the log with its writer once, an import or supervise, then prune"
+	if status != exitFail || stdout.Len() != 0 || !strings.Contains(stderr.String(), want) {
+		t.Errorf("a prune over a torn live segment: %d, stdout %q, stderr %q; want exit %d saying %q", status, stdout.String(),
+			stderr.String(), exitFail, want)
+	}
+	if after, err := os.ReadFile(filepath.Join(dir, segmentlog.ManifestName)); err != nil || !bytes.Equal(after, manifest) { //nolint:gosec // G304: the test's own temporary directory
+		t.Errorf("the refused prune changed the manifest: %v", err)
 	}
 }

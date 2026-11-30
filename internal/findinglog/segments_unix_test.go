@@ -386,23 +386,23 @@ func TestReadLogCountsWhatNoReportClosesInTheLiveSegment(t *testing.T) {
 	}
 }
 
-// TestASecondWriterIsRefusedWithTheDirectoryLockGone: the live segment's own
-// lock refuses a second writer after segments.lock was unlinked under the
-// first.
-func TestASecondWriterIsRefusedWithTheDirectoryLockGone(t *testing.T) {
+// TestTheDirectoryLockRefusesASecondWriterWithSegmentsLockUnlinked: with
+// segments.lock unlinked under the first writer, the lock that writer holds
+// on the directory still refuses a second one.
+func TestTheDirectoryLockRefusesASecondWriterWithSegmentsLockUnlinked(t *testing.T) {
 	dir := logDir(t)
 	l := openLog(t, dir)
 	write(t, l, finding(idA, confirmed, "repeated_denial"))
 	mustDo(t, os.Remove(filepath.Join(dir, segmentlog.LockName)))
 	if second, err := Open(cfg(dir)); !errors.Is(err, ErrLocked) || second != nil {
-		t.Errorf("a second open with the directory lock gone = %v, %v; want ErrLocked", second, err)
+		t.Errorf("a second open with segments.lock unlinked = %v, %v; want ErrLocked", second, err)
 	}
 }
 
-// TestAReaderFindsTheLogHeldWithTheDirectoryLockGone: with segments.lock
-// unlinked under a writer, a reader asks the live segment's lock and finds
-// the log held.
-func TestAReaderFindsTheLogHeldWithTheDirectoryLockGone(t *testing.T) {
+// TestTheDirectoryLockHoldsTheLogForAReaderWithSegmentsLockUnlinked: with
+// segments.lock unlinked under a writer, a reader finds the log held by the
+// lock that writer holds on the directory.
+func TestTheDirectoryLockHoldsTheLogForAReaderWithSegmentsLockUnlinked(t *testing.T) {
 	dir := logDir(t)
 	l := openLog(t, dir)
 	write(t, l, finding(idA, confirmed, "repeated_denial"))
@@ -410,6 +410,6 @@ func TestAReaderFindsTheLogHeldWithTheDirectoryLockGone(t *testing.T) {
 	v, err := segmentlog.Inspect(recordConfig(dir))
 	mustDo(t, err)
 	if held, err := v.Holding().Held(); err != nil || !held {
-		t.Errorf("Holding with the directory lock gone = %v, %v; want held", held, err)
+		t.Errorf("Holding with segments.lock unlinked = %v, %v; want held", held, err)
 	}
 }

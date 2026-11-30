@@ -69,7 +69,8 @@ type Written struct {
 // in the codec's form, carries an observation id another line carries with
 // other content, is of another tenant or project than the log, or is not
 // closed by an import report. A directory holding the single-file log is
-// refused as ErrSingleFile.
+// refused as ErrSingleFile, and a log of another kind of record, a findings
+// log, as recordlog.ErrLogKind.
 func Open(cfg Config) (*Log, error) { return open(cfg, osOps) }
 
 func open(cfg Config, ops fileOps) (*Log, error) {
@@ -110,11 +111,15 @@ func open(cfg Config, ops fileOps) (*Log, error) {
 	return l, nil
 }
 
+// logKind names the records an observation log holds in its manifest, so a
+// findings writer or reader refuses one.
+const logKind = "observations"
+
 // recordConfig is the record log in dir as a reader opens it. An observation
 // log is of the segments kind: no key selects another until a second kind
 // exists.
 func recordConfig(dir string) recordlog.Config {
-	return recordlog.Config{Kind: recordlog.KindSegments, Location: dir,
+	return recordlog.Config{Kind: recordlog.KindSegments, Location: dir, LogKind: logKind,
 		Bounds: recordlog.Bounds{MaxLineBytes: observe.MaxLineBytes}}
 }
 

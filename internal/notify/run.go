@@ -41,7 +41,7 @@ type Options struct {
 }
 
 // Summary counts what one run did with each finding record it read. A
-// caller exits 1 when Failed or Unclosed is not zero.
+// caller exits 1 when Failed, Unclosed or PrunedUnread is not zero.
 type Summary struct {
 	Delivered, AlreadyDelivered, Failed, Inform int
 	// Unclosed counts the bytes past the log's last write a report closed
@@ -50,6 +50,10 @@ type Summary struct {
 	// Pruned counts the segments of the log an operator pruned, whose
 	// alerts the run did not read: those not delivered before are lost.
 	Pruned int
+	// PrunedUnread counts those of Pruned past the last segment the state
+	// had read through before the run, all of them when it had read none:
+	// alerts of theirs may never have been delivered.
+	PrunedUnread int
 	// Failures name each failed delivery by its key, in log order.
 	Failures []Failure
 }
@@ -84,6 +88,10 @@ var osOps = fileOps{write: (*os.File).Write, sync: (*os.File).Sync, readLog: fin
 // not the record read for it (ErrChanged), a state another run
 // holds (ErrLocked), ctx done, or a mark that did not reach the disk
 // (ErrMark), whose record the next run delivers again.
+//
+// A run with no error and no Failure records in the state the last sealed
+// segment of a log of segments it read through, so a later run counts as
+// PrunedUnread only the segments pruned past it.
 func Run(ctx context.Context, o Options) (Summary, error) { return run(ctx, o, osOps) }
 
 func run(ctx context.Context, o Options, ops fileOps) (Summary, error) {
@@ -99,6 +107,9 @@ func run(ctx context.Context, o Options, ops fileOps) (Summary, error) {
 	}
 	d := &deliveries{o: o, s: s}
 	err = d.all(ctx)
+	if err == nil && d.sum.Failed == 0 {
+		err = s.readThrough(d.through)
+	}
 	return d.sum, errors.Join(err, s.close())
 }
 
@@ -135,15 +146,18 @@ func envName(name string) error {
 
 // deliveries is one run over one log.
 type deliveries struct {
-	o   Options
-	s   *state
-	sum Summary
+	o       Options
+	s       *state
+	sum     Summary
+	through int
 }
 
 // all reads the log once through findinglog, which judges it and returns
 // the records its reports close with their lines. Bytes past the last
-// committed write that no writer holds are counted as Unclosed, and the
-// segments pruned as Pruned.
+// committed write that no writer holds are counted as Unclosed, the
+// segments pruned as Pruned, and those past the state's mark as
+// PrunedUnread. A log of segments is held to the state's log before
+// anything is counted against the mark, records or none.
 func (d *deliveries) all(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -155,7 +169,12 @@ func (d *deliveries) all(ctx context.Context) error {
 	if !c.Tail.Held {
 		d.sum.Unclosed = c.Tail.Bytes
 	}
-	d.sum.Pruned = c.Pruned
+	if len(c.Records) == 0 && c.LogID != "" {
+		if err := d.s.checkLog(identity(c)); err != nil {
+			return err
+		}
+	}
+	d.sum.Pruned, d.sum.PrunedUnread, d.through = c.Pruned, max(c.Pruned-d.s.through, 0), c.Through
 	if len(c.Records) == 0 {
 		return nil
 	}

@@ -64,7 +64,7 @@ type settings struct {
 	// Dir is the log's directory, created mode 0700 when absent.
 	Dir             string
 	Tenant, Project string
-	LogID           string
+	LogID, LogKind  string
 	// SegmentBytes, MaxBytes and MaxLineBytes are the port's bounds; a live
 	// segment holding a line is sealed before an append would pass
 	// SegmentBytes, whatever the bound then says, so a full log holds a
@@ -81,7 +81,7 @@ type settings struct {
 
 func settingsOf(cfg recordlog.Config, opt Options) settings {
 	return settings{Kind: cfg.Kind, Dir: cfg.Location, Tenant: cfg.Tenant, Project: cfg.Project, LogID: cfg.LogID,
-		SegmentBytes: cfg.Bounds.SegmentBytes, MaxBytes: cfg.Bounds.MaxBytes, MaxLineBytes: cfg.Bounds.MaxLineBytes,
+		LogKind: cfg.LogKind, SegmentBytes: cfg.Bounds.SegmentBytes, MaxBytes: cfg.Bounds.MaxBytes, MaxLineBytes: cfg.Bounds.MaxLineBytes,
 		MaxSegments: cfg.Bounds.MaxSegments, OpenLive: opt.OpenLive, Visit: cfg.Visit, Now: cfg.Now}
 }
 
@@ -110,6 +110,8 @@ func (s *settings) checkShared() error {
 		return fmt.Errorf("%w: no directory", ErrConfig)
 	case s.LogID != "" && contract.CheckIdentifier(s.LogID) != nil:
 		return fmt.Errorf("%w: the log id is no identifier", ErrConfig)
+	case s.LogKind != "" && contract.CheckIdentifier(s.LogKind) != nil:
+		return fmt.Errorf("%w: the log kind is no identifier", ErrConfig)
 	case s.MaxLineBytes < 1:
 		return fmt.Errorf("%w: line bound %d", ErrConfig, s.MaxLineBytes)
 	case s.MaxSegments < 0 || s.MaxSegments > MaxSegments:

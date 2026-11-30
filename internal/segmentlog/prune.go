@@ -30,7 +30,7 @@ func Prune(dir string, through, maxLine int, now func() time.Time) (Pruned, erro
 	}
 	m := v.Manifest()
 	l, err := Open(recordlog.Config{Kind: recordlog.KindSegments, Location: dir, Tenant: m.Tenant, Project: m.Project,
-		LogID: m.LogID, Bounds: recordlog.Bounds{MaxLineBytes: maxLine}, Now: now}, Options{OpenLive: openUnwritten})
+		LogID: m.LogID, LogKind: m.LogKind, Bounds: recordlog.Bounds{MaxLineBytes: maxLine}, Now: now}, Options{OpenLive: openUnwritten})
 	if err != nil {
 		return Pruned{}, err
 	}

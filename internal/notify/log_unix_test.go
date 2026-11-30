@@ -69,8 +69,8 @@ func TestAnAlertOfAPrunedSegmentIsNotDelivered(t *testing.T) {
 	}
 }
 
-// TestARunReadsTheSingleFile: a log a build before the log of segments left
-// is delivered, its state bound to its first line, and a log of segments in
+// TestARunReadsTheSingleFile: a single-file log, read and never written, is
+// delivered, its state bound to its first line, and a log of segments in
 // another directory is another log to that state.
 func TestARunReadsTheSingleFile(t *testing.T) {
 	r := rig{findings: ownerDir(t), state: ownerDir(t), record: t.TempDir()}

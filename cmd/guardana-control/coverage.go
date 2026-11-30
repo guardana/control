@@ -296,13 +296,12 @@ func readSource(descriptor, logDir string) (coverage.Source, bool, error) {
 	if err != nil {
 		return coverage.Source{}, false, err
 	}
-	return coverage.Source{Descriptor: desc, Records: log.Records, Unclosed: log.Unclosed}, true, nil
+	return coverage.Source{Descriptor: desc, Records: log.Records, Unclosed: log.Unclosed, Pruned: log.Pruned}, true, nil
 }
 
 // readSourceLog reads the observation log in logDir, of either form. A log
-// some of whose segments were pruned is refused: the records left are not
-// the source's whole log, so its liveness, the runs it put in doubt and the
-// lines it refused would be judged on part of it.
+// some of whose segments were pruned is read for what is left and counted
+// in Pruned, which the map names not whole.
 func readSourceLog(logDir string) (observelog.Committed, error) {
 	if err := ondisk.CheckDir(logDir, 0); err != nil {
 		return observelog.Committed{}, refusedInput("log", logDir, err)
@@ -313,9 +312,6 @@ func readSourceLog(logDir string) (observelog.Committed, error) {
 		return observelog.Committed{}, nil
 	case err != nil:
 		return observelog.Committed{}, refusedInput("log", logDir, err)
-	case log.Pruned > 0:
-		return observelog.Committed{}, refusedInput("log", logDir, fmt.Errorf("%d segment(s) of the log were pruned, "+
-			"so what it holds is not the source's whole log", log.Pruned))
 	}
 	return log, nil
 }
@@ -323,7 +319,8 @@ func readSourceLog(logDir string) (observelog.Committed, error) {
 // absentSource refuses a removed descriptor whose log holds an egress
 // source's records: the map would print none of the hosts they reached and
 // none of the lines refused, and exit as if there were none. A log that
-// cannot be read is refused too, since what it holds is then unknown.
+// cannot be read, or some of whose segments were pruned, is refused too,
+// since what it held is then unknown.
 func absentSource(descriptor, logDir string) error {
 	if _, err := os.Lstat(logDir); errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -331,6 +328,11 @@ func absentSource(descriptor, logDir string) error {
 	log, err := readSourceLog(logDir)
 	if err != nil {
 		return err
+	}
+	if log.Pruned > 0 {
+		return refusedInput("source", descriptor, fmt.Errorf("absent, and %d segment(s) of its log were pruned, "+
+			"so whether they held records whose hosts the map would not show is unknown; restore its descriptor, "+
+			"or leave out the --source and its --log", log.Pruned))
 	}
 	for _, r := range log.Records {
 		if _, egress := egressRecordKey(r); egress {

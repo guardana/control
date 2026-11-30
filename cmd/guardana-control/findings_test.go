@@ -20,8 +20,8 @@ import (
 
 // The dispatch test's tables live beside the commands they were written for;
 // the export keeps the evidence export's statuses, 2 for nothing written.
-// findingsLog is a single-file findings log, as a build before the log of
-// segments left one, holding its header of a random log id alone.
+// findingsLog is a single-file findings log, which no command writes,
+// holding its header of a random log id alone.
 func findingsLog(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "findings")

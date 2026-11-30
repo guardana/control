@@ -10,9 +10,8 @@ import (
 	"github.com/guardana/control/internal/segmentlog"
 )
 
-// FileName is the single-file log's name in its directory: the form an
-// observation log had before it was a log of segments, read and exported
-// still, never written.
+// FileName is the single-file log's name in its directory: a log in that
+// form is read and exported, never written.
 const FileName = "observations.jsonl"
 
 // MaxLogBytes bounds a single-file log a reader reads, and a live segment.

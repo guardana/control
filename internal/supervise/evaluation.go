@@ -61,6 +61,8 @@ type evaluation struct {
 	// sampled are the sources that may drop a call, and unclosed those whose
 	// log holds a write not read: either may not have reported a call.
 	sampled, unclosed []string
+	// pruned counts, by source, the segments gone from a log not whole.
+	pruned map[string]int
 	// refused is what each source's imports refused, and refusedJudged the
 	// sources a copy of which may be a call of a run judged.
 	refused       map[string]refusals
@@ -138,7 +140,7 @@ func (e *evaluation) spanEvents() {
 // by then may simply not have arrived. A source named and not read reported
 // nothing that was read.
 func (e *evaluation) hearSources() {
-	e.silent, e.refused, e.refusedJudged = map[string]bool{}, map[string]refusals{}, map[string]bool{}
+	e.silent, e.refused, e.refusedJudged, e.pruned = map[string]bool{}, map[string]refusals{}, map[string]bool{}, map[string]int{}
 	e.anySilent = len(e.in.SourcesNotRead) > 0
 	for _, s := range e.in.Sources {
 		silent := !s.Heard
@@ -160,6 +162,9 @@ func (e *evaluation) hearSources() {
 		}
 		if s.Unclosed {
 			e.unclosed = append(e.unclosed, s.SourceID)
+		}
+		if s.Pruned > 0 {
+			e.pruned[s.SourceID] = s.Pruned
 		}
 		r := refusals{every: s.EveryRunDoubted, runs: map[string]bool{}}
 		for _, run := range s.DoubtedRuns {
