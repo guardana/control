@@ -98,6 +98,9 @@ func parseLine(t string) (Line, error) {
 	if _, err := hex.Decode(l.Digest[:], []byte(hexDigits)); err != nil {
 		return Line{}, fmt.Errorf("the digest is not %s and 64 lower-case hex digits", digestPrefix)
 	}
+	if l.Digest == sha256.Sum256(nil) {
+		return Line{}, fmt.Errorf("the digest is the SHA-256 of the empty token, which no request may present")
+	}
 	expires, err := time.Parse(expiryLayout, expiry)
 	if err != nil || expires.Format(expiryLayout) != expiry {
 		return Line{}, fmt.Errorf("the expiry is not YYYY-MM-DDTHH:MM:SSZ")
@@ -154,6 +157,29 @@ func (t *TokenFile) Authenticate(ctx context.Context, bearer string) Answer {
 	}
 	l := t.lines[found]
 	return Answer{State: Authenticated, PrincipalID: l.PrincipalID, Expires: l.Expires}
+}
+
+// Names reports whether a line of t names the principal id and has not
+// expired at now.
+func (t *TokenFile) Names(id string, now time.Time) bool {
+	for _, l := range t.lines {
+		if l.PrincipalID == id && now.Before(l.Expires) {
+			return true
+		}
+	}
+	return false
+}
+
+// LineOf is the number of the first line of t naming the principal id,
+// counted in the file Parse read with the format line as line 1, and false
+// when no line names it.
+func (t *TokenFile) LineOf(id string) (int, bool) {
+	for i, l := range t.lines {
+		if l.PrincipalID == id {
+			return i + 2, true
+		}
+	}
+	return 0, false
 }
 
 // Status names the kind, the distinct principals of the lines and the

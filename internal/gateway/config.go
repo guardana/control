@@ -29,10 +29,10 @@ const (
 	// authenticated, Admission.Authenticated; a call with none names no
 	// principal.
 	SourceAuthenticated
-	// SourceUnauthenticated is no principal for any call, for a channel that
-	// authenticates nobody and takes the principal from the client's own
-	// claim: an active principal stop reads as unknown for every call, and
-	// every principal pause pauses it.
+	// SourceUnauthenticated is no principal for any call, for an adapter
+	// whose calls carry no caller the plane can name (UnnamedCaller): an
+	// active principal stop reads as unknown for every call, and every
+	// principal pause pauses it.
 	SourceUnauthenticated
 )
 
@@ -79,7 +79,8 @@ type Config struct {
 	// ListenerPrincipal says whether a principal stop and a principal pause
 	// match Listener's principal, the one each call's listener
 	// authenticated, or none. It is SourceAuthenticated exactly when the
-	// adapter authenticates.
+	// adapter authenticates, and SourceUnauthenticated exactly when the
+	// adapter's calls carry no caller the plane can name.
 	ListenerPrincipal PrincipalSource
 	// Sink takes every event of every trail.
 	Sink evidence.Sink
@@ -184,21 +185,24 @@ func checkConfig(cfg Config) (string, Capabilities, error) {
 }
 
 // checkPrincipalSource refuses a source that is unset or unknown, and one
-// the adapter's listener contradicts: only a listener that authenticates
-// marks a call's principal, and over one a configured principal is no
-// caller's, nor is the absence of one.
+// the adapter contradicts: SourceAuthenticated is the source exactly of an
+// adapter that authenticates, SourceUnauthenticated exactly of one whose
+// calls carry no caller the plane can name, and SourceConfigured of one that
+// is neither. An adapter that says both is refused under every source.
 func checkPrincipalSource(s PrincipalSource, caps Capabilities) error {
-	switch s {
-	case SourceConfigured, SourceUnauthenticated:
-		if !caps.Authenticates {
-			return nil
-		}
-	case SourceAuthenticated:
-		if caps.Authenticates {
-			return nil
-		}
+	want := SourceConfigured
+	switch {
+	case caps.Authenticates && caps.UnnamedCaller:
+		want = SourceUnset
+	case caps.Authenticates:
+		want = SourceAuthenticated
+	case caps.UnnamedCaller:
+		want = SourceUnauthenticated
 	}
-	return fmt.Errorf("%w: source %d, and the adapter authenticates: %t", ErrPrincipalSource, s, caps.Authenticates)
+	if s != want || s == SourceUnset {
+		return fmt.Errorf("%w: source %d, and the adapter authenticates: %t, names no caller: %t", ErrPrincipalSource, s, caps.Authenticates, caps.UnnamedCaller)
+	}
+	return nil
 }
 
 // checkStops refuses a stop source a plane could not match a call against:

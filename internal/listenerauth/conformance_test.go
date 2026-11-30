@@ -2,6 +2,7 @@ package listenerauth_test
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"os"
 	"testing"
@@ -45,13 +46,20 @@ func readConformance(t *testing.T) []conformanceCase {
 	return doc.Cases
 }
 
-// conformanceFile is the token file the cases' about member describes.
-func conformanceFile() []byte {
-	return file(
+// conformanceLines are the lines the cases' about member describes: those
+// of a token file, and carol's line of the empty token, which no file may
+// hold and which is given to the authenticator directly.
+func conformanceLines(t *testing.T) []listenerauth.Line {
+	t.Helper()
+	lines, err := listenerauth.Parse(file(
 		line("alice", "alice-first", "2026-07-01T00:00:00Z"),
 		line("alice", "alice-second", "2026-08-01T00:00:00Z"),
 		line("bob", "bob-only", "2026-06-01T12:00:01Z"),
-	)
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(lines, listenerauth.Line{PrincipalID: "carol", Digest: sha256.Sum256(nil), Expires: time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)})
 }
 
 func TestTheTokenFileKindPassesTheConformanceCases(t *testing.T) {
@@ -66,7 +74,11 @@ func TestTheTokenFileKindPassesTheConformanceCases(t *testing.T) {
 			if !ok {
 				t.Fatalf("state %q", c.State)
 			}
-			got := authenticator(t, conformanceFile(), fixed(now)).Authenticate(t.Context(), c.Token)
+			a, err := listenerauth.New(conformanceLines(t), fixed(now))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := a.Authenticate(t.Context(), c.Token)
 			if got.State != want || got.PrincipalID != c.Principal {
 				t.Errorf("%+v, want %s naming %q", got, c.State, c.Principal)
 			}

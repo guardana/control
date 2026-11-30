@@ -93,41 +93,67 @@ func TestAnAuthenticatedPrincipalIsWhatAPrincipalPauseMatches(t *testing.T) {
 	expectExecuted(t, "bob's call on a configured plane", callOf(configured, "bob-2", "bob", "run-b", ""))
 }
 
+// The adapters a principal source is judged over: one that neither
+// authenticates nor says it names no caller, one that authenticates, one
+// whose calls carry no caller the plane can name, and one that says both.
+const (
+	adapterPlain   = "plain"
+	adapterAuthn   = "authenticating"
+	adapterUnnamed = "naming no caller"
+	adapterBoth    = "both"
+)
+
+// withAdapter gives c's adapter the capabilities of kind.
+func withAdapter(c *gateway.Config, kind string) {
+	caps := c.Adapter.Capabilities()
+	caps.Authenticates = kind == adapterAuthn || kind == adapterBoth
+	caps.BindEndUser = caps.Authenticates
+	caps.UnnamedCaller = kind == adapterUnnamed || kind == adapterBoth
+	c.Adapter = fakeAdapter{name: c.Adapter.Name(), caps: caps}
+}
+
 // TestThePrincipalSourceIsRefusedUnlessItIsTheAdapters: the zero source and
 // one this build lacks refuse the pipeline, and so does a source the
-// adapter's listener contradicts; each source over its own adapter builds.
+// adapter contradicts, and every source over an adapter that says it both
+// authenticates and names no caller; each source over its own adapter builds.
 func TestThePrincipalSourceIsRefusedUnlessItIsTheAdapters(t *testing.T) {
 	for name, c := range map[string]struct {
-		source gateway.PrincipalSource
-		authn  bool
-		want   error
+		source  gateway.PrincipalSource
+		adapter string
+		want    error
 	}{
-		"unset":                                 {gateway.SourceUnset, false, gateway.ErrPrincipalSource},
-		"unset over an authenticating listener": {gateway.SourceUnset, true, gateway.ErrPrincipalSource},
-		"a source this build lacks":             {gateway.SourceUnauthenticated + 1, false, gateway.ErrPrincipalSource},
-		"unauthenticated over an authenticating listener": {gateway.SourceUnauthenticated, true, gateway.ErrPrincipalSource},
-		"unauthenticated": {gateway.SourceUnauthenticated, false, nil},
-		"configured over an authenticating listener":              {gateway.SourceConfigured, true, gateway.ErrPrincipalSource},
-		"authenticated over a listener that authenticates nobody": {gateway.SourceAuthenticated, false, gateway.ErrPrincipalSource},
-		"configured":    {gateway.SourceConfigured, false, nil},
-		"authenticated": {gateway.SourceAuthenticated, true, nil},
+		"unset":                                                {gateway.SourceUnset, adapterPlain, gateway.ErrPrincipalSource},
+		"unset over an authenticating listener":                {gateway.SourceUnset, adapterAuthn, gateway.ErrPrincipalSource},
+		"unset over an adapter naming no caller":               {gateway.SourceUnset, adapterUnnamed, gateway.ErrPrincipalSource},
+		"a source this build lacks":                            {gateway.SourceUnauthenticated + 1, adapterPlain, gateway.ErrPrincipalSource},
+		"unauthenticated over an authenticating listener":      {gateway.SourceUnauthenticated, adapterAuthn, gateway.ErrPrincipalSource},
+		"unauthenticated over an adapter that names no caller": {gateway.SourceUnauthenticated, adapterUnnamed, nil},
+		"unauthenticated over a plain adapter":                 {gateway.SourceUnauthenticated, adapterPlain, gateway.ErrPrincipalSource},
+		"configured over an authenticating listener":           {gateway.SourceConfigured, adapterAuthn, gateway.ErrPrincipalSource},
+		"configured over an adapter naming no caller":          {gateway.SourceConfigured, adapterUnnamed, gateway.ErrPrincipalSource},
+		"configured": {gateway.SourceConfigured, adapterPlain, nil},
+		"authenticated over a listener that authenticates nobody": {gateway.SourceAuthenticated, adapterPlain, gateway.ErrPrincipalSource},
+		"authenticated over an adapter naming no caller":          {gateway.SourceAuthenticated, adapterUnnamed, gateway.ErrPrincipalSource},
+		"authenticated":                               {gateway.SourceAuthenticated, adapterAuthn, nil},
+		"configured over an adapter saying both":      {gateway.SourceConfigured, adapterBoth, gateway.ErrPrincipalSource},
+		"authenticated over an adapter saying both":   {gateway.SourceAuthenticated, adapterBoth, gateway.ErrPrincipalSource},
+		"unauthenticated over an adapter saying both": {gateway.SourceUnauthenticated, adapterBoth, gateway.ErrPrincipalSource},
 	} {
 		cfg := validConfig(t)
 		cfg.ListenerPrincipal = c.source
-		if c.authn {
-			caps := cfg.Adapter.Capabilities()
-			caps.Authenticates, caps.BindEndUser = true, true
-			cfg.Adapter = fakeAdapter{name: cfg.Adapter.Name(), caps: caps}
-		}
+		withAdapter(&cfg, c.adapter)
 		if _, err := gateway.New(cfg); !errors.Is(err, c.want) || (c.want == nil) != (err == nil) {
 			t.Errorf("%s: New = %v, want %v", name, err, c.want)
 		}
 	}
 }
 
-// unauthenticated is a plane whose channel authenticates nobody and takes the
-// principal from the client's claim, as the enforcement API does.
-func unauthenticated(c *gateway.Config) { c.ListenerPrincipal = gateway.SourceUnauthenticated }
+// unauthenticated is a plane whose adapter's calls carry no caller the plane
+// can name, as the enforcement API's do.
+func unauthenticated(c *gateway.Config) {
+	withAdapter(c, adapterUnnamed)
+	c.ListenerPrincipal = gateway.SourceUnauthenticated
+}
 
 // TestAChannelThatAuthenticatesNobodyReadsEveryActivePrincipalStopAsUnknown:
 // under SourceUnauthenticated no call carries a principal, so while a

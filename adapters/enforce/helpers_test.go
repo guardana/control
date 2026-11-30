@@ -242,7 +242,7 @@ func newRig(t *testing.T, o options) *rig {
 		t.Fatalf("enforce.New refused a configuration this test builds as valid: %v", err)
 	}
 	pcfg := gateway.Config{
-		ListenerPrincipal: gateway.SourceConfigured,
+		ListenerPrincipal: gateway.SourceUnauthenticated,
 
 		Mode: o.mode, Adapter: a, KernelOptions: core.Options{MaxStale: time.Hour},
 		Policy: fixedPolicy{snapshot(t, o.rules...)}, Pause: gateway.PauseDisabled(), Stops: gateway.StopsDisabled(),

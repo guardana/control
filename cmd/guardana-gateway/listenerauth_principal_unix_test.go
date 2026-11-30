@@ -149,7 +149,7 @@ func TestAPrincipalPauseOfTheConfiguredPrincipalRefusesATokenFileStart(t *testin
 	})
 	t.Run("another principal", func(t *testing.T) {
 		tr := newTree(t)
-		tr.withPauseFile(t, pauseDocument(pauseEntry("p-2", scopeOtherUser)), time.Second)
+		tr.withPauseFile(t, pauseDocument(pauseEntry("p-2", `{"kind":"principal","id":"alice"}`)), time.Second)
 		tr.withTokenFile(t, 0o600)
 		if _, out, _, line := doctorRun(t, tr, "ok      pause"); !strings.Contains(line, "0 covering all of this plane's calls, 1 some, 0 none") {
 			t.Errorf("doctor over a pause of another principal: pause line %q:\n%s", line, out)
@@ -201,7 +201,7 @@ func TestUnderATokenFileAPrincipalPauseCoversOnlyItsPrincipalsCalls(t *testing.T
 
 // TestAStopOfAliceBlocksAlicesCallAndNotBobsThroughTheListener: through the
 // MCP HTTP listener with a token file, a principal stop of alice blocks
-// alice's call SUBJECT_STOPPED before it reaches the upstream, and bob's
+// alice's call AGENT_OR_PRINCIPAL_STOPPED before it reaches the upstream, and bob's
 // call, under a run of his own, runs.
 func TestAStopOfAliceBlocksAlicesCallAndNotBobsThroughTheListener(t *testing.T) {
 	var dir string

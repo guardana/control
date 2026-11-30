@@ -37,8 +37,8 @@ func admitReadOrder(t *testing.T, p *plane, token string) *enforcev1alpha1.Admit
 // enforcement API authenticates no caller, so its call carries no principal
 // for a stop: an active principal stop of the plane's tenant, of another
 // principal or of listener.principal.id, blocks the call INDETERMINATE with
-// STOP_STATE_UNAVAILABLE, and the health answer holds the stop. With no stop
-// the same call runs.
+// STOP_STATE_UNAVAILABLE, the health answer holds the stop and doctor says
+// every call reads it as unknown. With no stop the same call runs.
 func TestAnEnforcementAPICallReadsAnyActivePrincipalStopAsUnknown(t *testing.T) {
 	for _, c := range []struct {
 		name, stopped string
@@ -56,6 +56,13 @@ func TestAnEnforcementAPICallReadsAnyActivePrincipalStopAsUnknown(t *testing.T) 
 			tr := newEnforceTree(t, "30s", "unix://"+exportSocket(t))
 			if c.stopped != "" {
 				writePrincipalStop(t, tr.dir, c.stopped)
+				var stdout, stderr bytes.Buffer
+				_ = doctor(context.Background(), tr.config, &stdout, &stderr)
+				want := "       stop of principal " + c.stopped + ": every call of this plane reads it as unknown and is blocked, " +
+					"since the enforcement API authenticates no caller, so no call carries a principal\n"
+				if !strings.Contains(stdout.String(), want) {
+					t.Errorf("doctor does not say %q:\n%s", want, stdout.String())
+				}
 			}
 			p := servedEnforcer(t, tr)
 			resp := admitReadOrder(t, p, tr.openRun(t))

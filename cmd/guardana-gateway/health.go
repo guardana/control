@@ -300,7 +300,7 @@ func (p *plane) pauseAnswer(snap pause.Snapshot, now time.Time) pauseAnswer {
 		out.UnlistedOnly = append(out.UnlistedOnly, e.id)
 	}
 	out.Coverage = map[string]string{}
-	for id, c := range coverage(entries, p.cfg, stray, p.runsDir, now) {
+	for id, c := range coverage(entries, p.cfg, p.listenerAuth, stray, p.runsDir, now) {
 		out.Coverage[id] = c.share
 		if c.cause != "" {
 			if out.CoverageCauses == nil {

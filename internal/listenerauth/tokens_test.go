@@ -138,6 +138,59 @@ func TestParseRefusesEachMalformedFile(t *testing.T) {
 	}
 }
 
+// TestNamesIsAnUnexpiredLineOfThePrincipal: a principal is named while one
+// of its lines has not expired, through a rotation and up to the instant its
+// last line expires; a principal no line names, in any spelling, is not.
+func TestNamesIsAnUnexpiredLineOfThePrincipal(t *testing.T) {
+	a := authenticator(t, sample(), fixed(noon))
+	bobExpires := time.Date(2026, 6, 1, 12, 0, 1, 0, time.UTC)
+	for _, c := range []struct {
+		id   string
+		at   time.Time
+		want bool
+	}{
+		{"alice", noon, true},
+		{"alice", time.Date(2026, 7, 15, 0, 0, 0, 0, time.UTC), true},
+		{"alice", time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC), false},
+		{"bob", bobExpires.Add(-time.Nanosecond), true},
+		{"bob", bobExpires, false},
+		{"carol", noon, false},
+		{"Alice", noon, false},
+	} {
+		if got := a.Names(c.id, c.at); got != c.want {
+			t.Errorf("Names(%q) at %v = %v, want %v", c.id, c.at, got, c.want)
+		}
+	}
+}
+
+// TestLineOfCountsTheFormatLineAsTheFirst: the first line naming a principal
+// is numbered as the file numbers it; a principal no line names has none.
+func TestLineOfCountsTheFormatLineAsTheFirst(t *testing.T) {
+	a := authenticator(t, sample(), fixed(noon))
+	for id, want := range map[string]int{"alice": 2, "bob": 4} {
+		if got, ok := a.LineOf(id); !ok || got != want {
+			t.Errorf("LineOf(%q) = %d, %v; want %d", id, got, ok, want)
+		}
+	}
+	if got, ok := a.LineOf("carol"); ok {
+		t.Errorf("LineOf(carol) = %d, true", got)
+	}
+}
+
+// TestParseRefusesTheEmptyTokensDigest: a line holding the SHA-256 of the
+// empty token is a format error naming its line; sample, whose lines hold
+// other tokens' digests, is the control.
+func TestParseRefusesTheEmptyTokensDigest(t *testing.T) {
+	raw := file(line("alice", "alice-first", "2026-07-01T00:00:00Z"), line("carol", "", "2026-07-01T00:00:00Z"))
+	_, err := listenerauth.Parse(raw)
+	if want := "line 3: the digest is the SHA-256 of the empty token"; !errors.Is(err, listenerauth.ErrFormat) || err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("a line of the empty token's digest: %v, want ErrFormat saying %q", err, want)
+	}
+	if _, err := listenerauth.Parse(sample()); err != nil {
+		t.Errorf("the control was refused: %v", err)
+	}
+}
+
 // TestADigestGivenTwiceIsRefused: two lines with one digest are refused,
 // whoever they name; one principal on two lines of two digests is the
 // control.

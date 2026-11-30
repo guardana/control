@@ -220,12 +220,33 @@ func TestTheAdapterCooperatesAndPresentsRuns(t *testing.T) {
 	}
 	got := a.Capabilities()
 	if got.Enforcement != gateway.EnforcementCooperative || !got.PresentsRuns || !got.ObserveRequest || !got.ObserveResult ||
-		!got.SeeResourceIDs || got.Authenticates || got.BindEndUser || got.SeeDelegation || len(got.Obligations) != 0 {
+		!got.SeeResourceIDs || !got.UnnamedCaller || got.Authenticates || got.BindEndUser || got.SeeDelegation || len(got.Obligations) != 0 {
 		t.Fatalf("Capabilities = %+v", got)
 	}
 	if a.Name() != "enforce" {
 		t.Fatalf("Name = %q", a.Name())
 	}
+}
+
+// TestAPipelineOverTheAdapterTakesOnlyTheUnauthenticatedPrincipalSource: the
+// enforcement API's calls carry no caller the plane can name, so gateway.New
+// over the adapter refuses the configured and the authenticated principal
+// source and passes the unauthenticated one on to its later checks; the rig's
+// pipeline, built over that source, is the control.
+func TestAPipelineOverTheAdapterTakesOnlyTheUnauthenticatedPrincipalSource(t *testing.T) {
+	a, err := enforce.New(validConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []gateway.PrincipalSource{gateway.SourceConfigured, gateway.SourceAuthenticated} {
+		if _, err := gateway.New(gateway.Config{Mode: modeEnforce, Adapter: a, ListenerPrincipal: s}); !errors.Is(err, gateway.ErrPrincipalSource) {
+			t.Errorf("source %d over the enforcement adapter: %v, want ErrPrincipalSource", s, err)
+		}
+	}
+	if _, err := gateway.New(gateway.Config{Mode: modeEnforce, Adapter: a, ListenerPrincipal: gateway.SourceUnauthenticated}); errors.Is(err, gateway.ErrPrincipalSource) {
+		t.Errorf("the unauthenticated source over the enforcement adapter: %v", err)
+	}
+	_ = newRig(t, defaults())
 }
 
 func TestStartTakesOnePipelineOnce(t *testing.T) {

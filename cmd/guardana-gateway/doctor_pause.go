@@ -67,9 +67,6 @@ func (d *examination) signedPauseVerdict() (string, string, string) {
 	if err != nil {
 		return verdictFail, "pause", fmt.Sprintf("%s cannot be taken under the signed authority: %s; run refuses to start on it", path, oneLine(err.Error()))
 	}
-	if err := listenerPausesLapse(d.cfg, entries); err != nil {
-		return verdictFail, "pause", err.Error() + "; run refuses to start on it"
-	}
 	d.pauseEntries = entries
 	stray := strayEntries(entries, targetsOf(d.cfg, nil, false))
 	shares, unknown := d.printCoverage(entries, stray)

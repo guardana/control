@@ -11,6 +11,7 @@ import (
 
 	"github.com/guardana/control/internal/gateway"
 	"github.com/guardana/control/internal/gatewayconfig"
+	"github.com/guardana/control/internal/listenerauth"
 	"github.com/guardana/control/internal/pause"
 )
 
@@ -109,6 +110,9 @@ type examination struct {
 	// pauseEntries are the entries the pause check read, whose tools the
 	// upstreams check judges against the manifest.
 	pauseEntries []pause.Entry
+	// listenerAuth is the listener authenticator its check read, which the
+	// pause and stop checks judge a principal's calls by.
+	listenerAuth listenerauth.Authenticator
 }
 
 func (d *examination) close() error {

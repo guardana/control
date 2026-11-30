@@ -32,7 +32,8 @@ func authenticates(cfg *gatewayconfig.Config) bool {
 
 // principalSource is where the pipeline takes a call's principal from: the
 // token's on a listener that authenticates, none on the enforcement API,
-// whose client claims its own principal, and the configured one otherwise.
+// whose adapter stamps the configured principal on every call and whose
+// request names none, and the configured one otherwise.
 func principalSource(cfg *gatewayconfig.Config) gateway.PrincipalSource {
 	switch {
 	case authenticates(cfg):
@@ -48,28 +49,47 @@ func principalSource(cfg *gatewayconfig.Config) gateway.PrincipalSource {
 const (
 	reachUnauthenticated = "the enforcement API authenticates no caller, so no call carries a principal"
 	reachConfigured      = "listener.principal.id, which no authenticated call carries"
+	reachUnnamed         = "no unexpired token line names it"
+	reachTokensUnread    = "the token file was not read"
 )
 
+// tokenNames is what the token file authenticator says of the principals its
+// lines name.
+type tokenNames interface {
+	Names(id string, now time.Time) bool
+}
+
 // principalReach is the share of cfg's plane's calls a principal stop or
-// pause of the listener's tenant naming id matches, and why where the
+// pause of the listener's tenant naming id matches at now, and why where the
 // listener does not make every call the configured principal's: on the
 // enforcement API every call, since none carries a principal; under a token
-// file the calls of id, and none when id is the configured principal; and
-// otherwise every call or none, by whether id is the configured principal.
-func principalReach(cfg *gatewayconfig.Config, id string) cover {
+// file the calls of id where an unexpired line of a names it, and none for
+// the configured principal or one no such line names; and otherwise every
+// call or none, by whether id is the configured principal. Under a token
+// file that a does not answer for, it is none and unread.
+func principalReach(cfg *gatewayconfig.Config, a listenerauth.Authenticator, id string, now time.Time) cover {
 	switch {
 	case principalSource(cfg) == gateway.SourceUnauthenticated:
 		return cover{coverAll, reachUnauthenticated}
-	case authenticates(cfg) && id == cfg.Listener.PrincipalID:
+	case !authenticates(cfg):
+		return cover{share: allOrNone(id == cfg.Listener.PrincipalID)}
+	case id == cfg.Listener.PrincipalID:
 		return cover{coverNone, reachConfigured}
-	case authenticates(cfg):
-		return cover{share: coverSome}
 	}
-	return cover{share: allOrNone(id == cfg.Listener.PrincipalID)}
+	names, ok := a.(tokenNames)
+	switch {
+	case !ok:
+		return cover{coverNone, reachTokensUnread}
+	case !names.Names(id, now):
+		return cover{coverNone, reachUnnamed}
+	}
+	return cover{share: coverSome}
 }
 
 // openListenerAuth is the authenticator cfg names: none, or the token file
-// read once, now.
+// read once, now. A token file with a line naming listener.principal.id is
+// refused: the stops and pauses of that principal were written for every call
+// of the plane, and one caller would carry it.
 func openListenerAuth(cfg *gatewayconfig.Config) (listenerauth.Authenticator, error) {
 	if !authenticates(cfg) {
 		return listenerauth.None(), nil
@@ -77,6 +97,10 @@ func openListenerAuth(cfg *gatewayconfig.Config) (listenerauth.Authenticator, er
 	a, err := listenerauth.Load(cfg.Resolve(cfg.Listener.AuthenticatorTokenFile), time.Now)
 	if err != nil {
 		return nil, fmt.Errorf("listener.authenticator.token_file: %w", err)
+	}
+	if at, named := a.LineOf(cfg.Listener.PrincipalID); named {
+		return nil, fmt.Errorf("listener.authenticator.token_file: line %d names principal %s, which is listener.principal.id; give that caller another principal id",
+			at, oneLine(cfg.Listener.PrincipalID))
 	}
 	return a, nil
 }
@@ -205,6 +229,7 @@ func (d *examination) listenerAuthenticator(context.Context) (string, string, st
 	if err != nil {
 		return verdictFail, doctorListenerAuth, err.Error() + "; run refuses to start on it"
 	}
+	d.listenerAuth = a
 	s := a.Status()
 	switch {
 	case s.Kind == listenerauth.KindNone && principalSource(d.cfg) == gateway.SourceUnauthenticated:
