@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"time"
 
+	"github.com/guardana/control/internal/gateway"
 	"github.com/guardana/control/internal/gatewayconfig"
 	"github.com/guardana/control/internal/policystate"
 	"github.com/guardana/control/internal/reaction"
@@ -79,13 +81,14 @@ func (d *examination) reaction(context.Context) (string, string, string) {
 }
 
 // printShortLifetimes prints each rule of route that stops an agent or a
-// principal, and so every run of the plane, for its lifetime, and each rule
-// whose lifetime ends a run's stop before its run can end.
+// principal for its lifetime, with the calls such a stop matches, and each
+// rule whose lifetime ends a run's stop before its run can end.
 func (d *examination) printShortLifetimes(route reaction.Route) {
 	for _, r := range route.Rules() {
 		if r.Scope == reaction.ScopeAgent || r.Scope == reaction.ScopePrincipal {
-			writeLine(d.out, fmt.Sprintf("       rule %s %s of procedure %s %s stops the %s for %s, every run of this plane and calls with no run",
-				oneLine(r.RuleID), oneLine(r.RuleVersion), oneLine(r.ProcedureID), oneLine(r.ProcedureVersion), r.Scope, r.Lifetime))
+			writeLine(d.out, fmt.Sprintf("       rule %s %s of procedure %s %s stops the %s for %s, %s",
+				oneLine(r.RuleID), oneLine(r.RuleVersion), oneLine(r.ProcedureID), oneLine(r.ProcedureVersion), r.Scope, r.Lifetime,
+				ruleReach(d.cfg, r.Scope)))
 			continue
 		}
 		if r.Lifetime != 0 && r.Lifetime < runs.MaxTTL {
@@ -93,6 +96,22 @@ func (d *examination) printShortLifetimes(route reaction.Route) {
 				oneLine(r.RuleID), oneLine(r.RuleVersion), oneLine(r.ProcedureID), oneLine(r.ProcedureVersion), r.Lifetime, runs.MaxTTL))
 		}
 	}
+}
+
+// ruleReach is the calls a stop of scope that a rule writes matches on cfg's
+// plane: under a token file a principal stop names the principal of the run
+// its finding was about, and matches that principal's calls; on the
+// enforcement API it matches every call; otherwise every call is the
+// configured agent's and principal's.
+func ruleReach(cfg *gatewayconfig.Config, scope string) string {
+	switch {
+	case scope != reaction.ScopePrincipal:
+	case authenticates(cfg):
+		return "the calls of the principal its finding's run was for, whom the listener authenticates by token"
+	case principalSource(cfg) == gateway.SourceUnauthenticated:
+		return "every call of this plane, since " + reachUnauthenticated
+	}
+	return "every run of this plane and calls with no run"
 }
 
 // signersText names who signed the route and the list's header, or nothing
@@ -142,12 +161,9 @@ func (d *examination) printStops(entries []reaction.Entry) (checked bool) {
 	}
 	for _, e := range unheld {
 		t := e.Target()
-		why := "the runs directory holds no such run of this plane's project"
-		if t.Scope != reaction.ScopeRun {
-			why = fmt.Sprintf("this plane serves %s %s of tenant %s", t.Scope, oneLine(served(d.cfg, t.Scope)), oneLine(d.cfg.ListenerTenant()))
-		}
-		writeLine(d.out, fmt.Sprintf("       stop of %s %s: %s, so the stop matches no call", t.Scope, oneLine(t.Subject), why))
+		writeLine(d.out, fmt.Sprintf("       stop of %s %s: %s, so the stop matches no call", t.Scope, oneLine(t.Subject), unheldWhy(d.cfg, e)))
 	}
+	d.printPrincipalReach(entries, unheld)
 	if dir != nil {
 		for _, e := range unread {
 			writeLine(d.out, fmt.Sprintf("       stop of run %s: the run's record cannot be read, so whether it is held is unknown", oneLine(e.RunID)))
@@ -155,6 +171,42 @@ func (d *examination) printStops(entries []reaction.Entry) (checked bool) {
 		}
 	}
 	return checked
+}
+
+// unheldWhy is why the unheld stop e matches no call of cfg's plane.
+func unheldWhy(cfg *gatewayconfig.Config, e reaction.Entry) string {
+	t := e.Target()
+	switch {
+	case t.Scope == reaction.ScopeRun:
+		return "the runs directory holds no such run of this plane's project"
+	case t.Scope == reaction.ScopePrincipal && authenticates(cfg) && e.TenantID != cfg.ListenerTenant():
+		return "this plane serves tenant " + oneLine(cfg.ListenerTenant())
+	case t.Scope == reaction.ScopePrincipal && authenticates(cfg):
+		return "it names " + reachConfigured
+	}
+	return fmt.Sprintf("this plane serves %s %s of tenant %s", t.Scope, oneLine(served(cfg, t.Scope)), oneLine(cfg.ListenerTenant()))
+}
+
+// printPrincipalReach prints, for each principal stop of entries not in
+// unheld on a plane whose listener does not make every call the configured
+// principal's, which calls it matches.
+func (d *examination) printPrincipalReach(entries, unheld []reaction.Entry) {
+	for _, e := range entries {
+		t := e.Target()
+		if t.Scope != reaction.ScopePrincipal || slices.ContainsFunc(unheld, func(u reaction.Entry) bool { return u.EntryID == e.EntryID }) {
+			continue
+		}
+		switch r := principalReach(d.cfg, t.Subject); r.share {
+		case coverSome:
+			writeLine(d.out, fmt.Sprintf("       stop of principal %s: matches the calls of principal %s, whom the listener authenticates by token",
+				oneLine(t.Subject), oneLine(t.Subject)))
+		case coverAll:
+			if r.cause != "" {
+				writeLine(d.out, fmt.Sprintf("       stop of principal %s: every call of this plane reads it as unknown and is blocked, since %s",
+					oneLine(t.Subject), r.cause))
+			}
+		}
+	}
 }
 
 // served is the agent or principal the listener serves, by scope.

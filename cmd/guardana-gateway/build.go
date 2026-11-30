@@ -206,7 +206,7 @@ func (p *plane) open(r role, tokenPath string) error {
 	if err := p.openSignedReaders(); err != nil {
 		return err
 	}
-	if err := p.checkListenerStops(time.Now()); err != nil {
+	if err := p.checkListener(time.Now()); err != nil {
 		return err
 	}
 	if err := p.openRunsDir(tokenPath); err != nil {

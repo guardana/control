@@ -77,16 +77,17 @@ func (b bearerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-// servedTokenPlane is the plane over a token file, its listener served, and
-// the count of calls its upstream answered.
-func servedTokenPlane(t *testing.T) (*plane, string, *atomic.Int64) {
+// servedTokenPlane is the plane of a tree setup gave its authenticator and
+// whatever else it needs, its listener served, and the count of calls its
+// upstream answered.
+func servedTokenPlane(t *testing.T, setup func(tree)) (*plane, string, *atomic.Int64) {
 	t.Helper()
 	var reached atomic.Int64
 	up := httptest.NewServer(upstreamOver(true, func(context.Context, *sdk.CallToolRequest) { reached.Add(1) }))
 	t.Cleanup(up.Close)
 	tr := newTree(t)
 	setEnv(t, "upstreams.0.endpoint", up.URL)
-	tr.withTokenFile(t, 0o600)
+	setup(tr)
 	p := tr.plane(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
@@ -108,7 +109,7 @@ func servedTokenPlane(t *testing.T) (*plane, string, *atomic.Int64) {
 // token, reaches it once, and the health answer counts the five refusals and
 // the two principals, naming no token.
 func TestATokenFileListenerRefusesEveryRequestWithoutAValidBearerToken(t *testing.T) {
-	p, url, reached := servedTokenPlane(t)
+	p, url, reached := servedTokenPlane(t, func(tr tree) { tr.withTokenFile(t, 0o600) })
 	for _, c := range []struct {
 		name    string
 		headers []string
@@ -204,24 +205,12 @@ func TestATokenFileOthersMayReadRefusesTheStartAndFailsDoctor(t *testing.T) {
 	}
 }
 
-// withPrincipalStop lays out, in the tree, a v1alpha4 route whose
-// REPEATED_DENIAL stops the principal for an hour, and a stop list holding
-// one active stop of principal, with a runs directory, and sets their keys.
+// withPrincipalStop gives the tree a runs directory and what
+// writePrincipalStop lays out, and sets their keys.
 func (tr tree) withPrincipalStop(t *testing.T, principal string) {
 	t.Helper()
-	lift := base64.StdEncoding.EncodeToString(liftSigningKey().Public().(ed25519.PublicKey))
-	doc := `{"kind":"reaction-route/v1alpha4","route_id":"` + fixtureRouteID + `","serial":1,"tenant_id":"` + runsTenant +
-		`","project_id":"` + runsProject + `","lift_public_key":"` + lift + `","rules":[{"procedure_id":"refund","version":"3",` +
-		`"digest":"` + fixtureProcedure + `","rule_id":"REPEATED_DENIAL","rule_version":"2","scope":"principal","expires_seconds":3600}]}`
-	route := readRouteDocument(t, doc)
-	writeRouteFile(t, tr.dir, route, routeSigningKey(), routeSigningKey().Public().(ed25519.PublicKey))
-	if err := policystate.InitRoute(t.Context(), filepath.Join(tr.dir, "routefloor"), fixtureRouteID); err != nil {
+	if err := os.Mkdir(filepath.Join(tr.dir, "runs"), 0o700); err != nil {
 		t.Fatal(err)
-	}
-	for _, sub := range []string{"stops", "runs"} {
-		if err := os.Mkdir(filepath.Join(tr.dir, sub), 0o700); err != nil {
-			t.Fatal(err)
-		}
 	}
 	admin, err := runs.InitAdmin(t.Context(), filepath.Join(tr.dir, "runs"))
 	if err == nil {
@@ -230,7 +219,28 @@ func (tr tree) withPrincipalStop(t *testing.T, principal string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := stopwrite.Init(t.Context(), filepath.Join(tr.dir, "stops"), route, time.Now()); err != nil {
+	setEnv(t, "runs.dir", "runs")
+	writePrincipalStop(t, tr.dir, principal)
+}
+
+// writePrincipalStop lays out, in dir, a v1alpha4 route whose
+// REPEATED_DENIAL stops the principal for an hour, and a stop list holding
+// one active stop of principal, and sets their keys.
+func writePrincipalStop(t *testing.T, dir, principal string) {
+	t.Helper()
+	lift := base64.StdEncoding.EncodeToString(liftSigningKey().Public().(ed25519.PublicKey))
+	doc := `{"kind":"reaction-route/v1alpha4","route_id":"` + fixtureRouteID + `","serial":1,"tenant_id":"` + runsTenant +
+		`","project_id":"` + runsProject + `","lift_public_key":"` + lift + `","rules":[{"procedure_id":"refund","version":"3",` +
+		`"digest":"` + fixtureProcedure + `","rule_id":"REPEATED_DENIAL","rule_version":"2","scope":"principal","expires_seconds":3600}]}`
+	route := readRouteDocument(t, doc)
+	writeRouteFile(t, dir, route, routeSigningKey(), routeSigningKey().Public().(ed25519.PublicKey))
+	if err := policystate.InitRoute(t.Context(), filepath.Join(dir, "routefloor"), fixtureRouteID); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "stops"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stopwrite.Init(t.Context(), filepath.Join(dir, "stops"), route, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	stopAt := func(now time.Time) (reaction.Stop, error) {
@@ -240,10 +250,10 @@ func (tr tree) withPrincipalStop(t *testing.T, principal string) {
 			ProcedureID: "refund", ProcedureVersion: "3", ProcedureDigest: fixtureProcedure, RuleID: "REPEATED_DENIAL",
 			RuleVersion: "2", CreatedAt: created, ExpiresAt: created.Add(time.Hour)}, nil
 	}
-	if _, _, covered, err := stopwrite.AppendFinding(t.Context(), filepath.Join(tr.dir, "stops"), route, time.Now, stopAt); err != nil || covered {
+	if _, _, covered, err := stopwrite.AppendFinding(t.Context(), filepath.Join(dir, "stops"), route, time.Now, stopAt); err != nil || covered {
 		t.Fatalf("appending the stop of %s: covered %v, %v", principal, covered, err)
 	}
-	for key, value := range map[string]string{"runs.dir": "runs", "reaction.route": "route.json", "reaction.public_key": "route.pub",
+	for key, value := range map[string]string{"reaction.route": "route.json", "reaction.public_key": "route.pub",
 		"reaction.floor_dir": "routefloor", "reaction.stops": "stops", "reaction.poll_interval": "100ms"} {
 		setEnv(t, key, value)
 	}

@@ -51,13 +51,14 @@ func TestAPrincipalStopOfOneAuthenticatedUserLeavesAnotherRunning(t *testing.T) 
 	expectExecuted(t, "a call on a plane configured as carol", callOf(other, "bob-3", "bob", "run-b", ""))
 }
 
-// TestAnUnauthenticatedCallReadsAnActivePrincipalStopAsUnknown: on a plane
-// that authenticates, a call nobody authenticated, as every enforcement API
-// call is, is INDETERMINATE STOP_STATE_UNAVAILABLE while a principal stop
-// is active, though its envelope names the stopped principal or another;
-// with the stop lifted, or with only an agent stop of another agent, it
-// runs.
-func TestAnUnauthenticatedCallReadsAnActivePrincipalStopAsUnknown(t *testing.T) {
+// TestACallTheListenerDidNotAuthenticateReadsAnActivePrincipalStopAsUnknown:
+// on a plane whose adapter authenticates, an admission that names no
+// authenticated principal is INDETERMINATE STOP_STATE_UNAVAILABLE while a
+// principal stop is active, though its envelope names the stopped principal
+// or another; with the stop lifted, or with only an agent stop of another
+// agent, it runs. The token file listener refuses such a request before any
+// call, so this is the pipeline's own floor beneath that refusal.
+func TestACallTheListenerDidNotAuthenticateReadsAnActivePrincipalStopAsUnknown(t *testing.T) {
 	l := newWideList(t, "tenant-1")
 	line := l.stop(reaction.ScopePrincipal, "alice")
 	h := widePlaneOver(t, l, authenticating)
@@ -101,13 +102,15 @@ func TestThePrincipalSourceIsRefusedUnlessItIsTheAdapters(t *testing.T) {
 		authn  bool
 		want   error
 	}{
-		"unset":                                                   {gateway.SourceUnset, false, gateway.ErrPrincipalSource},
-		"unset over an authenticating listener":                   {gateway.SourceUnset, true, gateway.ErrPrincipalSource},
-		"a source this build lacks":                               {gateway.SourceAuthenticated + 1, true, gateway.ErrPrincipalSource},
+		"unset":                                 {gateway.SourceUnset, false, gateway.ErrPrincipalSource},
+		"unset over an authenticating listener": {gateway.SourceUnset, true, gateway.ErrPrincipalSource},
+		"a source this build lacks":             {gateway.SourceUnauthenticated + 1, false, gateway.ErrPrincipalSource},
+		"unauthenticated over an authenticating listener": {gateway.SourceUnauthenticated, true, gateway.ErrPrincipalSource},
+		"unauthenticated": {gateway.SourceUnauthenticated, false, nil},
 		"configured over an authenticating listener":              {gateway.SourceConfigured, true, gateway.ErrPrincipalSource},
 		"authenticated over a listener that authenticates nobody": {gateway.SourceAuthenticated, false, gateway.ErrPrincipalSource},
-		"configured":                                              {gateway.SourceConfigured, false, nil},
-		"authenticated":                                           {gateway.SourceAuthenticated, true, nil},
+		"configured":    {gateway.SourceConfigured, false, nil},
+		"authenticated": {gateway.SourceAuthenticated, true, nil},
 	} {
 		cfg := validConfig(t)
 		cfg.ListenerPrincipal = c.source
@@ -120,4 +123,41 @@ func TestThePrincipalSourceIsRefusedUnlessItIsTheAdapters(t *testing.T) {
 			t.Errorf("%s: New = %v, want %v", name, err, c.want)
 		}
 	}
+}
+
+// unauthenticated is a plane whose channel authenticates nobody and takes the
+// principal from the client's claim, as the enforcement API does.
+func unauthenticated(c *gateway.Config) { c.ListenerPrincipal = gateway.SourceUnauthenticated }
+
+// TestAChannelThatAuthenticatesNobodyReadsEveryActivePrincipalStopAsUnknown:
+// under SourceUnauthenticated no call carries a principal, so while a
+// principal stop of the plane's tenant is active every call is INDETERMINATE
+// STOP_STATE_UNAVAILABLE, whether the stop names the configured principal,
+// the one the envelope names or another, and a principal pause of anyone
+// pauses every call. With no stop and no pause the call runs, and an agent
+// stop of another agent leaves it running. On a configured plane the same
+// stop of another principal leaves the call running.
+func TestAChannelThatAuthenticatesNobodyReadsEveryActivePrincipalStopAsUnknown(t *testing.T) {
+	for _, stopped := range []string{"carol", "alice", "admin-1"} {
+		l := newWideList(t, "tenant-1")
+		l.stop(reaction.ScopePrincipal, stopped)
+		h := widePlaneOver(t, l, unauthenticated, configuredAs("carol"))
+		expectPlaneBlock(t, h, callOf(h, "stop-"+stopped, "alice", "run-a", ""), verdictIndeterminate, codeStopStateUnavailable)
+	}
+	others := newWideList(t, "tenant-1")
+	others.stop(reaction.ScopePrincipal, "admin-1")
+	configured := widePlaneOver(t, others, configuredAs("carol"))
+	expectExecuted(t, "a configured plane's call under another principal's stop", callOf(configured, "configured-1", "alice", "run-a", ""))
+
+	h := widePlaneOver(t, newWideList(t, "tenant-1"), unauthenticated, configuredAs("carol"))
+	expectExecuted(t, "a call under no stop", callOf(h, "no-stop", "alice", "run-a", ""))
+	agents := newWideList(t, "tenant-1")
+	agents.stop(reaction.ScopeAgent, "agent-9")
+	h = widePlaneOver(t, agents, unauthenticated, configuredAs("carol"))
+	expectExecuted(t, "a call under another agent's stop", callOf(h, "agent-stop", "alice", "run-a", ""))
+
+	ph := build(t, modeEnforce, snapshot(t, allowReads), withRuns(newRuns("root-1")), unauthenticated)
+	expectExecuted(t, "a call under no pause", callOf(ph, "clear-1", "alice", "run-a", ""))
+	ph.pause.set(paused(t, `{"kind":"principal","id":"admin-1"}`))
+	expectPlaneBlock(t, ph, callOf(ph, "paused-1", "alice", "run-a", ""), verdictDeny, codePaused)
 }

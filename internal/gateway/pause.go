@@ -167,24 +167,33 @@ func (c *call) stopSubject() reaction.Subject {
 
 // principal is who a principal stop matches the call by: the principal the
 // configuration names, or under SourceAuthenticated the one the listener
-// authenticated for the call. A call nobody authenticated names none, so an
-// active principal stop reads as unknown for it, never as clear.
+// authenticated for the call. A call nobody authenticated, and every call
+// under SourceUnauthenticated, names none, so an active principal stop reads
+// as unknown for it, never as clear.
 func (c *call) principal() string {
-	if c.p.cfg.ListenerPrincipal == SourceAuthenticated {
+	switch c.p.cfg.ListenerPrincipal {
+	case SourceConfigured:
+		return c.p.cfg.Listener.PrincipalID
+	case SourceAuthenticated:
 		return c.in.Authenticated
 	}
-	return c.p.cfg.Listener.PrincipalID
+	return ""
 }
 
 // vouched is the identity the plane vouches for the call: the opened run the
-// listener resolved and the plane held to the envelope's identity, and the
-// principal and agent the adapter set from the listener's configuration, or
-// under SourceAuthenticated the principal the listener authenticated, none
-// for a call nobody authenticated. Neither the run context nor anything else
-// the client sent reaches it.
+// listener resolved and the plane held to the envelope's identity, the agent
+// the adapter set from the listener's configuration, and the principal it
+// set from there, or under SourceAuthenticated the principal the listener
+// authenticated. A call nobody authenticated, and every call under
+// SourceUnauthenticated, vouches for no principal, which every principal
+// pause covers. Neither the run context nor anything else the client sent
+// reaches it.
 func (c *call) vouched() pause.Vouched {
-	who := pause.Vouched{Principal: c.in.Envelope.GetPrincipal().GetId(), Agent: c.in.Envelope.GetAgent().GetId()}
-	if c.p.cfg.ListenerPrincipal == SourceAuthenticated {
+	who := pause.Vouched{Agent: c.in.Envelope.GetAgent().GetId()}
+	switch c.p.cfg.ListenerPrincipal {
+	case SourceConfigured:
+		who.Principal = c.in.Envelope.GetPrincipal().GetId()
+	case SourceAuthenticated:
 		who.Principal = c.in.Authenticated
 	}
 	if run := c.flow.opened; run != nil {

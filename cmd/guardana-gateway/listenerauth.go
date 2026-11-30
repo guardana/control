@@ -13,6 +13,7 @@ import (
 	"github.com/guardana/control/internal/gateway"
 	"github.com/guardana/control/internal/gatewayconfig"
 	"github.com/guardana/control/internal/listenerauth"
+	"github.com/guardana/control/internal/pause"
 	"github.com/guardana/control/internal/reaction"
 )
 
@@ -29,12 +30,42 @@ func authenticates(cfg *gatewayconfig.Config) bool {
 	return cfg.Listener.AuthenticatorKind == string(listenerauth.KindTokenFile)
 }
 
-// principalSource is where the pipeline takes a call's principal from.
+// principalSource is where the pipeline takes a call's principal from: the
+// token's on a listener that authenticates, none on the enforcement API,
+// whose client claims its own principal, and the configured one otherwise.
 func principalSource(cfg *gatewayconfig.Config) gateway.PrincipalSource {
-	if authenticates(cfg) {
+	switch {
+	case authenticates(cfg):
 		return gateway.SourceAuthenticated
+	case cfg.Listener.Kind == gatewayconfig.ListenerEnforceAPI:
+		return gateway.SourceUnauthenticated
 	}
 	return gateway.SourceConfigured
+}
+
+// The reasons a principal stop or pause reaches other calls than the
+// configured principal's rule says.
+const (
+	reachUnauthenticated = "the enforcement API authenticates no caller, so no call carries a principal"
+	reachConfigured      = "listener.principal.id, which no authenticated call carries"
+)
+
+// principalReach is the share of cfg's plane's calls a principal stop or
+// pause of the listener's tenant naming id matches, and why where the
+// listener does not make every call the configured principal's: on the
+// enforcement API every call, since none carries a principal; under a token
+// file the calls of id, and none when id is the configured principal; and
+// otherwise every call or none, by whether id is the configured principal.
+func principalReach(cfg *gatewayconfig.Config, id string) cover {
+	switch {
+	case principalSource(cfg) == gateway.SourceUnauthenticated:
+		return cover{coverAll, reachUnauthenticated}
+	case authenticates(cfg) && id == cfg.Listener.PrincipalID:
+		return cover{coverNone, reachConfigured}
+	case authenticates(cfg):
+		return cover{share: coverSome}
+	}
+	return cover{share: allOrNone(id == cfg.Listener.PrincipalID)}
 }
 
 // openListenerAuth is the authenticator cfg names: none, or the token file
@@ -127,6 +158,45 @@ func (p *plane) checkListenerStops(now time.Time) error {
 	return listenerStopsLapse(p.cfg, p.stops.poller.Current().Entries(), now)
 }
 
+// checkListener refuses a start over a stop or a pause an authenticating
+// listener's calls would let lapse, as checkListenerStops and
+// checkListenerPauses find them.
+func (p *plane) checkListener(now time.Time) error {
+	if err := p.checkListenerStops(now); err != nil {
+		return err
+	}
+	return p.checkListenerPauses()
+}
+
+// listenerPausesLapse refuses, on a plane whose listener authenticates, a
+// pause entry of the principal listener.principal.id names. Written while
+// every call of the plane was that principal's, it would pause no
+// authenticated caller, the unsafe failure of an emergency control; the
+// operator removes it or turns the authenticator off.
+func listenerPausesLapse(cfg *gatewayconfig.Config, entries []pause.Entry) error {
+	if !authenticates(cfg) {
+		return nil
+	}
+	for _, e := range entries {
+		if e.Scope.Kind != pause.ScopePrincipal || e.Scope.ID != cfg.Listener.PrincipalID {
+			continue
+		}
+		return fmt.Errorf("pause.file: pause entry %s names principal %s, listener.principal.id, which an authenticated listener's calls do not carry, "+
+			"so it would pause nobody; remove it with pause remove %s %s, or set listener.authenticator.kind to none",
+			oneLine(e.ID), oneLine(e.Scope.ID), filepath.ToSlash(cfg.Resolve(cfg.Pause.File)), oneLine(e.ID))
+	}
+	return nil
+}
+
+// checkListenerPauses is listenerPausesLapse over the pause file a serving
+// plane opened, as its first read found it.
+func (p *plane) checkListenerPauses() error {
+	if p.poller == nil {
+		return nil
+	}
+	return listenerPausesLapse(p.cfg, p.poller.Current().Entries())
+}
+
 // listenerAuthenticator reports the listener's authenticator: none, or the
 // token file it reads, the principals it names and the requests it refused.
 // A file the plane would refuse fails here. No token or digest is printed.
@@ -136,7 +206,10 @@ func (d *examination) listenerAuthenticator(context.Context) (string, string, st
 		return verdictFail, doctorListenerAuth, err.Error() + "; run refuses to start on it"
 	}
 	s := a.Status()
-	if s.Kind == listenerauth.KindNone {
+	switch {
+	case s.Kind == listenerauth.KindNone && principalSource(d.cfg) == gateway.SourceUnauthenticated:
+		return verdictOK, doctorListenerAuth, "none: the enforcement API authenticates no caller, so a principal stop or pause covers every call"
+	case s.Kind == listenerauth.KindNone:
 		return verdictOK, doctorListenerAuth, fmt.Sprintf("none: every call is listener.principal.id's, %s", oneLine(d.cfg.Listener.PrincipalID))
 	}
 	return verdictOK, doctorListenerAuth, fmt.Sprintf(
@@ -153,7 +226,21 @@ func (p *plane) listenerStatus() listenerauth.Status {
 }
 
 // listenerHealth is the listener authenticator as the health answer gives
-// it: its kind, the principals it names and the requests it refused.
-func listenerHealth(s listenerauth.Status) map[string]any {
-	return map[string]any{"authenticator": string(s.Kind), "principals": s.Principals, "refused": s.Refusals}
+// it: its kind, the principals it names, the requests it refused, and where
+// a principal stop or pause takes a call's principal from.
+func listenerHealth(s listenerauth.Status, source gateway.PrincipalSource) map[string]any {
+	return map[string]any{"authenticator": string(s.Kind), "principals": s.Principals, "refused": s.Refusals,
+		"principal_source": sourceName(source)}
+}
+
+// sourceName is how the health answer names a principal source: configured,
+// authenticated, or none, where no call carries a principal.
+func sourceName(s gateway.PrincipalSource) string {
+	switch s {
+	case gateway.SourceConfigured:
+		return "configured"
+	case gateway.SourceAuthenticated:
+		return "authenticated"
+	}
+	return "none"
 }

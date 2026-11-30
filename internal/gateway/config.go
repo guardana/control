@@ -29,6 +29,11 @@ const (
 	// authenticated, Admission.Authenticated; a call with none names no
 	// principal.
 	SourceAuthenticated
+	// SourceUnauthenticated is no principal for any call, for a channel that
+	// authenticates nobody and takes the principal from the client's own
+	// claim: an active principal stop reads as unknown for every call, and
+	// every principal pause pauses it.
+	SourceUnauthenticated
 )
 
 // Config configures a Pipeline once, at New.
@@ -72,9 +77,9 @@ type Config struct {
 	// run record reaches it, so no client can rename its way past a stop.
 	Listener RunIdentity
 	// ListenerPrincipal says whether a principal stop and a principal pause
-	// match Listener's principal or the one each call's listener
-	// authenticated. It is SourceAuthenticated exactly when the adapter
-	// authenticates.
+	// match Listener's principal, the one each call's listener
+	// authenticated, or none. It is SourceAuthenticated exactly when the
+	// adapter authenticates.
 	ListenerPrincipal PrincipalSource
 	// Sink takes every event of every trail.
 	Sink evidence.Sink
@@ -181,10 +186,17 @@ func checkConfig(cfg Config) (string, Capabilities, error) {
 // checkPrincipalSource refuses a source that is unset or unknown, and one
 // the adapter's listener contradicts: only a listener that authenticates
 // marks a call's principal, and over one a configured principal is no
-// caller's.
+// caller's, nor is the absence of one.
 func checkPrincipalSource(s PrincipalSource, caps Capabilities) error {
-	if (s == SourceConfigured && !caps.Authenticates) || (s == SourceAuthenticated && caps.Authenticates) {
-		return nil
+	switch s {
+	case SourceConfigured, SourceUnauthenticated:
+		if !caps.Authenticates {
+			return nil
+		}
+	case SourceAuthenticated:
+		if caps.Authenticates {
+			return nil
+		}
 	}
 	return fmt.Errorf("%w: source %d, and the adapter authenticates: %t", ErrPrincipalSource, s, caps.Authenticates)
 }

@@ -58,8 +58,9 @@ const (
 	ErrStopsWithoutIdentity Error = "gateway: a stop source is configured and Listener names no tenant, principal or agent"
 	// ErrPrincipalSource is a ListenerPrincipal that is unset, unknown, or
 	// that the adapter contradicts: SourceAuthenticated over a listener that
-	// authenticates nobody, or SourceConfigured over one that authenticates,
-	// whose principal stops would match none of its callers.
+	// authenticates nobody, or SourceConfigured or SourceUnauthenticated over
+	// one that authenticates, whose principal stops would not match its
+	// callers.
 	ErrPrincipalSource Error = "gateway: the listener's principal source is unset or is not the adapter's"
 	// ErrNoSink is a nil evidence sink: a plane with nowhere to write refuses
 	// to start rather than decide unrecorded.
