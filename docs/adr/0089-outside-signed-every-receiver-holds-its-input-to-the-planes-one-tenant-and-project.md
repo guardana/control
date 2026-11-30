@@ -1,6 +1,6 @@
 # ADR-0089: Outside signed, every receiver holds its input to the plane's one tenant and project
 
-Status: proposed
+Status: accepted
 Date: 2026-11-27
 
 Amends [ADR-0082](0082-a-signed-document-names-its-plane-and-a-signed-plane-serves-one-tenant.md)
@@ -11,6 +11,13 @@ Amends [ADR-0083](0083-a-finding-may-stop-an-agent-or-a-principal.md)
 on agent and principal scopes, which it opens outside `signed`.
 Amends [ADR-0019](0019-an-operator-can-pause-calls.md) on the unsigned pause
 file.
+
+Amended in implementation: the compatibility section says a `1.0` list leaves
+stop state unknown. With a `v1alpha4` route and a `1.0` list, the plane
+refuses to start, naming `stops init`, since it never starts on a list whose
+first read it cannot serve. Outside `signed`, a `v1alpha1` route starts the
+plane with every call blocked with `STOP_STATE_UNAVAILABLE`. Under `signed`, a
+`v1alpha1` route file is refused as a wrong kind and the plane does not start.
 
 ## Context
 

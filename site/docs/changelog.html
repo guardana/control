@@ -150,6 +150,51 @@ log again.</li>
 <h3 id="changed">Changed</h3>
 <ul>
 <li>
+<p><strong>Breaking:</strong> Outside <code>signed</code>, <code>reaction-route/v1alpha1</code> routes and <code>1.0</code>
+stop lists are refused, naming <code>route sign</code> and <code>stops init</code>; nothing is
+carried from them. A plane whose route is <code>v1alpha1</code> starts, serves stop
+state <code>unknown</code> (cause <code>another format version</code>) and blocks every call
+<code>STOP_STATE_UNAVAILABLE</code>. A plane over a <code>v1alpha4</code> route whose list is
+still <code>1.0</code> refuses to start, naming <code>stops init</code>. Under <code>state restore</code>
+(directory authority), a backup with a list under a <code>v1alpha1</code> route or
+whose list is <code>1.0</code> is refused before the first write; a backup with no list
+is restored, and the plane then starts with every call blocked if its route
+is <code>v1alpha1</code>. Outside <code>signed</code>, the route is <code>reaction-route/v1alpha4</code>,
+signed by the key at <code>reaction.public_key</code>. Its tenant must match the
+listener's; a route of another project is refused, naming both project ids.
+Under <code>signed</code>, <code>v1alpha3</code> stays and <code>v1alpha4</code> is refused. The <code>4.0</code> list
+keeps the <code>1.0</code> header members and adds <code>project_id</code>, <code>scope</code> and <code>subject</code>
+to <code>stop</code> and <code>covered</code> lines. A <code>lift</code> line names <code>scope</code>, <code>subject</code> and
+<code>through_line</code> (no <code>run_id</code>) and holds a <code>reaction-lift/v1alpha4</code> envelope
+signed by the route's lift key, with no <code>version</code> member in its body. To
+upgrade a 0.19 plane outside <code>signed</code>: stop the plane; write a
+<code>reaction-route/v1alpha4</code> document (add <code>project_id</code>, drop the route-wide
+<code>scope</code>, set <code>serial</code> above the route floor, and give each rule
+<code>&quot;scope&quot;:&quot;run&quot;</code>, or <code>agent</code>/<code>principal</code> with <code>expires_seconds</code> for
+<code>REPEATED_DENIAL</code> <code>2</code>); run
+<code>guardana-control route sign --key &lt;route key&gt; --out &lt;file&gt; &lt;doc&gt;</code>; move the
+old stop list aside and run
+<code>guardana-control stops init --route &lt;file&gt; --public-key &lt;file&gt; &lt;dir&gt;</code>
+without <code>--carry</code>; start the plane and run <code>react</code> again over the findings.
+A stop lifted on the old list returns after <code>react</code> and must be lifted
+again.</p>
+</li>
+<li>
+<p>Outside <code>signed</code>, <code>react</code> writes <code>4.0</code> stop and covered lines naming the
+finding's project, the rule's scope and the run's subject. A <code>4.0</code> list
+accepts an <code>agent</code> or <code>principal</code> stop line only for <code>REPEATED_DENIAL</code> <code>2</code>.
+Until per-caller principals land, an agent or principal stop matches the
+plane's configured listener agent or principal in its project, blocking
+every call until <code>expires_at</code> or a valid lift of that scope and subject
+through its line (a run lift ends no agent stop). <code>stops lift --agent &lt;id&gt;</code>
+and <code>--principal &lt;id&gt;</code> now work with <code>--public-key</code> as well as with
+<code>--roster</code>, outputting <code>lift line &lt;n&gt; &lt;scope&gt; &lt;subject&gt; through line &lt;m&gt;</code>.</p>
+</li>
+<li>
+<p>Outside <code>signed</code>, <code>doctor</code> fails its <code>reaction</code> check over a <code>v1alpha1</code>
+route, saying <code>run starts on it with every call blocked</code>.</p>
+</li>
+<li>
 <p><code>trail segments &lt;dir&gt;</code> adds a third line with
 <code>kind=segments max_line_bytes=786432 segment_bytes=unknown max_bytes=unknown budget_refusals=unknown</code>.
 The byte bounds and budget refusal count are local to <code>collect</code>.</p>
@@ -188,6 +233,60 @@ holds, as an inbox past 4096 names already does. Before, an inbox writer
 could take another operator's rejection name with another approval's body
 or junk, or vary case on a folding volume, and the sticky bit kept the
 operator from removing it, letting another approval run the call.</p>
+</li>
+<li>
+<p><strong>Breaking:</strong> A <code>listener.principal.tenant_id</code> that differs from <code>tenant_id</code>
+is now refused at load under <code>directory</code> and <code>memory</code> too (before: only under
+<code>signed</code>):
+<code>listener.principal.tenant_id: &quot;&lt;x&gt;&quot; is not tenant_id &quot;&lt;y&gt;&quot;; a plane serves one tenant, so leave it unset or set it to tenant_id (ADR-0089)</code>.
+To upgrade: leave it unset or set it to <code>tenant_id</code>.</p>
+</li>
+<li>
+<p><strong>Breaking:</strong> Under <code>directory</code> and <code>memory</code>, an answered approval record
+counts only if it names the hold's tenant, its project and the <code>directory</code>
+authority; under <code>memory</code> the store reports each claim with the held call's
+tenant and project. Any other record, and a <code>2.0</code> record (it names none of
+them), is unreadable: a retry is blocked <code>INDETERMINATE</code>
+<code>EVIDENCE_UNAVAILABLE</code> and the hold stays; at restart the hold closes
+<code>APPROVAL_STATE_UNKNOWN</code>. Each is counted in
+<code>guardana_control_pipeline_answers_refused_total</code> under cause <code>other_hold</code>.
+A hold made before the upgrade is a <code>2.0</code> record, and answering it after the
+upgrade keeps it <code>2.0</code>, so it never releases its call: let it expire within
+<code>approvals.ttl</code>, then have the agent issue the call again, which makes a new
+hold to answer.</p>
+</li>
+<li>
+<p><strong>Breaking:</strong> The unsigned pause file is version <code>5</code> and names <code>tenant</code> and
+<code>project</code>
+(<code>{&quot;schema_version&quot;:&quot;5&quot;,&quot;tenant&quot;:&quot;&lt;t&gt;&quot;,&quot;project&quot;:&quot;&lt;p&gt;&quot;,&quot;entries&quot;:[...]}</code>).
+A plane reads a file of another tenant or project as unknown: every call
+blocked <code>PAUSE_STATE_UNAVAILABLE</code>, <code>/healthz</code> 503 and <code>doctor</code> naming
+<code>another tenant or project</code>. Versions <code>1</code> and <code>2</code> are refused as an unknown
+version, naming the fix. <code>pause init</code> now requires <code>--tenant</code> and
+<code>--project</code>; it creates a version <code>5</code> file or rewrites a version <code>1</code> or <code>2</code>
+file in place as <code>5</code>, keeping its entries. <code>pause add</code>, <code>pause remove</code> and
+the console keep the file's tenant and project and refuse a version <code>1</code> or
+<code>2</code> file. <code>state restore</code> carries a backup's version <code>1</code> or <code>2</code> pause file
+to <code>5</code> for the plane's tenant and project. To upgrade: stop the plane, then
+run <code>guardana-control pause init --tenant &lt;tenant_id&gt; --project &lt;project_id&gt; &lt;pause.file&gt;</code>
+as the file's owner before <code>run</code>; with the old file the plane blocks every
+call.</p>
+</li>
+<li>
+<p><strong>Breaking:</strong> <code>pause list</code> of an unsigned file now prints a first line
+<code>for tenant &lt;t&gt; project &lt;p&gt;; a plane of another tenant or project, or under signed, reads this file as unknown</code>
+before the entries or <code>no entries</code>. Scripts that parse the output must skip
+or handle this line. The console shows the same line for an unsigned file,
+and for a signed one names its plane too; <code>/api/state</code> gains
+<code>pause.tenancy</code>.</p>
+</li>
+<li>
+<p><code>pause init</code> over a file it does not rewrite now names why after
+<code>exists already: &lt;file&gt;: </code>: a version <code>5</code> file, a version <code>1</code> or <code>2</code> file
+the plane would refuse, a signed file, or a mode or owner the plane refuses.
+Under <code>signed</code>, <code>pause add</code> and <code>pause remove</code> with <code>--key</code> on a leftover
+unsigned version <code>1</code> or <code>2</code> file answer
+<code>the pause file is not signed, and the authority is signed</code>.</p>
 </li>
 <li>
 <p>Answers failing authentication, including answers signed by a key a
@@ -261,6 +360,14 @@ It would have caught the 0.19.0 loss.</li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
+<li>
+<p>With <code>pause.file</code> set, a <code>tenant_id</code> or <code>project_id</code> over 256 bytes is
+refused at load under every authority:
+<code>tenant_id: &lt;n&gt; bytes, past the 256 the pause file at pause.file can name</code>
+(same for <code>project_id</code>). Before, such a plane loaded and then failed to
+start reading its pause file outside <code>signed</code>, or blocked every call under
+it.</p>
+</li>
 <li>
 <p>A writer of a directory of segments now holds an exclusive lock on the log
 directory itself, so a second writer (<code>prune</code> beside a running <code>collect</code>)

@@ -36,7 +36,7 @@ version. [status.md](../status.md) is the inventory.
 | Scenario (`kind`) | — | `agent-scenario/v1alpha1` | `experimental` | [scenario-format.md](scenario-format.md#the-document) |
 | Attempt manifest (`kind`) | — | `attempt-manifest/v1alpha1` | `experimental` | [attempt-format.md](attempt-format.md#the-manifest) |
 | Attempt report (`kind`) | `attempt-report/v1alpha1` | — | `experimental` | [attempt-format.md](attempt-format.md#the-report) |
-| Pause file (`schema_version`) | `2`, `4` | `1`, `2`, `3`, `4` | `experimental` | [pausing calls](../concepts/enforcement-modes.md#pausing-calls) |
+| Pause file (`schema_version`) | `4`, `5` | `1`, `2`, `3`, `4`, `5` | `experimental` | [pausing calls](../concepts/enforcement-modes.md#pausing-calls) |
 | Approvals directory (`schema_version`) | `2.1` | `2.x` | `experimental` | [approvals](../concepts/approvals-and-the-held-call.md#what-is-held-and-by-whom) |
 | Hold journal (`schema_version`) | `1.0` | `1.x` | `experimental` | [approvals](../concepts/approvals-and-the-held-call.md#a-hold-the-plane-loses) |
 | Spent ledger (`schema_version`) | `1.0` | `1.x` | `experimental` | [approvals](../concepts/approvals-and-the-held-call.md#an-approval-is-spent-once) |
@@ -56,9 +56,9 @@ version. [status.md](../status.md) is the inventory.
 | Finding records and log (`guardana.control.finding.v1alpha1`) | `0.1`, `0.2` | `0.1`, `0.2` | `experimental` | [supervision.md](supervision.md#the-finding-record-and-its-log) |
 | Findings export (`guardana.control.findings-export`) | `0.1` | — | `experimental` | [supervision.md](supervision.md#findings-export) |
 | Enforcement API (`guardana.control.enforce.v1alpha1`) | `v1alpha1` | `v1alpha1` | `experimental` | [contracts.md](../contracts.md#the-enforcement-api) |
-| Reaction route (`kind`) | — | `reaction-route/v1alpha1`, `reaction-route/v1alpha2`, `reaction-route/v1alpha3` | `experimental` | [contracts.md](../contracts.md#the-route) |
-| Stop list (`version`) | `1.0`, `3.0` | `1.0`, `2.0`, `3.0` | `experimental` | [contracts.md](../contracts.md#the-stop-list) |
-| Lift (`kind`, `version`) | `reaction-lift/v1alpha1`, `1.0`, `reaction-lift/v1alpha3` | `reaction-lift/v1alpha1`, `1.0`, `reaction-lift/v1alpha2`, `reaction-lift/v1alpha3` | `experimental` | [contracts.md](../contracts.md#the-lift) |
+| Reaction route (`kind`) | — | `reaction-route/v1alpha2`, `reaction-route/v1alpha3`, `reaction-route/v1alpha4` | `experimental` | [contracts.md](../contracts.md#the-route) |
+| Stop list (`version`) | `3.0`, `4.0` | `2.0`, `3.0`, `4.0` | `experimental` | [contracts.md](../contracts.md#the-stop-list) |
+| Lift (`kind`) | `reaction-lift/v1alpha3`, `reaction-lift/v1alpha4` | `reaction-lift/v1alpha2`, `reaction-lift/v1alpha3`, `reaction-lift/v1alpha4` | `experimental` | [contracts.md](../contracts.md#the-lift) |
 | Health answer (`schema`) | `3` | — | `experimental` | [run the gateway](../guides/run-the-gateway.md#6-read-the-health) |
 | Policy comparison report (`kind`) | `policy-comparison/v1alpha1` | — | `experimental` | [policy-compare.md](policy-compare.md#the-report) |
 | Policy case labels (`kind`) | — | `policy-case-labels/v1alpha1` | `experimental` | [policy-compare.md](policy-compare.md#the-labels-file) |
@@ -76,25 +76,25 @@ Which version a plane reads depends on its authority. 0.17 refuses each
 format 0.18 writes under `signed`
 ([upgrade a plane](../guides/upgrade-a-plane-from-0-17.md)).
 
-- Pause file: `4`, naming `plane_id`, under `signed`; `2` written and `1` and
-  `2` read elsewhere. A plane refuses `3` and blocks every call, as it does
-  under any unreadable pause file; `pause sign` alone reads `3` and signs its
-  entries again as `4`. 0.17 reads `3` alone under `signed`, so a `4` file
-  blocks its every call.
+- Pause file: `4`, naming `plane_id`, under `signed`; `5`, naming tenant and
+  project, elsewhere. A plane refuses `1`, `2` and `3`, blocking every call;
+  `pause init` and `state restore` carry `1` and `2` to `5`, and `pause sign`
+  alone signs `3` again as `4`. A `4` file blocks every call of 0.17 (`3` alone
+  under `signed`), a `5` file every call of 0.19 (`1` and `2` alone elsewhere).
 - State backup manifest: `0.2` is written, naming `plane_id` under `signed`;
   any `0.x` is read, and a signed restore of a `0.1` manifest, which names no
   plane, says `plane not checked`. 0.17 restores `0.2` only where it names no
   plane, outside `signed`.
 - Route: `reaction-route/v1alpha3`, naming `plane_id`, under `signed`;
-  `v1alpha1` elsewhere. A `v1alpha2` route names no plane: the plane, `react`,
+  `v1alpha4` elsewhere. A `v1alpha2` route names no plane: the plane, `react`,
   `stops lift` and `stops list` refuse it, naming `route sign`, which refuses
   a `v1alpha2` document; `stops init --carry` reads one only as the route the
   list it carries was judged under.
 - Stop list: `3.0` under `signed`, whose header `reaction-list-header/3.0`
-  names `plane_id`; `1.0` elsewhere. A `2.0` list is refused, naming `stops
+  names `plane_id`; `4.0` elsewhere. A `2.0` list is refused, naming `stops
   init --carry`, which alone reads it and carries it into `3.0`.
 - Lift: `reaction-lift/v1alpha3`, naming `plane_id`, scope and subject, under
-  `signed`; `reaction-lift/v1alpha1` elsewhere. A `v1alpha2` lift is read only
+  `signed`; `reaction-lift/v1alpha4` elsewhere. A `v1alpha2` lift is read only
   by a carry.
 - Health answer: schema `3` under every authority. Under `stops`,
   `health.socket` names `unheld_entries` and `unread_entries` where 0.17's

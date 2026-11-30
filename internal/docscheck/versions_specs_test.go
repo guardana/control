@@ -149,12 +149,16 @@ func versionSpecs() map[string]versionSpec {
 		"Pause file": {
 			cites: []versionCite{
 				{"internal/pause/document.go#SchemaVersion", writes | reads},
+				{"internal/pause/document.go#carryVersion", reads},
 				{"internal/pause/document.go#subsetVersion", reads},
 				{"internal/pause/signed.go#SignedVersion", writes | reads},
 				{"internal/pause/signed.go#upgradeVersion", reads},
 			},
 			refuses: func(v string) (bool, error) {
-				if _, err := pause.Parse([]byte(`{"schema_version":` + strconv.Quote(v) + `,"entries":[]}`)); !errors.Is(err, pause.ErrVersion) {
+				if _, err := pause.Parse([]byte(`{"schema_version":` + strconv.Quote(v) + `,"tenant":"t","project":"p","entries":[]}`)); !errors.Is(err, pause.ErrVersion) {
+					return false, nil
+				}
+				if _, _, err := pause.ReadUnsignedV2([]byte(`{"schema_version":` + strconv.Quote(v) + `,"entries":[]}`)); !errors.Is(err, pause.ErrVersion) {
 					return false, nil
 				}
 				body := `{"alg":"ed25519","entries":[],"keyId":"k","project":"p","schema_version":` + strconv.Quote(v) + `,"serial":1,"tenant":"t"}`
@@ -314,7 +318,7 @@ func versionSpecs() map[string]versionSpec {
 			},
 			refuses: func(v string) (bool, error) {
 				_, err := reaction.ParseRoute([]byte(`{"kind":` + strconv.Quote(v) + `}`))
-				return errors.Is(err, reaction.ErrRouteKind), nil
+				return errors.Is(err, reaction.ErrRouteKind) || errors.Is(err, reaction.ErrRouteRetired), nil
 			},
 		},
 		"Stop list": {
@@ -325,13 +329,12 @@ func versionSpecs() map[string]versionSpec {
 			},
 			refuses: func(v string) (bool, error) {
 				_, err := reaction.ParseLine([]byte(`{"kind":"header","version":` + strconv.Quote(v) + `}`))
-				return errors.Is(err, reaction.ErrLineVersion), nil
+				return errors.Is(err, reaction.ErrLineVersion) || errors.Is(err, reaction.ErrListRetired), nil
 			},
 		},
 		"Lift": {
 			cites: []versionCite{
 				{"internal/reaction/lift.go#LiftKind", writes | reads},
-				{"internal/reaction/lift.go#LiftVersion", writes | reads},
 				{"internal/reaction/lift2.go#SignedLiftKind", reads},
 				{"internal/reaction/lift3.go#SignedLiftKindV3", writes | reads},
 			},

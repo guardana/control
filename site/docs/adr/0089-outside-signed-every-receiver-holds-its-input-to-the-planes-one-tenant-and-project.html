@@ -4,7 +4,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>ADR-0089: Outside signed, every receiver holds its input to the plane&#39;s one tenant and project · Guardana Control</title>
-<meta name="description" content="Decision record, proposed."/>
+<meta name="description" content="Decision record, accepted."/>
 <link rel="canonical" href="https://control.guardana.dev/docs/adr/0089-outside-signed-every-receiver-holds-its-input-to-the-planes-one-tenant-and-project"/>
 <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)"/>
 <meta name="theme-color" content="#0A0A0A" media="(prefers-color-scheme: dark)"/>
@@ -131,7 +131,7 @@
 </details>
 <main id="main" class="prose">
 <h1 id="adr-0089-outside-signed-every-receiver-holds-its-input-to-the-planes-one-tenant-and-project">ADR-0089: Outside signed, every receiver holds its input to the plane's one tenant and project</h1>
-<p>Status: proposed
+<p>Status: accepted
 Date: 2026-11-27</p>
 <p>Amends <a href="/docs/adr/0082-a-signed-document-names-its-plane-and-a-signed-plane-serves-one-tenant">ADR-0082</a>
 on &quot;directory and memory are unchanged&quot;.
@@ -141,6 +141,12 @@ Amends <a href="/docs/adr/0083-a-finding-may-stop-an-agent-or-a-principal">ADR-0
 on agent and principal scopes, which it opens outside <code>signed</code>.
 Amends <a href="/docs/adr/0019-an-operator-can-pause-calls">ADR-0019</a> on the unsigned pause
 file.</p>
+<p>Amended in implementation: the compatibility section says a <code>1.0</code> list leaves
+stop state unknown. With a <code>v1alpha4</code> route and a <code>1.0</code> list, the plane
+refuses to start, naming <code>stops init</code>, since it never starts on a list whose
+first read it cannot serve. Outside <code>signed</code>, a <code>v1alpha1</code> route starts the
+plane with every call blocked with <code>STOP_STATE_UNAVAILABLE</code>. Under <code>signed</code>, a
+<code>v1alpha1</code> route file is refused as a wrong kind and the plane does not start.</p>
 <h2 id="context">Context</h2>
 <p>Under <code>approvals.authority: signed</code> each file or answer a plane accepts is
 held to the plane's tenant and project (contracts.md &quot;Signed files and their
