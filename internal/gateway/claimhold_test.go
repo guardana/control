@@ -60,6 +60,17 @@ func TestAClaimOfAnotherHoldIsUnreadable(t *testing.T) {
 			r.expectReconciled("APPROVAL_STATE_UNKNOWN")
 		})
 	}
+	t.Run("the hold's own, after a restart", func(t *testing.T) {
+		r := newAuthorityRig(t, gateway.AuthorityDirectory, "alice")
+		r.arrange("alice")
+		r.expectReconciled("APPROVAL_NOT_RESUMED")
+	})
+}
+
+// TestAnotherHoldsClaimIsCountedWhateverStandsBesideIt: a claim of another
+// hold leaves the retry INDETERMINATE and is counted once, beside the hold's
+// own claim, two of them, or one in no state it names, in either order.
+func TestAnotherHoldsClaimIsCountedWhateverStandsBesideIt(t *testing.T) {
 	for name, kinds := range map[string][]string{
 		"the hold's own, then another hold's":           {"own", "other"},
 		"another hold's, then the hold's own":           {"other", "own"},
@@ -91,11 +102,6 @@ func TestAClaimOfAnotherHoldIsUnreadable(t *testing.T) {
 			}
 		})
 	}
-	t.Run("the hold's own, after a restart", func(t *testing.T) {
-		r := newAuthorityRig(t, gateway.AuthorityDirectory, "alice")
-		r.arrange("alice")
-		r.expectReconciled("APPROVAL_NOT_RESUMED")
-	})
 }
 
 // TestAMemoryClaimOfAnotherHoldIsUnreadable: under memory the store hands

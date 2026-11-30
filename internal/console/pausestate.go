@@ -59,7 +59,7 @@ func pauseState(file string) *pauseReply {
 		out.Tenancy = "For plane " + keytext.Printable(h.PlaneID) + " tenant " + keytext.Printable(h.Tenant) + " project " +
 			keytext.Printable(h.Project) + "; another plane, or a plane of another tenant or project, reads this file as unknown."
 	} else {
-		out.Tenancy = "For tenant " + keytext.Printable(doc.Tenancy.Tenant) + " project " + keytext.Printable(doc.Tenancy.Project) +
+		out.Tenancy = "For tenant " + keytext.Printable(doc.Tenant) + " project " + keytext.Printable(doc.Project) +
 			"; a plane of another tenant or project, or under signed, reads this file as unknown."
 	}
 	out.State, out.Status = "clear", "Clear: this file pauses nothing."
