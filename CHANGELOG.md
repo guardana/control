@@ -57,12 +57,16 @@ verify one.
   expired and those from another log as from another file (exit `2`). Restart
   without `--after` on cursor expiry. Every reader treats a directory as damaged
   and exits `2` if `observations.jsonl` or `findings.jsonl` sits beside
-  `live.jsonl` or a `segment-*.jsonl` that no `segments.json` names, and
-  `observe export <file>` of any name exits `2` without writing when its
-  directory holds a manifest, naming the log's directory to export instead, or a
-  segment no manifest names (damage); a file alone in its directory is exported.
-  `observe export <dir>` refuses a directory holding only `observations.jsonl`,
-  or holding it beside a log of segments (damage, exit `2`). For either kind of log,
+  `live.jsonl` or a `segment-*.jsonl` that no `segments.json` names. `observe
+  export` judges a log's directory both as the path is written and as its links
+  resolve, which differ when a link comes before `..`; either one holding
+  segments no manifest names, or both forms, is damage (exit `2`). `observe
+  export <file>` exits `2` without writing when either directory holds a
+  manifest, naming the log's directory to export instead, or when the path no
+  longer names the file it opened; a file alone in its directory is exported,
+  also through a link. `observe export <dir>` exits `2` for a directory holding
+  only `observations.jsonl`, naming the file to export by its path, and for one
+  holding neither form. For either kind of log,
   `guardana-gateway trail <dir>` reports that the log holds another kind of
   record and exits `1`, `guardana-gateway trail export <dir>` reports the same
   error and exits `2` without writing export output, and `guardana-gateway trail
@@ -102,9 +106,10 @@ verify one.
   For segments, trailer `identity` is `log_id`. A `0.1` single-file cursor
   still resumes its file. `notify` binds state to a segmented log's `log_id`
   immediately, even if the log has no records. For a single file, it binds
-  state to the first line. It refuses state from `findings.jsonl` used
-  with the new log, and a state whose `log-read-through` mark is above `0` used
-  with a single-file log, as another log's (exit `2`, nothing delivered). `notify --init` refuses existing state (exit
+  state to the first line. It refuses as another log's (exit `2`, nothing
+  delivered) state from `findings.jsonl` used with the new log, a state whose
+  `log-read-through` mark is above `0` used with a single-file log, and a state
+  bound to a log used with a single-file log that holds no line. `notify --init` refuses existing state (exit
   `2`). Finish exporting the old file before switching to a new or absent
   directory per project. Use a new, empty `--state` directory and run `notify
   --init` for the new log. If `log-read-through` names a segment past the log's
