@@ -50,9 +50,9 @@ func (c *Committed) keep(write []*findingv1alpha1.Record, lines [][]byte) {
 // log as ReadFileTail reads it, or a log of segments as ReadLog does. A
 // directory holding both, or a segment and no manifest, beside the single
 // file or not, is ErrDamaged, and one holding neither is ErrNoLog, which
-// matches fs.ErrNotExist too. dir is judged and read cleaned as text.
+// matches fs.ErrNotExist too. dir is judged and read as readDir names it.
 func ReadDir(dir string) (Committed, error) {
-	dir, err := cleanDir(dir)
+	dir, err := readDir(dir)
 	if err != nil {
 		return Committed{}, err
 	}
@@ -77,20 +77,22 @@ func ReadDir(dir string) (Committed, error) {
 	return Committed{}, noLog(dir)
 }
 
-// cleanDir is dir cleaned as text, the one directory a reader judges and
-// reads, as a writer given dir names it: by the path as spelled, the kernel
-// follows a link before a ".." to another directory than the text names. A
-// dir that does not exist holds no log.
-func cleanDir(dir string) (string, error) {
-	cleaned := filepath.Clean(dir)
-	_, err := os.Stat(cleaned)
+// readDir is dir as segmentlog.DirOf names it, the one directory a reader
+// judges, reads and reports, as a writer given dir names it. A dir that does
+// not exist holds no log, and an empty one names none, as to a writer.
+func readDir(dir string) (string, error) {
+	named, err := segmentlog.DirOf(dir)
+	if err != nil {
+		return "", err
+	}
+	_, err = os.Stat(named)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return "", fmt.Errorf("%w: %s: %w", ErrNoLog, strconv.Quote(dir), fs.ErrNotExist)
+		return "", fmt.Errorf("%w: %s: %w", ErrNoLog, strconv.Quote(named), fs.ErrNotExist)
 	case err != nil:
 		return "", err
 	}
-	return cleaned, nil
+	return named, nil
 }
 
 // noLog refuses dir, which holds neither the single-file log nor a
@@ -138,16 +140,16 @@ func present(path string) (bool, error) {
 // it are ErrDamaged. What follows the last report, all of it in the live
 // segment, is a write still open, left out and counted in Tail; the segments
 // gone are counted as Pruned. dir is read, and asked whether a writer holds
-// its live segment, cleaned as text.
+// its live segment, as readDir names it.
 func ReadLog(dir string) (Committed, error) {
-	dir, err := cleanDir(dir)
+	dir, err := readDir(dir)
 	if err != nil {
 		return Committed{}, err
 	}
 	return readSegments(dir)
 }
 
-// readSegments is ReadLog of dir, cleaned.
+// readSegments is ReadLog of dir, named as readDir names it.
 func readSegments(dir string) (Committed, error) {
 	for range moveRetries {
 		c, err := readLog(dir)

@@ -9,7 +9,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -60,9 +59,13 @@ func segmentFile(seq int) string {
 // HoldsSegment reports whether dir holds a file named as the live segment or
 // a sealed one is, whatever else it holds, so a reader that finds no
 // manifest there tells a log that lost it from a directory with no log. A
-// directory that does not exist holds none.
+// directory that does not exist holds none. dir is read as DirOf names it.
 func HoldsSegment(dir string) (bool, error) {
-	d, err := os.Open(filepath.Clean(dir))
+	dir, err := DirOf(dir)
+	if err != nil {
+		return false, err
+	}
+	d, err := os.Open(dir) //nolint:gosec // G304: the directory is the operator's to name, and only its names are read
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return false, nil

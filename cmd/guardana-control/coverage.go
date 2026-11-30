@@ -8,7 +8,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +21,7 @@ import (
 	"github.com/guardana/control/internal/ingest"
 	"github.com/guardana/control/internal/observe"
 	"github.com/guardana/control/internal/observelog"
+	"github.com/guardana/control/internal/segmentlog"
 )
 
 const (
@@ -154,7 +154,7 @@ func readCoverageInput(a *coverageArgs) (coverage.Input, error) {
 	}
 	var given []givenLog
 	for i := range a.sources {
-		src, present, err := readSource(a.sources[i], a.logs[i])
+		l, present, err := readSource(a.sources[i], a.logs[i])
 		if err != nil {
 			return in, err
 		}
@@ -162,17 +162,14 @@ func readCoverageInput(a *coverageArgs) (coverage.Input, error) {
 			in.AbsentDescriptors = append(in.AbsentDescriptors, a.sources[i])
 			continue
 		}
-		dir, err := os.Stat(a.logs[i])
-		if err != nil {
-			return in, refusedInput("log", a.logs[i], err)
-		}
-		in.Sources = append(in.Sources, src)
-		given = append(given, givenLog{descriptor: a.sources[i], dir: dir, source: src})
+		in.Sources = append(in.Sources, l.source)
+		given = append(given, l)
 	}
 	return in, egressClaimed(given)
 }
 
-// givenLog is a present --source and the --log directory read with it.
+// givenLog is a present --source and the --log directory read with it, as
+// segmentlog.DirOf names it.
 type givenLog struct {
 	descriptor string
 	dir        fs.FileInfo
@@ -276,36 +273,45 @@ func readPlane(path string) (coverage.Plane, error) {
 }
 
 // readSource reads one source's descriptor as observe import does, and its
-// log. A descriptor that does not exist is a removed source: it is not
+// log, the directory segmentlog.DirOf names by log, which every check of it
+// judges. A descriptor that does not exist is a removed source: it is not
 // passed, so the paths naming it are not covered by it, unless its log holds
 // records of a kind no path names, an egress source's, whose hosts the map
 // could then never show. A log directory that holds no log yet gives no
 // records, which is never heard.
-func readSource(descriptor, logDir string) (coverage.Source, bool, error) {
+func readSource(descriptor, log string) (givenLog, bool, error) {
+	logDir, err := segmentlog.DirOf(log)
+	if err != nil {
+		return givenLog{}, false, refusedInput("log", log, err)
+	}
 	raw, err := ondisk.ReadOwned(descriptor, maxDescriptorBytes, descriptorForbidden, os.Geteuid())
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return coverage.Source{}, false, absentSource(descriptor, logDir)
+		return givenLog{}, false, absentSource(descriptor, logDir)
 	case err != nil:
-		return coverage.Source{}, false, refusedInput("source", descriptor, err)
+		return givenLog{}, false, refusedInput("source", descriptor, err)
 	}
 	desc, err := ingest.ReadDescriptor(raw)
 	if err != nil {
-		return coverage.Source{}, false, refusedInput("source", descriptor, err)
+		return givenLog{}, false, refusedInput("source", descriptor, err)
 	}
-	log, err := readSourceLog(logDir)
+	read, err := readSourceLog(logDir)
 	if err != nil {
-		return coverage.Source{}, false, err
+		return givenLog{}, false, err
 	}
-	return coverage.Source{Descriptor: desc, Records: log.Records, Unclosed: log.Unclosed, Pruned: log.Pruned}, true, nil
+	dir, err := os.Stat(logDir)
+	if err != nil {
+		return givenLog{}, false, refusedInput("log", logDir, err)
+	}
+	src := coverage.Source{Descriptor: desc, Records: read.Records, Unclosed: read.Unclosed, Pruned: read.Pruned}
+	return givenLog{descriptor: descriptor, dir: dir, source: src}, true, nil
 }
 
-// readSourceLog reads the observation log in logDir, of either form, the
-// directory its text names cleaned, as the reader reads it. A log some of
-// whose segments were pruned is read for what is left and counted in Pruned,
-// which the map names not whole.
+// readSourceLog reads the observation log in logDir, of either form, as the
+// reader reads it. A log some of whose segments were pruned is read for what
+// is left and counted in Pruned, which the map names not whole.
 func readSourceLog(logDir string) (observelog.Committed, error) {
-	if err := ondisk.CheckDir(filepath.Clean(logDir), 0); err != nil {
+	if err := ondisk.CheckDir(logDir, 0); err != nil {
 		return observelog.Committed{}, refusedInput("log", logDir, err)
 	}
 	log, err := observelog.ReadDir(logDir)

@@ -23,6 +23,10 @@ type Pruned struct {
 // nothing and reads no line but to check each sealed segment against the
 // manifest, under the line bound maxLine.
 func Prune(dir string, through, maxLine int, now func() time.Time) (Pruned, error) {
+	dir, err := DirOf(dir)
+	if err != nil {
+		return Pruned{}, err
+	}
 	v, err := Inspect(recordlog.Config{Kind: recordlog.KindSegments, Location: dir, AnyKind: true,
 		Bounds: recordlog.Bounds{MaxLineBytes: maxLine}})
 	if err != nil {

@@ -100,9 +100,9 @@ func exportFormat() lineexport.Format {
 
 // ExportPath exports the observation log at path: a log of segments, one
 // segment at a time, as ExportLog does when path is a directory, and the
-// single-file log as ExportFile does otherwise. path is a directory when its
-// text, cleaned, names one or the kernel reaches one by it, and that
-// directory is the one its text names, judged and read once. A directory
+// single-file log as ExportFile does otherwise. path is a directory when
+// segmentlog.DirOf names one by it or the kernel reaches one by it, and that
+// directory is the one DirOf names, judged and read once. A directory
 // holding both forms, or a segment no manifest names, is ErrDamaged. A
 // directory named holding the single file alone is ErrSingleFileDir, and one
 // holding neither form ErrNoLog. A file is judged once opened, held to the
@@ -115,7 +115,7 @@ func ExportPath(path string, q Query, w io.Writer) (lineexport.Trailer, error) {
 	case err != nil:
 		return lineexport.Trailer{}, err
 	case isDir:
-		dir, err := cleanDir(path)
+		dir, err := readDir(path)
 		if err != nil {
 			return lineexport.Trailer{}, err
 		}
@@ -135,10 +135,15 @@ func ExportPath(path string, q Query, w io.Writer) (lineexport.Trailer, error) {
 	return exportLog(path, f, opened.Size(), func() (bool, error) { return heldByWriter(f) }, q, w)
 }
 
-// namesDir reports whether path is exported as a directory: when its text,
-// cleaned, names one, or the kernel reaches one by the path as spelled.
+// namesDir reports whether path is exported as a directory: when
+// segmentlog.DirOf names one by it, or the kernel reaches one by the path as
+// spelled. An empty path names none.
 func namesDir(path string) (bool, error) {
-	if info, err := os.Stat(filepath.Clean(path)); err == nil && info.IsDir() {
+	dir, err := segmentlog.DirOf(path)
+	if err != nil {
+		return false, err
+	}
+	if info, err := os.Stat(dir); err == nil && info.IsDir() {
 		return true, nil
 	}
 	info, err := os.Stat(path)
@@ -202,8 +207,8 @@ func judgeFileDir(path, dir string) error {
 
 // ExportLog exports one segment of the log of segments in dir as Export
 // does, holding no lock: with no cursor the first segment not pruned, else
-// the one the cursor names. dir is read cleaned as text, and the header
-// names a segment's file there. A segment is exported to its last import
+// the one the cursor names. dir is read as readDir names it, absolute, and
+// the header names a segment's file there. A segment is exported to its last import
 // report, as ReadLog reads it. A cursor is keyed by the log's id, so one of
 // another log is ErrCursorOtherFile, and one of a pruned segment is
 // ErrCursorExpired. The header's pruned_before counts the segments before
@@ -211,14 +216,14 @@ func judgeFileDir(path, dir string) error {
 // than the log is bound to stops the export before it, as ErrDamaged, with
 // no trailer.
 func ExportLog(dir string, q Query, w io.Writer) (lineexport.Trailer, error) {
-	dir, err := cleanDir(dir)
+	dir, err := readDir(dir)
 	if err != nil {
 		return lineexport.Trailer{}, err
 	}
 	return exportSegments(dir, q, w)
 }
 
-// exportSegments is ExportLog of dir, cleaned.
+// exportSegments is ExportLog of dir, named as readDir names it.
 func exportSegments(dir string, q Query, w io.Writer) (lineexport.Trailer, error) {
 	if err := q.check(); err != nil {
 		return lineexport.Trailer{}, err

@@ -97,8 +97,13 @@ func declarePrune(flags *flag.FlagSet) commandFunc {
 // before its file is unlinked. A trail is held as a collector holds it, every
 // line read; a log a log id names, an observation or a findings log, as its
 // writer holds it, each sealed segment checked against its manifest. A writer
-// holding the log is refused, so it is stopped first.
+// holding the log is refused, so it is stopped first. dir is inspected,
+// held and named as segmentlog.DirOf names it.
 func prune(dir string, through int, stdout, stderr io.Writer) int {
+	dir, err := segmentlog.DirOf(dir)
+	if err != nil {
+		return fail(stderr, "prune", err)
+	}
 	v, err := inspectAny(dir)
 	if err != nil {
 		return fail(stderr, "prune", err)

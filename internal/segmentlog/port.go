@@ -101,8 +101,8 @@ func checkKind(k recordlog.Kind) error {
 	return nil
 }
 
-// checkShared refuses what neither a writer nor a reader opens with, and
-// resolves a MaxSegments of zero to this kind's own.
+// checkShared refuses what neither a writer nor a reader opens with, names
+// Dir as DirOf does, and resolves a MaxSegments of zero to this kind's own.
 func (s *settings) checkShared() error {
 	if err := checkKind(s.Kind); err != nil {
 		return err
@@ -110,9 +110,12 @@ func (s *settings) checkShared() error {
 	if err := s.checkNames(); err != nil {
 		return err
 	}
+	dir, err := DirOf(s.Dir)
+	if err != nil {
+		return err
+	}
+	s.Dir = dir
 	switch {
-	case s.Dir == "":
-		return fmt.Errorf("%w: no directory", ErrConfig)
 	case s.MaxLineBytes < 1:
 		return fmt.Errorf("%w: line bound %d", ErrConfig, s.MaxLineBytes)
 	case s.MaxSegments < 0 || s.MaxSegments > MaxSegments:

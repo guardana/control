@@ -6,7 +6,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 
 	"github.com/guardana/control/internal/recordlog"
@@ -277,11 +276,10 @@ func (v *view) Open(s Segment) (recordlog.Content, error) {
 	return content{SectionReader: io.NewSectionReader(f, 0, size), f: f}, nil
 }
 
-// openLogDir opens the directory dir names cleaned as text, as openDir names
-// it for a writer: by the path as spelled, the kernel follows a link before a
-// ".." to another directory than the text names.
+// openLogDir opens the directory dir, named as DirOf names it, as openDir
+// opens it for a writer.
 func openLogDir(dir string) (*os.Root, error) {
-	return os.OpenRoot(filepath.Clean(dir) + string(os.PathSeparator) + ".")
+	return os.OpenRoot(dir + string(os.PathSeparator) + ".")
 }
 
 // openInspected opens the directory at the path, refusing as moved one that

@@ -146,10 +146,10 @@ func exportFormat() lineexport.Format {
 // as ExportFile does. A directory holding both, or a segment and no
 // manifest, beside the single file or not, is ErrDamaged, and one holding
 // neither is ErrNoLog, which matches fs.ErrNotExist too. Nothing is written
-// before any of these refusals. dir is judged and read cleaned as text,
+// before any of these refusals. dir is judged and read as readDir names it,
 // once.
 func ExportDir(dir string, q ExportQuery, w io.Writer) (lineexport.Trailer, error) {
-	dir, err := cleanDir(dir)
+	dir, err := readDir(dir)
 	if err != nil {
 		return lineexport.Trailer{}, err
 	}
@@ -182,17 +182,17 @@ func ExportDir(dir string, q ExportQuery, w io.Writer) (lineexport.Trailer, erro
 // ErrCursorExpired; the trailer's identity is "log_id". The header's
 // pruned_before counts the segments before the one exported that are gone.
 // A record of another tenant or project than the log is bound to stops the
-// export before it, as ErrDamaged, with no trailer. dir is read cleaned as
-// text, and the header names a segment's file there.
+// export before it, as ErrDamaged, with no trailer. dir is read as readDir
+// names it, absolute, and the header names a segment's file there.
 func ExportLog(dir string, q ExportQuery, w io.Writer) (lineexport.Trailer, error) {
-	dir, err := cleanDir(dir)
+	dir, err := readDir(dir)
 	if err != nil {
 		return lineexport.Trailer{}, err
 	}
 	return exportSegments(dir, q, w)
 }
 
-// exportSegments is ExportLog of dir, cleaned.
+// exportSegments is ExportLog of dir, named as readDir names it.
 func exportSegments(dir string, q ExportQuery, w io.Writer) (lineexport.Trailer, error) {
 	if err := q.check(); err != nil {
 		return lineexport.Trailer{}, err
