@@ -91,14 +91,19 @@ func TestAReadPastALinkJudgesTheDirectoryItReads(t *testing.T) {
 	}
 }
 
-// TestAReadPastALinkCountsThePartialLine: ReadDir of <base>/b/link/../log
-// reads a/log, whose partial line leaves its last write unclosed.
+// TestAReadPastALinkCountsThePartialLine: ReadDir and ReadLog of
+// <base>/b/link/../log read a/log, whose partial line leaves its last write
+// unclosed; ReadLog takes every answer from the log it opened, never from a
+// path.
 func TestAReadPastALinkCountsThePartialLine(t *testing.T) {
 	base := plantedPastLink(t)
-	for _, dir := range []string{filepath.Join(base, "a", "log"), base + "/b/link/../log"} {
-		c, err := ReadDir(dir)
-		if err != nil || len(c.Records) != 2 || !c.Unclosed || c.Pruned != 0 {
-			t.Errorf("ReadDir of %s = %d records, unclosed %v, pruned %d, %v; want 2 records, unclosed", dir, len(c.Records), c.Unclosed, c.Pruned, err)
+	for name, read := range map[string]func(string) (Committed, error){"ReadDir": ReadDir, "ReadLog": ReadLog} {
+		for _, dir := range []string{filepath.Join(base, "a", "log"), base + "/b/link/../log"} {
+			c, err := read(dir)
+			if err != nil || len(c.Records) != 2 || !c.Unclosed || c.Pruned != 0 {
+				t.Errorf("%s of %s = %d records, unclosed %v, pruned %d, %v; want 2 records, unclosed",
+					name, dir, len(c.Records), c.Unclosed, c.Pruned, err)
+			}
 		}
 	}
 }
