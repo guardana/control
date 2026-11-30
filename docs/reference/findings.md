@@ -97,7 +97,10 @@ For a segmented log, `log-read-through` records the last sealed segment the run
 read through. `notify` updates it only after a run with no error or failed
 delivery. If any segment past that mark was pruned, it prints `pruned: <n>
 segment(s) of the log, whose alerts were not read` and exits `1`. A new state
-counts every pruned segment.
+counts every pruned segment. If `log-read-through` names a segment past the
+log's last sealed segment, `notify` exits `2` without printing or delivering
+anything. Start again with a new, empty `--state` directory and `--init`, which
+delivers every alert again.
 
 `notify` also exits `1` after a failed delivery, an interrupt, an unclosed write
 that no writer holds, or a run that stops after a program ran. It exits `2`

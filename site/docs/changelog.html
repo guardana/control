@@ -184,8 +184,15 @@ single file. Both use <code>guardana.control.observation-export</code> <code>0.2
 before writing a record whose tenant or project differs from the log's and
 exits <code>2</code> without a trailer. Cursors from pruned segments are refused as
 expired and those from another log as from another file (exit <code>2</code>). Restart
-without <code>--after</code> on cursor expiry. <code>0.19</code> reads neither segmented logs nor
-<code>0.2</code> manifests.</p>
+without <code>--after</code> on cursor expiry. Every reader treats a directory as damaged
+and exits <code>2</code> if <code>observations.jsonl</code> or <code>findings.jsonl</code> sits beside
+<code>live.jsonl</code> or a <code>segment-*.jsonl</code> that no <code>segments.json</code> names, and
+<code>observe export &lt;dir&gt;/observations.jsonl</code> also exits <code>2</code> if the directory
+contains <code>segments.json</code> or an unlisted segment. For either kind of log,
+<code>guardana-gateway trail &lt;dir&gt;</code> reports that the log holds another kind of
+record and exits <code>1</code>, <code>guardana-gateway trail export &lt;dir&gt;</code> reports the same
+error and exits <code>2</code> without writing export output, and <code>guardana-gateway trail segments</code> and <code>guardana-gateway prune</code> still accept the log. <code>0.19</code> reads
+neither segmented logs nor <code>0.2</code> manifests.</p>
 </li>
 <li>
 <p><strong>Breaking:</strong> <code>supervise --findings &lt;dir&gt;</code> writes a log of segments with the
@@ -223,11 +230,12 @@ For segments, trailer <code>identity</code> is <code>log_id</code>. A <code>0.1<
 still resumes its file. <code>notify</code> binds state to a segmented log's <code>log_id</code>
 immediately, even if the log has no records. For a single file, it binds
 state to the first line. It refuses state from <code>findings.jsonl</code> when used
-with the new log (exit <code>2</code>). <code>notify --init</code> refuses existing state
-(exit <code>2</code>). Finish exporting the old file before switching to a new or
-absent directory per project. Use a new, empty <code>--state</code> directory and run
-<code>notify --init</code> for the new log. Deduplicate across exports by finding id
-and verdict.</p>
+with the new log (exit <code>2</code>). <code>notify --init</code> refuses existing state (exit
+<code>2</code>). Finish exporting the old file before switching to a new or absent
+directory per project. Use a new, empty <code>--state</code> directory and run <code>notify --init</code> for the new log. If <code>log-read-through</code> names a segment past the log's
+last sealed segment, <code>notify</code> exits <code>2</code> without printing or delivering
+anything; a new, empty <code>--state</code> directory and <code>notify --init</code> deliver every
+alert again. Deduplicate across exports by finding id and verdict.</p>
 </li>
 <li>
 <p><strong>Breaking:</strong> Outside <code>signed</code>, <code>reaction-route/v1alpha1</code> routes and <code>1.0</code>

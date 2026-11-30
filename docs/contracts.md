@@ -1238,15 +1238,16 @@ their cursors apart, and a segment keeps its key when it is sealed. The
 header's `file` is the segment's.
 
 `observe export <dir>` and `findings export --findings <dir>` read a log of
-segments (ADR-0092) one segment per export, as `trail export` does. The
-`0.2` manifest includes `log_id` followed by the required `kind` field
-(`observations` or `findings`). The segment key is the SHA-256 of
-`guardana.control.segments/`, the log id, `/`, the segment's number in decimal,
-`/`, and the 32 bytes of the SHA-256 of its first line. If a log is made again
-in the same directory, a cursor from the old log is refused as from another
-file. A record whose tenant or project differs from the log's is damage.
-Export stops before writing it and exits `2` without a trailer.
-Trail logs use manifest `0.1` and their keys omit the log id.
+segments (ADR-0092) one segment per export, as `trail export` does. `trail
+export` refuses observation and findings logs and reports that the log holds
+another kind of record. The `0.2` manifest includes `log_id` followed by the
+required `kind` field (`observations` or `findings`). The segment key is the
+SHA-256 of `guardana.control.segments/`, the log id, `/`, the segment's number
+in decimal, `/`, and the 32 bytes of the SHA-256 of its first line. If a log is
+made again in the same directory, a cursor from the old log is refused as from
+another file. A record whose tenant or project differs from the log's is damage.
+Export stops before writing it and exits `2` without a trailer. Trail logs use
+manifest `0.1` and their keys omit the log id.
 
 - Without `--after` the export reads the first segment not pruned.
 - `end_reached` is `true` only at the end of the last segment that held a line,

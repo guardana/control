@@ -55,8 +55,16 @@ verify one.
   before writing a record whose tenant or project differs from the log's and
   exits `2` without a trailer. Cursors from pruned segments are refused as
   expired and those from another log as from another file (exit `2`). Restart
-  without `--after` on cursor expiry. `0.19` reads neither segmented logs nor
-  `0.2` manifests.
+  without `--after` on cursor expiry. Every reader treats a directory as damaged
+  and exits `2` if `observations.jsonl` or `findings.jsonl` sits beside
+  `live.jsonl` or a `segment-*.jsonl` that no `segments.json` names, and
+  `observe export <dir>/observations.jsonl` also exits `2` if the directory
+  contains `segments.json` or an unlisted segment. For either kind of log,
+  `guardana-gateway trail <dir>` reports that the log holds another kind of
+  record and exits `1`, `guardana-gateway trail export <dir>` reports the same
+  error and exits `2` without writing export output, and `guardana-gateway trail
+  segments` and `guardana-gateway prune` still accept the log. `0.19` reads
+  neither segmented logs nor `0.2` manifests.
 - **Breaking:** `supervise --findings <dir>` writes a log of segments with the
   same segment and size limits as the observation log. It creates a missing
   directory with mode `0700`. The log uses `segments.json`
@@ -92,11 +100,13 @@ verify one.
   still resumes its file. `notify` binds state to a segmented log's `log_id`
   immediately, even if the log has no records. For a single file, it binds
   state to the first line. It refuses state from `findings.jsonl` when used
-  with the new log (exit `2`). `notify --init` refuses existing state
-  (exit `2`). Finish exporting the old file before switching to a new or
-  absent directory per project. Use a new, empty `--state` directory and run
-  `notify --init` for the new log. Deduplicate across exports by finding id
-  and verdict.
+  with the new log (exit `2`). `notify --init` refuses existing state (exit
+  `2`). Finish exporting the old file before switching to a new or absent
+  directory per project. Use a new, empty `--state` directory and run `notify
+  --init` for the new log. If `log-read-through` names a segment past the log's
+  last sealed segment, `notify` exits `2` without printing or delivering
+  anything; a new, empty `--state` directory and `notify --init` deliver every
+  alert again. Deduplicate across exports by finding id and verdict.
 - **Breaking:** Outside `signed`, `reaction-route/v1alpha1` routes and `1.0`
   stop lists are refused, naming `route sign` and `stops init`; nothing is
   carried from them. A plane whose route is `v1alpha1` starts, serves stop

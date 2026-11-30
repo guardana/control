@@ -231,7 +231,10 @@ another log with exit <code>2</code>. A new log needs an empty <code>--state</co
 <p>For a segmented log, <code>log-read-through</code> records the last sealed segment the run
 read through. <code>notify</code> updates it only after a run with no error or failed
 delivery. If any segment past that mark was pruned, it prints <code>pruned: &lt;n&gt; segment(s) of the log, whose alerts were not read</code> and exits <code>1</code>. A new state
-counts every pruned segment.</p>
+counts every pruned segment. If <code>log-read-through</code> names a segment past the
+log's last sealed segment, <code>notify</code> exits <code>2</code> without printing or delivering
+anything. Start again with a new, empty <code>--state</code> directory and <code>--init</code>, which
+delivers every alert again.</p>
 <p><code>notify</code> also exits <code>1</code> after a failed delivery, an interrupt, an unclosed write
 that no writer holds, or a run that stops after a program ran. It exits <code>2</code>
 without printing anything if it refuses the state, log or <code>--env</code> before any
