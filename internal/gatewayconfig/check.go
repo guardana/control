@@ -267,16 +267,13 @@ func (c *Config) checkPause() error {
 	return nil
 }
 
-// checkPauseTenancy refuses, outside the signed authority, a tenant_id or
-// project_id longer than the unsigned pause file can name: the plane would
-// load and then refuse to start reading its pause file.
+// checkPauseTenancy refuses a tenant_id or project_id longer than a pause
+// file, signed or not, can name: the plane would load and then never read its
+// pause file.
 func (c *Config) checkPauseTenancy() error {
-	if c.Approvals.Authority == AuthoritySigned {
-		return nil
-	}
 	for _, k := range []struct{ key, value string }{{"tenant_id", c.TenantID}, {"project_id", c.ProjectID}} {
 		if len(k.value) > pause.MaxNameBytes {
-			return fmt.Errorf("%s: %d bytes, past the %d the unsigned pause file at pause.file can name", k.key, len(k.value), pause.MaxNameBytes)
+			return fmt.Errorf("%s: %d bytes, past the %d the pause file at pause.file can name", k.key, len(k.value), pause.MaxNameBytes)
 		}
 	}
 	return nil

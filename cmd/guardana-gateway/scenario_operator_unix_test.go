@@ -291,7 +291,7 @@ func TestFinishRemovesEntriesAfterAnInterrupt(t *testing.T) {
 // with the line naming its tenant and project, and the runner takes no entry
 // from it, whether entries follow or none.
 func TestTheTenancyLineNamesNoEntry(t *testing.T) {
-	const tenancy = "for tenant acme project orders; a plane of another tenant or project reads this file as unknown\n"
+	const tenancy = "for tenant acme project orders; a plane of another tenant or project, or under signed, reads this file as unknown\n"
 	for _, c := range []struct {
 		listing string
 		want    map[string]string

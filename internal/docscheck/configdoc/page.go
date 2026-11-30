@@ -22,6 +22,7 @@ import (
 	"github.com/guardana/control/internal/classify"
 	"github.com/guardana/control/internal/docscheck/frontmatter"
 	"github.com/guardana/control/internal/gatewayconfig"
+	"github.com/guardana/control/internal/pause"
 	"github.com/guardana/control/pkg/contract"
 )
 
@@ -152,7 +153,9 @@ func classificationRule() (string, error) {
 		"need the upstream's `tenant_id`; a tool's `name` and `provider`, an upstream's `name`,\n" +
 		"which is every call's `action.provider`, `project_id`, `plane_id`, the `listener.principal.*` and\n" +
 		"`listener.agent.*` keys, and the plane's and each upstream's\n" +
-		"`tenant_id` and `environment` are identifiers of at most " + strconv.Itoa(contract.MaxStringBytes) + " bytes too. An identifier is held to the contract's rule\n" +
+		"`tenant_id` and `environment` are identifiers of at most " + strconv.Itoa(contract.MaxStringBytes) + " bytes too, and with\n" +
+		"`pause.file` set the plane's `tenant_id` and `project_id` of at most " + strconv.Itoa(pause.MaxNameBytes) + ", what a pause\n" +
+		"file can name. An identifier is held to the contract's rule\n" +
 		"([contracts](../contracts.md#decoding-and-validation)): invalid UTF-8 is refused, and so\n" +
 		"are White_Space at either end and, anywhere, a space other than U+0020, a code point in\n" +
 		"Cc, Cf, Zl or Zp, or a Default_Ignorable_Code_Point.", nil
