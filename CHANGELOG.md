@@ -57,15 +57,21 @@ verify one.
   expired and those from another log as from another file (exit `2`). Restart
   without `--after` on cursor expiry. Every reader treats a directory as damaged
   and exits `2` if `observations.jsonl` or `findings.jsonl` sits beside
-  `live.jsonl` or a `segment-*.jsonl` that no `segments.json` names. `observe
-  export` judges a log's directory both as the path is written and as its links
-  resolve, which differ when a link comes before `..`; either one holding
-  segments no manifest names, or both forms, is damage (exit `2`). `observe
-  export <file>` exits `2` without writing when either directory holds a
-  manifest, naming the log's directory to export instead, or when the path no
-  longer names the file it opened; a file alone in its directory is exported,
-  also through a link. `observe export <dir>` exits `2` for a directory holding
-  only `observations.jsonl`, naming the file to export by its path, and for one
+  `live.jsonl` or a `segment-*.jsonl` that no `segments.json` names. Every
+  reader given an observation or findings log's directory (`coverage`,
+  `supervise`, `react`, `notify` and both exports) resolves its links once and
+  judges, reads and names only that directory: with `b/link` pointing to
+  `a/log`, `b/link/../log` reads `a/log` whatever `b/log` holds, so an abandoned
+  partial line there is a gap (exit `1`), and a directory it reaches holding
+  both forms is damage (exit `2`). The export header's `file` names the
+  segment's file, or `findings.jsonl`, in that directory (on macOS,
+  `/private/tmp/...` for a path under `/tmp`). `observe export <file>` exits `2`
+  without writing when the file's directory, as written or as resolved, holds a
+  manifest, naming the log's directory to export instead, or holds segments no
+  manifest names or both forms (damage), or when the path no longer names the
+  file it opened; a file alone in its directory is exported, also through a
+  link. `observe export <dir>` exits `2` for a directory holding only
+  `observations.jsonl`, naming the file to export by its path, and for one
   holding neither form. For either kind of log,
   `guardana-gateway trail <dir>` reports that the log holds another kind of
   record and exits `1`, `guardana-gateway trail export <dir>` reports the same
