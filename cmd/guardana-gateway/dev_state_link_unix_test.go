@@ -31,12 +31,12 @@ func linkedWorkingDir(t *testing.T) string {
 	return base
 }
 
-// TestAStatePastALinkIsTheDirectoryItsTextNames: a relative --state after a
-// cd into a link is refused when the directory its text names exists, and is
-// laid out there, never where the kernel's path reaches.
-func TestAStatePastALinkIsTheDirectoryItsTextNames(t *testing.T) {
+// TestAStatePastALinkIsRefusedWhereItsTextNamesADirectory: a relative
+// --state after a cd into a link is refused when the directory its text
+// names exists, and that directory is left untouched.
+func TestAStatePastALinkIsRefusedWhereItsTextNamesADirectory(t *testing.T) {
 	base := linkedWorkingDir(t)
-	named, reached := filepath.Join(base, "b", "st"), filepath.Join(base, "a", "st")
+	named := filepath.Join(base, "b", "st")
 	if err := os.Mkdir(named, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -49,14 +49,14 @@ func TestAStatePastALinkIsTheDirectoryItsTextNames(t *testing.T) {
 	if entries, err := os.ReadDir(named); err != nil || len(entries) != 0 {
 		t.Errorf("%s after the refusals holds %v (%v), want it untouched", named, entries, err)
 	}
-	if err := os.Remove(named); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Lstat(reached); err == nil {
-		if err := os.Remove(reached); err != nil {
-			t.Fatal(err)
-		}
-	}
+}
+
+// TestAStatePastALinkIsLaidOutWhereItsTextNames: a relative --state after a
+// cd into a link is laid out where its text names, never where the kernel's
+// path reaches.
+func TestAStatePastALinkIsLaidOutWhereItsTextNames(t *testing.T) {
+	base := linkedWorkingDir(t)
+	named, reached := filepath.Join(base, "b", "st"), filepath.Join(base, "a", "st")
 	st, err := makeState("../st")
 	if err != nil {
 		t.Fatalf("makeState(../st) with neither directory present: %v", err)
