@@ -219,6 +219,16 @@ func refusedInput(flagName, path string, err error) error {
 	return fmt.Errorf("--%s %s: %w", flagName, strconv.Quote(path), err)
 }
 
+// logName is the log directory dir as segmentlog.DirOf names it, which every
+// writer and reader of it opens; dir as given when DirOf refuses it, as the
+// library's own refusal of dir then says.
+func logName(dir string) string {
+	if name, err := segmentlog.DirOf(dir); err == nil {
+		return name
+	}
+	return dir
+}
+
 // readInventoryFile reads the inventory as the descriptor is read: it states
 // what the map is judged against, so only its owner may write it.
 func readInventoryFile(path string) (*coverage.Inventory, error) {

@@ -53,7 +53,7 @@ func findingsExportCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	if gaps := tr.Counts[lineexport.Gap]; gaps > 0 {
 		return fail(stderr, findingsExportName, fmt.Errorf("%s: the export holds %d gap(s): lines changed since the log was judged, "+
-			"or a write no report closes that no writer is writing", strconv.Quote(dir), gaps))
+			"or a write no report closes that no writer is writing", strconv.Quote(logName(dir)), gaps))
 	}
 	return exitOK
 }

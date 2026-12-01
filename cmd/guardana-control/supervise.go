@@ -104,7 +104,7 @@ func recordSupervision(a *superviseArgs, view string, in supervise.Input, res *s
 	}
 	logged, err := appendFindings(a.findings[0], in.Procedure, res)
 	if err != nil {
-		return refuseSupervise(stderr, refusedInput("findings", a.findings[0], err).Error())
+		return refuseSupervise(stderr, refusedInput("findings", logName(a.findings[0]), err).Error())
 	}
 	if err := writeView(view, page); err != nil {
 		return refuseSupervise(stderr, err.Error()+"; the findings log was written")

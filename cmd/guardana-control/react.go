@@ -101,7 +101,7 @@ func react(ctx context.Context, a reactArgs, clock func() time.Time, stdout, std
 	}
 	findings, err := findinglog.ReadDir(a.findings)
 	if err != nil {
-		return fail(stderr, reactName, fmt.Errorf("--findings %s: %w", a.findings, err))
+		return fail(stderr, reactName, refusedInput("findings", logName(a.findings), err))
 	}
 	read := a.read
 	read.routeRoster, read.routeRootKey, read.note = a.roster, a.rootKey, note

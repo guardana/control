@@ -91,6 +91,16 @@ func declarePrune(flags *flag.FlagSet) commandFunc {
 	}
 }
 
+// logName is the log directory dir as segmentlog.DirOf names it, which every
+// writer and reader of it opens; dir as given when DirOf refuses it, as the
+// library's own refusal of dir then says.
+func logName(dir string) string {
+	if name, err := segmentlog.DirOf(dir); err == nil {
+		return name
+	}
+	return dir
+}
+
 // prune removes the sealed segments of the log in dir through the one
 // numbered through, as an operator decides: each one's tombstone, keeping
 // its lines, bytes and the digests of its first and last line, is written

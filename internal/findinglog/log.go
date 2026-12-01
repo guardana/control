@@ -67,17 +67,21 @@ type Result struct {
 // judged, and the open is refused as ErrDamaged when a line is not one record
 // in the writer's form, carries a finding id and verdict another line
 // carries, is a header, is of another tenant or project than the log, or is
-// not closed by a report. A directory holding the single-file log is refused
-// as ErrSingleFile, a log bound to another tenant or project as
-// recordlog.ErrBinding, and a log of another kind of record, an observation
-// log, as recordlog.ErrLogKind.
+// not closed by a report. A directory holding the single-file log, as
+// segmentlog.DirOf names it, is refused as ErrSingleFile, a log bound to
+// another tenant or project as recordlog.ErrBinding, and a log of another
+// kind of record, an observation log, as recordlog.ErrLogKind.
 func Open(cfg Config) (*Log, error) { return open(cfg, osOps) }
 
 func open(cfg Config, ops fileOps) (*Log, error) {
 	if cfg.Dir == "" {
 		return nil, ErrPath
 	}
-	if err := noSingleFile(cfg.Dir); err != nil {
+	dir, err := segmentlog.DirOf(cfg.Dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := noSingleFile(dir); err != nil {
 		return nil, err
 	}
 	id, err := newLogID()
@@ -86,7 +90,7 @@ func open(cfg Config, ops fileOps) (*Log, error) {
 	}
 	l := &Log{bound: binding{tenant: cfg.Tenant, project: cfg.Project}}
 	v := &visitor{keys: index{}, pending: index{}, bound: l.bound}
-	rc := recordConfig(cfg.Dir)
+	rc := recordConfig(dir)
 	rc.Tenant, rc.Project, rc.LogID, rc.Visit, rc.Now = cfg.Tenant, cfg.Project, id, v.line, cfg.Now
 	rc.Bounds.SegmentBytes, rc.Bounds.MaxBytes = cfg.SegmentBytes, cfg.MaxBytes
 	if rc.Bounds.SegmentBytes == 0 && rc.Bounds.MaxBytes == 0 {

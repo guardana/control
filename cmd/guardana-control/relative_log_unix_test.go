@@ -24,8 +24,8 @@ func chdirAs(t *testing.T, logical string) {
 // holding refund version 1 under one digest, a/findings empty, and the
 // working directory entered through b/link, which leads to a/findings,
 // supervise of the edited procedure with --findings ../findings is refused
-// and b/findings, the directory a writer given that path opens, is left as
-// it was.
+// naming b/findings by its absolute path, and b/findings, the directory a
+// writer given that path opens, is left as it was.
 func TestSuperviseOfARelativePathPastALinkKeepsOneDigest(t *testing.T) {
 	tr := newSupTree(t)
 	x := tr.export(t, tr.run, supBase, conformingCalls()...)
@@ -37,7 +37,7 @@ func TestSuperviseOfARelativePathPastALinkKeepsOneDigest(t *testing.T) {
 	before := dirBytes(t, b)
 	tr.editProcedure(t)
 	chdirAs(t, filepath.Join(tr.dir, "b", "link"))
-	supRefused(t, tr.argsTo("../findings", "--evidence", x), "refund", "another digest")
+	supRefused(t, tr.argsTo("../findings", "--evidence", x), "--findings "+strconv.Quote(b)+": ", "refund", "another digest")
 	after := dirBytes(t, b)
 	for name, body := range before {
 		if after[name] != body {
