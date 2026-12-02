@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"time"
 
 	"github.com/guardana/control/internal/recordlog"
 	"github.com/guardana/control/internal/segmentlog"
@@ -24,7 +25,9 @@ func declareLog(flags *flag.FlagSet) commandFunc {
 		}
 		copyLog := segmentlog.Backup
 		if args[0] == "restore" {
-			copyLog = segmentlog.Restore
+			copyLog = func(from, to string, maxLine int) (recordlog.Manifest, error) {
+				return segmentlog.Restore(from, to, maxLine, time.Now)
+			}
 		}
 		return logCopy(args[0], args[1], args[2], copyLog, stdout, stderr)
 	}

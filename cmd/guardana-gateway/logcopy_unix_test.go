@@ -160,9 +160,11 @@ func TestLogBackupIsRefusedWhileAWriterHoldsTheLog(t *testing.T) {
 		{"the lock file's lock", hold(segmentlog.LockName), "a writer holds the log"},
 		{"the live file's lock", hold(segmentlog.LiveName), "a writer holds the log"},
 		{"a writer", func(t *testing.T, dir string) {
-			if _, err := observelog.Open(observelog.Config{Dir: dir, Tenant: "tenant-a", Project: "project-a"}); err != nil {
+			l, err := observelog.Open(observelog.Config{Dir: dir, Tenant: "tenant-a", Project: "project-a"})
+			if err != nil {
 				t.Fatal(err)
 			}
+			t.Cleanup(func() { _ = l.Close() })
 		}, "a writer holds the log"},
 		{"no lock file", func(t *testing.T, dir string) {
 			if err := os.Remove(filepath.Join(dir, segmentlog.LockName)); err != nil {
@@ -233,10 +235,11 @@ func TestLogCopyIntoADirectoryThatExistsIsRefused(t *testing.T) {
 }
 
 // TestLogRestoreOfABackupThatDoesNotVerifyIsRefused: a backup with one byte
-// changed in a sealed segment, or holding the manifest of another log, of
-// another tenant or naming a segment more or less than the backup holds, is
-// refused and the directory stays absent with nothing beside it; the backup
-// as made is restored and reads as the log did.
+// changed in a sealed segment, or holding the manifest of another log, one
+// naming a segment more or less than the backup holds or one of another
+// tenant over segments other than the backup's, is refused and the directory
+// stays absent with nothing beside it; the backup as made is restored, its
+// live segment sealed, and reads as the log did.
 func TestLogRestoreOfABackupThatDoesNotVerifyIsRefused(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -246,7 +249,7 @@ func TestLogRestoreOfABackupThatDoesNotVerifyIsRefused(t *testing.T) {
 		{"a byte in a sealed segment", changeASealedByte, "segment-00000001.jsonl does not hold what the manifest names it with"},
 		{"the manifest of another log naming a segment more", manifestOfAnother("tenant-a", 4), "segment-00000003.jsonl"},
 		{"the manifest of another log naming a segment less", manifestOfAnother("tenant-a", 2), "holds segment-00000002.jsonl, which it does not name"},
-		{"the manifest of another tenant", manifestOfAnother("tenant-b", 3), "segment-00000001.jsonl does not hold what the manifest names it with"},
+		{"the manifest of another tenant's log, whose segments differ", manifestOfAnother("tenant-b", 3), "segment-00000001.jsonl does not hold what the manifest names it with"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			backup := backupOfAClosedLog(t)
@@ -264,14 +267,30 @@ func TestLogRestoreOfABackupThatDoesNotVerifyIsRefused(t *testing.T) {
 	backup := backupOfAClosedLog(t)
 	dir := filepath.Join(t.TempDir(), "restored")
 	status, stdout, stderr := logCommand(t, "restore", backup, dir)
-	if status != exitOK || !strings.HasPrefix(stdout, "log restore: "+strconv.Quote(backup)+" copied into "+strconv.Quote(dir)+": ") {
+	if status != exitOK || !strings.HasPrefix(stdout, "log restore: "+strconv.Quote(backup)+" copied into "+strconv.Quote(dir)+": ") ||
+		!strings.HasSuffix(stdout, " sealed=3 pruned=0 dropped=0 live_lines=0\n") {
 		t.Fatalf("log restore: %d, stdout %q, stderr %q", status, stdout, stderr)
 	}
+	expectRestoredSealed(t, backup, dir)
+}
+
+// expectRestoredSealed fails the test unless dir, restored from the backup
+// of a closed observation log of three writes, reads as the log's three
+// records with the backup's sealed segments as they are and its live segment
+// sealed as segment 3, leaving the live segment empty.
+func expectRestoredSealed(t *testing.T, backup, dir string) {
+	t.Helper()
 	if read, err := observelog.ReadDir(dir); err != nil || len(read.Records) != 3 {
 		t.Errorf("the restored log read: %d records, %v; want 3", len(read.Records), err)
 	}
-	if !bytes.Equal(fileBytes(t, filepath.Join(dir, segmentlog.ManifestName)), fileBytes(t, filepath.Join(backup, segmentlog.ManifestName))) {
-		t.Errorf("the restored manifest differs from the backup's")
+	for restored, backedUp := range map[string]string{"segment-00000001.jsonl": "segment-00000001.jsonl",
+		"segment-00000002.jsonl": "segment-00000002.jsonl", "segment-00000003.jsonl": segmentlog.LiveName} {
+		if !bytes.Equal(fileBytes(t, filepath.Join(dir, restored)), fileBytes(t, filepath.Join(backup, backedUp))) {
+			t.Errorf("the restored %s differs from the backup's %s", restored, backedUp)
+		}
+	}
+	if live := fileBytes(t, filepath.Join(dir, segmentlog.LiveName)); len(live) != 0 {
+		t.Errorf("the restored live segment holds %q, want nothing: the restore seals the one it copied", live)
 	}
 }
 

@@ -24,24 +24,25 @@ import (
 )
 
 // copiedKind is one kind of log a backup copies: its writer, opened on a
-// directory with every write sealing the segment before it, which writes
+// directory with a segment sealed once it holds segmentBytes, which writes
 // record i and says whether it appended it; an export of one segment after a
 // cursor, returning the next cursor, whether the log's end was reached and
-// the header line; the export's refusal of a cursor of another file; and
-// the ids of the records the log holds, in order.
+// the header line; the export's refusals of a cursor of another file and of
+// one past the end; and the ids of the records the log holds, in order.
 type copiedKind struct {
 	name      string
-	open      func(t *testing.T, dir string) (write func(i int) bool, closeLog func())
+	open      func(t *testing.T, dir string, segmentBytes int64) (write func(i int) bool, closeLog func())
 	export    func(dir, after string) (next string, end bool, header string, err error)
 	otherFile error
+	pastEnd   error
 	ids       func(t *testing.T, dir string) []string
 }
 
 func copiedKinds() []copiedKind {
 	return []copiedKind{
-		{"trail", openTrailKind, exportTrailKind, trailfile.ErrCursorOtherFile, trailIDs},
-		{"observations", openObservationKind, exportObservationKind, observelog.ErrCursorOtherFile, observationIDs},
-		{"findings", openFindingKind, exportFindingKind, findinglog.ErrCursorOtherLog, findingIDs},
+		{"trail", openTrailKind, exportTrailKind, trailfile.ErrCursorOtherFile, trailfile.ErrCursorPastEnd, trailIDs},
+		{"observations", openObservationKind, exportObservationKind, observelog.ErrCursorOtherFile, observelog.ErrCursorPastEnd, observationIDs},
+		{"findings", openFindingKind, exportFindingKind, findinglog.ErrCursorOtherLog, findinglog.ErrCursorPastEnd, findingIDs},
 	}
 }
 
@@ -66,7 +67,7 @@ func TestARestoredLogKeepsTheRulesOfTheLogBackedUp(t *testing.T) {
 				t.Errorf("the restored log's first export: header %s, %v; want pruned_before 1", header, err)
 			}
 
-			write, closeLog := k.open(t, restored)
+			write, closeLog := k.open(t, restored, 1)
 			if write(2) {
 				t.Error("record 2, which the backup holds, was written again")
 			}
@@ -93,7 +94,7 @@ func restoredAfterTwoMore(t *testing.T, k copiedKind) (restored, atBackup, after
 	base := t.TempDir()
 	dir, backup := filepath.Join(base, "log"), filepath.Join(base, "backup")
 	restored = filepath.Join(base, "restored")
-	write, closeLog := k.open(t, dir)
+	write, closeLog := k.open(t, dir, 1)
 	for i := 1; i <= 3; i++ {
 		write(i)
 	}
@@ -101,7 +102,7 @@ func restoredAfterTwoMore(t *testing.T, k copiedKind) (restored, atBackup, after
 	mustRun(t, "prune", "--through", "1", dir)
 	atBackup = exportToEnd(t, k, dir)
 	mustRun(t, "log", "backup", dir, backup)
-	write, closeLog = k.open(t, dir)
+	write, closeLog = k.open(t, dir, 1)
 	write(4)
 	write(5)
 	closeLog()
@@ -153,9 +154,9 @@ func firstLine(out []byte) string {
 	return line
 }
 
-func openTrailKind(t *testing.T, dir string) (func(int) bool, func()) {
+func openTrailKind(t *testing.T, dir string, segmentBytes int64) (func(int) bool, func()) {
 	t.Helper()
-	l, err := trailfile.OpenLog(trailfile.LogConfig{Dir: dir, Tenant: "t1", Project: "p1", SegmentBytes: 1, MaxBytes: 1 << 20})
+	l, err := trailfile.OpenLog(trailfile.LogConfig{Dir: dir, Tenant: "t1", Project: "p1", SegmentBytes: segmentBytes, MaxBytes: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,9 +199,9 @@ const copiedTrace = "4bf92f3577b34da6a3ce929d0e0e4736"
 
 func copiedSpan(i int) string { return fmt.Sprintf("%016x", i) }
 
-func openObservationKind(t *testing.T, dir string) (func(int) bool, func()) {
+func openObservationKind(t *testing.T, dir string, segmentBytes int64) (func(int) bool, func()) {
 	t.Helper()
-	l, err := observelog.Open(observelog.Config{Dir: dir, Tenant: "tenant-a", Project: "project-a", SegmentBytes: 1, MaxBytes: 1 << 20})
+	l, err := observelog.Open(observelog.Config{Dir: dir, Tenant: "tenant-a", Project: "project-a", SegmentBytes: segmentBytes, MaxBytes: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,9 +251,9 @@ func observationIDs(t *testing.T, dir string) []string {
 	return out
 }
 
-func openFindingKind(t *testing.T, dir string) (func(int) bool, func()) {
+func openFindingKind(t *testing.T, dir string, segmentBytes int64) (func(int) bool, func()) {
 	t.Helper()
-	l, err := findinglog.Open(findinglog.Config{Dir: dir, Tenant: "tenant-a", Project: "project-a", SegmentBytes: 1, MaxBytes: 1 << 20})
+	l, err := findinglog.Open(findinglog.Config{Dir: dir, Tenant: "tenant-a", Project: "project-a", SegmentBytes: segmentBytes, MaxBytes: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}

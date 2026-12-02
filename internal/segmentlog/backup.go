@@ -6,27 +6,38 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"time"
 
+	"github.com/guardana/control/internal/files"
 	"github.com/guardana/control/internal/recordlog"
 )
 
-// copied runs once a backup or a restore has written its copy, named by its
-// path, and before the copy is opened to check it; a test changes it there.
-var copied = func(string) {}
+// A test changes these: copied runs once a backup or a restore has written
+// its copy, named by its path, and before the copy is opened to check it;
+// checked runs once a restore's copy passed its check, before its rename;
+// syncParent syncs the directory a finished copy is named in.
+var (
+	copied     = func(string) {}
+	checked    = func(string) {}
+	syncParent = syncRoot
+)
 
 // Backup copies the log in dir, of any kind, into dest, a directory it makes
 // mode 0700 that must not exist: an empty lock file, each sealed segment as
 // its manifest names it, the live segment to its last whole line, and the
-// manifest. It is refused while a writer holds the log or whether one does is
-// unknown, as Holding asks it without making a file, and it writes nothing
-// in dir. The copy is opened to read, as the log it copied, and refused and
-// removed unless it holds what was read. dir and dest are each named as
-// DirOf names them. It returns the manifest of the log as copied.
+// manifest. dir is judged as a writer judges it, and the copy refused while
+// a writer holds the log or whether one does is unknown, as Holding asks it
+// without making a file; nothing is written in dir. The copy is opened to
+// read, as the log it copied, and refused and removed unless every file in
+// it holds the bytes copied. dir and dest are each named as DirOf names them.
+// It returns the manifest of the copy.
 func Backup(dir, dest string, maxLine int) (Manifest, error) {
 	from, to, err := dirsOf(dir, dest)
 	if err != nil {
@@ -41,20 +52,24 @@ func Backup(dir, dest string, maxLine int) (Manifest, error) {
 		return Manifest{}, err
 	}
 	defer t.close()
-	if err := t.fill(v, t.name); err != nil {
+	m, err := t.fill(v, t.name, imageOf(v))
+	if err != nil {
 		return Manifest{}, err
 	}
-	return v.Manifest(), nil
+	return m, t.synced(to)
 }
 
 // Restore copies the log in src, as Backup does, into a new directory beside
-// dir in dir's parent, opens that copy to read and checks it holds what src
-// held, as bound to its tenant, project, log id and kind, and only then
-// renames it to dir, which must not exist. A src a writer holds, or whose
-// live segment ends in part of a line, which no backup does, is refused. A
-// copy refused is removed and dir is left absent. src and dir are each named
-// as DirOf names them.
-func Restore(src, dir string, maxLine int) (Manifest, error) {
+// dir in dir's parent. There the live segment, when it holds a line, is
+// sealed as a writer seals it at now, so the restored log writes on in a
+// segment of its own. The copy is opened to read, bound to src's tenant,
+// project, log id and kind, and checked as Backup checks its copy, and only
+// then renamed to dir in one step that refuses a dir that exists. A src a
+// writer holds, or whose live segment ends in part of a line, which no backup
+// does, is refused. A copy refused is removed and dir is left as it was. src
+// and dir are each named as DirOf names them. It returns the manifest of the
+// log restored.
+func Restore(src, dir string, maxLine int, now func() time.Time) (Manifest, error) {
 	from, to, err := dirsOf(src, dir)
 	if err != nil {
 		return Manifest{}, err
@@ -67,19 +82,25 @@ func Restore(src, dir string, maxLine int) (Manifest, error) {
 		return Manifest{}, fmt.Errorf("%w: %s: %d byte(s) after the last newline; a backup ends in a whole line",
 			ErrLiveTorn, strconv.Quote(from), v.live.tail)
 	}
+	img, err := sealedImageOf(v, now().UTC().Truncate(time.Second))
+	if err != nil {
+		return Manifest{}, err
+	}
 	t, err := openTarget(to, v)
 	if err != nil {
 		return Manifest{}, err
 	}
 	defer t.close()
 	tmp := "." + t.name + ".restore-" + rand.Text()
-	if err := t.fill(v, tmp); err != nil {
+	m, err := t.fill(v, tmp, img)
+	if err != nil {
 		return Manifest{}, err
 	}
-	if err := t.settle(tmp); err != nil {
-		return Manifest{}, errors.Join(err, t.parent.RemoveAll(tmp))
+	checked(filepath.Join(t.dir, tmp))
+	if err := t.rename(tmp); err != nil {
+		return Manifest{}, err
 	}
-	return v.Manifest(), nil
+	return m, t.synced(to)
 }
 
 // dirsOf names from and to as DirOf does.
@@ -95,15 +116,14 @@ func dirsOf(from, to string) (string, string, error) {
 	return a, b, nil
 }
 
-// inspectFree reads the log in dir, of any kind, refusing it while a writer
-// holds it or whether one does is unknown, and when it holds a segment its
-// manifest does not name.
+// inspectFree reads the log in dir, of any kind, refusing it unless judgeSource
+// passes it, and while a writer holds it or whether one does is unknown.
 func inspectFree(dir string, maxLine int) (*view, error) {
 	v, err := inspect(settings{Kind: recordlog.KindSegments, Dir: dir, AnyKind: true, MaxLineBytes: maxLine})
 	if err != nil {
 		return nil, err
 	}
-	if err := v.namesEverySegment(); err != nil {
+	if err := v.judgeSource(); err != nil {
 		return nil, err
 	}
 	held, err := v.Holding().Held()
@@ -116,23 +136,38 @@ func inspectFree(dir string, maxLine int) (*view, error) {
 	return v, nil
 }
 
-// namesEverySegment refuses a directory, the one v read, holding a sealed
-// segment's file the manifest names neither sealed nor pruned.
-func (v *view) namesEverySegment() error {
-	root, err := v.openInspected()
-	if err != nil {
-		return err
+// image is what a copy holds: the segments its manifest names, and the
+// live segment's whole lines.
+type image struct {
+	dropped int
+	segs    []Segment
+	live    stats
+}
+
+// imageOf is the log v read, its live segment cut to its last whole line.
+func imageOf(v *view) image {
+	return image{dropped: v.dropped, segs: v.segs, live: stats{lines: v.live.lines, bytes: v.live.bytes,
+		first: v.live.first, last: v.live.last}}
+}
+
+// sealedImageOf is the log v read with its live segment, when it holds a
+// line, sealed at at, as a writer seals: a manifest naming as many segments
+// as one may drops its oldest when that is pruned, and is refused otherwise.
+func sealedImageOf(v *view, at time.Time) (image, error) {
+	img := imageOf(v)
+	if img.live.lines == 0 {
+		return img, nil
 	}
-	all, err := names(root)
-	if err = errors.Join(err, root.Close()); err != nil {
-		return err
-	}
-	for _, name := range all {
-		if seq, sealed := segmentSeq(name); sealed && (seq <= v.dropped || seq > v.dropped+len(v.segs)) {
-			return fmt.Errorf("%w: %s holds %s, which it does not name", ErrManifest, strconv.Quote(v.cfg.Dir), name)
+	s := v.liveSegment()
+	s.State, s.File, s.SealedAt = StateSealed, segmentFile(s.Seq), at
+	dropped, kept := img.dropped, img.segs
+	if len(kept) >= MaxSegments {
+		if kept[0].State != StatePruned {
+			return image{}, fmt.Errorf("%w: %d sealed segments; prune some", ErrFull, MaxSegments)
 		}
+		dropped, kept = dropped+1, kept[1:]
 	}
-	return nil
+	return image{dropped: dropped, segs: append(slices.Clone(kept), s)}, nil
 }
 
 // target is the directory a copy goes to: its parent, judged and open, the
@@ -179,93 +214,127 @@ func (t *target) absent(name string) error {
 	return err
 }
 
-// fill makes the directory name in the parent, copies the log v read into
-// it and checks the copy, removing the directory when either fails.
-func (t *target) fill(v *view, name string) error {
-	if err := t.parent.Mkdir(name, 0o700); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			return fmt.Errorf("%w: %s exists", ErrTarget, strconv.Quote(filepath.Join(t.dir, name)))
-		}
-		return err
-	}
-	made, err := t.parent.Lstat(name)
+// rename renames the checked copy tmp to the target's name in one step that
+// refuses a name anything stands at, and removes tmp when it is refused.
+func (t *target) rename(tmp string) error {
+	err := files.RenameNoReplaceIn(t.parent, tmp, t.name)
 	if err == nil {
-		err = t.copyAndCheck(v, name, made)
+		return nil
 	}
-	if err != nil {
-		return errors.Join(err, t.parent.RemoveAll(name))
+	if errors.Is(err, files.ErrExists) {
+		err = fmt.Errorf("%w: %s exists: %w", ErrTarget, strconv.Quote(filepath.Join(t.dir, t.name)), err)
 	}
-	return syncRoot(t.parent)
+	return errors.Join(err, t.parent.RemoveAll(tmp))
 }
 
-func (t *target) copyAndCheck(v *view, name string, made fs.FileInfo) error {
+// synced syncs the parent a finished copy at path is named in. A sync that
+// fails leaves the copy there, checked, which the error says.
+func (t *target) synced(path string) error {
+	if err := syncParent(t.parent); err != nil {
+		return fmt.Errorf("the copy is in place at %s and checked, but its parent was not synced: %w", strconv.Quote(path), err)
+	}
+	return nil
+}
+
+// fill makes the directory name in the parent, writes img of the log v read
+// into it and checks the copy, removing the directory when either fails. It
+// returns the manifest of the copy checked.
+func (t *target) fill(v *view, name string, img image) (Manifest, error) {
+	if err := t.parent.Mkdir(name, 0o700); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return Manifest{}, fmt.Errorf("%w: %s exists", ErrTarget, strconv.Quote(filepath.Join(t.dir, name)))
+		}
+		return Manifest{}, err
+	}
+	made, err := t.parent.Lstat(name)
+	var m Manifest
+	if err == nil {
+		m, err = t.copyAndCheck(v, name, made, img)
+	}
+	if err != nil {
+		return Manifest{}, errors.Join(err, t.parent.RemoveAll(name))
+	}
+	return m, nil
+}
+
+func (t *target) copyAndCheck(v *view, name string, made fs.FileInfo, img image) (Manifest, error) {
 	root, err := openChild(t.parent, name, filepath.Join(t.dir, name))
 	if err != nil {
-		return err
+		return Manifest{}, err
 	}
-	live, err := copyLog(v, root)
+	sums, err := copyLog(v, root, img)
 	if err = errors.Join(err, root.Close()); err != nil {
-		return err
+		return Manifest{}, err
 	}
 	path := filepath.Join(t.dir, name)
 	copied(path)
-	return checkCopy(v, path, made, live)
+	return checkCopy(v, path, made, img, sums)
 }
 
-// settle renames the checked copy tmp to the target's name, refusing a name
-// that came to exist meanwhile.
-func (t *target) settle(tmp string) error {
-	if err := t.absent(t.name); err != nil {
-		return err
-	}
-	if err := t.parent.Rename(tmp, t.name); err != nil {
-		return err
-	}
-	return syncRoot(t.parent)
-}
-
-// copyLog writes the log v read into the empty directory root holds and
-// returns the digest of the live segment's lines as copied.
-func copyLog(v *view, root *os.Root) (Digest, error) {
+// copyLog writes img of the log v read into the empty directory root holds:
+// an empty lock file, each sealed segment, the live segment's whole lines
+// under the name img gives them, and img's manifest. It returns the digest of
+// each file it wrote a segment into, by name.
+func copyLog(v *view, root *os.Root, img image) (map[string]Digest, error) {
 	if err := writeNew(root, LockName, bytes.NewReader(nil)); err != nil {
-		return Digest{}, err
+		return nil, err
 	}
+	sums := map[string]Digest{}
 	for _, s := range v.segs {
-		if s.State != StateSealed {
-			continue
-		}
-		if err := copySegment(v, root, s, s.Bytes, nil); err != nil {
-			return Digest{}, err
+		if s.State == StateSealed {
+			if err := copySegment(v, root, s, s.Bytes, s.File, sums); err != nil {
+				return nil, err
+			}
 		}
 	}
-	h := sha256.New()
-	if err := copySegment(v, root, v.liveSegment(), v.live.bytes, h); err != nil {
-		return Digest{}, err
+	live := LiveName
+	if len(img.segs) > 0 && img.segs[len(img.segs)-1].Seq == v.liveSegment().Seq {
+		live = img.segs[len(img.segs)-1].File
 	}
-	body, err := encodeManifest(v.tenant, v.project, v.logID, v.logKind, v.dropped, v.segs)
+	if err := copySegment(v, root, v.liveSegment(), v.live.bytes, live, sums); err != nil {
+		return nil, err
+	}
+	if live != LiveName {
+		if err := copySegment(v, root, Segment{}, 0, LiveName, sums); err != nil {
+			return nil, err
+		}
+	}
+	body, err := encodeManifest(v.tenant, v.project, v.logID, v.logKind, img.dropped, img.segs)
 	if err != nil {
-		return Digest{}, err
+		return nil, err
 	}
 	if err := writeNew(root, ManifestName, bytes.NewReader(body)); err != nil {
-		return Digest{}, err
+		return nil, err
 	}
-	var sum Digest
-	h.Sum(sum[:0])
-	return sum, syncRoot(root)
+	return sums, syncRoot(root)
 }
 
-// copySegment copies the first n bytes of segment s, as v opens it, under
-// its file name, hashing them into h when it is set.
-func copySegment(v *view, root *os.Root, s Segment, n int64, h io.Writer) error {
-	c, err := v.Open(s)
-	if err != nil {
-		return err
+// copySegment copies the first n bytes of segment s, as v opens it, to the
+// file name, and keeps their digest in sums under name. With n zero it opens
+// nothing and writes an empty file.
+func copySegment(v *view, root *os.Root, s Segment, n int64, name string, sums map[string]Digest) error {
+	h := sha256.New()
+	var r io.Reader = bytes.NewReader(nil)
+	var closeIt func() error
+	if n > 0 {
+		c, err := v.Open(s)
+		if err != nil {
+			return err
+		}
+		r, closeIt = io.NewSectionReader(c, 0, n), c.Close
 	}
-	var r io.Reader = io.NewSectionReader(c, 0, n)
-	if h != nil {
-		r = io.TeeReader(r, h)
+	err := writeNew(root, name, io.TeeReader(r, h))
+	if closeIt != nil {
+		err = errors.Join(err, closeIt())
 	}
-	return errors.Join(writeNew(root, s.File, r), c.Close())
+	sums[name] = digestOf(h)
+	return err
+}
+
+func digestOf(h hash.Hash) Digest {
+	var d Digest
+	h.Sum(d[:0])
+	return d
 }
 
 // writeNew writes r under name, which must not exist, mode 0600, synced.
@@ -280,43 +349,43 @@ func writeNew(root *os.Root, name string, r io.Reader) error {
 
 // checkCopy opens the copy at path to read, as bound to the tenant, project,
 // log id and kind of the log v read, and refuses it unless it is the
-// directory made, names what v named, holds each sealed segment as named,
-// and holds the live segment's whole lines with the digest live and nothing
-// after them.
-func checkCopy(v *view, path string, made fs.FileInfo, live Digest) error {
+// directory made, names the segments img names with the live segment img
+// holds, and every segment file in it holds bytes of the digest sums keeps
+// under its name. It returns the copy's manifest.
+func checkCopy(v *view, path string, made fs.FileInfo, img image, sums map[string]Digest) (Manifest, error) {
 	c, err := inspect(settings{Kind: recordlog.KindSegments, Dir: path, Tenant: v.tenant, Project: v.project,
 		LogID: v.logID, LogKind: v.logKind, MaxLineBytes: v.cfg.MaxLineBytes})
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrCopy, err)
+		return Manifest{}, fmt.Errorf("%w: %w", ErrCopy, err)
 	}
 	if !os.SameFile(c.dir, made) {
-		return fmt.Errorf("%w: %s is not the directory made", ErrCopy, strconv.Quote(path))
+		return Manifest{}, fmt.Errorf("%w: %s is not the directory made", ErrCopy, strconv.Quote(path))
 	}
-	want, err := encodeManifest(v.tenant, v.project, v.logID, v.logKind, v.dropped, v.segs)
+	want, err := encodeManifest(v.tenant, v.project, v.logID, v.logKind, img.dropped, img.segs)
 	if err != nil {
-		return err
+		return Manifest{}, err
 	}
 	got, err := encodeManifest(c.tenant, c.project, c.logID, c.logKind, c.dropped, c.segs)
 	if err != nil {
-		return err
+		return Manifest{}, err
 	}
-	if !bytes.Equal(got, want) || c.live != (stats{lines: v.live.lines, bytes: v.live.bytes, first: v.live.first,
-		last: v.live.last}) {
-		return fmt.Errorf("%w: it names other segments than the log copied", ErrCopy)
+	if !bytes.Equal(got, want) || c.live != img.live {
+		return Manifest{}, fmt.Errorf("%w: it names other segments than the log copied", ErrCopy)
 	}
-	for _, s := range c.segs {
-		if s.State == StateSealed {
-			if err := openAndClose(c, s); err != nil {
-				return fmt.Errorf("%w: %w", ErrCopy, err)
+	for _, s := range append(slices.Clone(c.segs), c.liveSegment()) {
+		if s.State == StateSealed || s.State == StateLive {
+			if err := checkWhole(c, s, sums[s.File]); err != nil {
+				return Manifest{}, err
 			}
 		}
 	}
-	return checkLive(c, live)
+	return c.Manifest(), nil
 }
 
-// checkLive refuses a copy whose live segment's lines are not those copied.
-func checkLive(c *view, live Digest) error {
-	f, err := c.Open(c.liveSegment())
+// checkWhole refuses a copy whose segment s does not hold bytes of the
+// digest want, every byte of the file read.
+func checkWhole(c *view, s Segment, want Digest) error {
+	f, err := c.Open(s)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrCopy, err)
 	}
@@ -325,18 +394,8 @@ func checkLive(c *view, live Digest) error {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return fmt.Errorf("%w: %w", ErrCopy, err)
 	}
-	var got Digest
-	h.Sum(got[:0])
-	if got != live {
-		return fmt.Errorf("%w: %s does not hold the lines copied", ErrCopy, LiveName)
+	if digestOf(h) != want {
+		return fmt.Errorf("%w: %s does not hold the bytes copied", ErrCopy, s.File)
 	}
 	return nil
-}
-
-func openAndClose(v *view, s Segment) error {
-	c, err := v.Open(s)
-	if err != nil {
-		return err
-	}
-	return c.Close()
 }

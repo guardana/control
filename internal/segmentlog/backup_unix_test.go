@@ -79,11 +79,14 @@ var changes = map[string]func(*testing.T, string){
 	"a byte in a sealed segment's first line": func(t *testing.T, dir string) {
 		rewrite(t, filepath.Join(dir, segmentFile(2)), "ccc", "cxc")
 	},
+	"a byte in a sealed segment's middle line": func(t *testing.T, dir string) {
+		rewrite(t, filepath.Join(dir, segmentFile(2)), "ddd", "dxd")
+	},
 	"a byte in a sealed segment's last line": func(t *testing.T, dir string) {
 		rewrite(t, filepath.Join(dir, segmentFile(2)), "eee", "exe")
 	},
 	"a byte in a line between the live segment's first and last": func(t *testing.T, dir string) {
-		rewrite(t, filepath.Join(dir, LiveName), "ggg", "gxg")
+		rewrite(t, filepath.Join(dir, liveCopied(t, dir)), "ggg", "gxg")
 	},
 	"the manifest of another tenant":  manifestOf("t2", "p1", "log-a"),
 	"the manifest of another project": manifestOf("t1", "p2", "log-a"),
@@ -125,7 +128,7 @@ func TestARestoreChangedBeforeItsCheckLeavesTheDirectoryAbsent(t *testing.T) {
 			parent := t.TempDir()
 			dir := filepath.Join(parent, "restored")
 			onCopied(t, absentWhileChecked(dir, change))
-			if _, err := Restore(src, dir, 1<<10); !errors.Is(err, ErrCopy) {
+			if _, err := restoreOf(src, dir); !errors.Is(err, ErrCopy) {
 				t.Errorf("Restore of a copy changed: %v, want ErrCopy", err)
 			}
 			if names := dirNames(t, parent); len(names) != 0 {
@@ -136,12 +139,33 @@ func TestARestoreChangedBeforeItsCheckLeavesTheDirectoryAbsent(t *testing.T) {
 	src := backedUpLog(t)
 	dir := filepath.Join(t.TempDir(), "restored")
 	onCopied(t, absentWhileChecked(dir, func(*testing.T, string) {}))
-	if _, err := Restore(src, dir, 1<<10); err != nil {
+	if _, err := restoreOf(src, dir); err != nil {
 		t.Fatalf("Restore with nothing changed: %v", err)
 	}
-	if got, want := fileText(t, filepath.Join(dir, ManifestName)), fileText(t, filepath.Join(src, ManifestName)); got != want {
-		t.Errorf("the restored manifest:\n%s\nwant\n%s", got, want)
+	for _, f := range []string{segmentFile(2), liveCopied(t, dir)} {
+		if got, want := fileText(t, filepath.Join(dir, f)), fileText(t, filepath.Join(src, liveOr(f))); got != want {
+			t.Errorf("the restored %s holds %q, want %q", f, got, want)
+		}
 	}
+}
+
+// liveCopied is the file of the copy in dir that holds the live segment's
+// lines copied: the live file, or the segment a restore sealed them in.
+func liveCopied(t *testing.T, dir string) string {
+	t.Helper()
+	if _, err := os.Lstat(filepath.Join(dir, segmentFile(3))); err == nil {
+		return segmentFile(3)
+	}
+	return LiveName
+}
+
+// liveOr is the file of the log backedUpLog writes that holds what the file
+// f of a copy holds.
+func liveOr(f string) string {
+	if f == segmentFile(3) {
+		return LiveName
+	}
+	return f
 }
 
 // absentWhileChecked fails the test when the restore's directory dir exists
@@ -165,7 +189,7 @@ func TestACopyInsideTheLogItCopiesIsRefused(t *testing.T) {
 	if _, err := Backup(dir, filepath.Join(dir, "backup"), 1<<10); !errors.Is(err, ErrTarget) {
 		t.Errorf("Backup into the log: %v, want ErrTarget", err)
 	}
-	if _, err := Restore(dir, filepath.Join(dir, "restored"), 1<<10); !errors.Is(err, ErrTarget) {
+	if _, err := restoreOf(dir, filepath.Join(dir, "restored")); !errors.Is(err, ErrTarget) {
 		t.Errorf("Restore into the log: %v, want ErrTarget", err)
 	}
 	if after := snapshot(t, dir); !mapsEqual(before, after) {
