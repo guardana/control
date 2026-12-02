@@ -110,3 +110,32 @@ func TestATargetAnywhereInsideTheLogItCopiesIsRefused(t *testing.T) {
 		t.Errorf("%s holds %q after the refused targets, want nothing", deep, names)
 	}
 }
+
+// TestATargetPastALinkIntoTheLogItCopiesIsRefused: a target whose parent is
+// a link, outside the log, to a directory inside it is refused as inside the
+// log, however deep the directory the link names.
+func TestATargetPastALinkIntoTheLogItCopiesIsRefused(t *testing.T) {
+	src := backedUpLog(t)
+	v, err := inspect(settings{Kind: recordlog.KindSegments, Dir: src, AnyKind: true, MaxLineBytes: 1 << 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deep := filepath.Join(src, "a", "b")
+	if err := os.MkdirAll(deep, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	for name, at := range map[string]string{"one": filepath.Join(src, "a"), "two": deep} {
+		if err := os.Symlink(at, filepath.Join(out, name)); err != nil {
+			t.Fatal(err)
+		}
+		to := filepath.Join(out, name, "copy")
+		tg, err := openTarget(to, v)
+		if err == nil {
+			tg.close()
+		}
+		if !errors.Is(err, ErrTarget) || !strings.Contains(err.Error(), "inside the log it copies") {
+			t.Errorf("a target at %s, past a link to %s: %v, want ErrTarget inside the log", to, at, err)
+		}
+	}
+}

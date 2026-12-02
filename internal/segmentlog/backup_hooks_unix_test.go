@@ -4,12 +4,15 @@ package segmentlog
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/guardana/control/internal/files"
 )
 
 // TestARestoreLeavesADirectoryMadeAfterItsCheck: an empty directory made at
@@ -75,4 +78,29 @@ func lstatOf(t *testing.T, path string) os.FileInfo {
 		t.Fatal(err)
 	}
 	return info
+}
+
+// TestARestoreNeitherClosedNorSyncedSaysItIsInPlaceOnce: a restore whose
+// rename took the name, whose directory then did not close and whose parent
+// did not sync says once that the copy is in place, with both causes.
+func TestARestoreNeitherClosedNorSyncedSaysItIsInPlaceOnce(t *testing.T) {
+	wasRename, wasSync := renameIn, syncParent
+	renameIn = func(root *os.Root, from, to string) error {
+		if err := files.RenameNoReplaceIn(root, from, to); err != nil {
+			return err
+		}
+		return fmt.Errorf("%w: the close is refused", files.ErrRenamedNotClosed)
+	}
+	syncParent = func(*os.Root) error { return errors.New("the sync is refused") }
+	t.Cleanup(func() { renameIn, syncParent = wasRename, wasSync })
+	dir := filepath.Join(t.TempDir(), "restored")
+	_, err := restoreOf(backedUpLog(t), dir)
+	if err == nil {
+		t.Fatal("a restore neither closed nor synced was not refused")
+	}
+	msg := err.Error()
+	if n := strings.Count(msg, "the copy is in place"); n != 1 || !strings.Contains(msg, "the copy is in place at "+strconv.Quote(dir)+" and checked") ||
+		!strings.Contains(msg, "the close is refused") || !strings.Contains(msg, "the sync is refused") {
+		t.Errorf("a restore neither closed nor synced: %q; want the copy named in place once, with both causes", msg)
+	}
 }

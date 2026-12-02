@@ -58,7 +58,7 @@ func Backup(dir, dest string, maxLine int) (Manifest, error) {
 	if err != nil {
 		return Manifest{}, err
 	}
-	return m, t.synced(to)
+	return m, t.synced(to, nil)
 }
 
 // Restore copies the log in src, as Backup does, into a new directory beside
@@ -103,7 +103,7 @@ func Restore(src, dir string, maxLine int, now func() time.Time) (Manifest, erro
 	if !placed {
 		return Manifest{}, err
 	}
-	return m, errors.Join(err, t.synced(to))
+	return m, t.synced(to, err)
 }
 
 // dirsOf names from and to as DirOf does.
@@ -181,8 +181,9 @@ type target struct {
 	name   string
 }
 
-// openTarget opens the parent of to and refuses a to that exists, or that is
-// inside the directory of the log v read, so a copy writes nothing in it.
+// openTarget opens the parent of to and refuses a to that exists, or whose
+// parent, past every link its path holds, is the directory of the log v read
+// or below it, so a copy writes nothing in it.
 func openTarget(to string, v *view) (*target, error) {
 	parent, err := openParent(filepath.Dir(to))
 	if err != nil {
@@ -201,11 +202,23 @@ func openTarget(to string, v *view) (*target, error) {
 
 func (t *target) close() { _ = t.parent.Close() }
 
-// outside refuses a target whose parent, or a directory its path names
-// above the parent, is the directory of the log v read.
+// outside refuses a target whose parent, or a directory above it, is the
+// directory of the log v read. The parent's path is resolved past every link
+// and has to name the directory opened, so the walk climbs real parents.
 func (t *target) outside(v *view) error {
-	info, err := t.parent.Stat(".")
-	for p := t.dir; err == nil; p = filepath.Dir(p) {
+	opened, err := t.parent.Stat(".")
+	if err != nil {
+		return err
+	}
+	resolved, err := filepath.EvalSymlinks(t.dir)
+	if err != nil {
+		return fmt.Errorf("%w: %s: %w", ErrTarget, strconv.Quote(t.dir), err)
+	}
+	info, err := os.Stat(resolved)
+	if err == nil && !os.SameFile(info, opened) {
+		return fmt.Errorf("%w: %s changed while it was opened", ErrTarget, strconv.Quote(t.dir))
+	}
+	for p := resolved; err == nil; p = filepath.Dir(p) {
 		if os.SameFile(info, v.dir) {
 			return fmt.Errorf("%w: %s is inside the log it copies", ErrTarget, strconv.Quote(filepath.Join(t.dir, t.name)))
 		}
@@ -240,7 +253,7 @@ func (t *target) rename(tmp string) (bool, error) {
 	case err == nil:
 		return true, nil
 	case errors.Is(err, files.ErrRenamedNotClosed):
-		return true, fmt.Errorf("the copy is in place at %s and checked: %w", path, err)
+		return true, err
 	case errors.Is(err, files.ErrExists):
 		err = fmt.Errorf("%w: %s exists: %w", ErrTarget, path, err)
 	}
@@ -248,10 +261,15 @@ func (t *target) rename(tmp string) (bool, error) {
 }
 
 // synced syncs the parent a finished copy at path is named in. A sync that
-// fails leaves the copy there, checked, which the error says.
-func (t *target) synced(path string) error {
-	if err := syncParent(t.parent); err != nil {
-		return fmt.Errorf("the copy is in place at %s and checked, but its parent was not synced: %w", strconv.Quote(path), err)
+// fails, or after an error from the step that put the copy there, leaves the
+// copy there, checked, which the error says once.
+func (t *target) synced(path string, after error) error {
+	err := syncParent(t.parent)
+	if err != nil {
+		err = fmt.Errorf("its parent was not synced: %w", err)
+	}
+	if err = errors.Join(after, err); err != nil {
+		return fmt.Errorf("the copy is in place at %s and checked, but %w", strconv.Quote(path), err)
 	}
 	return nil
 }
