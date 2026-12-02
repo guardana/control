@@ -157,10 +157,10 @@ Otherwise `notify` exits 2 before delivery with
 ### 7. Have agents reissue held calls
 
 Stopping the plane ends every 0.19 hold. At startup, `run` closes journaled
-ones with `APPROVAL_NOT_RESUMED` (approved), `APPROVAL_REJECTED` (rejected),
-`APPROVAL_EXPIRED` (expired) or `APPROVAL_STATE_UNKNOWN` (otherwise); without
-a journal they never close. Spent approvals block identical calls
-(`APPROVAL_ALREADY_USED`) until expiry. Under `directory` and `memory`,
+holds with `APPROVAL_NOT_RESUMED` (approved), `APPROVAL_REJECTED` (rejected),
+`APPROVAL_EXPIRED` (unanswered or expired) or `APPROVAL_STATE_UNKNOWN`
+(otherwise). Under `directory` and `signed`, spent approvals block identical
+calls (`APPROVAL_ALREADY_USED`) until expiry. Under `directory` and `memory`,
 answers must name the hold's tenant, project and authority `directory`.
 
 ### 8. Update scripts that read output

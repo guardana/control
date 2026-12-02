@@ -244,10 +244,10 @@ Otherwise <code>notify</code> exits 2 before delivery with
 <code>notify: the findings log is not the one this state delivers from</code>.</p>
 <h3 id="7-have-agents-reissue-held-calls">7. Have agents reissue held calls</h3>
 <p>Stopping the plane ends every 0.19 hold. At startup, <code>run</code> closes journaled
-ones with <code>APPROVAL_NOT_RESUMED</code> (approved), <code>APPROVAL_REJECTED</code> (rejected),
-<code>APPROVAL_EXPIRED</code> (expired) or <code>APPROVAL_STATE_UNKNOWN</code> (otherwise); without
-a journal they never close. Spent approvals block identical calls
-(<code>APPROVAL_ALREADY_USED</code>) until expiry. Under <code>directory</code> and <code>memory</code>,
+holds with <code>APPROVAL_NOT_RESUMED</code> (approved), <code>APPROVAL_REJECTED</code> (rejected),
+<code>APPROVAL_EXPIRED</code> (unanswered or expired) or <code>APPROVAL_STATE_UNKNOWN</code>
+(otherwise). Under <code>directory</code> and <code>signed</code>, spent approvals block identical
+calls (<code>APPROVAL_ALREADY_USED</code>) until expiry. Under <code>directory</code> and <code>memory</code>,
 answers must name the hold's tenant, project and authority <code>directory</code>.</p>
 <h3 id="8-update-scripts-that-read-output">8. Update scripts that read output</h3>
 <ul>
