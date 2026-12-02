@@ -13,11 +13,14 @@ Follow these steps in order to upgrade a plane from 0.19 to 0.20. Under
 `approvals.authority: signed`, skip the steps marked outside `signed` and see
 [a signed plane](#a-signed-plane). See
 [format versions](../reference/versions.md) and the
-[CHANGELOG](../../CHANGELOG.md). For a plane on 0.18, first follow [upgrade a plane from 0.18](upgrade-a-plane-from-0-18.md) with the 0.19 binaries, since 0.20's `route sign` refuses the `reaction-route/v1alpha1` route that guide signs.
+[CHANGELOG](../../CHANGELOG.md). For a plane on 0.18, first follow
+[upgrade a plane from 0.18](upgrade-a-plane-from-0-18.md) with the 0.19
+binaries, since 0.20's `route sign` refuses the `reaction-route/v1alpha1`
+route that guide signs.
 
 ## Prerequisites
 
-- Stop the plane. For a roll back, copy `plane.yaml`, the 0.19 pause file,
+- Stop the plane. For a roll back, copy `gateway.yaml`, the 0.19 pause file,
   both `v1alpha1` route files, the stop list directory, `reaction.floor_dir`
   and each `notify --state` directory. Keep the old observation and findings
   directories.
@@ -41,9 +44,9 @@ guardana-control stops list --route route-signed.json \
 guardana-gateway log backup trail trail-backup
 ```
 
-Optional: if `plane.yaml` was readable and held the collector credential, run
-`chmod 700` on the plane directory and create a new `collector.credential`.
-Outside `signed`, remove `export.headers` and set
+Optional: if `gateway.yaml` was readable and held the collector credential,
+run `chmod 700` on the plane directory and create a new
+`collector.credential`. Outside `signed`, remove `export.headers` and set
 `GUARDANA_CONTROL_EXPORT_HEADERS_AUTHORIZATION` for `doctor` and `run` or in
 the MCP client's `env`. Restart `collect` and the plane after upgrading.
 Treat trail events received before as possibly another account's.
@@ -62,7 +65,7 @@ Leave `listener.principal.tenant_id` unset or equal to `tenant_id`. With
 `pause.file` set, `tenant_id` and `project_id` must each fit in 256 bytes.
 
 ```sh
-guardana-gateway doctor --config plane.yaml
+guardana-gateway doctor --config gateway.yaml
 ```
 
 On a mismatch, `doctor` fails `configuration` naming
@@ -113,8 +116,10 @@ call to a duplicate name is blocked `ACTION_UNCLASSIFIED`.
 
 ### 5. Start an observation log
 
-Give `observe import --log` a new empty or absent directory per project; the
-old directory or a log of another tenancy exits 2.
+Per project, give `observe import --log` an empty `0700` directory the
+running account owns (made if absent); one reachable by group or others, the
+old single-file directory and a log of another tenant or project are refused
+(exit 2).
 
 ```sh
 guardana-control observe import --source source.json \
@@ -130,31 +135,32 @@ guardana-control observe export observations/observations.jsonl
 
 ### 6. Start a findings log and notify state
 
-Finish exporting the old `findings.jsonl`. Give `supervise --findings` a new
-or absent directory per project, then point later `react` and `notify` runs
-at it. Give `notify --state` a new empty directory and pass `--init` on its
-first run only: `--init` delivers every alert in the new log again and exits 2
-if state exists. Deduplicate exports by finding id and verdict.
+Finish exporting the old `findings.jsonl`. Follow step 5's directory rules
+for `supervise --findings`. Use that directory for `react` and `notify`.
+Create an empty `0700` directory for `notify --state`. Use `--init` only on
+the first run. `--init` redelivers all alerts in the new log and exits 2 if
+state exists. Deduplicate exports by finding id and verdict.
 
 ```sh
 guardana-control findings export --findings findings
 # After supervise writes to findings-020:
+mkdir -m 0700 notify-state-020
 guardana-control notify --findings findings-020 --state notify-state-020 \
   --init -- ./post-alert
 ```
 
-`supervise` exits 2 on the old directory or a log of another tenancy. Reusing
-the old `notify` state exits 2 before delivery with
+With the new log, 0.19 `notify` state binds if it never recorded a log.
+Otherwise `notify` exits 2 before delivery with
 `notify: the findings log is not the one this state delivers from`.
 
 ### 7. Let unmatched holds expire
 
-Under `directory` and `memory`, an answer counts only when it names the
-hold's tenant, project and authority `directory`. 0.19 wrote `2.1` records,
-so its holds stay answerable unless `listener.principal.tenant_id` differed
-from `tenant_id` or a record is a `2.0` one from before 0.16. Either is
-`other_hold`: a retry is blocked `INDETERMINATE` `EVIDENCE_UNAVAILABLE`, and a
-restart closes the hold `APPROVAL_STATE_UNKNOWN`. Let it expire within
+Under `directory` and `memory`, answers must name the hold's tenant,
+project and authority `directory`. 0.19 holds (`2.1`) stay answerable
+unless `listener.principal.tenant_id` was set and differed from
+`tenant_id`. Such a hold names the old listener tenant and is `other_hold`.
+Retrying its call returns `INDETERMINATE` `EVIDENCE_UNAVAILABLE`. A restart
+closes it with `APPROVAL_STATE_UNKNOWN`. Let it expire within
 `approvals.ttl`, then have the agent issue the call again.
 
 ### 8. Update scripts that read output
@@ -166,8 +172,10 @@ restart closes the hold `APPROVAL_STATE_UNKNOWN`. Let it expire within
   log id; an unknown writer state exits 1.
 - Shared refusals in `collect`, `trail`, `trail export`, `trail segments` and
   `prune` use `recordlog:`; refusals specific to segments keep `segmentlog:`.
-- `observe export` is `0.2` with `pruned_before` and exits 2 on a cursor of a
-  pruned segment (retry without `--after`).
+- `observe export` and `findings export` move from `0.1` to `0.2` with
+  `pruned_before` in the header. For segmented findings logs, the trailer's
+  `identity` is `log_id`. Both exit 2 on pruned segment cursors (retry
+  without `--after`).
 - The health answer, still schema `3`, gains `listener`.
 
 ### 9. Check principal stops and pauses on the enforcement API
@@ -182,24 +190,24 @@ stops only, so a principal stop exists only once 0.20's `react` writes one.
 guardana-control pause remove pause.json pause-entry-id
 ```
 
-### 10. Start the plane and replay findings
+### 10. Replay findings and start the plane
 
-Run `doctor`, then start the plane.
-
-```sh
-guardana-gateway doctor --config plane.yaml
-guardana-gateway run --config plane.yaml
-```
-
-Outside `signed`, replay the old findings into `stops-020` and compare the
-list with the recorded 0.19 one. A stop lifted on the old list returns after
-`react`; lift it again.
+Outside `signed`, replay the old findings into `stops-020`. Compare
+`stops-020` with the recorded 0.19 list and lift again any stop lifted on the
+old list.
 
 ```sh
 guardana-control react --findings findings --runs runs \
   --route route-020.json --public-key route.pub --stops stops-020
 guardana-control stops lift --route route-020.json --public-key route.pub \
   --key lift.key --run run-id stops-020
+```
+
+Run `doctor`, then start the plane.
+
+```sh
+guardana-gateway doctor --config gateway.yaml
+guardana-gateway run --config gateway.yaml
 ```
 
 ## A signed plane
@@ -221,8 +229,8 @@ guardana-control stops lift --route route-signed.json --roster roster.json \
 
 ## Verify
 
-`doctor` exits 0 with every line `ok`. Outside `signed`, `pause list` prints
-the tenancy line first and `stops list` reads the `4.0` list.
+`doctor` exits 0 with every check line `ok`. Outside `signed`, `pause list`
+prints the tenancy line first and `stops list` reads the `4.0` list.
 `trail segments` on the new observation log shows `log_id` and
 `records=observations`.
 
@@ -235,12 +243,13 @@ guardana-gateway trail segments observations-020
 
 ## Roll back
 
-Stop the plane. Put back `plane.yaml` (0.19 refuses
+Stop the plane. Restore the configuration (0.19 refuses
 `listener.authenticator.*`), the 0.19 pause file, both `v1alpha1` route files
-and the `1.0` stop list directory. With no copy of the 0.19 pause file, move
-the version `5` file aside and run 0.19's `pause init`; entries added under
-0.20 are lost. If the route floor rose, make a fresh floor for the old
-`route_id` and set `reaction.floor_dir` to it:
+and the `1.0` stop list directory. Without the old pause file, move the
+version `5` file aside, run 0.19's `pause init <file>` and re-add every entry
+with 0.19's `pause add`. Entries not re-added are lost. If the route floor
+rose, make a fresh floor for the old `route_id` and set `reaction.floor_dir`
+to it:
 
 ```sh
 guardana-control policy state init --kind route \

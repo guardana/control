@@ -49,8 +49,10 @@ verify one.
   again if their segments were pruned. Import refuses a directory holding
   `observations.jsonl` (exit `2`), leaves it untouched and prints
   `give --log a new directory, which the import makes a log of segments`.
-  Give `--log` a new, empty directory per project. `coverage`, `supervise` and
-  `observe export` still read the old file. If observation segments were pruned,
+  Per project, give `--log` an empty `0700` directory the running account owns
+  (made if absent); any reachable by group or others is refused (exit `2`).
+  `coverage`, `supervise` and `observe export` still read the old file. If
+  observation segments were pruned,
   `coverage` reads what remains, prints
   `log of <source id> not whole: <n> segment(s) of it were pruned, so what it
   holds is not the source's whole log`, and exits `1`. `supervise` holds the
@@ -81,9 +83,10 @@ verify one.
   there. An empty path is refused. An abandoned partial line is a gap (exit
   `1`), and a directory holding both forms is damage (exit `2`). The header's
   `file` of all three exports names the segment's file, or `findings.jsonl`, in
-  that absolute directory, a relative path included, with no link resolved. `observe export <file>` exits `2`
-  without writing when the file's directory, as written or as resolved, holds a
-  manifest, naming the log's directory to export instead, or holds segments no
+  that absolute directory, a relative path included, with no link resolved.
+  `observe export <file>` exits `2` without writing when the file's directory,
+  as written or as resolved, holds a manifest, naming the log's directory to
+  export instead, or holds segments no
   manifest names or both forms (damage), or when the path no longer names the
   file it opened; a file alone in its directory is exported, also through a
   link. `observe export <dir>` exits `2` for a directory holding only
@@ -128,11 +131,13 @@ verify one.
   For segments, trailer `identity` is `log_id`. A `0.1` single-file cursor
   still resumes its file. `notify` binds state to a segmented log's `log_id`
   immediately, even if the log has no records. For a single file, it binds
-  state to the first line. It refuses as another log's (exit `2`, nothing
-  delivered) state from `findings.jsonl` used with the new log, a state whose
-  `log-read-through` mark is above `0` used with a single-file log, and a state
-  bound to a log used with a single-file log that holds no line. `notify --init` refuses existing state (exit
-  `2`). Finish exporting the old file before switching to a new or absent
+  state to the first line. It refuses these states as another log's (exit `2`,
+  nothing delivered): one from `findings.jsonl` that recorded that log and is
+  used with the new log, one with a `log-read-through` mark above `0` used with
+  a single-file log and one bound to a log used with a single-file log that
+  holds no line; a state that never recorded a log binds to the new log.
+  `notify --init` refuses existing state (exit `2`). Finish exporting the old
+  file before switching to a new or absent
   directory per project. Use a new, empty `--state` directory and run `notify
   --init` for the new log. If `log-read-through` names a segment past the log's
   last sealed segment, `notify` exits `2` without printing or delivering
@@ -163,9 +168,9 @@ verify one.
   `guardana-control route sign --key <route key> --out <file> <doc>`; move the
   old stop list aside and run
   `guardana-control stops init --route <file> --public-key <file> <dir>`
-  without `--carry`; start the plane and run `react` again over the findings.
-  A stop lifted on the old list returns after `react` and must be lifted
-  again.
+  without `--carry`; run `react` again over the findings (`react` needs no
+  running plane), lift again any stop lifted on the old list and then start
+  the plane.
 - Outside `signed`, `react` writes `4.0` stop and covered lines naming the
   finding's project, the rule's scope and the run's subject. A `4.0` list
   accepts an `agent` or `principal` stop line only for `REPEATED_DENIAL` `2`.
@@ -228,9 +233,8 @@ verify one.
   `guardana_control_pipeline_answers_refused_total` under cause `other_hold`.
   Holds 0.19 made are `2.1` records naming the authority, tenant and project.
   They stay answerable unless `listener.principal.tenant_id` was set and
-  differed from `tenant_id`; such a hold names the old listener tenant and is
-  `other_hold`. A `2.0` record, from before 0.16, never releases its call. For
-  either, let the hold expire within `approvals.ttl`, then have the agent
+  differed from `tenant_id`. Such a hold names the old listener tenant and
+  is `other_hold`. Let it expire within `approvals.ttl`, then have the agent
   issue the call again, which makes a new hold to answer.
 - **Breaking:** The unsigned pause file is version `5` and names `tenant` and
   `project`
@@ -238,10 +242,11 @@ verify one.
   A plane reads a pause file of another tenant or project as unknown: `run`
   exits 1 at start, and a running plane blocks every call
   `PAUSE_STATE_UNAVAILABLE`. `/healthz` answers 503 and `doctor` fails its
-  `pause` check, both naming `another tenant or project`. Versions `1` and
-  `2` are refused as an unknown version, naming the fix. `pause init` now requires `--tenant` and
-  `--project`; it creates a version `5` file or rewrites a version `1` or `2`
-  file in place as `5`, keeping its entries. `pause add`, `pause remove` and
+  `pause` check, both naming `another tenant or project`. Versions `1` and `2`
+  are refused as an unknown version, naming the fix. `pause init` now requires
+  `--tenant` and `--project`; it creates a version `5` file or rewrites a
+  version `1` or `2` file in place as `5`, keeping its entries. `pause add`,
+  `pause remove` and
   the console keep the file's tenant and project and refuse a version `1` or
   `2` file. `state restore` carries a backup's version `1` or `2` pause file
   to `5` for the plane's tenant and project. To upgrade: stop the plane, then

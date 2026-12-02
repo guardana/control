@@ -442,7 +442,7 @@ format 0.18 writes under <code>signed</code>
 <li>Pause file: <code>4</code>, naming <code>plane_id</code>, under <code>signed</code>; <code>5</code>, naming tenant and
 project, elsewhere. A plane does not start on <code>1</code>, <code>2</code> or <code>3</code>; <code>pause init</code>
 and <code>state restore</code> carry <code>1</code> and <code>2</code> to <code>5</code>, and <code>pause sign</code> alone signs
-<code>3</code> again as <code>4</code>. <code>4</code> blocks every call of 0.17 (<code>3</code> alone under <code>signed</code>);
+<code>3</code> again as <code>4</code>. 0.17 does not start on <code>4</code> (<code>3</code> alone under <code>signed</code>);
 0.19 does not start on <code>5</code> (<code>1</code> and <code>2</code> alone elsewhere).</li>
 <li>State backup manifest: <code>0.2</code> is written, naming <code>plane_id</code> under <code>signed</code>;
 any <code>0.x</code> is read, and a signed restore of a <code>0.1</code> manifest, which names no

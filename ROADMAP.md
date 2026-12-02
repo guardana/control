@@ -50,10 +50,9 @@ and B44 go alongside.
 ## 3. A small team
 
 Authenticated operators hold scoped read, approve, pause and stop rights.
-Retention, export and recovery work without a managed service. Finding
-review and incident packages (B26) do not change verdicts or lift stops.
-Approvals may need several operators (B41). A run is drawn as a graph beside
-a rule editor (B39).
+Finding review and incident packages (B26) do not change verdicts or lift
+stops. Approvals may need several operators (B41). A run is drawn as a graph
+beside a rule editor (B39).
 
 ## 4. A fleet and wider protocols, when adopters need them
 

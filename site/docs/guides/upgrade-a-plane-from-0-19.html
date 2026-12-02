@@ -140,10 +140,13 @@
 <code>approvals.authority: signed</code>, skip the steps marked outside <code>signed</code> and see
 <a href="#a-signed-plane">a signed plane</a>. See
 <a href="/docs/reference/versions">format versions</a> and the
-<a href="/docs/changelog">CHANGELOG</a>. For a plane on 0.18, first follow <a href="/docs/guides/upgrade-a-plane-from-0-18">upgrade a plane from 0.18</a> with the 0.19 binaries, since 0.20's <code>route sign</code> refuses the <code>reaction-route/v1alpha1</code> route that guide signs.</p>
+<a href="/docs/changelog">CHANGELOG</a>. For a plane on 0.18, first follow
+<a href="/docs/guides/upgrade-a-plane-from-0-18">upgrade a plane from 0.18</a> with the 0.19
+binaries, since 0.20's <code>route sign</code> refuses the <code>reaction-route/v1alpha1</code>
+route that guide signs.</p>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
-<li>Stop the plane. For a roll back, copy <code>plane.yaml</code>, the 0.19 pause file,
+<li>Stop the plane. For a roll back, copy <code>gateway.yaml</code>, the 0.19 pause file,
 both <code>v1alpha1</code> route files, the stop list directory, <code>reaction.floor_dir</code>
 and each <code>notify --state</code> directory. Keep the old observation and findings
 directories.</li>
@@ -162,9 +165,9 @@ switching binaries. 0.20 refuses a <code>1.0</code> list.</li>
 <code>log backup</code>. See <a href="/docs/guides/back-up-and-restore-a-log">back up and restore a log</a>.</p>
 <pre><code class="language-sh">guardana-gateway log backup trail trail-backup
 </code></pre>
-<p>Optional: if <code>plane.yaml</code> was readable and held the collector credential, run
-<code>chmod 700</code> on the plane directory and create a new <code>collector.credential</code>.
-Outside <code>signed</code>, remove <code>export.headers</code> and set
+<p>Optional: if <code>gateway.yaml</code> was readable and held the collector credential,
+run <code>chmod 700</code> on the plane directory and create a new
+<code>collector.credential</code>. Outside <code>signed</code>, remove <code>export.headers</code> and set
 <code>GUARDANA_CONTROL_EXPORT_HEADERS_AUTHORIZATION</code> for <code>doctor</code> and <code>run</code> or in
 the MCP client's <code>env</code>. Restart <code>collect</code> and the plane after upgrading.
 Treat trail events received before as possibly another account's.</p>
@@ -177,7 +180,7 @@ copies the token file. See
 <h3 id="1-match-the-listener-tenant">1. Match the listener tenant</h3>
 <p>Leave <code>listener.principal.tenant_id</code> unset or equal to <code>tenant_id</code>. With
 <code>pause.file</code> set, <code>tenant_id</code> and <code>project_id</code> must each fit in 256 bytes.</p>
-<pre><code class="language-sh">guardana-gateway doctor --config plane.yaml
+<pre><code class="language-sh">guardana-gateway doctor --config gateway.yaml
 </code></pre>
 <p>On a mismatch, <code>doctor</code> fails <code>configuration</code> naming
 <code>listener.principal.tenant_id</code> and exits 1; <code>run</code> also refuses to load.</p>
@@ -212,8 +215,10 @@ over a <code>1.0</code> list it refuses to start, naming <code>stops init</code>
 duplicate, prints <code>unknown</code> for <code>upstreams</code> and exits 1. Outside <code>OBSERVE</code>, a
 call to a duplicate name is blocked <code>ACTION_UNCLASSIFIED</code>.</p>
 <h3 id="5-start-an-observation-log">5. Start an observation log</h3>
-<p>Give <code>observe import --log</code> a new empty or absent directory per project; the
-old directory or a log of another tenancy exits 2.</p>
+<p>Per project, give <code>observe import --log</code> an empty <code>0700</code> directory the
+running account owns (made if absent); one reachable by group or others, the
+old single-file directory and a log of another tenant or project are refused
+(exit 2).</p>
 <pre><code class="language-sh">guardana-control observe import --source source.json \
   --log observations-020 input.jsonl
 </code></pre>
@@ -222,26 +227,27 @@ is exported by its file path (passing its directory exits 2).</p>
 <pre><code class="language-sh">guardana-control observe export observations/observations.jsonl
 </code></pre>
 <h3 id="6-start-a-findings-log-and-notify-state">6. Start a findings log and notify state</h3>
-<p>Finish exporting the old <code>findings.jsonl</code>. Give <code>supervise --findings</code> a new
-or absent directory per project, then point later <code>react</code> and <code>notify</code> runs
-at it. Give <code>notify --state</code> a new empty directory and pass <code>--init</code> on its
-first run only: <code>--init</code> delivers every alert in the new log again and exits 2
-if state exists. Deduplicate exports by finding id and verdict.</p>
+<p>Finish exporting the old <code>findings.jsonl</code>. Follow step 5's directory rules
+for <code>supervise --findings</code>. Use that directory for <code>react</code> and <code>notify</code>.
+Create an empty <code>0700</code> directory for <code>notify --state</code>. Use <code>--init</code> only on
+the first run. <code>--init</code> redelivers all alerts in the new log and exits 2 if
+state exists. Deduplicate exports by finding id and verdict.</p>
 <pre><code class="language-sh">guardana-control findings export --findings findings
 # After supervise writes to findings-020:
+mkdir -m 0700 notify-state-020
 guardana-control notify --findings findings-020 --state notify-state-020 \
   --init -- ./post-alert
 </code></pre>
-<p><code>supervise</code> exits 2 on the old directory or a log of another tenancy. Reusing
-the old <code>notify</code> state exits 2 before delivery with
+<p>With the new log, 0.19 <code>notify</code> state binds if it never recorded a log.
+Otherwise <code>notify</code> exits 2 before delivery with
 <code>notify: the findings log is not the one this state delivers from</code>.</p>
 <h3 id="7-let-unmatched-holds-expire">7. Let unmatched holds expire</h3>
-<p>Under <code>directory</code> and <code>memory</code>, an answer counts only when it names the
-hold's tenant, project and authority <code>directory</code>. 0.19 wrote <code>2.1</code> records,
-so its holds stay answerable unless <code>listener.principal.tenant_id</code> differed
-from <code>tenant_id</code> or a record is a <code>2.0</code> one from before 0.16. Either is
-<code>other_hold</code>: a retry is blocked <code>INDETERMINATE</code> <code>EVIDENCE_UNAVAILABLE</code>, and a
-restart closes the hold <code>APPROVAL_STATE_UNKNOWN</code>. Let it expire within
+<p>Under <code>directory</code> and <code>memory</code>, answers must name the hold's tenant,
+project and authority <code>directory</code>. 0.19 holds (<code>2.1</code>) stay answerable
+unless <code>listener.principal.tenant_id</code> was set and differed from
+<code>tenant_id</code>. Such a hold names the old listener tenant and is <code>other_hold</code>.
+Retrying its call returns <code>INDETERMINATE</code> <code>EVIDENCE_UNAVAILABLE</code>. A restart
+closes it with <code>APPROVAL_STATE_UNKNOWN</code>. Let it expire within
 <code>approvals.ttl</code>, then have the agent issue the call again.</p>
 <h3 id="8-update-scripts-that-read-output">8. Update scripts that read output</h3>
 <ul>
@@ -252,8 +258,10 @@ logs, the first line adds <code>log_id</code> and <code>records</code> and the k
 log id; an unknown writer state exits 1.</li>
 <li>Shared refusals in <code>collect</code>, <code>trail</code>, <code>trail export</code>, <code>trail segments</code> and
 <code>prune</code> use <code>recordlog:</code>; refusals specific to segments keep <code>segmentlog:</code>.</li>
-<li><code>observe export</code> is <code>0.2</code> with <code>pruned_before</code> and exits 2 on a cursor of a
-pruned segment (retry without <code>--after</code>).</li>
+<li><code>observe export</code> and <code>findings export</code> move from <code>0.1</code> to <code>0.2</code> with
+<code>pruned_before</code> in the header. For segmented findings logs, the trailer's
+<code>identity</code> is <code>log_id</code>. Both exit 2 on pruned segment cursors (retry
+without <code>--after</code>).</li>
 <li>The health answer, still schema <code>3</code>, gains <code>listener</code>.</li>
 </ul>
 <h3 id="9-check-principal-stops-and-pauses-on-the-enforcement-api">9. Check principal stops and pauses on the enforcement API</h3>
@@ -264,18 +272,18 @@ each principal pause meant for one principal. Outside <code>signed</code>, 0.19 
 stops only, so a principal stop exists only once 0.20's <code>react</code> writes one.</p>
 <pre><code class="language-sh">guardana-control pause remove pause.json pause-entry-id
 </code></pre>
-<h3 id="10-start-the-plane-and-replay-findings">10. Start the plane and replay findings</h3>
-<p>Run <code>doctor</code>, then start the plane.</p>
-<pre><code class="language-sh">guardana-gateway doctor --config plane.yaml
-guardana-gateway run --config plane.yaml
-</code></pre>
-<p>Outside <code>signed</code>, replay the old findings into <code>stops-020</code> and compare the
-list with the recorded 0.19 one. A stop lifted on the old list returns after
-<code>react</code>; lift it again.</p>
+<h3 id="10-replay-findings-and-start-the-plane">10. Replay findings and start the plane</h3>
+<p>Outside <code>signed</code>, replay the old findings into <code>stops-020</code>. Compare
+<code>stops-020</code> with the recorded 0.19 list and lift again any stop lifted on the
+old list.</p>
 <pre><code class="language-sh">guardana-control react --findings findings --runs runs \
   --route route-020.json --public-key route.pub --stops stops-020
 guardana-control stops lift --route route-020.json --public-key route.pub \
   --key lift.key --run run-id stops-020
+</code></pre>
+<p>Run <code>doctor</code>, then start the plane.</p>
+<pre><code class="language-sh">guardana-gateway doctor --config gateway.yaml
+guardana-gateway run --config gateway.yaml
 </code></pre>
 <h2 id="a-signed-plane">A signed plane</h2>
 <p>Keep the version <code>4</code> pause file, <code>reaction-route/v1alpha3</code> route and <code>3.0</code>
@@ -290,8 +298,8 @@ guardana-control stops lift --route route-signed.json --roster roster.json \
   --root-key root.pub --key operator.key --principal agent-client stops
 </code></pre>
 <h2 id="verify">Verify</h2>
-<p><code>doctor</code> exits 0 with every line <code>ok</code>. Outside <code>signed</code>, <code>pause list</code> prints
-the tenancy line first and <code>stops list</code> reads the <code>4.0</code> list.
+<p><code>doctor</code> exits 0 with every check line <code>ok</code>. Outside <code>signed</code>, <code>pause list</code>
+prints the tenancy line first and <code>stops list</code> reads the <code>4.0</code> list.
 <code>trail segments</code> on the new observation log shows <code>log_id</code> and
 <code>records=observations</code>.</p>
 <pre><code class="language-sh">guardana-control pause list pause.json
@@ -300,12 +308,13 @@ guardana-control stops list --route route-020.json \
 guardana-gateway trail segments observations-020
 </code></pre>
 <h2 id="roll-back">Roll back</h2>
-<p>Stop the plane. Put back <code>plane.yaml</code> (0.19 refuses
+<p>Stop the plane. Restore the configuration (0.19 refuses
 <code>listener.authenticator.*</code>), the 0.19 pause file, both <code>v1alpha1</code> route files
-and the <code>1.0</code> stop list directory. With no copy of the 0.19 pause file, move
-the version <code>5</code> file aside and run 0.19's <code>pause init</code>; entries added under
-0.20 are lost. If the route floor rose, make a fresh floor for the old
-<code>route_id</code> and set <code>reaction.floor_dir</code> to it:</p>
+and the <code>1.0</code> stop list directory. Without the old pause file, move the
+version <code>5</code> file aside, run 0.19's <code>pause init &lt;file&gt;</code> and re-add every entry
+with 0.19's <code>pause add</code>. Entries not re-added are lost. If the route floor
+rose, make a fresh floor for the old <code>route_id</code> and set <code>reaction.floor_dir</code>
+to it:</p>
 <pre><code class="language-sh">guardana-control policy state init --kind route \
   --route-id refunds route-floor-019
 </code></pre>

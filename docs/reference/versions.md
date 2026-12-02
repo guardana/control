@@ -79,7 +79,7 @@ format 0.18 writes under `signed`
 - Pause file: `4`, naming `plane_id`, under `signed`; `5`, naming tenant and
   project, elsewhere. A plane does not start on `1`, `2` or `3`; `pause init`
   and `state restore` carry `1` and `2` to `5`, and `pause sign` alone signs
-  `3` again as `4`. `4` blocks every call of 0.17 (`3` alone under `signed`);
+  `3` again as `4`. 0.17 does not start on `4` (`3` alone under `signed`);
   0.19 does not start on `5` (`1` and `2` alone elsewhere).
 - State backup manifest: `0.2` is written, naming `plane_id` under `signed`;
   any `0.x` is read, and a signed restore of a `0.1` manifest, which names no
