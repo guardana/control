@@ -95,3 +95,19 @@ func TestARenameNoReplaceTakesOneNameEach(t *testing.T) {
 		t.Errorf("the directory holds %v, want only from", got)
 	}
 }
+
+// TestARenameNoReplaceWhoseDirectoryDoesNotCloseSaysItRenamed: a rename that
+// took the name and then failed to close the directory it ran in answers
+// ErrRenamedNotClosed, never ErrExists, and the entry is under its new name.
+func TestARenameNoReplaceWhoseDirectoryDoesNotCloseSaysItRenamed(t *testing.T) {
+	files.CloseRenamed(t, func(d *os.File) error { return errors.Join(d.Close(), errors.New("the close is refused")) })
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "from"), nil, 0o600)
+	err := files.RenameNoReplaceIn(openRoot(t, dir), "from", "to")
+	if !errors.Is(err, files.ErrRenamedNotClosed) || errors.Is(err, files.ErrExists) {
+		t.Errorf("a rename whose directory did not close = %v, want ErrRenamedNotClosed", err)
+	}
+	if got := entries(t, dir); !slices.Equal(got, []string{"to"}) {
+		t.Errorf("the directory holds %v, want only to", got)
+	}
+}

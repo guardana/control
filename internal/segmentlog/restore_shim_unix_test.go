@@ -11,4 +11,7 @@ func restoreOf(src, dir string) (Manifest, error) { return Restore(src, dir, 1<<
 
 // renameOf renames the checked copy tmp to the target's name, as a restore
 // does once the copy passed its check.
-func renameOf(t *target, tmp string) error { return t.rename(tmp) }
+func renameOf(t *target, tmp string) error {
+	_, err := t.rename(tmp)
+	return err
+}

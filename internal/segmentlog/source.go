@@ -14,7 +14,7 @@ import (
 // replace it in, a directory or file the group or others may write or of
 // another account, a name no writer leaves, and a sealed segment's file the
 // manifest names neither sealed nor pruned. A temporary file a crash left of
-// a manifest is passed over, as it is not copied.
+// a manifest is judged as a file and passed over, as it is not copied.
 func (v *view) judgeSource() error {
 	parent, err := openParent(filepath.Dir(v.cfg.Dir))
 	if err != nil {
@@ -49,7 +49,6 @@ func (v *view) judgeName(root *os.Root, name string) error {
 	seq, sealed := segmentSeq(name)
 	switch {
 	case files.IsTemp(name):
-		return nil
 	case sealed && (seq <= v.dropped || seq > v.dropped+len(v.segs)):
 		return fmt.Errorf("%w: %s holds %s, which it does not name", ErrManifest, strconv.Quote(v.cfg.Dir), name)
 	case !sealed && name != LockName && name != ManifestName && name != LiveName:

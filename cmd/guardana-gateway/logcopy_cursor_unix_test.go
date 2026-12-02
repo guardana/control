@@ -71,6 +71,32 @@ func TestACursorIntoASegmentSealedOrMadeAfterTheBackupIsRefused(t *testing.T) {
 	}
 }
 
+// TestACursorPastABackupWhoseLiveSegmentWasEmptyIsRefused: for each kind, a
+// log restored from a backup is backed up again with its live segment empty,
+// written once and read to its end. Once that backup is restored and written
+// once with another record, the cursor at the old log's end is refused as of
+// another file: its live segment begins with another line.
+func TestACursorPastABackupWhoseLiveSegmentWasEmptyIsRefused(t *testing.T) {
+	for _, k := range copiedKinds() {
+		t.Run(k.name, func(t *testing.T) {
+			base := t.TempDir()
+			dir, first, sealed := filepath.Join(base, "log"), filepath.Join(base, "first"), filepath.Join(base, "sealed")
+			empty, restored := filepath.Join(base, "empty"), filepath.Join(base, "restored")
+			writeEach(t, k, dir, unsealed, 1)
+			mustRun(t, "log", "backup", dir, first)
+			mustRun(t, "log", "restore", first, sealed)
+			mustRun(t, "log", "backup", sealed, empty)
+			writeEach(t, k, sealed, unsealed, 7)
+			atEnd := exportToEnd(t, k, sealed)
+			mustRun(t, "log", "restore", empty, restored)
+			writeEach(t, k, restored, unsealed, 8)
+			if _, _, _, err := k.export(restored, atEnd); !errors.Is(err, k.otherFile) {
+				t.Errorf("an export of the restored log after the old log's end: %v, want %v", err, k.otherFile)
+			}
+		})
+	}
+}
+
 // writeEach opens a log of kind k in dir, sealing a segment once it holds
 // segmentBytes, writes each record and closes it.
 func writeEach(t *testing.T, k copiedKind, dir string, segmentBytes int64, records ...int) {

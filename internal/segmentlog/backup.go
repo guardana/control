@@ -22,11 +22,13 @@ import (
 // A test changes these: copied runs once a backup or a restore has written
 // its copy, named by its path, and before the copy is opened to check it;
 // checked runs once a restore's copy passed its check, before its rename;
-// syncParent syncs the directory a finished copy is named in.
+// syncParent syncs the directory a finished copy is named in; renameIn
+// renames a restore's checked copy to its name.
 var (
 	copied     = func(string) {}
 	checked    = func(string) {}
 	syncParent = syncRoot
+	renameIn   = files.RenameNoReplaceIn
 )
 
 // Backup copies the log in dir, of any kind, into dest, a directory it makes
@@ -97,10 +99,11 @@ func Restore(src, dir string, maxLine int, now func() time.Time) (Manifest, erro
 		return Manifest{}, err
 	}
 	checked(filepath.Join(t.dir, tmp))
-	if err := t.rename(tmp); err != nil {
+	placed, err := t.rename(tmp)
+	if !placed {
 		return Manifest{}, err
 	}
-	return m, t.synced(to)
+	return m, errors.Join(err, t.synced(to))
 }
 
 // dirsOf names from and to as DirOf does.
@@ -178,20 +181,16 @@ type target struct {
 	name   string
 }
 
-// openTarget opens the parent of to and refuses a to that exists, or whose
-// parent is the directory of the log v read, so a copy writes nothing in it.
+// openTarget opens the parent of to and refuses a to that exists, or that is
+// inside the directory of the log v read, so a copy writes nothing in it.
 func openTarget(to string, v *view) (*target, error) {
 	parent, err := openParent(filepath.Dir(to))
 	if err != nil {
 		return nil, err
 	}
 	t := &target{parent: parent, dir: filepath.Dir(to), name: filepath.Base(to)}
-	info, err := parent.Stat(".")
-	switch {
-	case err != nil:
-	case os.SameFile(info, v.dir):
-		err = fmt.Errorf("%w: %s is inside the log it copies", ErrTarget, strconv.Quote(to))
-	default:
+	err = t.outside(v)
+	if err == nil {
 		err = t.absent(t.name)
 	}
 	if err != nil {
@@ -201,6 +200,22 @@ func openTarget(to string, v *view) (*target, error) {
 }
 
 func (t *target) close() { _ = t.parent.Close() }
+
+// outside refuses a target whose parent, or a directory its path names
+// above the parent, is the directory of the log v read.
+func (t *target) outside(v *view) error {
+	info, err := t.parent.Stat(".")
+	for p := t.dir; err == nil; p = filepath.Dir(p) {
+		if os.SameFile(info, v.dir) {
+			return fmt.Errorf("%w: %s is inside the log it copies", ErrTarget, strconv.Quote(filepath.Join(t.dir, t.name)))
+		}
+		if p == filepath.Dir(p) {
+			return nil
+		}
+		info, err = os.Stat(filepath.Dir(p))
+	}
+	return err
+}
 
 // absent refuses a name the parent holds.
 func (t *target) absent(name string) error {
@@ -215,16 +230,21 @@ func (t *target) absent(name string) error {
 }
 
 // rename renames the checked copy tmp to the target's name in one step that
-// refuses a name anything stands at, and removes tmp when it is refused.
-func (t *target) rename(tmp string) error {
-	err := files.RenameNoReplaceIn(t.parent, tmp, t.name)
-	if err == nil {
-		return nil
+// refuses a name anything stands at, and removes tmp when it is refused. It
+// reports whether the copy took the name, which an error after the rename
+// does not undo.
+func (t *target) rename(tmp string) (bool, error) {
+	path := strconv.Quote(filepath.Join(t.dir, t.name))
+	err := renameIn(t.parent, tmp, t.name)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, files.ErrRenamedNotClosed):
+		return true, fmt.Errorf("the copy is in place at %s and checked: %w", path, err)
+	case errors.Is(err, files.ErrExists):
+		err = fmt.Errorf("%w: %s exists: %w", ErrTarget, path, err)
 	}
-	if errors.Is(err, files.ErrExists) {
-		err = fmt.Errorf("%w: %s exists: %w", ErrTarget, strconv.Quote(filepath.Join(t.dir, t.name)), err)
-	}
-	return errors.Join(err, t.parent.RemoveAll(tmp))
+	return false, errors.Join(err, t.parent.RemoveAll(tmp))
 }
 
 // synced syncs the parent a finished copy at path is named in. A sync that
