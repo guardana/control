@@ -226,25 +226,28 @@ verify one.
   `EVIDENCE_UNAVAILABLE` and the hold stays; at restart the hold closes
   `APPROVAL_STATE_UNKNOWN`. Each is counted in
   `guardana_control_pipeline_answers_refused_total` under cause `other_hold`.
-  A hold made before the upgrade is a `2.0` record, and answering it after the
-  upgrade keeps it `2.0`, so it never releases its call: let it expire within
-  `approvals.ttl`, then have the agent issue the call again, which makes a new
-  hold to answer.
+  Holds 0.19 made are `2.1` records naming the authority, tenant and project.
+  They stay answerable unless `listener.principal.tenant_id` was set and
+  differed from `tenant_id`; such a hold names the old listener tenant and is
+  `other_hold`. A `2.0` record, from before 0.16, never releases its call. For
+  either, let the hold expire within `approvals.ttl`, then have the agent
+  issue the call again, which makes a new hold to answer.
 - **Breaking:** The unsigned pause file is version `5` and names `tenant` and
   `project`
   (`{"schema_version":"5","tenant":"<t>","project":"<p>","entries":[...]}`).
-  A plane reads a file of another tenant or project as unknown: every call
-  blocked `PAUSE_STATE_UNAVAILABLE`, `/healthz` 503 and `doctor` naming
-  `another tenant or project`. Versions `1` and `2` are refused as an unknown
-  version, naming the fix. `pause init` now requires `--tenant` and
+  A plane reads a pause file of another tenant or project as unknown: `run`
+  exits 1 at start, and a running plane blocks every call
+  `PAUSE_STATE_UNAVAILABLE`. `/healthz` answers 503 and `doctor` fails its
+  `pause` check, both naming `another tenant or project`. Versions `1` and
+  `2` are refused as an unknown version, naming the fix. `pause init` now requires `--tenant` and
   `--project`; it creates a version `5` file or rewrites a version `1` or `2`
   file in place as `5`, keeping its entries. `pause add`, `pause remove` and
   the console keep the file's tenant and project and refuse a version `1` or
   `2` file. `state restore` carries a backup's version `1` or `2` pause file
   to `5` for the plane's tenant and project. To upgrade: stop the plane, then
   run `guardana-control pause init --tenant <tenant_id> --project <project_id> <pause.file>`
-  as the file's owner before `run`; with the old file the plane blocks every
-  call.
+  as the file's owner before `run`. With the old file, `run` exits 1 at
+  start and reports `pause.file` with the cause `unknown version`.
 - **Breaking:** `pause list` of an unsigned file now prints a first line
   `for tenant <t> project <p>; a plane of another tenant or project, or under signed, reads this file as unknown`
   before the entries or `no entries`. Scripts that parse the output must skip
@@ -351,6 +354,10 @@ verify one.
   signed`. No change is needed to keep the default `none`. Before switching to
   `token_file`, lift any active stop for `listener.principal.id` and remove any
   pause for that id.
+  The health answer (`/healthz` and `health.socket`, still schema `3`) gains a
+  `listener` member: `authenticator`, `principals` (the token file's count),
+  `refused` (requests refused) and `principal_source`; it holds no token or
+  digest.
 
 - `make check-demo-files`, in `make quality` on every pull request, reads
   `.goreleaser.yaml` without building. It fails when a file of
@@ -429,9 +436,10 @@ verify one.
   as a runs directory, and an archive under `state/` was made, after which
   the plane refused to start.
 
-- `guardana-gateway doctor` now fails its `upstreams` check, in every mode
-  (`OBSERVE` included), when a tool name is listed more than once, within or
-  across upstreams. It names each (`<name> is listed more than once, so a call
+- `guardana-gateway doctor` now reports its `upstreams` check `unknown` and
+  exits 1, in every mode (`OBSERVE` included), when a tool name is listed more
+  than once, within or across upstreams. It names each
+  (`<name> is listed more than once, so a call
   to it is unclassified`) and counts them on the check line (`N tool name(s)
   listed more than once`). Names from withheld definitions print as `<withheld
   name>`, here and for unclassified tools, since they may hold the scan's
