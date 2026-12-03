@@ -69,9 +69,10 @@ func (c *Checker) Close() error {
 // run whose close state/ holds, and a child the plane never admitted below a
 // close it carried or a closed ancestor's record the walk reads. A refusal is
 // a *Refusal: AnswerUnknown with CauseUnreadable where the directory, a
-// record, a judge or state/ could not answer, and AnswerBad with any other
-// cause. A record of another tenant or project is AnswerBad before the judge
-// is asked, so a judge scoped to the tenant asked does not make it unknown.
+// record, a judge or state/ could not answer, or this process may not write
+// the directory the plane writes in, and AnswerBad with any other cause. A
+// record of another tenant or project is AnswerBad before the judge is
+// asked, so a judge scoped to the tenant asked does not make it unknown.
 func (c *Checker) Check(ctx context.Context, token, tenant, project string, now time.Time) (Answer, error) {
 	switch r := c.check(ctx, token, tenant, project, now); {
 	case r == nil:
@@ -156,10 +157,15 @@ func (c *Checker) standing(ctx context.Context, stored SignedRecord) *Refusal {
 
 func carryNothing(string) error { return nil }
 
-// admissible reads, on a signed layout, what the plane's admission reads of
-// the run's root: its lock file, and for a child its state, which is refused
-// where it is gone and its lock file is not.
+// admissible refuses a directory the plane writes in, the unsigned directory
+// or state/, that this process may not write, where the plane's admission or
+// raise would fail; and reads, on a signed layout, what the plane's admission
+// reads of the run's root: its lock file, and for a child its state, which is
+// refused where it is gone and its lock file is not.
 func (p *Plane) admissible(rec Record) error {
+	if err := p.st.writable(); err != nil {
+		return err
+	}
 	if !p.signed {
 		return nil
 	}
@@ -171,4 +177,15 @@ func (p *Plane) admissible(rec Record) error {
 	}
 	_, err := p.readState(rec.Root)
 	return err
+}
+
+// writable asks the kernel, by name, whether this process may write the
+// directory, then holds the name to the directory opened, so the answer is
+// never another directory's. access(2) reads the directory's mode, owner and
+// mount, and no file in it.
+func (d *dir) writable() error {
+	if err := mayWrite(d.name); err != nil {
+		return fmt.Errorf("%s cannot be written: %w", clip(d.name), err)
+	}
+	return d.judge()
 }

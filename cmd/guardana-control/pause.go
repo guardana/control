@@ -114,7 +114,8 @@ func pauseSigner(path, roster, rootKey string, note *rosterNote) (pause.Signer, 
 
 // rosterNote says on standard error which roster a command judged with. The
 // judgement is a pre-check without the plane's floor: the plane judges every
-// signed file again with its own roster (ADR-0076).
+// signed file again with its own roster (ADR-0076). runs check-token's
+// answer is final, so it judges only with a roster the plane's floor lets it.
 type rosterNote struct {
 	w       io.Writer
 	command string

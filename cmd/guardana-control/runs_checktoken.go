@@ -21,7 +21,7 @@ import (
 
 const (
 	runsCheckTokenName = "runs check-token"
-	runsCheckTokenForm = "--dir <runs> --tenant <t> --project <p>\n      [--roster <file> --root-key <file>]" //nolint:gosec // G101: a usage line, which holds no credential
+	runsCheckTokenForm = "--dir <runs> --tenant <t> --project <p>\n      [--roster <file> --root-key <file> --roster-id <id> --floor-dir <dir>]" //nolint:gosec // G101: a usage line, which holds no credential
 	// maxHelperLine bounds a request line without its newline. A request is
 	// a run id and a secret, 80 bytes and 240 with every byte escaped, so a
 	// longer line is no request, and the bound keeps it from being buffered.
@@ -36,11 +36,11 @@ var checkTokenStdin io.Reader = os.Stdin
 var checkTokenPlaneOwned = false
 
 // checkTokenArgs is the runs directory and the tenant and project every good
-// token's run belongs to, with the roster and its trust root for a signed
-// layout.
+// token's run belongs to, with the roster, its trust root, its id and the
+// plane's authority floor directory for a signed layout.
 type checkTokenArgs struct {
-	dir                              string
-	tenant, project, roster, rootKey valueList
+	dir                                                  string
+	tenant, project, roster, rootKey, rosterID, floorDir valueList
 }
 
 func runsCheckTokenFlags(command string, out io.Writer) (*flag.FlagSet, *checkTokenArgs) {
@@ -51,6 +51,8 @@ func runsCheckTokenFlags(command string, out io.Writer) (*flag.FlagSet, *checkTo
 	flags.Var(&a.project, "project", "the project a good token's run belongs to; given once")
 	flags.Var(&a.roster, "roster", "for a signed --dir: the plane's trust.roster `file`, which every record read has to be signed under")
 	flags.Var(&a.rootKey, "root-key", "for a signed --dir: the plane's trust.root_public_key `file`, which the roster has to verify under")
+	flags.Var(&a.rosterID, "roster-id", "for a signed --dir: the plane's trust.roster_id, the one roster `id` taken")
+	flags.Var(&a.floorDir, "floor-dir", "for a signed --dir: the plane's trust.floor_dir, read and never written; a roster below its floor is refused")
 	return flags, a
 }
 
@@ -75,19 +77,19 @@ func runsCheckTokenCommand(args []string, stdout, stderr io.Writer) int {
 
 // refusal is what is wrong with the flags, or empty.
 func (a *checkTokenArgs) refusal(nargs int) string {
-	given := func(l valueList) bool { return len(l) == 1 && l[0] != "" }
 	switch {
 	case nargs != 0:
 		return "takes no arguments; the runs directory is --dir"
 	case a.dir == "":
 		return "--dir is required"
-	case !given(a.tenant) || !given(a.project):
+	case !givenOnce(a.tenant) || !givenOnce(a.project):
 		return "--tenant and --project are each required once"
-	case len(a.roster) != len(a.rootKey) || (len(a.roster) != 0 && (!given(a.roster) || !given(a.rootKey))):
-		return "--roster and --root-key are given together, each once, or neither"
 	}
-	return ""
+	return a.signedRefusal()
 }
+
+// givenOnce reports whether a flag was given once, with a value.
+func givenOnce(l valueList) bool { return len(l) == 1 && l[0] != "" }
 
 // checkTokens answers one line on stdout for each request line in, in the
 // basic authentication helper protocol of a proxy that sends one request at
@@ -153,7 +155,8 @@ type tokenHelper struct {
 	stderr io.Writer
 	// note names on stderr the roster a signed layout is judged by, once
 	// for each roster read.
-	note *rosterNote
+	note  *rosterNote
+	taken takenRoster
 }
 
 // answer is the reply to one request line, the clock read once for a
@@ -195,11 +198,11 @@ func (h *tokenHelper) check(ctx context.Context, token string, now time.Time) (r
 }
 
 // errUnsignedRoster is a roster given for a directory that is not signed.
-var errUnsignedRoster = errors.New("--roster and --root-key judge a signed runs directory, and this one is not")
+var errUnsignedRoster = errors.New("--roster, --root-key, --roster-id and --floor-dir judge a signed runs directory, and this one is not")
 
 // open opens the runs directory: an unsigned one as a plane opens it, and a
-// signed layout judged by the roster usable at now, for the tenant and
-// project asked.
+// signed layout judged by the roster usable at now that the plane's floor
+// lets it take, for the tenant and project asked.
 func (h *tokenHelper) open(now time.Time) (*runs.Checker, error) {
 	c, err := runs.OpenChecker(h.a.dir)
 	switch {
@@ -210,12 +213,12 @@ func (h *tokenHelper) open(now time.Time) (*runs.Checker, error) {
 	case !errors.Is(err, runs.ErrLayout):
 		return nil, err
 	case len(h.a.roster) == 0:
-		return nil, fmt.Errorf("%w: a signed runs directory is read with --roster <file> --root-key <file>", runs.ErrUnjudged)
+		return nil, fmt.Errorf("%w: a signed runs directory is read with --roster, --root-key, --roster-id and --floor-dir", runs.ErrUnjudged)
 	}
 	if h.note == nil {
 		h.note = &rosterNote{w: h.stderr, command: runsCheckTokenName}
 	}
-	doc, err := readRosterAt(h.a.roster[0], h.a.rootKey[0], h.note, now)
+	doc, err := h.takeRoster(now)
 	if err != nil {
 		return nil, err
 	}

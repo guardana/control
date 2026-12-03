@@ -161,9 +161,10 @@ func TestCheckTokenRefusesALineOverItsBound(t *testing.T) {
 }
 
 // TestCheckTokenAnswersBHForWhatItCannotRead: a directory that is missing or
-// unreadable, a roster missing, and the flags of one layout for the other
-// answer BH, as does a signed record the roster does not vouch for; a
-// signed run of another tenant is ERR, and the signed layout's own run OK.
+// unreadable, a roster missing, the flags of one layout for the other, and a
+// directory the plane writes in that the helper may not write answer BH, as
+// does a signed record the roster does not vouch for; a signed run of another
+// tenant is ERR, and the signed layout's own run OK.
 func TestCheckTokenAnswersBHForWhatItCannotRead(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("the superuser reads a directory whatever its mode")
@@ -177,17 +178,22 @@ func TestCheckTokenAnswersBHForWhatItCannotRead(t *testing.T) {
 	t2.TenantID = "t2"
 	other := openSignedRun(t, s, t2, "1h")
 	alien := openAlien(t, s.dir)
-	signed := helperArgs(s.dir, tenantP1)
-	signed.roster, signed.rootKey = valueList{s.roster}, valueList{s.root}
-	noRoster, missingRoster, unsignedWithRoster := helperArgs(s.dir, tenantP1), signed, helperArgs(r.dir, who)
+	signed := signedHelperArgs(s, newFloor(t, "roster-a", s.doc))
+	noRoster, missingRoster, unsignedWithRoster := helperArgs(s.dir, tenantP1), signed, signed
 	missingRoster.roster = valueList{filepath.Join(t.TempDir(), "none")}
-	unsignedWithRoster.roster, unsignedWithRoster.rootKey = signed.roster, signed.rootKey
+	unsignedWithRoster.dir = r.dir
 	unreadable := runsDir(t)
 	openRun(t, unreadable, who, "1h")
-	if err := os.Chmod(unreadable, 0o100); err != nil { //nolint:gosec // G302: a directory its owner may enter but not list
-		t.Fatal(err)
+	readOnly := runsDir(t)
+	readOnlyRun := openRun(t, readOnly, who, "1h")
+	s2 := newSignedRuns(t)
+	stateReadOnly := openSignedRun(t, s2, tenantP1, "1h")
+	for path, mode := range map[string]os.FileMode{unreadable: 0o100, readOnly: 0o500, filepath.Join(s2.dir, runs.StateDir): 0o500} {
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(path, 0o700) }) //nolint:gosec // G302: as the fixture made it
 	}
-	t.Cleanup(func() { _ = os.Chmod(unreadable, 0o700) }) //nolint:gosec // G302: as the fixture made it
 	for name, c := range map[string]struct {
 		a          checkTokenArgs
 		token      string
@@ -196,12 +202,14 @@ func TestCheckTokenAnswersBHForWhatItCannotRead(t *testing.T) {
 	}{
 		"a missing directory":            {helperArgs(filepath.Join(t.TempDir(), "none"), who), r.open.token, "BH", "not a runs directory"},
 		"an unreadable directory":        {helperArgs(unreadable, who), r.open.token, "BH", "not a runs directory"},
-		"a signed layout with no roster": {noRoster, good.token, "BH", "--roster <file> --root-key <file>"},
+		"a signed layout with no roster": {noRoster, good.token, "BH", "--roster, --root-key, --roster-id and --floor-dir"},
 		"a missing roster":               {missingRoster, good.token, "BH", "--roster"},
-		"a roster for an unsigned one":   {unsignedWithRoster, r.open.token, "BH", "--roster and --root-key judge a signed runs directory"},
+		"a roster for an unsigned one":   {unsignedWithRoster, r.open.token, "BH", "--roster, --root-key, --roster-id and --floor-dir judge a signed runs directory"},
 		"a record the roster refuses":    {signed, alien, "BH", runs.ErrUnauthenticated.Error()},
 		"a signed run of another tenant": {signed, other.token, "ERR", "identity"},
 		"a signed run":                   {signed, good.token, "OK", "judged with roster roster-a"},
+		"a directory it may not write":   {helperArgs(readOnly, who), readOnlyRun.token, "BH", "cannot be written"},
+		"a state/ it may not write":      {signedHelperArgs(s2, newFloor(t, "roster-a", s2.doc)), stateReadOnly.token, "BH", "cannot be written"},
 	} {
 		code, stdout, stderr := runHelper(t, c.a, helperLine(t, c.token), time.Now)
 		if code != exitOK || stdout != c.answer+"\n" || !strings.Contains(stderr, c.stderrSays) {
@@ -241,8 +249,10 @@ func openAlien(t *testing.T, dir string) string {
 }
 
 // TestCheckTokenWritesNothingAndNoSecret: many requests over each layout
-// leave every name under it with its bytes, mode, owner, time and link
-// count, and no secret, token or escaped password reaches either stream.
+// leave every name under it and under the floor directory with its bytes,
+// mode, owner, time and link count, and no secret, token or escaped password
+// reaches either stream, a secret sent as the user or as both fields
+// included.
 func TestCheckTokenWritesNothingAndNoSecret(t *testing.T) {
 	t.Cleanup(func() { checkTokenPlaneOwned = false })
 	checkTokenPlaneOwned = true
@@ -254,38 +264,59 @@ func TestCheckTokenWritesNothingAndNoSecret(t *testing.T) {
 	if code, _, stderr := invoke(t, s.closeArgs(s.dir, parentID)...); code != exitOK {
 		t.Fatalf("runs close answered %d: %q", code, stderr)
 	}
-	signed := helperArgs(s.dir, tenantP1)
-	signed.roster, signed.rootKey = valueList{s.roster}, valueList{s.root}
+	floor := newFloor(t, "roster-a", s.doc)
 	for name, c := range map[string]struct {
 		a      checkTokenArgs
 		tokens []string
 	}{
 		"unsigned": {helperArgs(r.dir, who), []string{r.open.token, r.closed.token, r.tenant.token, r.other.token}},
-		"signed":   {signed, []string{signedRun.token, child.token, openAlien(t, s.dir)}},
+		"signed":   {signedHelperArgs(s, floor), []string{signedRun.token, child.token, openAlien(t, s.dir)}},
 	} {
-		roots := []string{filepath.Dir(c.a.dir)}
+		roots := []string{filepath.Dir(c.a.dir), floor}
 		pinTrees(t, roots)
 		before := treesState(t, roots)
-		var input strings.Builder
-		for range 40 {
-			for _, token := range c.tokens {
-				input.WriteString(helperLine(t, token))
-				input.WriteString(strings.Replace(helperLine(t, token), " ", "  ", 1))
-			}
-		}
-		code, stdout, stderr := runHelper(t, c.a, input.String(), time.Now)
+		code, stdout, stderr := runHelper(t, c.a, secretsInput(t, c.tokens), time.Now)
 		if code != exitOK || !strings.Contains(stdout, "OK\n") || !strings.Contains(stdout, "ERR\n") {
 			t.Errorf("%s: check-token answered %d: %q %q", name, code, stdout, stderr)
 		}
 		if moved := treeChanges(before, treesState(t, roots)); len(moved) > 0 {
 			t.Errorf("%s: check-token changed the runs directory:\n  %s", name, strings.Join(moved, "\n  "))
 		}
-		for _, token := range c.tokens {
-			_, secret, _ := strings.Cut(token, ".")
-			for _, leak := range []string{token, secret, url.PathEscape(secret), secret[:16]} {
-				if strings.Contains(stdout+stderr, leak) {
-					t.Errorf("%s: the output holds %q of a token", name, leak)
-				}
+		requireNoSecret(t, name, stdout+stderr, c.tokens)
+		if !strings.Contains(stderr, ": the token is malformed: ") || strings.Contains(stderr, "the file is malformed") {
+			t.Errorf("%s: a malformed token is not named as one on stderr: %s", name, stderr)
+		}
+	}
+}
+
+// secretsInput is 40 rounds of request lines for each token: the token
+// itself, with two spaces, and its secret sent as both fields, as the user,
+// and as the user with the run id as the password.
+func secretsInput(t *testing.T, tokens []string) string {
+	t.Helper()
+	var input strings.Builder
+	for range 40 {
+		for _, token := range tokens {
+			id, secret, _ := strings.Cut(token, ".")
+			for _, l := range []string{helperLine(t, token), strings.Replace(helperLine(t, token), " ", "  ", 1),
+				url.PathEscape(secret) + " " + url.PathEscape(secret) + "\n", url.PathEscape(secret) + " x\n",
+				url.PathEscape(secret) + " " + url.PathEscape(id) + "\n"} {
+				input.WriteString(l)
+			}
+		}
+	}
+	return input.String()
+}
+
+// requireNoSecret fails where out holds a token, its secret, the secret
+// escaped, or its first 16 characters.
+func requireNoSecret(t *testing.T, name, out string, tokens []string) {
+	t.Helper()
+	for _, token := range tokens {
+		_, secret, _ := strings.Cut(token, ".")
+		for _, leak := range []string{token, secret, url.PathEscape(secret), secret[:16]} {
+			if strings.Contains(out, leak) {
+				t.Errorf("%s: the output holds %q of a token", name, leak)
 			}
 		}
 	}
@@ -305,10 +336,19 @@ func TestCheckTokenRefusesItsFlagsBeforeReading(t *testing.T) {
 		"an empty --tenant":       {"--dir", dir, "--tenant", "", "--project", "orders"},
 		"--roster alone":          append(slices.Clone(base), "--roster", dir),
 		"--root-key alone":        append(slices.Clone(base), "--root-key", dir),
-		"--roster twice":          append(slices.Clone(base), "--roster", dir, "--roster", dir, "--root-key", dir),
+		"--roster twice":          append(slices.Clone(base), "--roster", dir, "--roster", dir, "--root-key", dir, "--roster-id", "roster-a", "--floor-dir", dir),
 		"an argument":             append(slices.Clone(base), dir),
 		"an unknown flag":         append(slices.Clone(base), "--secret", "x"),
-		"an empty --roster value": append(slices.Clone(base), "--roster", "", "--root-key", dir),
+		"an empty --roster value": append(slices.Clone(base), "--roster", "", "--root-key", dir, "--roster-id", "roster-a", "--floor-dir", dir),
+		"--roster with no --roster-id or --floor-dir": append(slices.Clone(base), "--roster", dir, "--root-key", dir),
+		"no --floor-dir":    append(slices.Clone(base), "--roster", dir, "--root-key", dir, "--roster-id", "roster-a"),
+		"no --roster-id":    append(slices.Clone(base), "--roster", dir, "--root-key", dir, "--floor-dir", dir),
+		"--roster-id alone": append(slices.Clone(base), "--roster-id", "roster-a"),
+		"--floor-dir alone": append(slices.Clone(base), "--floor-dir", dir),
+		"--roster-id twice": append(slices.Clone(base), "--roster", dir, "--root-key", dir, "--roster-id", "roster-a",
+			"--roster-id", "roster-a", "--floor-dir", dir),
+		"a --roster-id no roster carries": append(slices.Clone(base), "--roster", dir, "--root-key", dir, "--roster-id", "Roster A",
+			"--floor-dir", dir),
 	} {
 		reads := countedReader{reads: new(int)}
 		checkTokenStdin = reads
