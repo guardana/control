@@ -275,11 +275,15 @@ an open, unexpired run of that tenant and project whose secret matches, and
 <code>ERR</code> for a refused token or a malformed or overlong line. It answers <code>BH</code>
 when it cannot judge because it cannot read the runs directory, a record,
 the roster or the floor, or because its account cannot write a directory
-the plane writes. It handles one request at a time, so keep <code>concurrency</code> at
-<code>0</code>. It writes nothing in the runs directory and never prints a secret.</p>
+the plane writes. On a signed directory, a roster that differs from the one
+in the plane's floor gives <code>BH</code>, including while a new roster awaits the
+plane's next check. Differing real and effective user or group ids also give
+<code>BH</code>. It handles one request at a time, so keep <code>concurrency</code> at <code>0</code>. It
+writes nothing in the runs directory and never prints a secret.</p>
 <p>For a signed runs directory, use the plane's <code>trust.roster</code> for <code>--roster</code>,
 <code>trust.root_public_key</code> for <code>--root-key</code>, <code>trust.roster_id</code> for <code>--roster-id</code>
-and <code>trust.floor_dir</code> for <code>--floor-dir</code>. If the plane's account owns
+and <code>trust.floor_dir</code> for <code>--floor-dir</code>. Put all four flags in both the
+wrapper and the sudoers rule, word for word. If the plane's account owns
 <code>records/</code>, as it may on a development plane, the helper answers <code>BH</code> to
 every request.</p>
 <p>The runs directory's owner checks admit only the plane's account, so the
@@ -292,7 +296,11 @@ line.</p>
 exec sudo -n -u guardana /usr/local/bin/guardana-control runs check-token \
   --dir /var/lib/guardana/runs --tenant acme --project orders
 </code></pre>
+<p>sudo's <code>log_input</code> logs the helper's standard input, including secrets.
+Keep it off for this command with the <code>Defaults!</code> line in the same
+sudoers file:</p>
 <pre><code># /etc/sudoers.d/guardana-check-token
+Defaults!/usr/local/bin/guardana-control !log_input
 squid ALL=(guardana) NOPASSWD: /usr/local/bin/guardana-control runs check-token --dir /var/lib/guardana/runs --tenant acme --project orders
 </code></pre>
 <p>Add these lines to Squid's configuration:</p>

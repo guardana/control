@@ -151,9 +151,10 @@ the tenant, project and secret, and <code>ERR</code> for a refused token or a ma
 or overlong line. It answers <code>BH</code> when it cannot judge because it cannot
 read the runs directory, a record, the roster or the floor, or because its
 account cannot write a directory the plane writes. For a signed directory,
-pass <code>--roster</code>, <code>--root-key</code>, <code>--roster-id</code> and <code>--floor-dir</code>: a roster of
-another id, or with a serial below the plane's floor or below one the helper
-has already taken, answers <code>BH</code>. It writes nothing and prints no secret. Run
+pass <code>--roster</code>, <code>--root-key</code>, <code>--roster-id</code> and <code>--floor-dir</code>. The helper
+answers <code>BH</code> if the roster id differs from <code>--roster-id</code>, the floor is
+unreadable or lacks a matching serial and digest for that id, or the serial
+is below the highest the helper process has taken. It writes nothing and prints no secret. Run
 it as the plane's account through a one-command wrapper; the
 <a href="/docs/guides/watch-an-egress-proxy">egress proxy guide</a> shows Squid's
 configuration. <code>coverage</code> and <code>supervise</code> do not read the run from the

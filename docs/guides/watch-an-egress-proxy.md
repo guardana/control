@@ -181,12 +181,16 @@ an open, unexpired run of that tenant and project whose secret matches, and
 `ERR` for a refused token or a malformed or overlong line. It answers `BH`
 when it cannot judge because it cannot read the runs directory, a record,
 the roster or the floor, or because its account cannot write a directory
-the plane writes. It handles one request at a time, so keep `concurrency` at
-`0`. It writes nothing in the runs directory and never prints a secret.
+the plane writes. On a signed directory, a roster that differs from the one
+in the plane's floor gives `BH`, including while a new roster awaits the
+plane's next check. Differing real and effective user or group ids also give
+`BH`. It handles one request at a time, so keep `concurrency` at `0`. It
+writes nothing in the runs directory and never prints a secret.
 
 For a signed runs directory, use the plane's `trust.roster` for `--roster`,
 `trust.root_public_key` for `--root-key`, `trust.roster_id` for `--roster-id`
-and `trust.floor_dir` for `--floor-dir`. If the plane's account owns
+and `trust.floor_dir` for `--floor-dir`. Put all four flags in both the
+wrapper and the sudoers rule, word for word. If the plane's account owns
 `records/`, as it may on a development plane, the helper answers `BH` to
 every request.
 
@@ -203,8 +207,13 @@ exec sudo -n -u guardana /usr/local/bin/guardana-control runs check-token \
   --dir /var/lib/guardana/runs --tenant acme --project orders
 ```
 
+sudo's `log_input` logs the helper's standard input, including secrets.
+Keep it off for this command with the `Defaults!` line in the same
+sudoers file:
+
 ```
 # /etc/sudoers.d/guardana-check-token
+Defaults!/usr/local/bin/guardana-control !log_input
 squid ALL=(guardana) NOPASSWD: /usr/local/bin/guardana-control runs check-token --dir /var/lib/guardana/runs --tenant acme --project orders
 ```
 

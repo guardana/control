@@ -34,21 +34,25 @@ certificate or a proxy user to a run.
    runs directory. It records no run as seen and takes no lock. On a signed
    layout it checks records against the roster, as `supervise` does.
 
-   The helper checks the roster as the plane does. It answers `BH` if the
-   roster id differs from `--roster-id` or its serial is below the floor
-   recorded in `--floor-dir`. It also answers `BH` if the serial is below
-   the highest the helper process has taken, or if the roster has different
-   bytes at that highest serial. An unreadable floor also gives `BH`. The
-   helper reads the floor without writing it or taking a lock, so the
-   plane's writer never waits on it.
+   The helper takes only the roster the plane has taken. The id must match
+   `--roster-id`, and the serial and digest must match those held for that
+   id in `--floor-dir`. Only the plane raises the floor, after judging and
+   taking a roster. The helper answers `BH` on a mismatch, an unreadable
+   floor, a missing floor serial, or a serial below the highest this helper
+   process has taken. It also answers `BH` while a new roster awaits the
+   plane's next check or before the plane first starts. It reads the floor
+   without writing it or taking a lock, so the plane's writer never waits
+   on it.
 
    `OK` requires an open, unexpired run of that tenant and project and a
    secret that matches in constant time. `ERR` means the token was refused
    or the line was malformed or overlong. The helper answers `BH` if it
    cannot read the directory, a record or the roster. It also answers `BH`
-   if its account cannot write the unsigned runs directory or `state/` on
-   a signed layout, since the plane's own check would fail there. It
-   answers `BH` if its real and effective user ids differ.
+   if its account cannot write the plane's `state/` on a signed layout or
+   the runs directory on an unsigned one. The plane records what it takes
+   in `state/` and blocks an unsigned call before it starts if it cannot
+   write the root run's new state. Differing real and effective user or
+   group ids give `BH`.
 
    The helper never prints or logs a secret. A refusal names the run only
    when the user field is a well-formed run id.
@@ -108,6 +112,14 @@ lists the runs directory again. On a signed layout it also verifies the
 roster's signature. The time per request grows with the number of runs
 in the directory. The proxy's helper children and credential cache bound
 that load.
+
+A full volume, a quota or a failed sync can make the plane's write fail
+after `access(2)` succeeds. The helper can answer `OK` for a call the
+plane then blocks. The helper lacks the keys the plane pins for other
+authorities and relies on the plane raising the floor only for a roster
+that names none of them. If the plane starts pinning a key named in the
+held roster, it refuses tokens the helper can still answer `OK` for
+until the plane takes a new roster.
 
 The separate egress secret is deferred (see Alternatives considered).
 
