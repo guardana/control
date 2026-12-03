@@ -21,7 +21,7 @@ import (
 
 const (
 	runsCheckTokenName = "runs check-token"
-	runsCheckTokenForm = "--dir <runs> --tenant <t> --project <p>\n      [--roster <file> --root-key <file>]"
+	runsCheckTokenForm = "--dir <runs> --tenant <t> --project <p>\n      [--roster <file> --root-key <file>]" //nolint:gosec // G101: a usage line, which holds no credential
 	// maxHelperLine bounds a request line without its newline. A request is
 	// a run id and a secret, 80 bytes and 240 with every byte escaped, so a
 	// longer line is no request, and the bound keeps it from being buffered.
@@ -92,9 +92,8 @@ func (a *checkTokenArgs) refusal(nargs int) string {
 // checkTokens answers one line on stdout for each request line in, in the
 // basic authentication helper protocol of a proxy that sends one request at
 // a time: OK for a good token, ERR for one refused or a line that is not a
-// request, and BH where the token could not be judged or the line is over
-// maxHelperLine. Nothing of a request but a well-formed run id is written
-// anywhere. It returns 0 at the end of in and 1 when in or stdout fails.
+// request or is over maxHelperLine, and BH where the token could not be
+// judged. Nothing of a request but a well-formed run id is written anywhere. It returns 0 at the end of in and 1 when in or stdout fails.
 func checkTokens(ctx context.Context, a *checkTokenArgs, in io.Reader, clock func() time.Time, stdout, stderr io.Writer) int {
 	h := &tokenHelper{a: a, clock: clock, stderr: stderr}
 	br := bufio.NewReaderSize(in, maxHelperLine+1)
@@ -162,7 +161,7 @@ type tokenHelper struct {
 func (h *tokenHelper) answer(ctx context.Context, line []byte, over bool) string {
 	if over {
 		h.say(fmt.Sprintf("a request line is over %d bytes", maxHelperLine))
-		return "BH"
+		return "ERR"
 	}
 	user, password, ok := parseHelperLine(string(line))
 	if !ok {

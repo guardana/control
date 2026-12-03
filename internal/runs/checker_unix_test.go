@@ -47,7 +47,14 @@ type checkCase struct {
 	cause                  runs.Cause
 }
 
-func requireAnswer(t *testing.T, name string, c *runs.Checker, k checkCase) error {
+func requireAnswer(t *testing.T, name string, c *runs.Checker, k checkCase) {
+	t.Helper()
+	requireAnswerIs(t, name, c, k, nil)
+}
+
+// requireAnswerIs is requireAnswer with the refusal also wrapping target,
+// where target is not nil.
+func requireAnswerIs(t *testing.T, name string, c *runs.Checker, k checkCase, target error) {
 	t.Helper()
 	got, err := c.Check(t.Context(), k.token, k.tenant, k.project, k.at)
 	switch {
@@ -57,8 +64,9 @@ func requireAnswer(t *testing.T, name string, c *runs.Checker, k checkCase) erro
 		t.Errorf("%s: a good answer came with %v", name, err)
 	case k.want != runs.AnswerGood && causeOf(t, err) != k.cause:
 		t.Errorf("%s: Check refused with %v, want %s", name, err, k.cause)
+	case target != nil && !errors.Is(err, target):
+		t.Errorf("%s: Check refused with %v, want %v", name, err, target)
 	}
-	return err
 }
 
 // withSecretOf is token's run id with other's secret, a token of the right
@@ -134,10 +142,8 @@ func TestCheckerAnswersUnknownForWhatItCannotRead(t *testing.T) {
 	if err := os.Rename(dir, dir+"-moved"); err != nil {
 		t.Fatal(err)
 	}
-	err := requireAnswer(t, "a directory gone from its name", c, checkCase{token, "tenant-a", "project-a", at, runs.AnswerUnknown, runs.CauseUnreadable})
-	if !errors.Is(err, runs.ErrDirectoryChanged) {
-		t.Errorf("Check = %v, want ErrDirectoryChanged", err)
-	}
+	requireAnswerIs(t, "a directory gone from its name", c,
+		checkCase{token, "tenant-a", "project-a", at, runs.AnswerUnknown, runs.CauseUnreadable}, runs.ErrDirectoryChanged)
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -178,11 +184,11 @@ func TestASignedCheckerJudgesAsThePlane(t *testing.T) {
 	c := signedChecker(t, dir, alicesJudge)
 	later := at.Add(time.Minute)
 	for name, k := range map[string]checkCase{
-		"a child admitted before":         {admittedToken, "tenant-a", "project-a", later, runs.AnswerGood, ""},
-		"a signer the judge refuses":      {mallorys, "tenant-a", "project-a", later, runs.AnswerUnknown, runs.CauseUnreadable},
-		"the open record put back":        {rootToken, "tenant-a", "project-a", later, runs.AnswerBad, runs.CauseClosed},
-		"a child never admitted":          {unseenToken, "tenant-a", "project-a", later, runs.AnswerBad, runs.CauseClosed},
-		"another tenant's run":            {otherToken, "tenant-a", "project-a", later, runs.AnswerBad, runs.CauseIdentity},
+		"a child admitted before":          {admittedToken, "tenant-a", "project-a", later, runs.AnswerGood, ""},
+		"a signer the judge refuses":       {mallorys, "tenant-a", "project-a", later, runs.AnswerUnknown, runs.CauseUnreadable},
+		"the open record put back":         {rootToken, "tenant-a", "project-a", later, runs.AnswerBad, runs.CauseClosed},
+		"a child never admitted":           {unseenToken, "tenant-a", "project-a", later, runs.AnswerBad, runs.CauseClosed},
+		"another tenant's run":             {otherToken, "tenant-a", "project-a", later, runs.AnswerBad, runs.CauseIdentity},
 		"the admitted child at its expiry": {admittedToken, "tenant-a", "project-a", opened.Add(10 * time.Minute), runs.AnswerBad, runs.CauseExpired},
 	} {
 		requireAnswer(t, name, c, k)
@@ -210,10 +216,8 @@ func TestASignedCheckerCarriesNoClose(t *testing.T) {
 	closeSigned(t, a, child.ID, opened.Add(time.Minute))
 	c := signedChecker(t, dir, alicesJudge)
 	at := opened.Add(2 * time.Minute)
-	err := requireAnswer(t, "a grandchild of a closed child", c, checkCase{grandToken, "tenant-a", "project-a", at, runs.AnswerBad, runs.CauseClosed})
-	if !errors.Is(err, runs.ErrParentClosed) {
-		t.Errorf("Check = %v, want ErrParentClosed", err)
-	}
+	requireAnswerIs(t, "a grandchild of a closed child", c,
+		checkCase{grandToken, "tenant-a", "project-a", at, runs.AnswerBad, runs.CauseClosed}, runs.ErrParentClosed)
 	if _, err := os.Lstat(filepath.Join(dir, "state", child.ID+".closed")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("the checker carried the close of %s: %v", child.ID, err)
 	}
@@ -388,7 +392,7 @@ func holdLocks(t *testing.T, dir string) {
 			return err
 		}
 		t.Cleanup(func() { _ = f.Close() })
-		return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) //nolint:gosec // G115: a descriptor fits an int
+		return syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 	})
 	if err != nil {
 		t.Fatal(err)

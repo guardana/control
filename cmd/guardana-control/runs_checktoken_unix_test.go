@@ -95,8 +95,8 @@ func newHelperRuns(t *testing.T) helperRuns {
 // read once for each request that reaches the runs directory: OK for the
 // open run's token, escaped or not, until the instant before its expiry, ERR
 // for a wrong secret, an unknown run, another tenant's or project's run, a
-// closed run, the instant of its expiry and a line that is not a request,
-// and BH for a line one byte over the bound, where a line at it is ERR.
+// closed run, the instant of its expiry, a line that is not a request and a
+// line over the bound.
 func TestCheckTokenAnswersEachRequest(t *testing.T) {
 	r := newHelperRuns(t)
 	at := time.Now()
@@ -121,8 +121,8 @@ func TestCheckTokenAnswersEachRequest(t *testing.T) {
 		{id + ".x " + secret + "\n", "ERR"},
 		{"%zz " + secret + "\n", "ERR"},
 		{id + " %zz\n", "ERR"},
-		{strings.Repeat("a", maxHelperLine) + "\n", "ERR"},
-		{strings.Repeat("a", maxHelperLine+1) + "\n", "BH"},
+		{strings.Repeat("a", 4096) + "\n", "ERR"},
+		{strings.Repeat("a", 4097) + "\n", "ERR"},
 		{strings.TrimSuffix(helperLine(t, r.open.token), "\n"), "OK"},
 	}
 	clock := &steppedClock{times: []time.Time{at, at, at, at, at, at, at, expires, expires.Add(-time.Nanosecond), at}}
@@ -140,6 +140,23 @@ func TestCheckTokenAnswersEachRequest(t *testing.T) {
 	}
 	if code, stdout, stderr := runHelper(t, helperArgs(r.dir, who), "", clock.now); code != exitOK || stdout != "" || stderr != "" {
 		t.Errorf("an empty input answered %d: %q %q", code, stdout, stderr)
+	}
+}
+
+// TestCheckTokenRefusesALineOverItsBound: a line of 4096 bytes is read whole
+// and judged as a request, a line of 4097 is refused as over the bound
+// without being judged, both are ERR, and the request after each is answered.
+func TestCheckTokenRefusesALineOverItsBound(t *testing.T) {
+	r := newHelperRuns(t)
+	for n, over := range map[int]bool{4096: false, 4097: true} {
+		input := strings.Repeat("a", n) + "\n" + helperLine(t, r.open.token)
+		code, stdout, stderr := runHelper(t, helperArgs(r.dir, who), input, time.Now)
+		if code != exitOK || stdout != "ERR\nOK\n" {
+			t.Errorf("a line of %d bytes answered %d %q, want ERR then OK; stderr %s", n, code, stdout, stderr)
+		}
+		if said := strings.Contains(stderr, "a request line is over 4096 bytes"); said != over {
+			t.Errorf("a line of %d bytes: stderr names it over the bound %v, want %v: %s", n, said, over, stderr)
+		}
 	}
 }
 
@@ -167,7 +184,7 @@ func TestCheckTokenAnswersBHForWhatItCannotRead(t *testing.T) {
 	unsignedWithRoster.roster, unsignedWithRoster.rootKey = signed.roster, signed.rootKey
 	unreadable := runsDir(t)
 	openRun(t, unreadable, who, "1h")
-	if err := os.Chmod(unreadable, 0o100); err != nil {
+	if err := os.Chmod(unreadable, 0o100); err != nil { //nolint:gosec // G302: a directory its owner may enter but not list
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(unreadable, 0o700) }) //nolint:gosec // G302: as the fixture made it
