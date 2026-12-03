@@ -1,0 +1,136 @@
+# ADR-0096: The trail is hash-linked and sealed by signed checkpoints
+
+Status: proposed
+Date: 2026-12-03
+
+## Context
+
+ADR-0004 planned a hash chain and signed checkpoints and forbade calling the
+trail tamper-evident until both exist. The status page says the trail is not
+tamper-evident. `prev_event_id` (field 30) orders a request's events and shows
+gaps. It cannot show that a record changed. ADR-0011 declared
+`prev_event_digest` (field 31). It is empty and no reader uses it, so filling
+it breaks no 1.0 reader. ADR-0066 named a checkpoint key role and put
+checkpoint signing off the decision path.
+
+The plane encodes each event as an evidence line. Today the spool, the
+OpenTelemetry exporter and the collector's trail writer each encode the
+decoded event again. Only the final export copies the stored bytes. A
+reader can therefore see different bytes from those the plane wrote. The
+JSON encoder does not guarantee stable output across versions.
+
+## Decision
+
+1. **The link.** `prev_event_digest` is `sha256:` followed by 64 lower-case
+   hex digits. It holds the SHA-256 digest of the previous event's evidence
+   line for the same tenant, project and request. The digest covers the line
+   exactly as the plane encoded it, excluding the newline. The field is
+   empty only on the request's first event. A later algorithm gets a new
+   prefix. The meaning of `sha256:` stays fixed.
+
+2. **Lines travel as bytes.** The spool hands the stored line to the
+   exporter, which sends it as the log record's body. The collector decodes
+   the line only to check it and stores the bytes it received. The export
+   copies those bytes. A hop refuses a line it cannot keep byte for byte.
+
+3. **Across a restart.** The plane's saved position for a held request
+   carries the last line's digest beside its event id. The hold journal's
+   format version rises.
+
+4. **Checkpoints.** The plane signs a chain of checkpoints off the decision
+   path. Each checkpoint records the plane's `plane_id`, tenant and project,
+   its sequence, the previous checkpoint's digest and the time. Sequence
+   numbers start at 1. The first checkpoint has an empty previous digest.
+   `plane_id` is required when checkpoints are on. For each request with
+   events written since the previous checkpoint, it records the request id,
+   event count and last line digest. A checkpoint is due at a clean stop.
+   During operation, it is due when an event has been written and the
+   interval has elapsed (60 seconds by default). Each checkpoint is signed
+   with Ed25519 over DSSE with a dedicated payload type.
+
+5. **The key.** `evidence.checkpoint_key` names an Ed25519 private key file.
+   The plane applies the same checks as for its other key files and refuses
+   a key whose id is named by its policy trust. The public key reaches
+   verifiers out of band. The roster's `checkpoint` role (ADR-0066) is left
+   for later.
+
+6. **The carrier.** Checkpoints travel to the collector over the export
+   channel as a separate record type. The collector keeps them in a separate
+   log beside the trail. A command exports them in a dedicated versioned
+   format. An older collector refuses them. The plane quarantines refused
+   checkpoints and reports integrity unknown.
+
+7. **A floor.** The plane keeps the last sequence and checkpoint digest as
+   a raise-only floor with its recovery state. A restore never lowers the
+   floor. A plane that cannot read its floor signs nothing and reports
+   integrity unknown. While the signer is unavailable, the plane serves
+   calls and reports integrity unknown (ADR-0066).
+
+8. **The verifier.** `guardana-control trail verify` reads an export, the
+   checkpoints, the public key, the expected planes and the query used to
+   make the export. For each request it reports `verified`, `altered`,
+   `truncated`, `pruned`, `filtered` or `unsealed`. For the checkpoint chain
+   it reports a bad signature, a sequence gap, a previous checkpoint digest
+   mismatch or an unexpected plane. An empty link after a filled one is
+   `altered`. An empty link on its own is unverified. The log's tombstones
+   distinguish pruned requests from deleted ones. The query identifies
+   filtered requests. Exit 0 requires every request to be `verified`,
+   `pruned` or `filtered`.
+
+9. **A second verifier.** A Python verifier under `clients/python` is
+   written from the specification on the docs page and checks the same
+   cases. Both verifiers agree on a shared set of adversarial exports.
+
+10. **The claim.** The docs page says anyone with the public key can detect
+    alteration, deletion or reordering of an event sealed by a checkpoint.
+    The claim excludes events the plane never wrote or wrote falsely and
+    events after the newest checkpoint. With no outside anchor, it also
+    excludes removal of the newest checkpoints together with the events
+    after them. It excludes tampering by anyone who controls the plane host
+    and its key. ADR-0004's limit and the status line change only when the
+    verifier ships.
+
+## Security / compatibility impact
+
+Field 31 keeps its wire number and type. Its comment changes from
+"planned, empty" to the link rule above. 1.0 readers decode it as before.
+`buf breaking` stays clean. The evidence schema and the trail export format
+keep their versions. The checkpoint export and hold journal have their own
+format versions.
+
+The plane still honors the setting to disable content capture. It encodes
+lines after redaction, so the digest covers only what is stored.
+
+The checkpoint key lives on the plane host. The docs page says anyone who
+compromises that host can sign false checkpoints.
+
+Nothing on the decision path waits for a checkpoint.
+
+## Alternatives considered
+
+- A canonical form over event fields, recomputed at each hop. Every verifier
+  would have to reproduce protobuf JSON encoding for timestamps, 64-bit
+  integers, bytes and structs.
+- One chain over the plane's whole log. A filtered or pruned export could
+  not be verified.
+- A Merkle tree log with inclusion and consistency proofs. It needs more
+  format and code than the claim requires. Checkpoints can grow into it later.
+
+## Consequences
+
+Exports are verifiable per request, and deletion of a request inside a sealed
+window is detectable. Operators enable this coverage by configuring
+`plane_id` and a checkpoint key and running a collector of this release.
+
+Rolling back the collector stops checkpoints. The older collector refuses
+them and the plane quarantines them. Rolling back the plane stops links.
+
+## Validation
+
+- Check byte identity from the plane's encoding through the spool, exporter
+  and collector to the export file.
+- Check an event altered with its link recomputed, a deleted request, a
+  truncated trail and two swapped events.
+- Check a missing middle checkpoint, a replayed old checkpoint, a checkpoint
+  signed with another key and a checkpoint from an unexpected plane.
+- Both verifiers must give the expected verdict for each adversarial export.
