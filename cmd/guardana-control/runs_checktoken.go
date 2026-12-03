@@ -129,10 +129,10 @@ func readHelperLine(br *bufio.Reader) ([]byte, bool, error) {
 	return nil, true, err
 }
 
-// parseHelperLine reads a request line: a user and a password, each
+// parseHelperLine reads a request line: a user and the run's secret, each
 // URL-escaped, separated by one space. The user is the run id half of the
 // token, so it holds no separator.
-func parseHelperLine(line string) (user, password string, ok bool) {
+func parseHelperLine(line string) (user, secret string, ok bool) {
 	u, p, found := strings.Cut(line, " ")
 	if !found || u == "" || p == "" || strings.Contains(p, " ") {
 		return "", "", false
@@ -141,11 +141,11 @@ func parseHelperLine(line string) (user, password string, ok bool) {
 	if err != nil {
 		return "", "", false
 	}
-	password, err = url.PathUnescape(p)
+	secret, err = url.PathUnescape(p)
 	if err != nil || strings.Contains(user, ".") {
 		return "", "", false
 	}
-	return user, password, true
+	return user, secret, true
 }
 
 // tokenHelper answers the requests of one run of the helper.
@@ -166,12 +166,12 @@ func (h *tokenHelper) answer(ctx context.Context, line []byte, over bool) string
 		h.say(fmt.Sprintf("a request line is over %d bytes", maxHelperLine))
 		return "ERR"
 	}
-	user, password, ok := parseHelperLine(string(line))
+	user, secret, ok := parseHelperLine(string(line))
 	if !ok {
 		h.say("a request line is not a run id and a secret, each URL-escaped, with one space between")
 		return "ERR"
 	}
-	answer, err := h.check(ctx, user+"."+password, h.clock())
+	answer, err := h.check(ctx, user+"."+secret, h.clock())
 	switch answer {
 	case runs.AnswerGood:
 		return "OK"
