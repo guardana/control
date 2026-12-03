@@ -67,8 +67,8 @@ func runOutput(t *testing.T, tr tree) string {
 
 // TestRunWarnsOfACredentialOthersMayRead: a header the configuration file
 // sets is named at start, with the file and its mode and never the value,
-// while the file's group or others may read it, and not once neither may
-// nor when the header comes from the environment or the credential file.
+// while the file's group or others may read it, also when the environment
+// sets it again, and not once neither may.
 func TestRunWarnsOfACredentialOthersMayRead(t *testing.T) {
 	tr := newTree(t)
 	exportLines(t, tr, "  headers:\n    Authorization: Bearer "+fileCredential+"\n")
@@ -98,8 +98,12 @@ func TestRunWarnsOfACredentialOthersMayRead(t *testing.T) {
 	if out := runOutput(t, tr); !strings.Contains(out, want) {
 		t.Errorf("run over a file's header the environment sets again says:\n%s\nwant %q", out, want)
 	}
-	clearProductEnvironment(t)
+}
 
+// TestRunDoesNotWarnOfACredentialTheFileDoesNotSet: a configuration others
+// may read draws no warning for a header only the environment sets, nor for
+// a credential read from export.authorization_file.
+func TestRunDoesNotWarnOfACredentialTheFileDoesNotSet(t *testing.T) {
 	fromEnv := newTree(t)
 	setEnv(t, "export.headers.Authorization", "Bearer "+fileCredential)
 	if err := os.Chmod(fromEnv.config, 0o644); err != nil { //nolint:gosec // G302: a configuration others may read
