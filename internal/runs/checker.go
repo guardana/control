@@ -158,8 +158,10 @@ func (c *Checker) standing(ctx context.Context, stored SignedRecord) *Refusal {
 func carryNothing(string) error { return nil }
 
 // admissible refuses a directory the plane writes in, the unsigned directory
-// or state/, that this process may not write, where the plane's admission or
-// raise would fail; and reads, on a signed layout, what the plane's admission
+// or state/, that this process may not write: a signed admission writes there,
+// and on an unsigned layout, where Resolve writes nothing, a call whose result
+// would raise the root's state is blocked before ACTION_STARTED when that raise
+// cannot write. It also reads, on a signed layout, what the plane's admission
 // reads of the run's root: its lock file, and for a child its state, which is
 // refused where it is gone and its lock file is not.
 func (p *Plane) admissible(rec Record) error {

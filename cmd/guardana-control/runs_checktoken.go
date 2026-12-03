@@ -52,7 +52,7 @@ func runsCheckTokenFlags(command string, out io.Writer) (*flag.FlagSet, *checkTo
 	flags.Var(&a.roster, "roster", "for a signed --dir: the plane's trust.roster `file`, which every record read has to be signed under")
 	flags.Var(&a.rootKey, "root-key", "for a signed --dir: the plane's trust.root_public_key `file`, which the roster has to verify under")
 	flags.Var(&a.rosterID, "roster-id", "for a signed --dir: the plane's trust.roster_id, the one roster `id` taken")
-	flags.Var(&a.floorDir, "floor-dir", "for a signed --dir: the plane's trust.floor_dir, read and never written; a roster below its floor is refused")
+	flags.Var(&a.floorDir, "floor-dir", "for a signed --dir: the plane's trust.floor_dir, read and never written; only the roster its floor holds is taken")
 	return flags, a
 }
 
@@ -202,7 +202,7 @@ var errUnsignedRoster = errors.New("--roster, --root-key, --roster-id and --floo
 
 // open opens the runs directory: an unsigned one as a plane opens it, and a
 // signed layout judged by the roster usable at now that the plane's floor
-// lets it take, for the tenant and project asked.
+// holds, for the tenant and project asked.
 func (h *tokenHelper) open(now time.Time) (*runs.Checker, error) {
 	c, err := runs.OpenChecker(h.a.dir)
 	switch {
