@@ -131,8 +131,8 @@ nothing already running.
 Signed pause files, `--key`, `pause sign` and `pause floor init`:
 [pausing calls](../concepts/enforcement-modes.md#pausing-calls).
 
-The `runs` commands open, close, list and prune the runs a plane with
-`runs.dir` serves: [runs.md](runs.md).
+`runs` opens, closes, lists and prunes [runs in `runs.dir`](runs.md);
+[`runs check-token`](../guides/watch-an-egress-proxy.md) checks a proxy's credentials.
 
 The `observe` commands import spans or access logs into an observation log
 and export it: [observations.md](observations.md). `coverage`

@@ -1,4 +1,3 @@
-
 # ADR-0094: An egress connection names its run through the proxy's authentication
 
 Status: accepted
