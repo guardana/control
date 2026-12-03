@@ -76,7 +76,7 @@ func openWriter(t *testing.T, path string) *Writer {
 
 func mustAppend(t *testing.T, w *Writer, events ...*controlv1.Event) {
 	t.Helper()
-	if err := w.Append(context.Background(), events); err != nil {
+	if err := w.Append(context.Background(), linesOf(t, events)); err != nil {
 		t.Fatalf("Append = %v", err)
 	}
 }

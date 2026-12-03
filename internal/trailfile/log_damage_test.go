@@ -26,10 +26,10 @@ func TestARepeatAfterTheLiveFileWasCutIsRefused(t *testing.T) {
 	if err := os.Truncate(filepath.Join(dir, segmentlog.LiveName), 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.Append(context.Background(), []*controlv1.Event{event(1)}); !errors.Is(err, segmentlog.ErrFailed) {
+	if err := l.Append(context.Background(), linesOf(t, []*controlv1.Event{event(1)})); !errors.Is(err, segmentlog.ErrFailed) {
 		t.Errorf("a resend of the event the cut file lost = %v, want segmentlog.ErrFailed", err)
 	}
-	if err := l.Append(context.Background(), []*controlv1.Event{event(2)}); !errors.Is(err, segmentlog.ErrFailed) {
+	if err := l.Append(context.Background(), linesOf(t, []*controlv1.Event{event(2)})); !errors.Is(err, segmentlog.ErrFailed) {
 		t.Errorf("the next append = %v, want segmentlog.ErrFailed", err)
 	}
 }

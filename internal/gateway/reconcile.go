@@ -117,7 +117,7 @@ func (p *Pipeline) closeLostHold(ctx context.Context, entry HoldEntry, now time.
 	}
 	trail, err := evidence.Resume(
 		entry.IDs, p.cfg.Mode, func() time.Time { return now }, p.cfg.NewID,
-		evidence.Position{LastEventID: entry.LastEventID},
+		evidence.Position{LastEventID: entry.LastEventID, LastLineDigest: entry.LastLineDigest},
 	)
 	if err != nil {
 		return false
@@ -126,10 +126,10 @@ func (p *Pipeline) closeLostHold(ctx context.Context, entry HoldEntry, now time.
 	if answer != nil {
 		outcome = decidedEvent(answer)
 	}
-	if !p.append(ctx, outcome(trail)) {
+	if !p.append(ctx, trail, outcome(trail)) {
 		return false
 	}
-	if !p.append(ctx, trail.Blocked(p.mint(lostHoldDecision(entry), now, verdict, code))) {
+	if !p.append(ctx, trail, trail.Blocked(p.mint(lostHoldDecision(entry), now, verdict, code))) {
 		return false
 	}
 	p.counts.blocked(code)

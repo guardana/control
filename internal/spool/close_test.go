@@ -46,7 +46,7 @@ func TestCloseReportsASegmentThatFailedToClose(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Append(context.Background(), sample(0)); err != nil {
+	if err := s.Append(context.Background(), lineOf(t, sample(0))); err != nil {
 		t.Fatal(err)
 	}
 	r, err := s.Reader(Cursor{})

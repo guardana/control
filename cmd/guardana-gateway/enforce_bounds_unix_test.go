@@ -18,7 +18,6 @@ import (
 
 	"github.com/guardana/control/adapters/enforce"
 	enforcev1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/enforce/v1alpha1"
-	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/evidence"
 	"github.com/guardana/control/internal/gateway"
 )
@@ -110,11 +109,11 @@ type failingSink struct {
 	failing atomic.Bool
 }
 
-func (s *failingSink) Append(ctx context.Context, e *controlv1.Event) error {
+func (s *failingSink) Append(ctx context.Context, line evidence.Line) error {
 	if s.failing.Load() {
 		return errors.New("sink: refused")
 	}
-	return s.Sink.Append(ctx, e)
+	return s.Sink.Append(ctx, line)
 }
 
 // TestALostCompletionAndALostAbortAreBothLost: once the sink refuses, a

@@ -202,7 +202,7 @@ func TestACollectorOutageFillsTheSpoolAndBlocksNothingHere(t *testing.T) {
 
 	var last spool.Stats
 	for i := range 4 {
-		if err := s.Append(context.Background(), event(i)); err != nil {
+		if err := s.Append(context.Background(), lineOf(t, event(i))); err != nil {
 			t.Fatalf("Append %d with the collector down: %v", i, err)
 		}
 		st := spoolStats(t, s)
@@ -211,7 +211,7 @@ func TestACollectorOutageFillsTheSpoolAndBlocksNothingHere(t *testing.T) {
 		}
 		last = st
 	}
-	if err := s.Append(context.Background(), ev); !errors.Is(err, spool.ErrFull) {
+	if err := s.Append(context.Background(), lineOf(t, ev)); !errors.Is(err, spool.ErrFull) {
 		t.Errorf("Append past the budget = %v, want ErrFull: the spool's rule, not the exporter's", err)
 	}
 	waitFor(t, func() bool { return e.Stats().Retries >= 2 })
@@ -488,7 +488,7 @@ func waitFor(t *testing.T, cond func() bool) {
 
 func mustAppend(t *testing.T, s *spool.Spool, ev *controlv1.Event) {
 	t.Helper()
-	if err := s.Append(context.Background(), ev); err != nil {
+	if err := s.Append(context.Background(), lineOf(t, ev)); err != nil {
 		t.Fatalf("Append: %v", err)
 	}
 }

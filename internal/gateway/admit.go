@@ -138,7 +138,7 @@ func (c *call) run() Disposition {
 	if !c.openTrail() {
 		return c.refuseOpen()
 	}
-	if !c.record(c.trail.Proposed(c.in.Envelope)) || !c.record(c.trail.Decided(c.kernel)) {
+	if !c.record(c.trail, c.trail.Proposed(c.in.Envelope)) || !c.record(c.trail, c.trail.Decided(c.kernel)) {
 		return c.blockUnrecorded()
 	}
 	if c.action == core.Block {
@@ -236,16 +236,17 @@ func (c *call) refuseOpen() Disposition {
 	return Disposition{Action: core.Block, Decision: c.decision}
 }
 
-// record appends event and reports whether the call may go on writing. A
+// record appends event, the last one trail made, and reports whether the call
+// may go on writing. A
 // refused append blocks a material call, a call on a held trail and, without
 // the risk setting, a read; under AllowReadsUnrecorded any other read goes on
 // unrecorded.
-func (c *call) record(event *controlv1.Event) bool {
+func (c *call) record(trail *evidence.Builder, event *controlv1.Event) bool {
 	if c.unrecorded {
 		return true
 	}
 	gen := c.p.counts.generation()
-	if err := c.p.sinkAppend(c.ctx, event); err != nil {
+	if err := c.p.sinkAppend(c.ctx, trail, event); err != nil {
 		c.p.counts.sinkFailed(false)
 		if c.material || c.held || !c.p.cfg.AllowReadsUnrecorded {
 			return false
@@ -279,7 +280,7 @@ func (c *call) blockUnrecorded() Disposition {
 // on the trail. A refused record the call may not go on without leaves the
 // trail open, so the answer is blockUnrecorded's.
 func (c *call) block() (Disposition, bool) {
-	if !c.record(c.trail.Blocked(c.decision)) {
+	if !c.record(c.trail, c.trail.Blocked(c.decision)) {
 		return c.blockUnrecorded(), false
 	}
 	c.p.counts.blocked(firstCode(c.decision))
@@ -331,7 +332,7 @@ func (c *call) start(trail *evidence.Builder) Disposition {
 		c.p.drop(handle)
 		return c.blockStart(trail, requestID)
 	}
-	if !c.record(trail.Started(executionID)) {
+	if !c.record(trail, trail.Started(executionID)) {
 		c.p.drop(handle)
 		return c.blockUnrecorded()
 	}

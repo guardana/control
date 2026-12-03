@@ -162,7 +162,7 @@ func openTrailKind(t *testing.T, dir string, segmentBytes int64) (func(int) bool
 	}
 	write := func(i int) bool {
 		before := l.Manifest().Retained
-		if err := l.Append(context.Background(), trailOf(kindID("trail", i), kProposed)); err != nil {
+		if err := l.Append(context.Background(), linesOf(t, trailOf(kindID("trail", i), kProposed))); err != nil {
 			t.Fatal(err)
 		}
 		return l.Manifest().Retained != before

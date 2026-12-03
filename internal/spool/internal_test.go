@@ -64,7 +64,7 @@ func TestFsyncEveryRecordSyncsOncePerAppend(t *testing.T) {
 	}
 	defer s.Close() //nolint:errcheck // the assertions are above
 	for i := range 3 {
-		if err := s.Append(context.Background(), sample(i)); err != nil {
+		if err := s.Append(context.Background(), lineOf(t, sample(i))); err != nil {
 			t.Fatal(err)
 		}
 		if got := syncs.Load(); got != int64(i+1) {
@@ -93,7 +93,7 @@ func TestFsyncIntervalSyncsOnTheTimerOnly(t *testing.T) {
 		var syncs atomic.Int64
 		s := open(t, time.Hour, &syncs)
 		for i := range 3 {
-			if err := s.Append(context.Background(), sample(i)); err != nil {
+			if err := s.Append(context.Background(), lineOf(t, sample(i))); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -115,7 +115,7 @@ func TestFsyncIntervalSyncsOnTheTimerOnly(t *testing.T) {
 				t.Errorf("Close: %v", err)
 			}
 		})
-		if err := s.Append(context.Background(), sample(0)); err != nil {
+		if err := s.Append(context.Background(), lineOf(t, sample(0))); err != nil {
 			t.Fatal(err)
 		}
 		deadline := time.Now().Add(2 * time.Second)
@@ -142,12 +142,12 @@ func TestASyncFailureUnderTheTimerRefusesEverything(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close() //nolint:errcheck // the failure is the point
-	if err := s.Append(context.Background(), sample(0)); err != nil {
+	if err := s.Append(context.Background(), lineOf(t, sample(0))); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		if err := s.Append(context.Background(), sample(1)); errors.Is(err, boom) {
+		if err := s.Append(context.Background(), lineOf(t, sample(1))); errors.Is(err, boom) {
 			if _, err := s.Reader(Cursor{}); !errors.Is(err, boom) {
 				t.Errorf("Reader after the sync failure = %v, want the failure", err)
 			}
@@ -176,15 +176,15 @@ func TestASyncFailurePerRecordLeavesNoTornRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close() //nolint:errcheck // the assertions are above
-	if err := s.Append(context.Background(), sample(0)); err != nil {
+	if err := s.Append(context.Background(), lineOf(t, sample(0))); err != nil {
 		t.Fatal(err)
 	}
 	fail.Store(true)
-	if err := s.Append(context.Background(), sample(1)); !errors.Is(err, boom) {
+	if err := s.Append(context.Background(), lineOf(t, sample(1))); !errors.Is(err, boom) {
 		t.Fatalf("Append with a failing sync = %v, want the failure", err)
 	}
 	fail.Store(false)
-	if err := s.Append(context.Background(), sample(2)); err != nil {
+	if err := s.Append(context.Background(), lineOf(t, sample(2))); err != nil {
 		t.Fatalf("Append after the repair: %v", err)
 	}
 	if got := replayed(t, s, 2); got != "0 2" {
@@ -285,7 +285,7 @@ func TestARollSyncsTheRetiredSegmentAndTheDirectory(t *testing.T) {
 	}
 	defer s.Close() //nolint:errcheck // the assertions are below
 	for i := range 3 {
-		if err := s.Append(context.Background(), sample(i)); err != nil {
+		if err := s.Append(context.Background(), lineOf(t, sample(i))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -319,7 +319,7 @@ func TestABrokenSpoolWakesItsReaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close() //nolint:errcheck // the failure is the point
-	if err := s.Append(context.Background(), sample(0)); err != nil {
+	if err := s.Append(context.Background(), lineOf(t, sample(0))); err != nil {
 		t.Fatal(err)
 	}
 	r, err := s.Reader(Cursor{})
@@ -368,7 +368,7 @@ func TestAFailedQuarantineIsCutBack(t *testing.T) {
 		}
 		return nil
 	})
-	if _, err := r.Quarantine([]*controlv1.Event{sample(0)}); err != nil {
+	if _, err := r.Quarantine(linesOf(t, []*controlv1.Event{sample(0)})); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(filepath.Join(dir, quarantineName))
@@ -377,7 +377,7 @@ func TestAFailedQuarantineIsCutBack(t *testing.T) {
 	}
 	durable := info.Size()
 	fail.Store(true)
-	if _, err := r.Quarantine([]*controlv1.Event{sample(1)}); !errors.Is(err, boom) {
+	if _, err := r.Quarantine(linesOf(t, []*controlv1.Event{sample(1)})); !errors.Is(err, boom) {
 		t.Fatalf("Quarantine with a failing sync = %v, want the failure", err)
 	}
 	if info, err := os.Stat(filepath.Join(dir, quarantineName)); err != nil || info.Size() != durable {
@@ -484,7 +484,7 @@ func spoolWithDelivered(t *testing.T, dir string, n int, failOn func() error) (*
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	for i := range n {
-		if err := s.Append(context.Background(), sample(i)); err != nil {
+		if err := s.Append(context.Background(), lineOf(t, sample(i))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -530,7 +530,7 @@ func TestAQuarantineCloseThatFailsBreaksTheSpool(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close() //nolint:errcheck // the close is made to fail
-	if err := s.Append(context.Background(), sample(1)); err != nil {
+	if err := s.Append(context.Background(), lineOf(t, sample(1))); err != nil {
 		t.Fatal(err)
 	}
 	r, err := s.Reader(Cursor{})
@@ -541,11 +541,11 @@ func TestAQuarantineCloseThatFailsBreaksTheSpool(t *testing.T) {
 		t.Fatal(err)
 	}
 	fail.Store(true)
-	if _, err := r.Quarantine([]*controlv1.Event{sample(0)}); err == nil {
+	if _, err := r.Quarantine(linesOf(t, []*controlv1.Event{sample(0)})); err == nil {
 		t.Fatal("Quarantine reported a failed close as success")
 	}
 	fail.Store(false)
-	if err := s.Append(context.Background(), sample(2)); err == nil {
+	if err := s.Append(context.Background(), lineOf(t, sample(2))); err == nil {
 		t.Error("Append after a failed quarantine close went through")
 	}
 }
@@ -572,7 +572,7 @@ func TestAQuarantineWhoseEntrySyncFailedIsSyncedByTheNextAppend(t *testing.T) {
 	}
 	defer s.Close() //nolint:errcheck // the assertions are below
 	for i := 1; i <= 2; i++ {
-		if err := s.Append(context.Background(), sample(i)); err != nil {
+		if err := s.Append(context.Background(), lineOf(t, sample(i))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -586,12 +586,12 @@ func TestAQuarantineWhoseEntrySyncFailedIsSyncedByTheNextAppend(t *testing.T) {
 		}
 	}
 	fail.Store(true)
-	if _, err := r.Quarantine([]*controlv1.Event{sample(1)}); err == nil {
+	if _, err := r.Quarantine(linesOf(t, []*controlv1.Event{sample(1)})); err == nil {
 		t.Fatal("Quarantine reported a failed directory sync as success")
 	}
 	fail.Store(false)
 	before := dirSyncs.Load()
-	if _, err := r.Quarantine([]*controlv1.Event{sample(2)}); err != nil {
+	if _, err := r.Quarantine(linesOf(t, []*controlv1.Event{sample(2)})); err != nil {
 		t.Fatal(err)
 	}
 	if got := dirSyncs.Load() - before; got != 1 {

@@ -28,10 +28,12 @@ type heldRequest struct {
 	envelope *controlv1.ActionEnvelope
 	decision *controlv1.Decision
 	// basis is what decision stood on, judged again before the spend.
-	basis       core.Basis
-	binding     approval.Binding
-	lastEventID string
-	expires     time.Time
+	basis   core.Basis
+	binding approval.Binding
+	// at is where the trail stood once APPROVAL_REQUESTED was sealed: its
+	// event id and the digest of its line.
+	at      evidence.Position
+	expires time.Time
 	// run is the opened run the request is held under, empty when the plane
 	// vouched for none.
 	run string
@@ -210,17 +212,17 @@ func (p *Pipeline) closeExpired(ctx context.Context, h *heldRequest, now time.Ti
 	}
 	trail, err := evidence.Resume(
 		h.ids, p.cfg.Mode, func() time.Time { return now }, p.cfg.NewID,
-		evidence.Position{LastEventID: h.lastEventID},
+		h.at,
 	)
 	if err != nil {
 		return false
 	}
 	expired := proto.CloneOf(h.approval)
 	expired.State = approvalExpired
-	if !p.append(ctx, trail.ApprovalExpired(expired)) {
+	if !p.append(ctx, trail, trail.ApprovalExpired(expired)) {
 		return false
 	}
-	if !p.append(ctx, trail.Blocked(p.mint(h.decision, now, verdictDeny, code))) {
+	if !p.append(ctx, trail, trail.Blocked(p.mint(h.decision, now, verdictDeny, code))) {
 		return false
 	}
 	p.counts.blocked(code)
@@ -228,10 +230,11 @@ func (p *Pipeline) closeExpired(ctx context.Context, h *heldRequest, now time.Ti
 	return true
 }
 
-// append writes event and reports whether the sink took it.
-func (p *Pipeline) append(ctx context.Context, event *controlv1.Event) bool {
+// append writes event, the last one trail made, and reports whether the sink
+// took it.
+func (p *Pipeline) append(ctx context.Context, trail *evidence.Builder, event *controlv1.Event) bool {
 	gen := p.counts.generation()
-	if err := p.sinkAppend(ctx, event); err != nil {
+	if err := p.sinkAppend(ctx, trail, event); err != nil {
 		p.counts.sinkFailed(false)
 		return false
 	}
@@ -239,12 +242,18 @@ func (p *Pipeline) append(ctx context.Context, event *controlv1.Event) bool {
 	return true
 }
 
-// sinkAppend is the one way an event reaches the sink. Content capture has no
-// setting and is off (ADR-0004), so the previews an adapter put on the event,
-// and the profiles naming them, are not recorded.
-func (p *Pipeline) sinkAppend(ctx context.Context, event *controlv1.Event) error {
+// sinkAppend is the one way an event reaches the sink: as the line trail, the
+// Builder that made it, seals, which carries the link to the line trail sealed
+// before it. Content capture has no setting and is off (ADR-0004), so the
+// previews an adapter put on the event, and the profiles naming them, are
+// cleared before the line is encoded and are in no line or digest.
+func (p *Pipeline) sinkAppend(ctx context.Context, trail *evidence.Builder, event *controlv1.Event) error {
 	uncapture(event)
-	return p.cfg.Sink.Append(ctx, event)
+	line, err := trail.Seal(event)
+	if err != nil {
+		return err
+	}
+	return p.cfg.Sink.Append(ctx, line)
 }
 
 // uncapture clears the previews on event in place. Every event reaching it

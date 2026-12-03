@@ -92,7 +92,7 @@ func journaled(t *testing.T, j *journal) (*Spool, *Reader) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	for i := range 2 {
-		if err := s.Append(context.Background(), sample(i)); err != nil {
+		if err := s.Append(context.Background(), lineOf(t, sample(i))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -114,9 +114,9 @@ func journaled(t *testing.T, j *journal) (*Spool, *Reader) {
 // the append reported failed. The quarantine is repaired the same way.
 func TestACutAfterAFailedSyncIsForcedToDisk(t *testing.T) {
 	for name, fail := range map[string]func(*Spool, *Reader) error{
-		"segment": func(s *Spool, _ *Reader) error { return s.Append(context.Background(), sample(9)) },
+		"segment": func(s *Spool, _ *Reader) error { return s.Append(context.Background(), lineOf(t, sample(9))) },
 		"quarantine": func(_ *Spool, r *Reader) error {
-			_, err := r.Quarantine([]*controlv1.Event{sample(0)})
+			_, err := r.Quarantine(linesOf(t, []*controlv1.Event{sample(0)}))
 			return err
 		},
 	} {
@@ -132,7 +132,7 @@ func TestACutAfterAFailedSyncIsForcedToDisk(t *testing.T) {
 		if cut < 0 || !slices.Equal(calls[cut:], []string{"truncate", "sync", "close"}) {
 			t.Errorf("%s: the repair made %q, want the cut synced before the close", name, calls)
 		}
-		if err := s.Append(context.Background(), sample(10)); err != nil {
+		if err := s.Append(context.Background(), lineOf(t, sample(10))); err != nil {
 			t.Errorf("%s: an append after a repair that reached the disk = %v", name, err)
 		}
 	}
@@ -143,9 +143,9 @@ func TestACutAfterAFailedSyncIsForcedToDisk(t *testing.T) {
 // power loss, so the spool takes nothing more.
 func TestACutThatCannotBeForcedToDiskBreaksTheSpool(t *testing.T) {
 	for name, fail := range map[string]func(*Spool, *Reader) error{
-		"segment": func(s *Spool, _ *Reader) error { return s.Append(context.Background(), sample(9)) },
+		"segment": func(s *Spool, _ *Reader) error { return s.Append(context.Background(), lineOf(t, sample(9))) },
 		"quarantine": func(_ *Spool, r *Reader) error {
-			_, err := r.Quarantine([]*controlv1.Event{sample(0)})
+			_, err := r.Quarantine(linesOf(t, []*controlv1.Event{sample(0)}))
 			return err
 		},
 	} {
@@ -156,7 +156,7 @@ func TestACutThatCannotBeForcedToDiskBreaksTheSpool(t *testing.T) {
 			t.Fatalf("%s: an append whose sync failed went through", name)
 		}
 		j.failSyncs(0)
-		if err := s.Append(context.Background(), sample(10)); err == nil || errors.Is(err, ErrFull) {
+		if err := s.Append(context.Background(), lineOf(t, sample(10))); err == nil || errors.Is(err, ErrFull) {
 			t.Errorf("%s: an append after a cut that may not be on disk = %v, want the spool broken", name, err)
 		}
 	}

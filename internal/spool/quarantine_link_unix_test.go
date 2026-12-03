@@ -38,7 +38,7 @@ func swapForLink(t *testing.T, path string) string {
 
 func quarantineOne(t *testing.T, r *Reader, n int) error {
 	t.Helper()
-	_, err := r.Quarantine([]*controlv1.Event{sample(n)})
+	_, err := r.Quarantine(linesOf(t, []*controlv1.Event{sample(n)}))
 	return err
 }
 
@@ -200,7 +200,7 @@ func TestACutBackNeverTruncatesThroughALink(t *testing.T) {
 		failOn, on := armed(func() string { return swapForLink(t, firstSegmentPath(dir)) }, &target)
 		s, _ := spoolWithDelivered(t, dir, 1, failOn)
 		on.Store(true)
-		if err := s.Append(context.Background(), sample(9)); !errors.Is(err, boom) {
+		if err := s.Append(context.Background(), lineOf(t, sample(9))); !errors.Is(err, boom) {
 			t.Fatalf("Append = %v, want the failure", err)
 		}
 		if got := sizeOf(t, target); got != outsideSize {

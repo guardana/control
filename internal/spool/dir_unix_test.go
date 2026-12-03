@@ -30,7 +30,7 @@ func TestADirectorySwappedUnderTheSpoolReceivesNothing(t *testing.T) {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Append(context.Background(), sample(3)); err != nil {
+	if err := s.Append(context.Background(), lineOf(t, sample(3))); err != nil {
 		t.Fatalf("Append into the held directory: %v", err)
 	}
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {

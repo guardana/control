@@ -103,7 +103,7 @@ func (c *call) lapsedAfterStart(trail *evidence.Builder, ex *execution, verdict 
 	aborted.Status = resultBlocked
 	aborted.ToolProtocolStatus = code
 	aborted.EndedAt = timestampOf(c.now)
-	if !c.record(trail.Failed(aborted)) {
+	if !c.record(trail, trail.Failed(aborted)) {
 		return c.blockUnrecorded()
 	}
 	c.decide(verdict, code)

@@ -35,7 +35,7 @@ func sealedLog(t *testing.T) (*Log, string) {
 func refusedRepeat(t *testing.T, l *Log, dir, what string, events ...*controlv1.Event) {
 	t.Helper()
 	live := liveText(t, dir)
-	if err := l.Append(context.Background(), events); !errors.Is(err, segmentlog.ErrFailed) {
+	if err := l.Append(context.Background(), linesOf(t, events)); !errors.Is(err, segmentlog.ErrFailed) {
 		t.Errorf("%s = %v, want segmentlog.ErrFailed", what, err)
 	}
 	if got := liveText(t, dir); got != live {
@@ -77,7 +77,7 @@ func TestARepeatWhoseSealedSegmentWasCutIsRefused(t *testing.T) {
 	if err := os.Truncate(filepath.Join(dir, firstSegment), int64(len(firstLine))); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.Append(context.Background(), []*controlv1.Event{event(1)}); err != nil {
+	if err := l.Append(context.Background(), linesOf(t, []*controlv1.Event{event(1)})); err != nil {
 		t.Errorf("a resend of the event the cut segment still holds = %v", err)
 	}
 	refusedRepeat(t, l, dir, "a resend of the event the cut took", event(2))
@@ -184,7 +184,7 @@ func TestALogNamedThroughALinkAndDotDotReadsItsOwnLines(t *testing.T) {
 	}
 	l := openTestLog(t, logConfig(parent+"/l/../log"))
 	appendTo(t, l, event(1))
-	if err := l.Append(context.Background(), []*controlv1.Event{event(1)}); err != nil {
+	if err := l.Append(context.Background(), linesOf(t, []*controlv1.Event{event(1)})); err != nil {
 		t.Errorf("a resend to the log named through l/.. = %v", err)
 	}
 	if got := liveText(t, filepath.Join(parent, "log")); got != firstLine {

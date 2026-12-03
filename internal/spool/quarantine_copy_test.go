@@ -38,7 +38,7 @@ func quarantineAll(t *testing.T, s *spool.Spool, events []*controlv1.Event, want
 	t.Helper()
 	r := reader(t, s)
 	deliveredCursors(t, r, len(events))
-	if written, err := r.Quarantine(events); err != nil || written != want {
+	if written, err := r.Quarantine(linesOf(t, events)); err != nil || written != want {
 		t.Fatalf("Quarantine of %d records = %d, %v; want %d written", len(events), written, err, want)
 	}
 }

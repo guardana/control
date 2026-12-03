@@ -34,7 +34,7 @@ func TestARecordsTimeIsItsEventsOwn(t *testing.T) {
 	} {
 		ev := sample(1)
 		ev.OccurredAt = c.at
-		raw, err := encode([]*controlv1.Event{ev})
+		raw, err := encode(linesOf(t, []*controlv1.Event{ev}))
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}

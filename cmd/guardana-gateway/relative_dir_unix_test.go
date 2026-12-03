@@ -39,7 +39,7 @@ func twoTrails(t *testing.T, base string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := l.Append(context.Background(), trailOf("request-"+request, kProposed, kDecided)); err != nil {
+		if err := l.Append(context.Background(), linesOf(t, trailOf("request-"+request, kProposed, kDecided))); err != nil {
 			t.Fatal(err)
 		}
 		if err := l.Close(); err != nil {

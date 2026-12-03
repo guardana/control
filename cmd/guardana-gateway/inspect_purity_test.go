@@ -52,10 +52,10 @@ func damagedTree(t *testing.T) (tree, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = sp.Append(context.Background(), &controlv1.Event{
+	err = sp.Append(context.Background(), lineOf(t, &controlv1.Event{
 		EventId: "evt-1", Kind: controlv1.EventKind_EVENT_KIND_ACTION_PROPOSED, RequestId: "req-1",
 		RunId: "run-1", ProjectId: "orders", TenantId: "acme", SchemaVersion: evidence.SchemaVersion,
-	})
+	}))
 	if err = errors.Join(err, sp.Close()); err != nil {
 		t.Fatalf("writing the one record: %v", err)
 	}
@@ -115,7 +115,7 @@ func segmentedTrail(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	for _, ev := range events {
-		if err := l.Append(context.Background(), []*controlv1.Event{ev}); err != nil {
+		if err := l.Append(context.Background(), linesOf(t, []*controlv1.Event{ev})); err != nil {
 			t.Fatal(err)
 		}
 	}

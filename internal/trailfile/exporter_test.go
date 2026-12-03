@@ -135,7 +135,7 @@ func spoolHolding(t *testing.T, events []*controlv1.Event) *spool.Spool {
 	}
 	t.Cleanup(func() { _ = sp.Close() })
 	for _, ev := range events {
-		if err := sp.Append(context.Background(), ev); err != nil {
+		if err := sp.Append(context.Background(), lineOf(t, ev)); err != nil {
 			t.Fatal(err)
 		}
 	}

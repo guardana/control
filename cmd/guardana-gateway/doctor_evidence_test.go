@@ -20,10 +20,10 @@ func TestDoctorNamesTheTornTailAndLeavesIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = sp.Append(context.Background(), &controlv1.Event{
+	err = sp.Append(context.Background(), lineOf(t, &controlv1.Event{
 		EventId: "evt-1", Kind: controlv1.EventKind_EVENT_KIND_ACTION_PROPOSED, RequestId: "req-1",
 		RunId: "run-1", ProjectId: "orders", TenantId: "acme", SchemaVersion: evidence.SchemaVersion,
-	})
+	}))
 	if closeErr := sp.Close(); err == nil {
 		err = closeErr
 	}

@@ -62,7 +62,7 @@ func TestAPipeAtASegmentNameIsNotReadFrom(t *testing.T) {
 	}
 	defer s.Close() //nolint:errcheck // the assertion is below
 	for i := 1; i <= 2; i++ {
-		if err := s.Append(context.Background(), sample(i)); err != nil {
+		if err := s.Append(context.Background(), lineOf(t, sample(i))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -97,7 +97,7 @@ func TestAPipeAtASegmentNameIsNotWrittenTo(t *testing.T) {
 	}
 	defer s.Close() //nolint:errcheck // the assertion is below
 	armed.Store(true)
-	if err := within(t, pipe, func() error { return s.Append(context.Background(), sample(2)) }); err == nil {
+	if err := within(t, pipe, func() error { return s.Append(context.Background(), lineOf(t, sample(2))) }); err == nil {
 		t.Error("Append wrote to a named pipe")
 	}
 }

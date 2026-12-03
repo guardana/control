@@ -165,7 +165,7 @@ func (rp *runsPlane) exportTrail() string {
 	if err != nil {
 		rp.t.Fatalf("opening the trail: %v", err)
 	}
-	err = w.Append(context.Background(), rp.collector.events(rp.t))
+	err = w.Append(context.Background(), linesOf(rp.t, rp.collector.events(rp.t)))
 	if err = errors.Join(err, w.Close()); err != nil {
 		rp.t.Fatalf("writing the trail: %v", err)
 	}

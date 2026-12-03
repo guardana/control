@@ -244,7 +244,7 @@ func TestTrailOfADirectorySaysHowManySegmentsWerePruned(t *testing.T) {
 	}
 	defer func() { _ = l.Close() }()
 	for _, ev := range append(trailOf("a", kProposed, kDecided), trailOf("b", kProposed, kDecided, kStarted, kCompleted)...) {
-		if err := l.Append(context.Background(), []*controlv1.Event{ev}); err != nil {
+		if err := l.Append(context.Background(), linesOf(t, []*controlv1.Event{ev})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -292,7 +292,7 @@ func stoppedSeal(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	for _, ev := range trailOf("a", kProposed, kDecided) {
-		if err := l.Append(context.Background(), []*controlv1.Event{ev}); err != nil {
+		if err := l.Append(context.Background(), linesOf(t, []*controlv1.Event{ev})); err != nil {
 			t.Fatal(err)
 		}
 	}

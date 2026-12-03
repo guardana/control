@@ -71,11 +71,11 @@ func TestARepeatWhoseSealedSegmentOthersMayWriteIsRefused(t *testing.T) {
 	if err := os.Chmod(filepath.Join(dir, firstSegment), 0o620); err != nil { //nolint:gosec // G302: the mode under test
 		t.Fatal(err)
 	}
-	if err := l.Append(context.Background(), []*controlv1.Event{event(1)}); !errors.Is(err, recordlog.ErrFailed) ||
+	if err := l.Append(context.Background(), linesOf(t, []*controlv1.Event{event(1)})); !errors.Is(err, recordlog.ErrFailed) ||
 		!errors.Is(err, files.ErrMode) {
 		t.Errorf("a resend of an event of a group-writable segment = %v, want ErrFailed naming the mode", err)
 	}
-	if err := l.Append(context.Background(), []*controlv1.Event{event(9)}); !errors.Is(err, recordlog.ErrFailed) {
+	if err := l.Append(context.Background(), linesOf(t, []*controlv1.Event{event(9)})); !errors.Is(err, recordlog.ErrFailed) {
 		t.Errorf("a new event after the refused resend = %v, want ErrFailed", err)
 	}
 }

@@ -54,7 +54,7 @@ func prunedLog(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for _, ev := range trailOf("a", kProposed, kDecided, kStarted) {
-		if err := l.Append(context.Background(), []*controlv1.Event{ev}); err != nil {
+		if err := l.Append(context.Background(), linesOf(t, []*controlv1.Event{ev})); err != nil {
 			t.Fatal(err)
 		}
 	}

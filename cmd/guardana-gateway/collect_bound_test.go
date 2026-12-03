@@ -150,7 +150,7 @@ func sealedTrail(t *testing.T) (string, int64) {
 		t.Fatal(err)
 	}
 	for _, ev := range trailOf("req-1", kProposed, kDecided, kRequested) {
-		if err := l.Append(context.Background(), []*controlv1.Event{ev}); err != nil {
+		if err := l.Append(context.Background(), linesOf(t, []*controlv1.Event{ev})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -222,7 +222,7 @@ func droppedTrail(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for _, ev := range trailOf("req-1", kProposed, kDecided, kRequested, kStarted) {
-		if err := l.Append(context.Background(), []*controlv1.Event{ev}); err != nil {
+		if err := l.Append(context.Background(), linesOf(t, []*controlv1.Event{ev})); err != nil {
 			t.Fatal(err)
 		}
 	}
