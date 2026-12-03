@@ -838,7 +838,9 @@ connection, refusals by reason or a record naming its source's kind, or `0.4`
 for a process or a process source's report, and the descriptor `0.1`, `0.2`
 for an egress source or `0.3` for a process source, outside the v1 promise; an
 egress source may declare `TRUST_INDEPENDENT` on an unsigned descriptor, the
-operator's word that the agent cannot write the log; no connection names a run,
+operator's word that the agent cannot write the log, under which `observe
+import` refuses an input in a directory the group or others can write unless
+it is sticky, or behind a symbolic link at its name; no connection names a run,
 and `supervise` refuses such a source; `buf breaking` ignores that package and
 `scripts/proto-breaking-probe.sh` shows v1 still compared.
 
@@ -886,11 +888,15 @@ process id, parent process id, executable and user. Time and executable are
 required. It reads no other member, so arguments, environment and working
 directory are never copied unless the mapping names them. It refuses a line if it cannot read the time or the executable
 fails the clean absolute path check. It counts each refusal by reason. It
-drops and counts malformed values for process id, parent process id or user.
+drops and counts malformed values for process id, parent process id or user;
+a user is kept only as copyable text of at most 64 bytes without whitespace,
+or as the digits of a plain-digit number.
 
 The descriptor is unsigned and may declare `TRUST_INDEPENDENT`, the
 operator's word that the agent cannot write the log. Under that declaration,
-`observe import` refuses an input the group or others can write. The import
+`observe import` refuses an input the group or others can write, one in a
+directory they can write unless it is sticky, and a symbolic link at its
+name; it reads mode bits only, not access control lists or owners. The import
 makes no claim that the host's log is complete or truthful. The plane reads
 nothing of the log. A process names no run and casts no doubt on one.
 Nothing else ties it to a run. `supervise` refuses a process source.
@@ -899,7 +905,8 @@ Nothing else ties it to a run. `supervise` refuses a process source.
 observes the same executable. A tool no longer observes a `process` path.
 Refused lines have rows of their own. Executables no path declares have rows
 of their own too, at most 256 in byte order. Either kind of row makes
-`coverage` exit 1. An agent can game the cut for undeclared executables, as
+`coverage` exit 1, as does the unseen row of a process source that is not
+live. An agent can game the cut for undeclared executables, as
 with egress hosts.
 
 Process records are `0.4` and the descriptor is `0.3`. Release 0.20 refuses

@@ -162,14 +162,15 @@ again the findings that still may stop a run.
   expired. Single-file cursors use the header's `log_id` or, without a header,
   the first line. The trailer's `identity` names the key type.
 - **Observation records and the source descriptor.** Readers refuse `0.x`
-  minors outside their tables without fallback. A record is `0.4` exactly when
-  it carries a host process event, otherwise `0.3` exactly when it carries a
-  connection, refusals by reason, callers dropped or its source's kind. An import
-  report is `0.2` exactly when it carries neither and either names runs in
-  doubt or sets `every_run_doubted`. A descriptor is `0.2` exactly when it
-  maps an egress access log and `0.3` exactly when it maps host process
-  events. Each `0.1` descriptor keeps its digest. 0.14's `observe import` and
-  `coverage` refuse logs with `0.3` lines as damaged. 0.20 refuses logs with
+  minors outside their tables without fallback. Records are `0.4` exactly
+  when they carry a process or are import reports naming kind
+  `host-process-events`. Otherwise, they are `0.3` exactly when they carry a
+  connection, refusals by reason, callers dropped or their source's kind.
+  Other import reports are `0.2` exactly when they name runs in doubt
+  or set `every_run_doubted`. Descriptors are `0.2` exactly for egress access
+  log mappings and `0.3` exactly for host process event mappings. Each
+  `0.1` descriptor keeps its digest. 0.14's `observe import` and `coverage`
+  refuse logs with `0.3` lines as damaged. 0.20 refuses logs with
   `0.4` lines as damaged and `0.3` descriptors as unknown versions.
   Observation exports preserve each record's log line regardless of export
   version, so readers meet `0.2` to `0.4` lines. Earlier exports count

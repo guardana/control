@@ -170,15 +170,16 @@ Each process source with an import refusal gets a row. An executable a
 process source saw is undeclared if no `process` path declares it. Coverage
 prints up to 256 undeclared executables in byte order, with a count of the rest.
 
-An egress source not live gets an unseen row, named by a path or not; a
-path naming it stays unknown:
+An egress or process source not live gets an unseen row, named by a path or
+not, and `coverage` exits 1; a path naming it stays unknown:
 
 ```
-unseen egress by egress-envoy: past its heartbeat: last heard 2026-10-04T10:00:01Z, heartbeat 300 s; connections since its last import are unseen; no plane decides egress
+\1
+unseen process by h2: past its heartbeat: last heard 2026-10-05T11:50:00Z, heartbeat 300 s; processes since its last import are unseen
 ```
 
-The check that an independent input is not writable by others reads mode
-bits only, not an access control list or the file's owner
+The `TRUST_INDEPENDENT` input check uses file and directory mode bits alone.
+It ignores access control lists and ownership
 ([egress access log](egress-access-log.md#trust)).
 
 | Exit | When |

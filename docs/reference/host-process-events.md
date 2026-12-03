@@ -52,7 +52,7 @@ nothing.
 | `event_time` | the instant read from the mapped time, kept even when it is after the receive time |
 | `received_time` | the import's clock |
 | `process.pid`, `process.ppid` | an unsigned 32-bit process id and parent process id, each 0 when unset or dropped |
-| `process.user` | the decoded string or the number as written, kept when `observe.CopyableText` accepts it |
+| `process.user` | a string `observe.CopyableText` accepts, at most 64 bytes with no whitespace, or a JSON number of plain digits up to `4294967295`, kept as those digits |
 | `stage` | `STAGE_INDIRECT` |
 | `correlation` | basis `BASIS_NONE`, with no trace, span or run |
 | `observation_id` | the id of the process's content, as described below |
@@ -65,8 +65,10 @@ take at most nine fractional digits and Unix milliseconds take none.
 An executable is a JSON string naming an absolute, clean path of at most
 4096 bytes (`MaxExecutableBytes` in `internal/observe/process.go`).
 `ValidExecutable` refuses the root, empty elements, `.` and `..`. It also
-refuses whitespace at either end of an element and a nonspacing (`Mn`) or
-enclosing (`Me`) mark at its start. The path is kept as written.
+refuses elements that begin or end with whitespace, `U+115F`, `U+1160`,
+`U+3164`, `U+FFA0` or `U+2800`, or begin with a mark (`Mn`, `Mc`, `Me`). The
+path is kept as written, including blanks inside elements as in
+`/Applications/Some App.app/Contents/MacOS/Some App`.
 
 The executable and user must use runes accepted by `printable`. It refuses
 control and format characters, private-use characters, line and paragraph
@@ -75,9 +77,12 @@ text made only of whitespace and text over 256 bytes (`observe.MaxTextBytes`).
 
 ## What is never read
 
-The importer checks the whole line for valid UTF-8 and JSON and decodes
-only the values the mapping names. It skips every unmapped value, including
-arguments, environment and working directory left outside the mapping.
+The importer checks the whole line for valid UTF-8 and JSON. It decodes only
+the values the operator's mapping names and skips all other values,
+including unmapped arguments, environment and working directory. A command
+line mapped as the executable becomes the subject name, arguments included.
+The importer cannot tell it is a command line. A command line with
+whitespace fails the account check when mapped to `user`.
 
 ## Refusals and drops
 
@@ -101,7 +106,7 @@ and adds nothing to the count.
 | Count | The value |
 | --- | --- |
 | `strings_dropped` | a set `pid` or `ppid` that cannot be read as an unsigned decimal integer from 0 to 4294967295 |
-| `strings_dropped` | a set `user` that is neither a string nor a number, or whose text `observe.CopyableText` refuses |
+| `strings_dropped` | a set `user` of another JSON type, or not of the shape `process.user` takes above |
 
 Only newline-terminated lines count toward `lines_read` and `input_bytes`.
 `observe import` reads the regular input file whole, up to 256 MiB
@@ -126,12 +131,14 @@ log already holds. [Observations](observations.md) describes the log.
 
 ## Trust
 
-This kind may declare `TRUST_INDEPENDENT` with an unsigned descriptor. It is
-the operator's statement that the agent can write neither the log nor the
-descriptor. Under it, `observe import` refuses an input whose mode bits let
-the group or others write it. It applies the same mode check to the
-descriptor under any trust. `coverage` prints the trust as
-`independent (unsigned descriptor)`.
+An unsigned descriptor may declare `TRUST_INDEPENDENT`. The operator vouches
+that the agent can write neither the log nor the descriptor. `observe import`
+refuses group- or other-writable inputs, inputs in non-sticky directories
+with those write bits, and symbolic links at input names. It refuses
+descriptors with those write bits under any trust. The check uses mode bits
+alone and ignores access control lists and file and directory ownership.
+The importer cannot know the agent's account, so agent-owned inputs can
+pass. `coverage` prints the trust as `independent (unsigned descriptor)`.
 
 A process names no run, so a refused line casts no doubt on one.
 
@@ -159,5 +166,7 @@ and counts the rest on one line as `undeclared process: N more executables not p
 An undeclared executable makes `coverage` exit 1 even when its row is cut.
 
 `coverage` refuses a log if no descriptor given with that log matches a
-process record's kind, source, tenant and project. [Coverage](coverage.md)
-describes the map.
+process record's kind, source, tenant and project. For a
+`host-process-events` source never heard, past its heartbeat or heard after
+now, `coverage` prints an `unseen process by` row and exits 1 even if no path
+names it. [Coverage](coverage.md) describes the map.

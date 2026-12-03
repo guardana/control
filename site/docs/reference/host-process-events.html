@@ -229,7 +229,7 @@ nothing.</p>
 </tr>
 <tr>
 <td><code>process.user</code></td>
-<td>the decoded string or the number as written, kept when <code>observe.CopyableText</code> accepts it</td>
+<td>a string <code>observe.CopyableText</code> accepts, at most 64 bytes with no whitespace, or a JSON number of plain digits up to <code>4294967295</code>, kept as those digits</td>
 </tr>
 <tr>
 <td><code>stage</code></td>
@@ -253,16 +253,21 @@ take at most nine fractional digits and Unix milliseconds take none.</p>
 <p>An executable is a JSON string naming an absolute, clean path of at most
 4096 bytes (<code>MaxExecutableBytes</code> in <code>internal/observe/process.go</code>).
 <code>ValidExecutable</code> refuses the root, empty elements, <code>.</code> and <code>..</code>. It also
-refuses whitespace at either end of an element and a nonspacing (<code>Mn</code>) or
-enclosing (<code>Me</code>) mark at its start. The path is kept as written.</p>
+refuses elements that begin or end with whitespace, <code>U+115F</code>, <code>U+1160</code>,
+<code>U+3164</code>, <code>U+FFA0</code> or <code>U+2800</code>, or begin with a mark (<code>Mn</code>, <code>Mc</code>, <code>Me</code>). The
+path is kept as written, including blanks inside elements as in
+<code>/Applications/Some App.app/Contents/MacOS/Some App</code>.</p>
 <p>The executable and user must use runes accepted by <code>printable</code>. It refuses
 control and format characters, private-use characters, line and paragraph
 separators, noncharacters and <code>U+FFFD</code>. <code>observe.CopyableText</code> also refuses
 text made only of whitespace and text over 256 bytes (<code>observe.MaxTextBytes</code>).</p>
 <h2 id="what-is-never-read">What is never read</h2>
-<p>The importer checks the whole line for valid UTF-8 and JSON and decodes
-only the values the mapping names. It skips every unmapped value, including
-arguments, environment and working directory left outside the mapping.</p>
+<p>The importer checks the whole line for valid UTF-8 and JSON. It decodes only
+the values the operator's mapping names and skips all other values,
+including unmapped arguments, environment and working directory. A command
+line mapped as the executable becomes the subject name, arguments included.
+The importer cannot tell it is a command line. A command line with
+whitespace fails the account check when mapped to <code>user</code>.</p>
 <h2 id="refusals-and-drops">Refusals and drops</h2>
 <p>A refused line becomes no observation. It is counted in <code>refused</code>, and under
 its reason in the report's <code>refused_by</code>. <code>observe import</code> prints <code>lines_read</code>,
@@ -318,7 +323,7 @@ and adds nothing to the count.</p>
 </tr>
 <tr>
 <td><code>strings_dropped</code></td>
-<td>a set <code>user</code> that is neither a string nor a number, or whose text <code>observe.CopyableText</code> refuses</td>
+<td>a set <code>user</code> of another JSON type, or not of the shape <code>process.user</code> takes above</td>
 </tr>
 </tbody>
 </table>
@@ -341,12 +346,14 @@ kind in <code>source.kind</code>. A log holds one kind per source. <code>observe
 refuses a write that changes the kind for a source, tenant and project the
 log already holds. <a href="/docs/reference/observations">Observations</a> describes the log.</p>
 <h2 id="trust">Trust</h2>
-<p>This kind may declare <code>TRUST_INDEPENDENT</code> with an unsigned descriptor. It is
-the operator's statement that the agent can write neither the log nor the
-descriptor. Under it, <code>observe import</code> refuses an input whose mode bits let
-the group or others write it. It applies the same mode check to the
-descriptor under any trust. <code>coverage</code> prints the trust as
-<code>independent (unsigned descriptor)</code>.</p>
+<p>An unsigned descriptor may declare <code>TRUST_INDEPENDENT</code>. The operator vouches
+that the agent can write neither the log nor the descriptor. <code>observe import</code>
+refuses group- or other-writable inputs, inputs in non-sticky directories
+with those write bits, and symbolic links at input names. It refuses
+descriptors with those write bits under any trust. The check uses mode bits
+alone and ignores access control lists and file and directory ownership.
+The importer cannot know the agent's account, so agent-owned inputs can
+pass. <code>coverage</code> prints the trust as <code>independent (unsigned descriptor)</code>.</p>
 <p>A process names no run, so a refused line casts no doubt on one.</p>
 <h2 id="coverage">Coverage</h2>
 <p>A <code>process</code> path is observed when a live <code>host-process-events</code> source named
@@ -368,8 +375,10 @@ each row by source id. It prints the first 256 executables (<code>MaxUndeclared<
 and counts the rest on one line as <code>undeclared process: N more executables not printed</code>.
 An undeclared executable makes <code>coverage</code> exit 1 even when its row is cut.</p>
 <p><code>coverage</code> refuses a log if no descriptor given with that log matches a
-process record's kind, source, tenant and project. <a href="/docs/reference/coverage">Coverage</a>
-describes the map.</p>
+process record's kind, source, tenant and project. For a
+<code>host-process-events</code> source never heard, past its heartbeat or heard after
+now, <code>coverage</code> prints an <code>unseen process by</code> row and exits 1 even if no path
+names it. <a href="/docs/reference/coverage">Coverage</a> describes the map.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/reference/host-process-events.md">docs/reference/host-process-events.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.20.0, and <a href="https://github.com/guardana/control/tree/v0.20.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">

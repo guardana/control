@@ -160,7 +160,10 @@ most 4096 bytes. The import report counts refused lines by reason in
 users and counts them in <code>strings_dropped</code>. A source may declare
 <code>TRUST_INDEPENDENT</code> on an unsigned descriptor. With that trust setting,
 <code>observe import</code> refuses input writable by the group or others. Such a
-source names no run, and its refused lines cast doubt on no run
+source names no run, and its refused lines cast doubt on no run. The
+importer keeps <code>user</code> as copyable text up to 64 bytes without whitespace or
+as the digits of a plain-digit JSON number up to <code>4294967295</code>, and refuses
+executable path elements with a blank rune at either end or a leading mark
 (<a href="/docs/reference/host-process-events">host process events</a>,
 <a href="/docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor">ADR-0095</a>).</li>
 <li>Source descriptor schema <code>0.3</code> carries the process mapping. Descriptors
@@ -175,11 +178,20 @@ observation of its executable. Each process source whose import refused
 a line gets its own row, as does each executable a process source saw
 that no <code>process</code> path declares. <code>coverage</code> prints up to 256 of those
 executables in byte order and reports how many it omitted. Either kind
-of row makes <code>coverage</code> exit with status 1
+of row makes <code>coverage</code> exit with status 1. <code>coverage</code> also prints an
+<code>unseen process by</code> row and exits 1 for a process source never heard, past
+its heartbeat or heard in the future, even when no path names it
 (<a href="/docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor">ADR-0095</a>).</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
+<li>Under <code>TRUST_INDEPENDENT</code>, <code>observe import</code> now refuses egress and process
+inputs in directories the group or others may write unless the directory
+is sticky, such as a group-writable <code>/var/log</code>, and a symbolic link at the
+input's name, naming the directory and its mode or the link on standard
+error. The check uses mode bits alone and ignores access control lists and
+file and directory ownership
+(<a href="/docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor">ADR-0095</a>).</li>
 <li><code>coverage</code> requires a <code>process</code> path's <code>name</code> to be an absolute, clean
 path of an executable. Each of its sources must name that executable and
 omit <code>server_address</code>. <code>coverage</code> refuses inventories that fail these

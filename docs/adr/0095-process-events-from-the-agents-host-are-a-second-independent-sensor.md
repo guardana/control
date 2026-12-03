@@ -26,12 +26,17 @@ the same name therefore counts as observing a process path.
    user to top-level log members. The importer keeps the user as the log
    wrote it. Time and executable are required. The importer reads only
    mapped members.
-2. **Content.** The importer never reads arguments, environment or
-   working directory at any setting. A command line can carry a secret
-   (invariant 9).
+2. **Content.** The importer reads only the members the operator maps. It
+   skips arguments, environment and working directory left outside the
+   mapping. A command line can carry a secret (invariant 9). A command line
+   with whitespace fails the account check when mapped to `user`. A command
+   line mapped as the executable becomes the subject name, arguments
+   included. The importer cannot tell it is a command line. The operator
+   must map a member that holds only the executable.
 3. **Versions.** A descriptor is `0.3` exactly when it carries the process
-   mapping. A record is `0.4` exactly when it carries a process. Readers
-   accept every earlier version unchanged.
+   mapping. A record is `0.4` exactly when it carries a process or is an
+   import report naming kind `host-process-events`. Readers accept every
+   earlier version unchanged.
 4. **Subject kind `SUBJECT_KIND_PROCESS = 5`.** The executable is the
    subject name and must be an absolute, clean path. The importer refuses
    a line with an invalid executable path and counts it under its reason.
@@ -41,10 +46,13 @@ the same name therefore counts as observing a process path.
    and user. A re-import yields the same ids.
 6. **Trust.** As with egress, an unsigned descriptor may declare
    `TRUST_INDEPENDENT`. The operator declares that the agent can write
-   neither the log nor the descriptor. For this trust level,
-   `observe import` refuses inputs writable by the group or others.
-   Until descriptors are signed (planned), a finding that relies on
-   this trust is at most `suspected`.
+   neither the log nor the descriptor. Under this trust, `observe import`
+   refuses inputs writable by the group or others, inputs in non-sticky
+   directories they may write, and symbolic links at input names. The check
+   uses mode bits alone and ignores access control lists. The importer skips
+   file and directory ownership checks because it cannot know the agent's
+   account. An input the agent owns can pass. Until descriptors are signed
+   (planned), a finding that relies on this trust is at most `suspected`.
 7. **Runs.** A process names no run in this release. `supervise` refuses
    both process sources and run-less egress sources.
 8. **Coverage.** A `process` path is observed when a live source it names

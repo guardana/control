@@ -27,7 +27,10 @@ verify one.
   users and counts them in `strings_dropped`. A source may declare
   `TRUST_INDEPENDENT` on an unsigned descriptor. With that trust setting,
   `observe import` refuses input writable by the group or others. Such a
-  source names no run, and its refused lines cast doubt on no run
+  source names no run, and its refused lines cast doubt on no run. The
+  importer keeps `user` as copyable text up to 64 bytes without whitespace or
+  as the digits of a plain-digit JSON number up to `4294967295`, and refuses
+  executable path elements with a blank rune at either end or a leading mark
   ([host process events](docs/reference/host-process-events.md),
   [ADR-0095](docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor.md)).
 - Source descriptor schema `0.3` carries the process mapping. Descriptors
@@ -42,11 +45,20 @@ verify one.
   a line gets its own row, as does each executable a process source saw
   that no `process` path declares. `coverage` prints up to 256 of those
   executables in byte order and reports how many it omitted. Either kind
-  of row makes `coverage` exit with status 1
+  of row makes `coverage` exit with status 1. `coverage` also prints an
+  `unseen process by` row and exits 1 for a process source never heard, past
+  its heartbeat or heard in the future, even when no path names it
   ([ADR-0095](docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor.md)).
 
 ### Changed
 
+- Under `TRUST_INDEPENDENT`, `observe import` now refuses egress and process
+  inputs in directories the group or others may write unless the directory
+  is sticky, such as a group-writable `/var/log`, and a symbolic link at the
+  input's name, naming the directory and its mode or the link on standard
+  error. The check uses mode bits alone and ignores access control lists and
+  file and directory ownership
+  ([ADR-0095](docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor.md)).
 - `coverage` requires a `process` path's `name` to be an absolute, clean
   path of an executable. Each of its sources must name that executable and
   omit `server_address`. `coverage` refuses inventories that fail these

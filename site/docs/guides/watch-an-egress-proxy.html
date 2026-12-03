@@ -236,7 +236,9 @@ guardana-control: observe import: 1 span(s) or line(s) refused and 0 observation
 <code>upstream_remote_port</code> is 8443. The same command again writes nothing new and
 counts the three connections as duplicates. It refuses the bad line again,
 though, and exits 1 each time, until the log is rotated.
-Under <code>TRUST_INDEPENDENT</code>, an input the group or others can write is refused.</p>
+Under <code>TRUST_INDEPENDENT</code>, <code>observe import</code> refuses symbolic links at input
+names, inputs with group or other write bits, and inputs in directories with
+those write bits and no sticky bit.</p>
 <h3 id="4-map-coverage">4. Map coverage</h3>
 <p>Declare the hosts agents may reach as <code>egress</code> paths, each naming the source
 that sees it:</p>

@@ -523,14 +523,15 @@ cursors by <code>log_id</code> and segment. Cursors for pruned segments are refu
 expired. Single-file cursors use the header's <code>log_id</code> or, without a header,
 the first line. The trailer's <code>identity</code> names the key type.</li>
 <li><strong>Observation records and the source descriptor.</strong> Readers refuse <code>0.x</code>
-minors outside their tables without fallback. A record is <code>0.4</code> exactly when
-it carries a host process event, otherwise <code>0.3</code> exactly when it carries a
-connection, refusals by reason, callers dropped or its source's kind. An import
-report is <code>0.2</code> exactly when it carries neither and either names runs in
-doubt or sets <code>every_run_doubted</code>. A descriptor is <code>0.2</code> exactly when it
-maps an egress access log and <code>0.3</code> exactly when it maps host process
-events. Each <code>0.1</code> descriptor keeps its digest. 0.14's <code>observe import</code> and
-<code>coverage</code> refuse logs with <code>0.3</code> lines as damaged. 0.20 refuses logs with
+minors outside their tables without fallback. Records are <code>0.4</code> exactly
+when they carry a process or are import reports naming kind
+<code>host-process-events</code>. Otherwise, they are <code>0.3</code> exactly when they carry a
+connection, refusals by reason, callers dropped or their source's kind.
+Other import reports are <code>0.2</code> exactly when they name runs in doubt
+or set <code>every_run_doubted</code>. Descriptors are <code>0.2</code> exactly for egress access
+log mappings and <code>0.3</code> exactly for host process event mappings. Each
+<code>0.1</code> descriptor keeps its digest. 0.14's <code>observe import</code> and <code>coverage</code>
+refuse logs with <code>0.3</code> lines as damaged. 0.20 refuses logs with
 <code>0.4</code> lines as damaged and <code>0.3</code> descriptors as unknown versions.
 Observation exports preserve each record's log line regardless of export
 version, so readers meet <code>0.2</code> to <code>0.4</code> lines. Earlier exports count
