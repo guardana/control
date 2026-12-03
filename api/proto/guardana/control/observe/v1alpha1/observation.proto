@@ -1,8 +1,8 @@
 // Unstable observation contract. A record is "0.4" exactly when it carries
-// process, "0.3" when it carries connection, refused_by, callers_dropped or a
-// source's kind and no member of 0.4, "0.2" when it carries a member of 0.2
-// and no later one, and "0.1" otherwise. See source.proto for the enum rules,
-// ADR-0040 and ADR-0058.
+// process or is an import report naming kind host-process-events, "0.3" when
+// it carries connection, refused_by, callers_dropped or a source's kind and is
+// not 0.4, "0.2" when it carries a member of 0.2 and no later one, and "0.1"
+// otherwise. See source.proto for the enum rules, ADR-0040 and ADR-0058.
 
 syntax = "proto3";
 

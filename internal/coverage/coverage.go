@@ -19,8 +19,8 @@ const (
 	// plane, a walk down a trace was cut at its bound, an egress source
 	// observed a host no egress path declares, a process source observed an
 	// executable no process path declares, an egress or process source's
-	// import refused a line, an egress source given is not live, or a
-	// source's log holds a write no import report closes.
+	// import refused a line, an egress or process source given is not live,
+	// or a source's log holds a write no import report closes.
 	ExitGaps = 1
 	// ExitRefused: an input was refused and no map was made.
 	ExitRefused = 2
@@ -111,8 +111,9 @@ type Input struct {
 // order, then the hosts egress sources observed that no egress path declares,
 // then the executables process sources observed that no process path
 // declares, then the egress and process sources whose imports refused a
-// line, then the egress sources that are not live, then the sources whose
-// log holds an unclosed write, then those whose log is not whole.
+// line, then the egress and process sources that are not live, then the
+// sources whose log holds an unclosed write, then those whose log is not
+// whole.
 type Report struct {
 	Paths []PathCoverage
 	// Undeclared are those hosts by their bytes, at most MaxUndeclared.
@@ -127,8 +128,8 @@ type Report struct {
 	// Refused are the egress and process sources whose own import reports
 	// count a refused line, in the order the sources were given.
 	Refused []RefusedSource
-	// Unseen are the egress sources given that are not live, in the order
-	// the sources were given.
+	// Unseen are the egress and process sources given that are not live, in
+	// the order the sources were given.
 	Unseen []UnseenSource
 	// Unclosed are the sources given whose log holds a write no import
 	// report closes, in the order the sources were given.
@@ -321,8 +322,8 @@ func joins(p Path, state State, sources map[string]*Source, planes []Plane, walk
 // stopped it: ExitRefused on an error or a map of no path, ExitCovered when
 // every path is at least observed, none went around the plane, no walk was
 // cut, no host or executable is undeclared, printed or cut, no egress or
-// process import refused a line, every egress source given is live and every
-// source's log is closed, ExitGaps otherwise.
+// process import refused a line, every egress and process source given is
+// live and every source's log is closed, ExitGaps otherwise.
 func ExitStatus(r *Report, err error) int {
 	if err != nil || r == nil || len(r.Paths) == 0 {
 		return ExitRefused

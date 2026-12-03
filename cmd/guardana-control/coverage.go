@@ -94,15 +94,15 @@ func coverageFlagSet(command string, out io.Writer) *flag.FlagSet {
 // coverageCommand prints, for each declared path, what covers it and on what
 // basis, then a row for each egress host and each executable a source
 // observed and no path declares, a row for each egress or process source
-// whose import refused a line, then a row for each egress source that is not
-// live, and the standing row for undeclared paths. It exits 0 when every
-// declared path is at least observed, no call went around a plane, no host
-// or executable is undeclared, no egress or process line was refused and
-// every egress source is live; 1 when a path is weaker, a call did, a walk
-// down a trace was cut at its bound, a host or executable is undeclared,
-// printed or cut from the rows, an egress or process line was refused, an
-// egress source is not live or the map could not be written; and 2 when an
-// input was refused, with no map printed.
+// whose import refused a line, then a row for each egress or process source
+// that is not live, and the standing row for undeclared paths. It exits 0
+// when every declared path is at least observed, no call went around a plane,
+// no host or executable is undeclared, no egress or process line was refused
+// and every egress and process source is live; 1 when a path is weaker, a
+// call did, a walk down a trace was cut at its bound, a host or executable is
+// undeclared, printed or cut from the rows, an egress or process line was
+// refused, an egress or process source is not live or the map could not be
+// written; and 2 when an input was refused, with no map printed.
 func coverageCommand(args []string, stdout, stderr io.Writer) int {
 	flags, a := coverageFlags(coverageName, io.Discard)
 	err := flags.Parse(args)

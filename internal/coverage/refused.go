@@ -32,7 +32,7 @@ type RefusedSource struct {
 	By map[string]uint64
 }
 
-// sensor is how a refused row names what a sensor kind's lines are of.
+// sensor is how a refused or unseen row names a sensor kind and its events.
 type sensor struct{ word, events, tail string }
 
 var sensors = map[string]sensor{

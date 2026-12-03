@@ -131,10 +131,15 @@ var inputBound int64 = maxInputBytes
 
 // importFile reads the input as a regular file, so a pipe or a device put at
 // its name cannot hold the command, and maps it with the kind's importer at
-// this moment's clock. Under independent trust the input may not be writable
-// by group or others: the trust states that the agent cannot write it.
+// this moment's clock. Under independent trust, which states that the agent
+// cannot write the input, it may not be writable by group or others, be a
+// symbolic link, or stand in a directory they may write that is not sticky.
 func importFile(path string, kind ingest.Kind, desc *observev1.SourceDescriptor, descriptorSHA256 string) (ingest.Batch, error) {
-	raw, err := ondisk.ReadRegular(path, inputBound, egresslog.InputForbidden(desc))
+	read, forbidden := ondisk.ReadRegular, egresslog.InputForbidden(desc)
+	if forbidden != 0 {
+		read = ondisk.ReadUnswappable
+	}
+	raw, err := read(path, inputBound, forbidden)
 	if err != nil {
 		return ingest.Batch{}, fmt.Errorf("input %s: %w", strconv.Quote(path), err)
 	}

@@ -9,9 +9,9 @@ import (
 // lines indented beside it, then a row per undeclared egress host and a line
 // counting those cut, then the same for undeclared executables, then a row
 // per egress or process source whose import refused a line, then a row per
-// egress source that is not live, then a row per source whose log holds an
-// unclosed write or is not whole, and last the standing row for undeclared
-// paths.
+// egress or process source that is not live, then a row per source whose log
+// holds an unclosed write or is not whole, and last the standing row for
+// undeclared paths.
 func (r *Report) Lines() []string {
 	var out []string
 	for _, p := range r.Paths {

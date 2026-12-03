@@ -39,9 +39,9 @@ func ProcessID(o *observev1.Observation) string {
 // ValidExecutable reports a path a process subject may name: absolute, left
 // as it is by path.Clean, naming more than the root, at most
 // MaxExecutableBytes of printable runes, with no element that is blank,
-// starts or ends with a space, or starts with a combining mark, so that no
-// element prints as nothing or as part of its neighbour. It compares bytes
-// and normalises nothing.
+// starts or ends with a rune that prints blank, or starts with a mark, so
+// that no element prints as nothing or as part of its neighbour. It compares
+// bytes and normalises nothing.
 func ValidExecutable(s string) bool {
 	if !strings.HasPrefix(s, "/") || len(s) > MaxExecutableBytes {
 		return false
@@ -65,7 +65,18 @@ func executableElement(elem string) bool {
 	}
 	first, _ := utf8.DecodeRuneInString(elem)
 	last, _ := utf8.DecodeLastRuneInString(elem)
-	return !unicode.IsSpace(first) && !unicode.IsSpace(last) && !unicode.In(first, unicode.Mn, unicode.Me)
+	return !printsBlank(first) && !printsBlank(last) && !unicode.Is(unicode.M, first)
+}
+
+// printsBlank reports a rune that prints as empty space: white space, and
+// the Hangul fillers and the blank Braille pattern, which are letters and
+// symbols that unicode.IsSpace does not name.
+func printsBlank(r rune) bool {
+	switch r {
+	case '\u115F', '\u1160', '\u3164', '\uFFA0', '\u2800':
+		return true
+	}
+	return unicode.IsSpace(r)
 }
 
 // checkProcess holds an observation whose subject is a process to the one

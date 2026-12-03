@@ -74,10 +74,14 @@ const (
 	// until the caller's context ended. It is not ErrNothingWritten, since
 	// judging the name again would wait on the same lock.
 	ErrLockHeld Error = "files: another open of the file holds a lock of it"
+	// ErrLink is a symbolic link where a file is to be opened without
+	// following one.
+	ErrLink Error = "files: a symbolic link stands at the name"
+	// ErrSharedDir is a file in a directory that group or others may write
+	// and whose sticky bit is not set, so another account can put a file of
+	// its own under the name.
+	ErrSharedDir Error = "files: group or others may write the directory, and it is not sticky"
 )
-
-// errLink is an open of the judged name that found a symbolic link there.
-const errLink Error = "files: a symbolic link stands at the name"
 
 // tmpPrefix starts every temporary name this package makes. The random rest,
 // rand.Text's 26 characters of the standard base32 alphabet, keeps two

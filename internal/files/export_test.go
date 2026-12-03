@@ -48,3 +48,11 @@ func InSettle(t interface{ Cleanup(func()) }, f func()) {
 	inSettle = f
 	t.Cleanup(func() { inSettle = saved })
 }
+
+// BeforeUnswappableOpen sets what runs between ReadUnswappable's Lstat of the
+// name and its open, for the test's length.
+func BeforeUnswappableOpen(t interface{ Cleanup(func()) }, f func(root *os.Root, name string)) {
+	saved := beforeUnswappableOpen
+	beforeUnswappableOpen = f
+	t.Cleanup(func() { beforeUnswappableOpen = saved })
+}

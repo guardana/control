@@ -1,6 +1,7 @@
 package proclog_test
 
 import (
+	"strings"
 	"testing"
 
 	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1alpha1"
@@ -32,6 +33,22 @@ func TestKept(t *testing.T) {
 		{"a ppid that is an array", "ppid", `[1]`, proc{pid: 4211, user: "agent"}, 1},
 		{"no ppid", "ppid", ``, proc{pid: 4211, user: "agent"}, 0},
 		{"a numeric user", "user", `1000`, proc{pid: 4211, ppid: 4100, user: "1000"}, 0},
+		{"a user of zero", "user", `0`, proc{pid: 4211, ppid: 4100, user: "0"}, 0},
+		{"the largest numeric user", "user", `4294967295`, proc{pid: 4211, ppid: 4100, user: "4294967295"}, 0},
+		{"a numeric user past 32 bits", "user", `4294967296`, proc{pid: 4211, ppid: 4100}, 1},
+		{"a numeric user with a fraction", "user", `1000.0`, proc{pid: 4211, ppid: 4100}, 1},
+		{"a numeric user with an exponent", "user", `1e3`, proc{pid: 4211, ppid: 4100}, 1},
+		{"a numeric user with a capital exponent", "user", `1E3`, proc{pid: 4211, ppid: 4100}, 1},
+		{"a negative numeric user", "user", `-1`, proc{pid: 4211, ppid: 4100}, 1},
+		{"a negative zero user", "user", `-0`, proc{pid: 4211, ppid: 4100}, 1},
+		{"a user of 64 bytes", "user", `"` + strings.Repeat("a", 64) + `"`, proc{pid: 4211, ppid: 4100, user: strings.Repeat("a", 64)}, 0},
+		{"a user of 65 bytes", "user", `"` + strings.Repeat("a", 65) + `"`, proc{pid: 4211, ppid: 4100}, 1},
+		{"a user of 64 bytes in two-byte runes", "user", `"` + strings.Repeat("é", 32) + `"`, proc{pid: 4211, ppid: 4100, user: strings.Repeat("é", 32)}, 0},
+		{"a user of 66 bytes in two-byte runes", "user", `"` + strings.Repeat("é", 33) + `"`, proc{pid: 4211, ppid: 4100}, 1},
+		{"a user with a space", "user", `"agent smith"`, proc{pid: 4211, ppid: 4100}, 1},
+		{"a user with a leading space", "user", `" agent"`, proc{pid: 4211, ppid: 4100}, 1},
+		{"a user with a no-break space", "user", `"agent\u00a0x"`, proc{pid: 4211, ppid: 4100}, 1},
+		{"a user with an ideographic space", "user", `"agent\u3000x"`, proc{pid: 4211, ppid: 4100}, 1},
 		{"a user with a control character", "user", `"agent\u0007"`, proc{pid: 4211, ppid: 4100}, 1},
 		{"a user only spaces", "user", `"   "`, proc{pid: 4211, ppid: 4100}, 1},
 		{"a user that is true", "user", `true`, proc{pid: 4211, ppid: 4100}, 1},
@@ -71,6 +88,27 @@ func TestTimeFormats(t *testing.T) {
 		b := importBytes(t, []byte(procLine("time", tc.raw)), d)
 		if got := only(t, b).at; got != tc.want {
 			t.Fatalf("%v %s: %s, want %s", tc.format, tc.raw, got, tc.want)
+		}
+	}
+}
+
+// TestAUserMappedToACommandLineIsDropped: a mapping that names a command
+// line's member as the user copies none of it; the user is dropped and
+// counted, and the line kept.
+func TestAUserMappedToACommandLineIsDropped(t *testing.T) {
+	d := host(t)
+	d.HostProcessEvents.Fields.User = "args"
+	line := `{"time":"2026-10-04T10:00:00.250Z","pid":4211,"exe":"/usr/bin/git","args":"--token=sk-X --verbose"}` + "\n"
+	b := importBytes(t, []byte(line), d)
+	if got := only(t, b); got.user != "" {
+		t.Fatalf("user %q, want none", got.user)
+	}
+	if n := b.Report.GetCounts().GetStringsDropped(); n != 1 {
+		t.Fatalf("strings_dropped %d, want 1", n)
+	}
+	for _, o := range b.Observations {
+		if s := o.String(); strings.Contains(s, "sk-X") {
+			t.Fatalf("the command line was copied: %s", s)
 		}
 	}
 }
