@@ -32,18 +32,24 @@ func FuzzDecodeLine(f *testing.F) {
 			return
 		}
 		for name, f := range mapped {
-			raw, ok := members[name]
-			got := vals[f]
-			if !ok {
-				if got.kind != kindAbsent {
-					t.Fatalf("%q: %s absent, decoded %+v", line, name, got)
-				}
-				continue
-			}
-			var s string
-			if got.kind == kindString && (json.Unmarshal(raw, &s) != nil || s != got.text) {
-				t.Fatalf("%q: %s decoded %q, encoding/json reads %s", line, name, got.text, raw)
-			}
+			checkDecoded(t, line, name, members, vals[f])
 		}
 	})
+}
+
+// checkDecoded holds the value decodeLine gave a mapped member to what
+// encoding/json reads there.
+func checkDecoded(t *testing.T, line []byte, name string, members map[string]json.RawMessage, got value) {
+	t.Helper()
+	raw, ok := members[name]
+	if !ok {
+		if got.kind != kindAbsent {
+			t.Fatalf("%q: %s absent, decoded %+v", line, name, got)
+		}
+		return
+	}
+	var s string
+	if got.kind == kindString && (json.Unmarshal(raw, &s) != nil || s != got.text) {
+		t.Fatalf("%q: %s decoded %q, encoding/json reads %s", line, name, got.text, raw)
+	}
 }

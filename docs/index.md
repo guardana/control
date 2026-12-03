@@ -248,3 +248,4 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [ADR-0090: A listener authenticator names the principal a stop and a pause match](adr/0090-a-listener-authenticator-names-the-principal-a-stop-and-a-pause-match.md): accepted
 - [ADR-0091: The record log port moves to its consumers, with a read interface](adr/0091-the-record-log-port-moves-to-its-consumers-with-a-read-interface.md): accepted
 - [ADR-0092: The observation and finding logs are segment logs of one project](adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project.md): accepted
+- [ADR-0095: Process events from the agent's host are a second independent sensor](adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor.md): proposed

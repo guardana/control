@@ -111,8 +111,8 @@ type Input struct {
 // order, then the hosts egress sources observed that no egress path declares,
 // then the executables process sources observed that no process path
 // declares, then the egress and process sources whose imports refused a
-// line, then the egress sources that are not live, then the sources whose log holds an unclosed
-// write, then those whose log is not whole.
+// line, then the egress sources that are not live, then the sources whose
+// log holds an unclosed write, then those whose log is not whole.
 type Report struct {
 	Paths []PathCoverage
 	// Undeclared are those hosts by their bytes, at most MaxUndeclared.

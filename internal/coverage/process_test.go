@@ -35,12 +35,12 @@ func started(source, exe string) *observev1.Record {
 	}}}
 }
 
-// processSource is a host-process-events source at trust, sampling
-// completely, last heard heardAgo before now.
-func processSource(id string, trust observev1.Trust, heardAgo time.Duration, records ...*observev1.Record) coverage.Source {
-	d := descriptor(id, trust)
+// processSource is an independent host-process-events source, sampling
+// completely, last heard ten seconds before now.
+func processSource(id string, records ...*observev1.Record) coverage.Source {
+	d := descriptor(id, independent)
 	d.SchemaVersion, d.Kind, d.Sampling = "0.3", processKind, observev1.Sampling_SAMPLING_COMPLETE
-	heard := report(id, at(-heardAgo), at(-heardAgo))
+	heard := report(id, at(-10*time.Second), at(-10*time.Second))
 	heard.GetImportReport().Source.Kind = processKind
 	heard.GetImportReport().SchemaVersion = "0.4"
 	return coverage.Source{Descriptor: d, Records: append([]*observev1.Record{heard}, records...)}
@@ -56,7 +56,7 @@ func processInventory(t testing.TB) *coverage.Inventory {
 
 func TestAProcessPathIsObservedByAProcess(t *testing.T) {
 	r := mustMap(t, coverage.Input{Inventory: processInventory(t),
-		Sources: []coverage.Source{processSource("h1", independent, 10*time.Second, started("h1", "/usr/bin/git"))}})
+		Sources: []coverage.Source{processSource("h1", started("h1", "/usr/bin/git"))}})
 	want := []string{
 		"git observed, independent (unsigned descriptor): sources h1",
 		"  source h1: observed, independent (unsigned descriptor): last heard 2026-10-05T11:59:50Z, heartbeat 300 s",
@@ -83,7 +83,7 @@ func TestOnlyAProcessOfTheExecutableObservesAProcessPath(t *testing.T) {
 	for name, rec := range cases {
 		t.Run(name, func(t *testing.T) {
 			r := mustMap(t, coverage.Input{Inventory: processInventory(t),
-				Sources: []coverage.Source{processSource("h1", independent, 10*time.Second, rec)}})
+				Sources: []coverage.Source{processSource("h1", rec)}})
 			p := r.Paths[0]
 			if p.State != coverage.NotCovered || p.Sources[0].Basis != "live, and no observation of the path: last heard 2026-10-05T11:59:50Z, heartbeat 300 s" {
 				t.Fatalf("%v: %+v", p.State, p.Sources)
@@ -98,7 +98,7 @@ func TestAProcessNeverObservesAToolPath(t *testing.T) {
 	inv := mustInventory(t, `{"schema_version":"0.1","paths":[{"id":"gh","kind":"mcp_tool","upstream":"github",`+
 		`"tool":"/usr/bin/git","sources":[{"source_id":"h1","name":"/usr/bin/git"}]}]}`)
 	r := mustMap(t, coverage.Input{Inventory: inv,
-		Sources: []coverage.Source{processSource("h1", independent, 10*time.Second, started("h1", "/usr/bin/git"))}})
+		Sources: []coverage.Source{processSource("h1", started("h1", "/usr/bin/git"))}})
 	if p := r.Paths[0]; p.State != coverage.NotCovered {
 		t.Fatalf("a tool path: %v, want not covered", p.State)
 	}
@@ -195,8 +195,8 @@ func TestUndeclaredExecutablesAreListed(t *testing.T) {
 	lowered := started("h2", "/usr/bin/curl")
 	lowered.GetObservation().Source.Trust = selfReported
 	r := mustMap(t, coverage.Input{Inventory: processInventory(t), Sources: []coverage.Source{
-		processSource("h2", independent, 10*time.Second, lowered, started("h2", "/usr/bin/git")),
-		processSource("h1", independent, 10*time.Second, started("h1", "/usr/bin/git"),
+		processSource("h2", lowered, started("h2", "/usr/bin/git")),
+		processSource("h1", started("h1", "/usr/bin/git"),
 			started("h1", "/usr/bin/curl"), started("h1", "/usr/bin/curl"), started("h1", "/bin/sh")),
 		egressSource("e1", independent, 10*time.Second, conn("e1", "x.example", 443)),
 	}})
@@ -231,8 +231,8 @@ func TestOnlyAProcessSourcesOwnProcessesAreUndeclared(t *testing.T) {
 	other.GetObservation().TenantId = "t2"
 	r := mustMap(t, coverage.Input{Inventory: processInventory(t), Sources: []coverage.Source{
 		liveSource(selfReported, started("s1", "/bin/sh")),
-		processSource("h1", independent, 10*time.Second, other),
-		processSource("h3", independent, 10*time.Second, started("h3", "/usr/bin/git")),
+		processSource("h1", other),
+		processSource("h3", started("h3", "/usr/bin/git")),
 	}})
 	if len(r.UndeclaredProcesses) != 0 || r.UndeclaredProcessesCut != 0 {
 		t.Errorf("undeclared %+v, cut %d, want none", r.UndeclaredProcesses, r.UndeclaredProcessesCut)
@@ -249,7 +249,7 @@ func TestUndeclaredExecutablesAreSortedAndCut(t *testing.T) {
 			records = append(records, started("h1", fmt.Sprintf("/bin/x%03d", i)))
 		}
 		r := mustMap(t, coverage.Input{Inventory: processInventory(t),
-			Sources: []coverage.Source{processSource("h1", independent, 10*time.Second, records...)}})
+			Sources: []coverage.Source{processSource("h1", records...)}})
 		if len(r.UndeclaredProcesses) != coverage.MaxUndeclared || r.UndeclaredProcessesCut != tc.cut ||
 			r.UndeclaredProcesses[0].Executable != "/bin/x000" || r.UndeclaredProcesses[255].Executable != "/bin/x255" {
 			t.Fatalf("%d executables: %d rows, cut %d", tc.executables, len(r.UndeclaredProcesses), r.UndeclaredProcessesCut)

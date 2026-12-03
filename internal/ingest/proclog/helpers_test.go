@@ -73,7 +73,12 @@ func checkBatch(t testing.TB, in []byte, b proclog.Batch) {
 		t.Fatalf("report: %v", err)
 	}
 	c := b.Report.GetCounts()
-	lines := uint64(bytes.Count(in, []byte("\n")))
+	var lines uint64
+	for _, c := range in {
+		if c == '\n' {
+			lines++
+		}
+	}
 	var refused uint64
 	for _, n := range c.GetRefusedBy() {
 		refused += n

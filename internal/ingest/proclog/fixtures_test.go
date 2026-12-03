@@ -26,24 +26,36 @@ func TestHostFixture(t *testing.T) {
 		t.Fatalf("counts %v, want nothing dropped or refused", c)
 	}
 	for i, o := range b.Observations {
-		switch {
-		case o.GetSchemaVersion() != observe.SchemaVersion04:
-			t.Fatalf("observation %d: schema %q", i, o.GetSchemaVersion())
-		case o.GetSubject().GetKind() != observev1.SubjectKind_SUBJECT_KIND_PROCESS:
-			t.Fatalf("observation %d: subject %v", i, o.GetSubject().GetKind())
-		case o.GetStage() != observev1.Stage_STAGE_INDIRECT:
-			t.Fatalf("observation %d: stage %v", i, o.GetStage())
-		case o.GetCorrelation().GetBasis() != observev1.Basis_BASIS_NONE || o.GetCorrelation().GetRunId() != "":
-			t.Fatalf("observation %d: correlation %v", i, o.GetCorrelation())
-		case o.GetSource().GetKind() != observe.KindHostProcessEvents || o.GetSource().GetSourceId() != "host-processes" ||
-			o.GetSource().GetTrust() != observev1.Trust_TRUST_INDEPENDENT || o.GetSource().GetDescriptorSha256() != descSHA:
-			t.Fatalf("observation %d: source %v", i, o.GetSource())
-		case o.GetTenantId() != "tenant-a" || o.GetProjectId() != "project-a":
-			t.Fatalf("observation %d: scope %q/%q", i, o.GetTenantId(), o.GetProjectId())
-		case !o.GetReceivedTime().AsTime().Equal(received):
-			t.Fatalf("observation %d: received %v", i, o.GetReceivedTime().AsTime())
-		}
+		checkHostObservation(t, i, o)
 	}
+}
+
+// checkHostObservation holds one observation of the host fixture to what
+// every process from that source carries.
+func checkHostObservation(t *testing.T, i int, o *observev1.Observation) {
+	t.Helper()
+	switch {
+	case o.GetSchemaVersion() != observe.SchemaVersion04:
+		t.Fatalf("observation %d: schema %q", i, o.GetSchemaVersion())
+	case o.GetSubject().GetKind() != observev1.SubjectKind_SUBJECT_KIND_PROCESS:
+		t.Fatalf("observation %d: subject %v", i, o.GetSubject().GetKind())
+	case o.GetStage() != observev1.Stage_STAGE_INDIRECT:
+		t.Fatalf("observation %d: stage %v", i, o.GetStage())
+	case o.GetCorrelation().GetBasis() != observev1.Basis_BASIS_NONE || o.GetCorrelation().GetRunId() != "":
+		t.Fatalf("observation %d: correlation %v", i, o.GetCorrelation())
+	case !hostSource(o.GetSource()):
+		t.Fatalf("observation %d: source %v", i, o.GetSource())
+	case o.GetTenantId() != "tenant-a" || o.GetProjectId() != "project-a":
+		t.Fatalf("observation %d: scope %q/%q", i, o.GetTenantId(), o.GetProjectId())
+	case !o.GetReceivedTime().AsTime().Equal(received):
+		t.Fatalf("observation %d: received %v", i, o.GetReceivedTime().AsTime())
+	}
+}
+
+// hostSource reports the source every process of the host fixture names.
+func hostSource(src *observev1.SourceRef) bool {
+	return src.GetKind() == observe.KindHostProcessEvents && src.GetSourceId() == "host-processes" &&
+		src.GetTrust() == observev1.Trust_TRUST_INDEPENDENT && src.GetDescriptorSha256() == descSHA
 }
 
 func TestEpochFixture(t *testing.T) {

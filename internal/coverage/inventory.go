@@ -170,16 +170,27 @@ func readPath(raw json.RawMessage) (Path, error) {
 			return Path{}, err
 		}
 	}
-	switch {
-	case kind == KindEgress:
-		if p.Host, err = egressHost(p.Host); err != nil {
-			return Path{}, fmt.Errorf("host: %w", err)
-		}
-	case kind == KindProcess && !observe.ValidExecutable(p.Name):
-		return Path{}, fmt.Errorf("name: %w", notExecutable(p.Name))
+	if err := pathTarget(&p); err != nil {
+		return Path{}, err
 	}
 	p.Sources, err = readSources(m, p)
 	return p, err
+}
+
+// pathTarget holds what an egress or process path names to the one spelling
+// its observations are matched in.
+func pathTarget(p *Path) error {
+	switch {
+	case p.Kind == KindEgress:
+		host, err := egressHost(p.Host)
+		if err != nil {
+			return fmt.Errorf("host: %w", err)
+		}
+		p.Host = host
+	case p.Kind == KindProcess && !observe.ValidExecutable(p.Name):
+		return fmt.Errorf("name: %w", notExecutable(p.Name))
+	}
+	return nil
 }
 
 func readSources(m members, p Path) ([]PathSource, error) {

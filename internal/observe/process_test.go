@@ -179,10 +179,10 @@ func TestTheCodecChecksAProcess(t *testing.T) {
 		{"stage started", func(o *observev1.Observation) { o.Stage = observev1.Stage_STAGE_STARTED }, "stage: STAGE_STARTED on a process"},
 		{"stage unspecified", func(o *observev1.Observation) { o.Stage = 0 }, "stage"},
 		{"no event time", func(o *observev1.Observation) { o.EventTime = nil }, "event_time: required on a process"},
-		{"no process", func(o *observev1.Observation) { o.Process = nil }, `schema_version: "0.4" on a record with no member of "0.4"`},
+		{"no process", func(o *observev1.Observation) { o.Process = nil }, "process: required for a subject of kind SUBJECT_KIND_PROCESS"},
 		{"no process at 0.3", func(o *observev1.Observation) {
 			o.SchemaVersion, o.Process = "0.3", nil
-		}, "process: required for a subject of kind SUBJECT_KIND_PROCESS"},
+		}, `source.kind: not a member of schema "0.3"`},
 		{"an empty process", func(o *observev1.Observation) { o.Process = &observev1.Process{} }, ""},
 		{"a connection besides", func(o *observev1.Observation) { o.Connection = &observev1.Connection{Port: 443} }, "connection: set on a subject of kind SUBJECT_KIND_PROCESS"},
 		{"the id of a connection", func(o *observev1.Observation) { o.ObservationId = observe.ConnectionID(o) }, "observation_id"},
@@ -221,8 +221,24 @@ var executableCases = map[string]bool{
 	"/usr/bin/..x":      true,
 	"/usr/bin/x..":      true,
 	"/.hidden/x":        true,
-	"/" + strings.Repeat("a", observe.MaxTextBytes-1): true,
-	"/" + strings.Repeat("a", observe.MaxTextBytes):   false,
+	"/" + strings.Repeat("a", observe.MaxExecutableBytes-1):            true,
+	"/" + strings.Repeat("a", observe.MaxExecutableBytes):              false,
+	"/opt/" + strings.Repeat("a", 251) + "/x":                          true,
+	"/" + strings.Repeat(`"\`, (observe.MaxExecutableBytes-2)/2) + "x": true,
+	"/tmp/a b":            true,
+	"/tmp/x\u0301":        true,
+	"/tmp/caf\u00e9":      true,
+	"/tmp/   ":            false,
+	"/tmp/ ":              false,
+	"/usr/bin/curl ":      false,
+	"/usr/bin/ curl":      false,
+	"/usr/ /curl":         false,
+	"/tmp/\u00a0x":        false,
+	"/tmp/x\u3000":        false,
+	"/tmp/\u0301":         false,
+	"/tmp/\u0301x":        false,
+	"/tmp/\u20dd":         false,
+	"/tmp/\u200b":         false,
 	"":                    false,
 	"/":                   false,
 	"//":                  false,
@@ -316,7 +332,7 @@ func TestAProcessOnlyOnAProcess(t *testing.T) {
 		checkBothWays(t, name, obsRecord(o), c.want)
 	}
 	fromProcess := fixtureConnection()
-	fromProcess.Source.Kind = observe.KindHostProcessEvents
+	fromProcess.SchemaVersion, fromProcess.Source.Kind = "0.4", observe.KindHostProcessEvents
 	checkBothWays(t, "a connection from a process source", obsRecord(fromProcess),
 		`source.kind: a subject of kind SUBJECT_KIND_CONNECTION from a source of kind "host-process-events"`)
 }
@@ -340,7 +356,7 @@ func TestARecordIsSchema04ExactlyWhenItCarriesAProcess(t *testing.T) {
 	}
 	report := func(version string) *observev1.Record {
 		r := fixtureRefusals()
-		r.SchemaVersion, r.Source = version, processSource()
+		r.SchemaVersion, r.Source, r.EveryRunDoubted = version, processSource(), false
 		return reportRecord(r)
 	}
 	for name, c := range map[string]struct {
@@ -354,8 +370,15 @@ func TestARecordIsSchema04ExactlyWhenItCarriesAProcess(t *testing.T) {
 		"a process at 0.5":                 {process("0.5"), "minor"},
 		"a connection at 0.4":              {conn("0.4"), `schema_version: "0.4" on a record with no member of "0.4"`},
 		"a tool at 0.4":                    {tool("0.4"), `schema_version: "0.4" on a record with no member of "0.4"`},
-		"a process source's report at 0.3": {report("0.3"), ""},
-		"a process source's report at 0.4": {report("0.4"), `schema_version: "0.4" on a record with no member of "0.4"`},
+		"a process source's report at 0.4": {report("0.4"), ""},
+		"a process source's report at 0.3": {report("0.3"), `source.kind: not a member of schema "0.3"`},
+		"a process source's report at 0.2": {report("0.2"), `source.kind: not a member of schema "0.2"`},
+		"a process source's report at 0.5": {report("0.5"), "minor"},
+		"an egress source's report at 0.4": {func() *observev1.Record {
+			r := fixtureRefusals()
+			r.SchemaVersion = "0.4"
+			return reportRecord(r)
+		}(), `schema_version: "0.4" on a record with no member of "0.4"`},
 	} {
 		checkBothWays(t, name, c.r, c.member)
 	}

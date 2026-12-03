@@ -10,8 +10,9 @@ import (
 // TestASourceOfAKindThatNamesNoRunIsRefused: an egress access log's
 // connections and a host's processes name no run, so supervising against one
 // would lend the run its liveness and the doubt of its every refusal while
-// nothing of it could be taken. A source of no kind, or of a kind this build does not know, lands on
-// the refused side; a source of the runtime's spans is read.
+// nothing of it could be taken. A source of no kind, or of a kind this build
+// does not know, lands on the refused side; a source of the runtime's spans
+// is read.
 func TestASourceOfAKindThatNamesNoRunIsRefused(t *testing.T) {
 	p := procWith(t)
 	run := supervise.Run{ID: runID, Tenant: tenant}
