@@ -11,6 +11,50 @@ verify one.
 
 ## [Unreleased]
 
+### Added
+
+- `observe import` reads a log of processes started on the agent's host. A
+  `host-process-events` source maps top-level members of each JSON line to
+  time, process id, parent process id, executable and user. Time and
+  executable are required. `time_format` accepts RFC 3339, Unix seconds or
+  Unix milliseconds. Each accepted line becomes one process observation.
+  Import reads only the mapped members, so it copies arguments, environment
+  and working directory only if the mapping names them. Each line must be
+  at most 64 KiB and parse as a JSON object with unique member names. It
+  must include a readable time and an absolute, clean executable path of at
+  most 4096 bytes. The import report counts refused lines by reason in
+  `refused_by`. Import drops malformed process ids, parent process ids and
+  users and counts them in `strings_dropped`. A source may declare
+  `TRUST_INDEPENDENT` on an unsigned descriptor. With that trust setting,
+  `observe import` refuses input writable by the group or others. Such a
+  source names no run, and its refused lines cast doubt on no run
+  ([host process events](docs/reference/host-process-events.md),
+  [ADR-0095](docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor.md)).
+- Source descriptor schema `0.3` carries the process mapping. Descriptors
+  `0.1` and `0.2` read as before. Observation record schema `0.4` carries a
+  process observation or an import report of this kind. Version 0.20
+  rejects logs containing a `0.4` line as damaged and `0.3` descriptors as
+  unknown versions
+  ([ADR-0095](docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor.md)).
+- `coverage` counts a `process` path as observed when a live
+  `host-process-events` source named by the path holds a process
+  observation of its executable. Each process source whose import refused
+  a line gets its own row, as does each executable a process source saw
+  that no `process` path declares. `coverage` prints up to 256 of those
+  executables in byte order and reports how many it omitted. Either kind
+  of row makes `coverage` exit with status 1
+  ([ADR-0095](docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor.md)).
+
+### Changed
+
+- `coverage` requires a `process` path's `name` to be an absolute, clean
+  path of an executable. Each of its sources must name that executable and
+  omit `server_address`. `coverage` refuses inventories that fail these
+  checks. Tool observations no longer count toward `process` path coverage.
+  `coverage` refuses a log containing a process source's records unless
+  that source's descriptor is supplied with the log
+  ([ADR-0095](docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor.md)).
+
 ### Fixed
 
 - `policy renew` runs sharing `--out` under different signer floor directories

@@ -4,7 +4,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>ADR-0095: Process events from the agent&#39;s host are a second independent sensor · Guardana Control</title>
-<meta name="description" content="Decision record, proposed."/>
+<meta name="description" content="Decision record, accepted."/>
 <link rel="canonical" href="https://control.guardana.dev/docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor"/>
 <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)"/>
 <meta name="theme-color" content="#0A0A0A" media="(prefers-color-scheme: dark)"/>
@@ -87,6 +87,7 @@
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
 <li><a href="/docs/reference/findings">Findings</a></li>
+<li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
@@ -135,7 +136,7 @@
 </details>
 <main id="main" class="prose">
 <h1 id="adr-0095-process-events-from-the-agents-host-are-a-second-independent-sensor">ADR-0095: Process events from the agent's host are a second independent sensor</h1>
-<p>Status: proposed
+<p>Status: accepted
 Date: 2026-12-03</p>
 <h2 id="context">Context</h2>
 <p>Observations come from two kinds. <code>otel-genai-traces</code> comes from the
@@ -205,7 +206,7 @@ to be independent of that pipeline.</li>
 <p>This amends ADR-0069's consequence about a row of the table. A new kind
 also adds its versions, subject kind, id domain and coverage match.</p>
 <p>Operators use a mapping to feed the importer from their host's audit or
-process tooling. The guide includes an example mapping.</p>
+process tooling. The reference page includes an example mapping.</p>
 <h2 id="validation">Validation</h2>
 <p>Test each mapping member and each refusal. Check that content members
 are absent and ids stay stable across a re-import. Test that a writable
@@ -274,6 +275,7 @@ count for process paths and tool subjects do not. Fuzz the importer.</p>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
 <li><a href="/docs/reference/findings">Findings</a></li>
+<li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>

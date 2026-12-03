@@ -1,6 +1,6 @@
 # ADR-0095: Process events from the agent's host are a second independent sensor
 
-Status: proposed
+Status: accepted
 Date: 2026-12-03
 
 ## Context
@@ -81,7 +81,7 @@ This amends ADR-0069's consequence about a row of the table. A new kind
 also adds its versions, subject kind, id domain and coverage match.
 
 Operators use a mapping to feed the importer from their host's audit or
-process tooling. The guide includes an example mapping.
+process tooling. The reference page includes an example mapping.
 
 ## Validation
 
