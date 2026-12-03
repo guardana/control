@@ -181,6 +181,8 @@ usage:
   guardana-control runs close [--key --roster --root-key --tenant --project] <dir> <run-id>
   guardana-control runs list <dir>
   guardana-control runs prune --expired-before <time> --archive <dir> <dir>
+  guardana-control runs check-token --dir <runs> --tenant <t> --project <p>
+      [--roster <file> --root-key <file>]
   guardana-control observe import --source <file> --log <dir> <file>
   guardana-control observe export [--after] [--limit] [--max-bytes] <log>
   guardana-control coverage --inventory <file> [--plane <config> [--evidence <export>]]...

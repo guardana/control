@@ -138,6 +138,11 @@ func (n *rosterNote) judged(doc trust.Document) {
 // readRoster reads the roster file at path and verifies it under the root
 // key at rootKey, usable now, and tells note which roster it took.
 func readRoster(path, rootKey string, note *rosterNote) (trust.Document, error) {
+	return readRosterAt(path, rootKey, note, time.Now())
+}
+
+// readRosterAt is readRoster with the roster usable at now.
+func readRosterAt(path, rootKey string, note *rosterNote, now time.Time) (trust.Document, error) {
 	root, err := readPublicKey("--root-key", rootKey)
 	if err != nil {
 		return trust.Document{}, err
@@ -152,7 +157,7 @@ func readRoster(path, rootKey string, note *rosterNote) (trust.Document, error) 
 	}
 	doc, err := trust.VerifyDocument(env, root)
 	if err == nil {
-		err = doc.UsableAt(time.Now())
+		err = doc.UsableAt(now)
 	}
 	if err != nil {
 		return trust.Document{}, fmt.Errorf("--roster: %w", err)
