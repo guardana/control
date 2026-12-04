@@ -204,8 +204,7 @@ open from first event to closing record. Chains under one id never
 interleave. Calls that never held always release ids when the closing
 append returns. Unclosed held trails reserve ids until the plane stops,
 keep entries for the next start to report, and count in
-<code>held_trails_left_open</code>. Refused closes after hand-out also count in
-<code>sink_failures_after_effect</code>.</li>
+<code>held_trails_left_open</code>. Refused closing records also count as sink failures.</li>
 <li>The collector returns 400 for log records with argument or result previews
 or redaction profiles. It used to clear those fields. Clearing would change
 the bytes the link covers. It also refuses JSON <code>null</code>, lines with a

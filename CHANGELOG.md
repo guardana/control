@@ -72,8 +72,7 @@ verify one.
   interleave. Calls that never held always release ids when the closing
   append returns. Unclosed held trails reserve ids until the plane stops,
   keep entries for the next start to report, and count in
-  `held_trails_left_open`. Refused closes after hand-out also count in
-  `sink_failures_after_effect`.
+  `held_trails_left_open`. Refused closing records also count as sink failures.
 - The collector returns 400 for log records with argument or result previews
   or redaction profiles. It used to clear those fields. Clearing would change
   the bytes the link covers. It also refuses JSON `null`, lines with a

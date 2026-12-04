@@ -110,9 +110,9 @@ type HoldJournal interface {
 	// neither, with ErrHoldFlip. It returns only after the flip is durable.
 	Mark(ctx context.Context, requestID string, state HoldState) error
 	// Forget drops the entry of requestID, which its trail can take nothing
-	// more after. The plane calls it for every execution it closes, including
-	// calls it never held, so forgetting a request it holds no entry for is
-	// no error and is worth making cheap.
+	// more after. The plane calls it when a trail that filed an entry, or may
+	// have, closes, so forgetting a request it holds no entry for is no error
+	// and is worth making cheap.
 	Forget(ctx context.Context, requestID string) error
 	// List reads at most bound entries and reports what it found. A
 	// non-positive bound reads nothing and reports Complete false, because a

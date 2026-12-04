@@ -153,3 +153,27 @@ func endPlain(t *testing.T, j gateway.HoldJournal, i int) {
 		t.Fatalf("%s: %v", endings[i].name, err)
 	}
 }
+
+// A resumed hold whose closing record lands frees its id and its entry, so an
+// approved call leaves no id reserved behind it.
+func TestAResumedHoldWhoseCloseLandsFreesItsIDAndEntry(t *testing.T) {
+	for _, e := range endings {
+		t.Run(e.name, func(t *testing.T) {
+			j := &journalDouble{}
+			h, d := resumed(t, j)
+			if err := e.end(h, d); err != nil {
+				t.Fatalf("%s: %v", e.name, err)
+			}
+			again := h.admit(requestNamed(writeEnvelope(), "req-1"), []byte(`{}`))
+			if again.Action != core.Execute {
+				t.Errorf("req-1 after its resumed trail closed: Action = %d, codes %v", again.Action, again.Decision.GetReasonCodes())
+			}
+			if _, kept := j.state("req-1"); kept {
+				t.Error("the entry of req-1 is kept after its closing record landed")
+			}
+			if s := h.p.Stats(); s.HeldTrailsLeftOpen != 0 {
+				t.Errorf("HeldTrailsLeftOpen = %d, want 0", s.HeldTrailsLeftOpen)
+			}
+		})
+	}
+}
