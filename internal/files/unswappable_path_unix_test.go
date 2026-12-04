@@ -230,7 +230,7 @@ func TestReadUnswappableTakesDotDotAsTheKernelDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	through := filepath.Join(a, "l") + "/../x"
-	kernel, err := os.ReadFile(through)
+	kernel, err := os.ReadFile(through) //nolint:gosec // G304: the test's own temporary directory
 	if err != nil || string(kernel) != "kernel\n" {
 		t.Fatalf("the kernel reads %q, %v", kernel, err)
 	}
