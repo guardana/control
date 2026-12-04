@@ -49,6 +49,13 @@ func InSettle(t interface{ Cleanup(func()) }, f func()) {
 	t.Cleanup(func() { inSettle = saved })
 }
 
+// AfterUnswappableWalk sets what runs between ReadUnswappable's walk and its
+// open of the directory the walk reached, until the test ends.
+func AfterUnswappableWalk(t interface{ Cleanup(func()) }, f func(dir string)) {
+	afterUnswappableWalk = f
+	t.Cleanup(func() { afterUnswappableWalk = func(string) {} })
+}
+
 // BeforeUnswappableOpen sets what runs between ReadUnswappable's Lstat of the
 // name and its open, for the test's length.
 func BeforeUnswappableOpen(t interface{ Cleanup(func()) }, f func(root *os.Root, name string)) {

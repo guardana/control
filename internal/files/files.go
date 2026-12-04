@@ -87,6 +87,10 @@ const (
 	// this process's account: the sticky bit stops another account
 	// replacing a name, not creating it first.
 	ErrSharedDirOwner Error = "files: the directory is sticky and group or others may write it, and neither root, its owner nor this account owns the entry"
+	// ErrSharedDirNames is a file in a sticky directory that group or others
+	// may write, with more than one name: another account may have made the
+	// name a hard link to a file it does not own.
+	ErrSharedDirNames Error = "files: the directory is sticky and group or others may write it, and the file has more than one name"
 	// ErrTooManyLinks is a path WalkJudged was handed that passes more links
 	// than MaxLinks, as a loop of links does.
 	ErrTooManyLinks Error = "files: too many links"

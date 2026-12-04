@@ -179,30 +179,82 @@ func TestReadUnswappableTakesFromAStickySharedDirectoryThisAccountsEntry(t *test
 		return p
 	}
 	file := logAt(t, at("file"), "mine\n")
-	hard := at("hard")
-	if err := os.Link(src, hard); err != nil {
-		t.Fatal(err)
-	}
 	link := at("link")
 	if err := os.Symlink(private, link); err != nil {
 		t.Fatal(err)
 	}
 	for what, path := range map[string]string{
 		"a file":                   file,
-		"a hard link":              hard,
 		"a link to a private tree": filepath.Join(link, "proc.jsonl"),
 		"the private tree itself":  src,
 	} {
 		readAs(t, what+" of this account's in root's "+tmp, path, "mine\n")
 	}
+	readAs(t, "a file in a sticky directory of its owner's",
+		logAt(t, filepath.Join(dirAt(t, filepath.Join(t.TempDir(), "own"), 0o777|os.ModeSticky), "proc.jsonl"), "own\n"), "own\n")
+}
 
-	own := dirAt(t, filepath.Join(t.TempDir(), "own"), 0o777|os.ModeSticky)
-	readAs(t, "a file in a sticky directory of its owner's", logAt(t, filepath.Join(own, "proc.jsonl"), "own\n"), "own\n")
-	ownHard := filepath.Join(own, "hard")
-	if err := os.Link(filepath.Join(own, "proc.jsonl"), ownHard); err != nil {
+// A hard link in a sticky directory others may write lets another account put
+// a file it does not own under the name, so there a file with a second name
+// is refused; elsewhere only the directory's owner could make the link.
+func TestReadUnswappableTakesNoSecondNameFromASharedDirectory(t *testing.T) {
+	base := t.TempDir()
+	priv := dirAt(t, filepath.Join(base, "priv"), 0o755)
+	src := logAt(t, filepath.Join(priv, "proc.jsonl"), "linked\n")
+	shared := dirAt(t, filepath.Join(base, "shared"), 0o777|os.ModeSticky)
+	hard := filepath.Join(shared, "proc.jsonl")
+	if err := os.Link(src, hard); err != nil {
 		t.Fatal(err)
 	}
-	readAs(t, "a hard link in a sticky directory of its owner's", ownHard, "own\n")
+	raw, err := files.ReadUnswappable(hard, 1<<10, 0o022)
+	refusedNaming(t, "a hard link in a sticky shared directory", raw, err, files.ErrSharedDirNames, resolved(t, shared))
+	readAs(t, "the same file under its name in a private directory", src, "linked\n")
+	if err := os.Remove(src); err != nil {
+		t.Fatal(err)
+	}
+	readAs(t, "the file once its other name is gone", hard, "linked\n")
+}
+
+// The path is walked as written, so ".." after a link names the parent of
+// what the link reached, as the kernel takes it, and ".." after a file is
+// refused as the kernel refuses it.
+func TestReadUnswappableTakesDotDotAsTheKernelDoes(t *testing.T) {
+	base := t.TempDir()
+	a := dirAt(t, filepath.Join(base, "a"), 0o755)
+	b := dirAt(t, filepath.Join(base, "b"), 0o755)
+	dirAt(t, filepath.Join(b, "c"), 0o755)
+	logAt(t, filepath.Join(a, "x"), "lexical\n")
+	logAt(t, filepath.Join(b, "x"), "kernel\n")
+	logAt(t, filepath.Join(a, "f"), "file\n")
+	if err := os.Symlink(filepath.Join(b, "c"), filepath.Join(a, "l")); err != nil {
+		t.Fatal(err)
+	}
+	through := filepath.Join(a, "l") + "/../x"
+	kernel, err := os.ReadFile(through)
+	if err != nil || string(kernel) != "kernel\n" {
+		t.Fatalf("the kernel reads %q, %v", kernel, err)
+	}
+	readAs(t, "a ../ after a link", through, "kernel\n")
+	raw, err := files.ReadUnswappable(filepath.Join(a, "f")+"/../x", 1<<10, 0o022)
+	if !errors.Is(err, files.ErrNotDirectory) || raw != nil {
+		t.Errorf("a ../ after a file: %q, %v; want ErrNotDirectory", raw, err)
+	}
+}
+
+// The directory the walk reached is judged again on the handle the file is
+// opened through, so one put in its place after the walk is judged too.
+func TestReadUnswappableJudgesTheDirectoryItOpens(t *testing.T) {
+	d := dirAt(t, filepath.Join(t.TempDir(), "d"), 0o755)
+	path := logAt(t, filepath.Join(d, "proc.jsonl"), "judged\n")
+	files.AfterUnswappableWalk(t, func(string) {
+		if err := os.Rename(d, d+".old"); err != nil {
+			t.Error(err)
+		}
+		dirAt(t, d, 0o777)
+		logAt(t, filepath.Join(d, "proc.jsonl"), "forged\n")
+	})
+	raw, err := files.ReadUnswappable(path, 1<<10, 0o022)
+	refusedNaming(t, "a shared directory put in place after the walk", raw, err, files.ErrSharedDir, resolved(t, d))
 }
 
 // A path that ends in a separator, or whose last element is "." or "..",

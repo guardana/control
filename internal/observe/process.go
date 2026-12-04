@@ -50,16 +50,17 @@ func ProcessID(o *observev1.Observation) string {
 
 // ValidExecutable reports a path a process subject may name: absolute, left
 // as it is by path.Clean, naming more than the root, at most
-// MaxExecutableBytes of printable runes, with no element that is blank,
-// starts or ends with a rune that prints blank, or starts with a mark, so
-// that no element prints as nothing or as part of its neighbour. It compares
-// bytes and normalises nothing.
+// MaxExecutableBytes of printable runes, holding no rune but white space
+// that prints blank, with no element that is blank, starts or ends with
+// white space, or starts with a mark, so that no element prints as nothing,
+// as another or as part of its neighbour. It compares bytes and normalises
+// nothing.
 func ValidExecutable(s string) bool {
 	if !strings.HasPrefix(s, "/") || len(s) > MaxExecutableBytes {
 		return false
 	}
 	for _, r := range s {
-		if !printable(r) {
+		if !printable(r) || (PrintsBlank(r) && !unicode.IsSpace(r)) {
 			return false
 		}
 	}
@@ -82,12 +83,13 @@ func executableElement(elem string) bool {
 
 // PrintsBlank reports a rune that prints as empty space or as nothing, so
 // that text holding it can look like other text: white space; the Hangul
-// fillers and the blank Braille pattern, which are letters and symbols that
+// fillers, the ideographic half fill space, the blank Braille pattern, the
+// Khitan filler and the null notehead, which are letters and symbols that
 // unicode.IsSpace does not name; the other default-ignorable code points,
 // such as the combining grapheme joiner; and the variation selectors.
 func PrintsBlank(r rune) bool {
 	switch r {
-	case '\u115F', '\u1160', '\u3164', '\uFFA0', '\u2800':
+	case '\u115F', '\u1160', '\u3164', '\uFFA0', '\u303F', '\u2800', '\U00016FE4', '\U0001D159':
 		return true
 	}
 	return unicode.IsSpace(r) || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
