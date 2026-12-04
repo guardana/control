@@ -138,11 +138,10 @@
 <h2 id="when-to-use-this">When to use this</h2>
 <p>A plane exports its evidence to an OpenTelemetry collector and will not start
 without <code>export.endpoint</code>. On a first run, or on a small plane you watch yourself, you may
-have no collector. <code>guardana-gateway collect</code> is one.
-It appends accepted OTLP/HTTP log record bodies to
-trail segments byte for byte. It returns 400 for argument or result previews,
-redaction profiles, carriage returns, JSON <code>null</code>, raw runes the encoder
-escapes, and lines that differ from the plane's encoding. <code>guardana-gateway trail</code> reads back one line per request.
+have no collector. <code>guardana-gateway collect</code> is one: it
+appends OTLP/HTTP log-record bodies byte-for-byte to trail segments. Argument/result previews, redaction profiles, carriage returns,
+JSON <code>null</code>, runes requiring escapes, and plane-encoding mismatches
+trigger 400. <code>guardana-gateway trail</code> reads one line per request.
 Both commands are <code>experimental</code>; <a href="/docs/status">status.md</a> is the inventory.</p>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>

@@ -30,10 +30,11 @@ JSON encoder does not guarantee stable output across versions.
    its trail closes, the new `ACTION_PROPOSED` starts a new chain with an
    empty link. A later algorithm gets a new prefix. The meaning of `sha256:`
    stays fixed.
-   The plane removes a hold journal entry before releasing its id, which
-   stays open until the plane appends the closing record or handles a refused
-   append. If a held trail's closing append fails at startup, its id stays
-   reserved until the plane stops.
+   An id opens at the first trail event. On a successful close, it stays
+   open until the closing record is on the trail. Calls that never held
+   release ids when the append returns, even if refused. Unclosed held
+   trails reserve ids until the plane stops, including after failed
+   startup closes. A trail removes only a hold journal entry it filed.
 
 2. **Lines travel as bytes.** The spool hands the stored line to the
    exporter, which sends it as the log record's body. The collector decodes

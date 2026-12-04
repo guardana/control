@@ -161,7 +161,12 @@ an <code>ACTION_PROPOSED</code> with an empty link. Each later event in the chai
 links to the previous line. If the plane admits the same request id after
 its trail closes, the new <code>ACTION_PROPOSED</code> starts a new chain with an
 empty link. A later algorithm gets a new prefix. The meaning of <code>sha256:</code>
-stays fixed.</p>
+stays fixed.
+An id opens at the first trail event. On a successful close, it stays
+open until the closing record is on the trail. Calls that never held
+release ids when the append returns, even if refused. Unclosed held
+trails reserve ids until the plane stops, including after failed
+startup closes. A trail removes only a hold journal entry it filed.</p>
 </li>
 <li>
 <p><strong>Lines travel as bytes.</strong> The spool hands the stored line to the

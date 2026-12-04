@@ -151,10 +151,17 @@ link is <code>sha256:</code> followed by 64 lower-case hex digits. Each
 <code>ACTION_PROPOSED</code> starts a chain with an empty link, even when a request id
 is reused after its trail closes. <code>prev_event_id</code> keeps its meaning. The
 exporter sends the spooled line as the log record's body. The collector
-stores those bytes. Trail export copies them. If the plane cannot seal an
-event, it takes the refused append path and halts material calls.
-<code>Pipeline.SealFailures</code>, <code>guardana_control_pipeline_seal_failures_total</code> and
-<code>seal_failures</code> count seal failures separately from sink failures. The trail
+stores those bytes. Trail export copies them. If the plane cannot seal an event, it takes the refused append path and
+halts material calls. <code>Pipeline.SealFailures</code>,
+<code>Pipeline.SealFailuresAfterEffect</code> and <code>Pipeline.SealFailuresAbandoned</code>
+count total, after-effect and abandoned seal failures, respectively. The
+corresponding metrics are <code>guardana_control_pipeline_seal_failures_total</code>,
+<code>guardana_control_pipeline_seal_failures_after_effect_total</code> and
+<code>guardana_control_pipeline_seal_failures_abandoned_total</code>. The health keys
+are <code>seal_failures</code>, <code>seal_failures_after_effect</code> and
+<code>seal_failures_abandoned</code>. Sink failure counts exclude seal failures.
+Closing records lost to seal failures after the effect or to the spool
+count as lost closings for <code>run</code>'s exit status. The trail
 is still not tamper-evident. Signed checkpoints and the verifier are planned
 under B29. (<a href="/docs/adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints">ADR-0096</a>)</li>
 <li><code>guardana-control runs check-token</code> is a Squid basic authentication helper
@@ -191,6 +198,14 @@ the key, the file and its mode. No refusal or warning holds the value.</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
+<li>The plane refuses calls under open request ids immediately, before
+writing, with <code>INDETERMINATE</code> and reason <code>INVALID_FIELD_VALUE</code>. Ids stay
+open from first event to closing record. Chains under one id never
+interleave. Calls that never held always release ids when the closing
+append returns. Unclosed held trails reserve ids until the plane stops,
+keep entries for the next start to report, and count in
+<code>held_trails_left_open</code>. Refused closes after hand-out also count in
+<code>sink_failures_after_effect</code>.</li>
 <li>The collector returns 400 for log records with argument or result previews
 or redaction profiles. It used to clear those fields. Clearing would change
 the bytes the link covers. It also refuses JSON <code>null</code>, lines with a

@@ -66,6 +66,14 @@ verify one.
 
 ### Changed
 
+- The plane refuses calls under open request ids immediately, before
+  writing, with `INDETERMINATE` and reason `INVALID_FIELD_VALUE`. Ids stay
+  open from first event to closing record. Chains under one id never
+  interleave. Calls that never held always release ids when the closing
+  append returns. Unclosed held trails reserve ids until the plane stops,
+  keep entries for the next start to report, and count in
+  `held_trails_left_open`. Refused closes after hand-out also count in
+  `sink_failures_after_effect`.
 - The collector returns 400 for log records with argument or result previews
   or redaction profiles. It used to clear those fields. Clearing would change
   the bytes the link covers. It also refuses JSON `null`, lines with a
