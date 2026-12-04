@@ -55,8 +55,9 @@ func (p *Pipeline) keep(handle string, ex *execution) bool {
 
 // take removes and returns the execution under handle, or nil, so a trail
 // closes once. Its request id stays reserved: the caller releases it once
-// the closing record is appended or refused, so no second chain of the id
-// starts before the first chain's last line.
+// the closing record is appended or refused, or keeps it for a resumed hold
+// whose closing record was refused, so no second chain of the id starts
+// before the first chain's last line.
 func (p *Pipeline) take(handle string) *execution {
 	p.mu.Lock()
 	defer p.mu.Unlock()

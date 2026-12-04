@@ -10,15 +10,15 @@ import (
 	"github.com/guardana/control/internal/gateway"
 )
 
-// endings are the three ways an execution handed out is ended, each with the
-// kind of the closing record it appends.
+// endings are the three ways an execution handed out is ended with the bytes
+// it was authorized for, each with the kind of the closing record it appends.
 var endings = []struct {
 	name    string
 	closing controlv1.EventKind
 	end     func(h *harness, d gateway.Disposition) error
 }{
 	{"a close", kindCompleted, func(h *harness, d gateway.Disposition) error {
-		return h.p.Close(context.Background(), d, []byte(`{}`), result(controlv1.ResultStatus_RESULT_STATUS_SUCCESS))
+		return h.p.Close(context.Background(), d, d.AuthorizedArgs, result(controlv1.ResultStatus_RESULT_STATUS_SUCCESS))
 	}},
 	{"an abort", kindFailed, func(h *harness, d gateway.Disposition) error {
 		return h.p.Abort(context.Background(), d, gateway.AbortUnroutable)
@@ -141,13 +141,16 @@ var forgetSites = []struct {
 		r.admit(retry(t, "req-2"), refundArgs())
 		return got
 	}},
-	{"a call blocked before it started", func(t *testing.T, w *forgetWatch) *[]gateway.Disposition {
-		h := build(t, modeEnforce, snapshot(t, allowWrites), watching(w), func(c *gateway.Config) { c.MaxOpen = 1 })
+	{"a resume blocked before it started", func(t *testing.T, w *forgetWatch) *[]gateway.Disposition {
+		h := build(t, modeEnforce, snapshot(t, allowWrites, approveRefunds), watching(w), func(c *gateway.Config) { c.MaxOpen = 1 })
+		if err := h.store.Answer(hold(t, h).Pending.ApprovalID, approved, "alice", "", base()); err != nil {
+			t.Fatalf("Answer: %v", err)
+		}
 		if d := h.admit(requestNamed(writeEnvelope(), "req-0"), []byte(`{}`)); d.Action != core.Execute {
 			t.Fatalf("req-0: Action = %d", d.Action)
 		}
 		got := w.arm(h)
-		h.admit(requestNamed(writeEnvelope(), "req-1"), []byte(`{}`))
+		h.admit(retry(t, "req-2"), refundArgs())
 		return got
 	}},
 	{"a hold the store would not keep", func(t *testing.T, w *forgetWatch) *[]gateway.Disposition {
@@ -160,15 +163,11 @@ var forgetSites = []struct {
 	}},
 }
 
-// endExecution hands out a write under req-1 on a plane over w and ends it
-// the way endings[i] does.
+// endExecution hands out the retry that resumes an approved hold of req-1 on
+// a plane over w and ends it the way endings[i] does.
 func endExecution(t *testing.T, w *forgetWatch, i int) *[]gateway.Disposition {
 	t.Helper()
-	h := build(t, modeEnforce, snapshot(t, allowWrites), watching(w))
-	d := h.admit(requestNamed(writeEnvelope(), "req-1"), []byte(`{}`))
-	if d.Action != core.Execute {
-		t.Fatalf("req-1: Action = %d", d.Action)
-	}
+	h, d := resumed(t, nil, watching(w))
 	got := w.arm(h)
 	if err := endings[i].end(h, d); err != nil {
 		t.Fatalf("%s: %v", endings[i].name, err)

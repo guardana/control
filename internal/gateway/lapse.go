@@ -108,7 +108,9 @@ func (c *call) lapsedAfterStart(trail *evidence.Builder, ex *execution, verdict 
 	}
 	c.decide(verdict, code)
 	c.p.counts.blocked(code)
-	c.p.journalForget(c.ctx, c.requestID)
+	if c.held {
+		c.p.journalForget(c.ctx, c.requestID)
+	}
 	c.close()
 	return Disposition{Action: core.Block, Decision: c.decision}
 }

@@ -48,8 +48,9 @@ type Stats struct {
 	// the codec cannot write, such as one timed after 9999. Each takes the
 	// path a refused append takes, a halt included, and is counted here and
 	// in none of the sink failures. The two counts below are the ones of
-	// them that were closing records; the rest were written before anything
-	// ran.
+	// them that were closing records of executions closed after an effect or
+	// abandoned; the rest, an abort's or a lapse's closing record included,
+	// were records of calls that had not run.
 	SealFailures uint64
 	// SealFailuresAfterEffect counts the seal failures of closing records
 	// after an effect: each lost that record and halted the plane for

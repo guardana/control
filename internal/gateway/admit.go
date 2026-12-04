@@ -318,6 +318,7 @@ func (c *call) start(trail *evidence.Builder) Disposition {
 	ex := &execution{
 		trail: trail, requestID: c.requestID, executionID: executionID,
 		envelope: c.env, digest: c.actionDigest, runID: c.flow.openedID(), unrecorded: c.unrecorded,
+		held: c.held,
 	}
 	if executionID == "" || !c.p.keep(handle, ex) {
 		c.decide(verdictIndeterminate, codeEvidenceUnavailable)
@@ -363,11 +364,11 @@ func (c *call) start(trail *evidence.Builder) Disposition {
 	}
 }
 
-// blockStart writes the block start decided on trail and forgets the
-// trail's journal entry once the trail is closed.
+// blockStart writes the block start decided on trail and, for a resumed
+// hold, forgets the trail's journal entry once the trail is closed.
 func (c *call) blockStart(trail *evidence.Builder) Disposition {
 	c.trail = trail
-	return c.block(true)
+	return c.block(c.held)
 }
 
 func firstCode(d *controlv1.Decision) string {
