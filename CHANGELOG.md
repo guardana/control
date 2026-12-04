@@ -19,10 +19,17 @@ verify one.
   `ACTION_PROPOSED` starts a chain with an empty link, even when a request id
   is reused after its trail closes. `prev_event_id` keeps its meaning. The
   exporter sends the spooled line as the log record's body. The collector
-  stores those bytes. Trail export copies them. If the plane cannot seal an
-  event, it takes the refused append path and halts material calls.
-  `Pipeline.SealFailures`, `guardana_control_pipeline_seal_failures_total` and
-  `seal_failures` count seal failures separately from sink failures. The trail
+  stores those bytes. Trail export copies them. If the plane cannot seal an event, it takes the refused append path and
+  halts material calls. `Pipeline.SealFailures`,
+  `Pipeline.SealFailuresAfterEffect` and `Pipeline.SealFailuresAbandoned`
+  count total, after-effect and abandoned seal failures, respectively. The
+  corresponding metrics are `guardana_control_pipeline_seal_failures_total`,
+  `guardana_control_pipeline_seal_failures_after_effect_total` and
+  `guardana_control_pipeline_seal_failures_abandoned_total`. The health keys
+  are `seal_failures`, `seal_failures_after_effect` and
+  `seal_failures_abandoned`. Sink failure counts exclude seal failures.
+  Closing records lost to seal failures after the effect or to the spool
+  count as lost closings for `run`'s exit status. The trail
   is still not tamper-evident. Signed checkpoints and the verifier are planned
   under B29. ([ADR-0096](docs/adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md))
 - `guardana-control runs check-token` is a Squid basic authentication helper
