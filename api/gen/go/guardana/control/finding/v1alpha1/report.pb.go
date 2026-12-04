@@ -702,8 +702,8 @@ func (x *SuperviseReport) GetEgress() []*EgressOfRun {
 }
 
 // EgressOfRun is what one authenticating egress source saw of the supervised
-// run: the connections whose authenticated caller is the run. No rule reads
-// it.
+// run: the connections whose authenticated caller is the run, and those
+// within its window that name no run. No rule reads it.
 type EgressOfRun struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	SourceId string                 `protobuf:"bytes,1,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
@@ -713,9 +713,12 @@ type EgressOfRun struct {
 	Attributed uint64 `protobuf:"varint,3,opt,name=attributed,proto3" json:"attributed,omitempty"`
 	// Connections whose caller is the run, at a time outside its window.
 	OutsideWindow uint64 `protobuf:"varint,4,opt,name=outside_window,json=outsideWindow,proto3" json:"outside_window,omitempty"`
-	// Connections whose caller is the run that its record or their time could
-	// not place; each puts the run in doubt.
-	UnknownRun    uint64 `protobuf:"varint,5,opt,name=unknown_run,json=unknownRun,proto3" json:"unknown_run,omitempty"`
+	// Connections whose caller is the run that its record, their time or the
+	// proxy's status could not place; each puts the run in doubt.
+	UnknownRun uint64 `protobuf:"varint,5,opt,name=unknown_run,json=unknownRun,proto3" json:"unknown_run,omitempty"`
+	// Connections the source let through within the run's window that name no
+	// run; each puts the run in doubt.
+	Unnamed       uint64 `protobuf:"varint,6,opt,name=unnamed,proto3" json:"unnamed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -781,6 +784,13 @@ func (x *EgressOfRun) GetOutsideWindow() uint64 {
 func (x *EgressOfRun) GetUnknownRun() uint64 {
 	if x != nil {
 		return x.UnknownRun
+	}
+	return 0
+}
+
+func (x *EgressOfRun) GetUnnamed() uint64 {
+	if x != nil {
+		return x.Unnamed
 	}
 	return 0
 }
@@ -908,7 +918,7 @@ const file_guardana_control_finding_v1alpha1_report_proto_rawDesc = "" +
 	"\brun_tree\x18\n" +
 	" \x03(\v20.guardana.control.finding.v1alpha1.RunTreeMemberR\arunTree\x12Z\n" +
 	"\x10sources_in_doubt\x18\v \x03(\v20.guardana.control.finding.v1alpha1.SourceInDoubtR\x0esourcesInDoubt\x12F\n" +
-	"\x06egress\x18\f \x03(\v2..guardana.control.finding.v1alpha1.EgressOfRunR\x06egress\"\xed\x01\n" +
+	"\x06egress\x18\f \x03(\v2..guardana.control.finding.v1alpha1.EgressOfRunR\x06egress\"\x87\x02\n" +
 	"\vEgressOfRun\x12\x1b\n" +
 	"\tsource_id\x18\x01 \x01(\tR\bsourceId\x12Y\n" +
 	"\vconnections\x18\x02 \x03(\v27.guardana.control.finding.v1alpha1.AttributedConnectionR\vconnections\x12\x1e\n" +
@@ -917,7 +927,8 @@ const file_guardana_control_finding_v1alpha1_report_proto_rawDesc = "" +
 	"attributed\x12%\n" +
 	"\x0eoutside_window\x18\x04 \x01(\x04R\routsideWindow\x12\x1f\n" +
 	"\vunknown_run\x18\x05 \x01(\x04R\n" +
-	"unknownRun\"\xa0\x01\n" +
+	"unknownRun\x12\x18\n" +
+	"\aunnamed\x18\x06 \x01(\x04R\aunnamed\"\xa0\x01\n" +
 	"\x14AttributedConnection\x12%\n" +
 	"\x0eobservation_id\x18\x01 \x01(\tR\robservationId\x12\x12\n" +
 	"\x04host\x18\x02 \x01(\tR\x04host\x12\x12\n" +

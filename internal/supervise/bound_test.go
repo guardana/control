@@ -124,10 +124,10 @@ func TestEveryReportAroundADenialIsWeighed(t *testing.T) {
 // TestAReportAtTheTreeBoundIsWritten: a tree of MaxTreeRuns open runs, with
 // the tenant, project, procedure id and version at contract.MaxStringBytes
 // of a byte JSON escapes in two, and MaxSources sources never heard, each
-// with the longest id a descriptor holds, MaxEgressSources of them egress
-// sources each listing MaxListedConnections connections to the longest host
-// with every count at its largest, makes a report the findings log writes
-// within seven eighths of its line.
+// with the longest id a descriptor holds and every doubt a source can carry,
+// MaxEgressSources of them egress sources each listing MaxListedConnections
+// connections to the longest host with every count at its largest, makes a
+// report the findings log writes within seven eighths of its line.
 func TestAReportAtTheTreeBoundIsWritten(t *testing.T) {
 	long := strings.Repeat(`"`, contract.MaxStringBytes)
 	res, err := supervise.Evaluate(boundInput(t, long))
@@ -137,15 +137,11 @@ func TestAReportAtTheTreeBoundIsWritten(t *testing.T) {
 	if len(res.Report.GetRunTree()) != supervise.MaxTreeRuns || res.Report.GetProjectId() != long || len(res.Report.GetSourcesInDoubt()) != supervise.MaxSources {
 		t.Fatalf("the report names %d runs and %d sources", len(res.Report.GetRunTree()), len(res.Report.GetSourcesInDoubt()))
 	}
-	egress := res.Report.GetEgress()
-	if len(egress) != supervise.MaxEgressSources {
-		t.Fatalf("the report names %d egress sources", len(egress))
-	}
-	for _, e := range egress {
-		if len(e.GetConnections()) != supervise.MaxListedConnections || e.GetAttributed() != uint64(supervise.MaxListedConnections+1) {
-			t.Fatalf("egress source lists %d connections of %d", len(e.GetConnections()), e.GetAttributed())
+	maxEgress(t, res.Report)
+	for _, why := range boundDoubts {
+		if got := rules(res)["STEP_OUTSIDE_PROCEDURE"]; !strings.Contains(got, why) {
+			t.Fatalf("the report does not say %q: %s", why, got)
 		}
-		e.Attributed, e.OutsideWindow, e.UnknownRun = math.MaxUint64, math.MaxUint64, math.MaxUint64
 	}
 	line, err := findinglog.Line(&findingv1alpha1.Record{Record: &findingv1alpha1.Record_SuperviseReport{SuperviseReport: res.Report}})
 	if err != nil {
@@ -154,6 +150,21 @@ func TestAReportAtTheTreeBoundIsWritten(t *testing.T) {
 	t.Logf("the report takes %d bytes of %d", len(line), findinglog.MaxLineBytes)
 	if len(line) > findinglog.MaxLineBytes*7/8 {
 		t.Fatalf("a report of %d bytes, more than seven eighths of %d", len(line), findinglog.MaxLineBytes)
+	}
+}
+
+// maxEgress checks that every egress source of the bound lists as many
+// connections as a report keeps, then sets each count to its largest.
+func maxEgress(t *testing.T, r *findingv1alpha1.SuperviseReport) {
+	t.Helper()
+	if len(r.GetEgress()) != supervise.MaxEgressSources {
+		t.Fatalf("the report names %d egress sources", len(r.GetEgress()))
+	}
+	for _, e := range r.GetEgress() {
+		if len(e.GetConnections()) != supervise.MaxListedConnections || e.GetAttributed() != uint64(supervise.MaxListedConnections+1) {
+			t.Fatalf("egress source lists %d connections of %d", len(e.GetConnections()), e.GetAttributed())
+		}
+		e.Attributed, e.OutsideWindow, e.UnknownRun, e.Unnamed = math.MaxUint64, math.MaxUint64, math.MaxUint64, math.MaxUint64
 	}
 }
 
@@ -173,10 +184,10 @@ func boundInput(t *testing.T, long string) supervise.Input {
 	}
 	var sources []supervise.Source
 	for i := range supervise.MaxSources {
-		s := supervise.Source{SourceID: fmt.Sprintf("%0128d", i), Kind: otelKind, Sampling: observev1.Sampling_SAMPLING_COMPLETE, Tenant: long, Project: long,
-			HeartbeatSeconds: math.MaxUint32}
+		s := supervise.Source{SourceID: fmt.Sprintf("%0128d", i), Kind: otelKind, Sampling: observev1.Sampling_SAMPLING_PARTIAL, Tenant: long, Project: long,
+			HeartbeatSeconds: math.MaxUint32, Pruned: math.MaxInt, Unclosed: true, EveryRunDoubted: true}
 		if i < supervise.MaxEgressSources {
-			s.Kind, s.Trust, s.CallerBasis = egressKind, observev1.Trust_TRUST_INDEPENDENT, observev1.CallerBasis_CALLER_BASIS_AUTHENTICATED
+			s.Kind, s.Trust, s.CallerBasis, s.MapsStatus = egressKind, observev1.Trust_TRUST_INDEPENDENT, observev1.CallerBasis_CALLER_BASIS_AUTHENTICATED, true
 			s.Observations = longestConnections(s.SourceID, long, supervise.MaxListedConnections+1)
 		}
 		sources = append(sources, s)
@@ -185,15 +196,28 @@ func boundInput(t *testing.T, long string) supervise.Input {
 	return supervise.Input{Procedure: p, Run: tree[0], Tree: tree, Exports: []supervise.Export{export(lookup)}, Sources: sources}
 }
 
+// boundDoubts are the doubts every source of boundInput carries, each said
+// once however many sources carry it.
+var boundDoubts = []string{
+	"and 31 more are in doubt: its descriptor does not say it reports every call",
+	"and 31 more are in doubt: its log holds a write no import report closes",
+	"and 31 more are in doubt: segments of their logs were pruned",
+	"and 3 more are in doubt: a connection whose caller is the run could not be placed",
+	"and 3 more are in doubt: a connection it let through within the run's window names no run",
+}
+
 // longestConnections is n connections of runID's authenticated caller to
 // the longest host a connection keeps, each at a time of nine fractional
-// digits, of the source named in tenant and project.
+// digits, of the source named in tenant and project, then one of no status
+// and one naming no run.
 func longestConnections(source, tenantProject string, n int) []*observev1.Observation {
 	label := strings.Repeat("a", 63)
 	host := label + "." + label + "." + label + "." + strings.Repeat("b", 61)
 	var out []*observev1.Observation
-	for i := range n {
-		o := conn{id: fmt.Sprintf("obs-%032x", i), host: host, source: source, at: time.Duration(i)*time.Second + 999999999}.obs()
+	for i := range n + 2 {
+		c := conn{id: fmt.Sprintf("obs-%032x", i), host: host, source: source, at: time.Duration(i)*time.Second + 999999999,
+			statusless: i == n, nameless: i == n+1}
+		o := c.obs()
 		o.TenantId, o.ProjectId, o.Connection.Port = tenantProject, tenantProject, math.MaxUint16
 		out = append(out, o)
 	}

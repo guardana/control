@@ -14,8 +14,8 @@ import (
 )
 
 // superviseLines is what the command prints: the run, under a 0.2 procedure
-// its children mode and tree, what was read and left out, each source, each
-// step's instances, each finding with what it rests on, each rule's state,
+// its children mode and tree, what was read and left out, each source, what
+// each egress source saw of the run, each step's instances, each finding with what it rests on, each rule's state,
 // each source the run was not checked against, and what the log took. Every
 // value an input chose goes through oneLine.
 func superviseLines(in supervise.Input, res *supervise.Result, unread []string, logged *findinglog.Result) []string {
@@ -42,6 +42,7 @@ func superviseLines(in supervise.Input, res *supervise.Result, unread []string, 
 	for _, path := range in.SourcesNotRead {
 		out = append(out, "source "+oneLine(path)+": left out, no descriptor at that path")
 	}
+	out = append(out, egressLines(r)...)
 	for _, s := range res.Steps {
 		out = append(out, stepLine(s))
 	}
@@ -55,6 +56,22 @@ func superviseLines(in supervise.Input, res *supervise.Result, unread []string, 
 		out = append(out, "not checked: "+line)
 	}
 	return append(out, loggedLines(logged)...)
+}
+
+// egressLines are each egress source's counts of the run's connections, then
+// each connection it lists.
+func egressLines(r *findingv1alpha1.SuperviseReport) []string {
+	var out []string
+	for _, e := range r.GetEgress() {
+		id := "egress " + oneLine(e.GetSourceId()) + ": "
+		out = append(out, id+fmt.Sprintf("%d attributed, %d outside the window, %d of unknown run, %d naming no run",
+			e.GetAttributed(), e.GetOutsideWindow(), e.GetUnknownRun(), e.GetUnnamed()))
+		for _, c := range e.GetConnections() {
+			out = append(out, id+oneLine(c.GetHost())+":"+strconv.FormatUint(uint64(c.GetPort()), 10)+" at "+
+				c.GetEventTime().AsTime().UTC().Format(time.RFC3339Nano)+" "+oneLine(c.GetObservationId()))
+		}
+	}
+	return out
 }
 
 func loggedLines(logged *findinglog.Result) []string {

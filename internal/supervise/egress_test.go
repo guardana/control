@@ -16,14 +16,27 @@ import (
 const egressKind = "egress-access-log"
 
 // conn is one connection an egress proxy logged, by default of runID's
-// authenticated caller, to api.example.com on port 443.
+// authenticated caller, to api.example.com on port 443 with status 200;
+// statusless drops the status and nameless the caller.
 type conn struct {
 	id, host, caller, source string
 	status                   uint32
 	at                       time.Duration
+	statusless, nameless     bool
 }
 
 func (c conn) obs() *observev1.Observation {
+	o := c.named()
+	if c.statusless {
+		o.Connection.HttpStatus = 0
+	}
+	if c.nameless {
+		o.Connection.Caller, o.Connection.CallerBasis = "", observev1.CallerBasis_CALLER_BASIS_NONE
+	}
+	return o
+}
+
+func (c conn) named() *observev1.Observation {
 	return &observev1.Observation{
 		SchemaVersion: "0.3", ObservationId: c.id, TenantId: tenant, ProjectId: proj,
 		Source:    &observev1.SourceRef{SourceId: pick(c.source, "egress-a"), Trust: observev1.Trust_TRUST_INDEPENDENT, Kind: egressKind},
@@ -40,7 +53,7 @@ func (c conn) obs() *observev1.Observation {
 func egressSource(id string, conns ...conn) supervise.Source {
 	s := source()
 	s.SourceID, s.Kind = id, egressKind
-	s.Trust, s.CallerBasis = observev1.Trust_TRUST_INDEPENDENT, observev1.CallerBasis_CALLER_BASIS_AUTHENTICATED
+	s.Trust, s.CallerBasis, s.MapsStatus = observev1.Trust_TRUST_INDEPENDENT, observev1.CallerBasis_CALLER_BASIS_AUTHENTICATED, true
 	for _, c := range conns {
 		c.source = id
 		s.Observations = append(s.Observations, c.obs())
@@ -67,8 +80,12 @@ func listed(res *supervise.Result) []string {
 			ids = append(ids, fmt.Sprintf("%s %s:%d %s", c.GetObservationId(), c.GetHost(), c.GetPort(),
 				c.GetEventTime().AsTime().Sub(t0)))
 		}
-		out = append(out, fmt.Sprintf("%s attributed %d outside %d unknown %d [%s]", e.GetSourceId(), e.GetAttributed(),
-			e.GetOutsideWindow(), e.GetUnknownRun(), strings.Join(ids, ", ")))
+		unnamed := ""
+		if e.GetUnnamed() > 0 {
+			unnamed = fmt.Sprintf(" unnamed %d", e.GetUnnamed())
+		}
+		out = append(out, fmt.Sprintf("%s attributed %d outside %d unknown %d%s [%s]", e.GetSourceId(), e.GetAttributed(),
+			e.GetOutsideWindow(), e.GetUnknownRun(), unnamed, strings.Join(ids, ", ")))
 	}
 	return out
 }
@@ -137,6 +154,8 @@ func TestTheWindowIsTheRecordsWhole(t *testing.T) {
 	noOpen.OpenedAt, noExpiry.ExpiresAt = time.Time{}, time.Time{}
 	closedUntimed.Closed = true
 	timedOpen.ClosedAt = t0.Add(10 * time.Minute)
+	closedBeforeOpen := opened()
+	closedBeforeOpen.Closed, closedBeforeOpen.ClosedAt = true, closedBeforeOpen.OpenedAt.Add(-time.Nanosecond)
 	const unplaced = `source "egress-a" is in doubt: a connection whose caller is the run could not be placed in the run's window`
 	for name, c := range map[string]struct {
 		run   supervise.Run
@@ -149,6 +168,7 @@ func TestTheWindowIsTheRecordsWhole(t *testing.T) {
 		"no opening":                    {noOpen, "egress-a attributed 0 outside 0 unknown 2", true},
 		"no expiry":                     {noExpiry, "egress-a attributed 0 outside 0 unknown 2", true},
 		"closed with no time":           {closedUntimed, "egress-a attributed 0 outside 0 unknown 2", true},
+		"closed before it opened":       {closedBeforeOpen, "egress-a attributed 0 outside 0 unknown 2", true},
 		"open with a close time":        {timedOpen, "egress-a attributed 0 outside 0 unknown 2", true},
 		"no window at all":              {supervise.Run{ID: runID, Tenant: tenant}, "egress-a attributed 0 outside 0 unknown 2", true},
 		"closed before expiry, no time": {func() supervise.Run { r := closedEarly; r.ClosedAt = time.Time{}; return r }(), "egress-a attributed 0 outside 0 unknown 2", true},
@@ -184,17 +204,17 @@ func TestTheWindowIsTheRecordsWhole(t *testing.T) {
 	}
 }
 
-// TestTheReportListsEightConnectionsAndCountsEveryOne: at the bound every
-// connection is listed; past it the earliest eight are, and the count stays
+// TestTheReportListsSixConnectionsAndCountsEveryOne: at the bound every
+// connection is listed; past it the earliest six are, and the count stays
 // exact.
-func TestTheReportListsEightConnectionsAndCountsEveryOne(t *testing.T) {
-	if supervise.MaxListedConnections != 8 {
+func TestTheReportListsSixConnectionsAndCountsEveryOne(t *testing.T) {
+	if supervise.MaxListedConnections != 6 {
 		t.Fatalf("MaxListedConnections is %d", supervise.MaxListedConnections)
 	}
 	for _, c := range []struct {
 		n    int
 		want uint64
-	}{{8, 8}, {9, 9}, {40, 40}} {
+	}{{6, 6}, {7, 7}, {40, 40}} {
 		n := c.n
 		var conns []conn
 		for i := n - 1; i >= 0; i-- {
@@ -206,7 +226,7 @@ func TestTheReportListsEightConnectionsAndCountsEveryOne(t *testing.T) {
 		for _, c := range e.GetConnections() {
 			ids = append(ids, c.GetObservationId())
 		}
-		if e.GetAttributed() != c.want || strings.Join(ids, " ") != "obs-00 obs-01 obs-02 obs-03 obs-04 obs-05 obs-06 obs-07" {
+		if e.GetAttributed() != c.want || strings.Join(ids, " ") != "obs-00 obs-01 obs-02 obs-03 obs-04 obs-05" {
 			t.Errorf("%d connections: attributed %d, listed %v", n, e.GetAttributed(), ids)
 		}
 	}

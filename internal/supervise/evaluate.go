@@ -48,7 +48,7 @@ const MaxSources = 32
 // report within a findings log line.
 const (
 	MaxEgressSources     = 4
-	MaxListedConnections = 8
+	MaxListedConnections = 6
 )
 
 // Export is one evidence export's events. Whole is true when it holds every
@@ -62,10 +62,13 @@ type Export struct {
 // Source is one observation source with the observations of its log, read
 // under one identity: its descriptor's source id, tenant and project. Kind is
 // its descriptor's kind; a source of a kind whose observations name no run,
-// or of no kind, is refused. Trust and CallerBasis are its descriptor's: an
-// egress source is read only when it declares TRUST_INDEPENDENT and
-// CALLER_BASIS_AUTHENTICATED, and its connections are joined to the
-// supervised run alone, never to another run of its tree.
+// or of no kind, is refused. Trust, CallerBasis and MapsStatus are its
+// descriptor's: an egress source is read only when it declares
+// TRUST_INDEPENDENT and CALLER_BASIS_AUTHENTICATED and maps the proxy's
+// status, without which a refused authentication reads as an admitted one.
+// Its connections are joined to the supervised run alone, never to another
+// run of its tree, and its liveness is judged at the run's close when the
+// run is closed.
 // LastHeard and Heard are what observe.LastHeard reads from its import
 // reports, and EveryRunDoubted and DoubtedRuns what observe.DoubtedRuns
 // reads: a span an import refused, or an observation the log refused for an
@@ -79,6 +82,7 @@ type Source struct {
 	Kind             string
 	Trust            observev1.Trust
 	CallerBasis      observev1.CallerBasis
+	MapsStatus       bool
 	Tenant, Project  string
 	HeartbeatSeconds uint32
 	Sampling         observev1.Sampling

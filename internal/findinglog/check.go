@@ -1,6 +1,8 @@
 package findinglog
 
 import (
+	"cmp"
+	"strconv"
 	"strings"
 
 	findingv1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1"
@@ -15,6 +17,13 @@ const (
 	SchemaVersion01 = "0.1"
 	SchemaVersion02 = "0.2"
 	SchemaVersion03 = "0.3"
+)
+
+// MaxEgressSources and MaxListedConnections bound a report's egress entries
+// and the connections each lists, as supervise bounds what it writes.
+const (
+	MaxEgressSources     = 4
+	MaxListedConnections = 6
 )
 
 // fieldError is a refusal by checkRecord. It names a field and is never
@@ -91,10 +100,8 @@ func checkReport(r *findingv1alpha1.SuperviseReport) error {
 			return err
 		}
 	}
-	for _, e := range r.GetEgress() {
-		if err := checkEgress(e); err != nil {
-			return err
-		}
+	if err := checkEgressList(r.GetEgress()); err != nil {
+		return err
 	}
 	if r.GetChildren() == findingv1alpha1.ChildrenMode_CHILDREN_MODE_UNSPECIFIED && len(r.GetRunTree()) == 0 {
 		return nil
@@ -117,17 +124,39 @@ func reportAdded(r *findingv1alpha1.SuperviseReport) added {
 	return added{}
 }
 
-// checkEgress holds what a report says one egress source saw of its run: a
-// source named, each listed connection by its id, host and time, and no
-// fewer counted than listed.
-func checkEgress(e *findingv1alpha1.EgressOfRun) error {
-	if e.GetSourceId() == "" {
-		return fieldError("egress.source_id: required")
+// checkEgressList holds a report's egress entries to their bound, each
+// source named once.
+func checkEgressList(es []*findingv1alpha1.EgressOfRun) error {
+	if len(es) > MaxEgressSources {
+		return fieldError("egress: more than " + strconv.Itoa(MaxEgressSources) + " entries")
 	}
-	if e.GetAttributed() < uint64(len(e.GetConnections())) {
+	seen := map[string]bool{}
+	for _, e := range es {
+		if err := checkEgress(e); err != nil {
+			return err
+		}
+		if seen[e.GetSourceId()] {
+			return fieldError("egress.source_id: named twice")
+		}
+		seen[e.GetSourceId()] = true
+	}
+	return nil
+}
+
+// checkEgress holds what a report says one egress source saw of its run: a
+// source named, at most MaxListedConnections connections listed, each by its
+// id, host and time, in order of time, then id, and no fewer counted than
+// listed.
+func checkEgress(e *findingv1alpha1.EgressOfRun) error {
+	switch {
+	case e.GetSourceId() == "":
+		return fieldError("egress.source_id: required")
+	case len(e.GetConnections()) > MaxListedConnections:
+		return fieldError("egress.connections: more than " + strconv.Itoa(MaxListedConnections) + " listed")
+	case e.GetAttributed() < uint64(len(e.GetConnections())):
 		return fieldError("egress.attributed: fewer than the connections listed")
 	}
-	for _, c := range e.GetConnections() {
+	for i, c := range e.GetConnections() {
 		switch {
 		case !prefixedHex(c.GetObservationId(), "obs-"):
 			return fieldError(`egress.connections.observation_id: not "obs-" and 32 lowercase hex digits`)
@@ -135,9 +164,15 @@ func checkEgress(e *findingv1alpha1.EgressOfRun) error {
 			return fieldError("egress.connections.host: required")
 		case !c.GetEventTime().IsValid():
 			return fieldError("egress.connections.event_time: required")
+		case i > 0 && connectionOrder(e.GetConnections()[i-1], c) >= 0:
+			return fieldError("egress.connections: not in order of event time, then observation id, each once")
 		}
 	}
 	return nil
+}
+
+func connectionOrder(a, b *findingv1alpha1.AttributedConnection) int {
+	return cmp.Or(a.GetEventTime().AsTime().Compare(b.GetEventTime().AsTime()), cmp.Compare(a.GetObservationId(), b.GetObservationId()))
 }
 
 // checkSourceInDoubt holds a source a report names: of a known state, and

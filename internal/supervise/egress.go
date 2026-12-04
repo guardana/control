@@ -17,7 +17,8 @@ const reportSchema03 = "0.3"
 // joinEgress joins each egress source's connections to the supervised run
 // alone, in the order the sources were given, one entry per source even when
 // it saw nothing of the run. A source with a connection of the run that
-// could not be placed is in doubt.
+// could not be placed, or one it let through within the run's window naming
+// no run, is in doubt.
 func (e *evaluation) joinEgress() {
 	w := e.window()
 	for _, s := range e.in.Sources {
@@ -28,19 +29,22 @@ func (e *evaluation) joinEgress() {
 		if out.GetUnknownRun() > 0 {
 			e.unplaced = append(e.unplaced, s.SourceID)
 		}
+		if out.GetUnnamed() > 0 {
+			e.unnamed = append(e.unnamed, s.SourceID)
+		}
 		e.egress = append(e.egress, out)
 	}
 }
 
-// window is the supervised run's window as its record gives it. It is
-// readable only when the record gives it whole, its close agrees with
-// Closed, and the run's project is known.
+// window is the supervised run's window as its record gives it, which
+// observe judges whole or not. Its record is read only when the run's project
+// is known.
 func (e *evaluation) window() observe.RunWindow {
 	run, project := e.in.Run, e.rd.projectOf()
 	return observe.RunWindow{
 		ID: run.ID, Tenant: run.Tenant, Project: project,
-		OpenedAt: run.OpenedAt, ExpiresAt: run.ExpiresAt, ClosedAt: run.ClosedAt,
-		Readable: !run.OpenedAt.IsZero() && !run.ExpiresAt.IsZero() && run.Closed == !run.ClosedAt.IsZero() && project != "",
+		OpenedAt: run.OpenedAt, ExpiresAt: run.ExpiresAt, ClosedAt: run.ClosedAt, Closed: run.Closed,
+		Readable: project != "",
 	}
 }
 
@@ -67,6 +71,8 @@ func joinSource(s Source, w observe.RunWindow) *findingv1alpha1.EgressOfRun {
 			out.OutsideWindow++
 		case observe.UnknownRun:
 			out.UnknownRun++
+		case observe.Unnamed:
+			out.Unnamed++
 		}
 	}
 	out.Attributed = uint64(len(attributed))

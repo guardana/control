@@ -79,8 +79,8 @@ type evaluation struct {
 	waived map[waiverKey]*waiver
 	// egress is what each egress source saw of the run, and unplaced the
 	// sources with a connection of the run that could not be placed.
-	egress   []*findingv1alpha1.EgressOfRun
-	unplaced []string
+	egress            []*findingv1alpha1.EgressOfRun
+	unplaced, unnamed []string
 }
 
 // refusals are the runs a source's imports refused a copy of, or every run.
@@ -141,17 +141,18 @@ func (e *evaluation) spanEvents() {
 }
 
 // hearSources marks a source silent when it was never heard, or when its
-// heartbeat ran out before the run's last plane event: what it did not report
-// by then may simply not have arrived. A source named and not read reported
-// nothing that was read.
+// heartbeat ran out before the run's last plane event, or for an egress
+// source of a closed run before the run's close, since the run's window is
+// what it watches: what it did not report by then may simply not have
+// arrived. A source named and not read reported nothing that was read.
 func (e *evaluation) hearSources() {
 	e.silent, e.refused, e.refusedJudged, e.pruned = map[string]bool{}, map[string]refusals{}, map[string]bool{}, map[string]int{}
 	e.anySilent = len(e.in.SourcesNotRead) > 0
 	for _, s := range e.in.Sources {
 		silent := !s.Heard
-		if e.last != nil {
-			// A source heard after the run's last event was live as of it.
-			l := observe.LivenessAt(s.LastHeard, s.Heard, s.HeartbeatSeconds, e.last.GetOccurredAt().AsTime())
+		if at, ok := e.heardBy(s); ok {
+			// A source heard after that time was live as of it.
+			l := observe.LivenessAt(s.LastHeard, s.Heard, s.HeartbeatSeconds, at)
 			silent = l == observe.NeverHeard || l == observe.Lapsed
 		}
 		switch {
@@ -164,6 +165,19 @@ func (e *evaluation) hearSources() {
 		e.anySilent = e.anySilent || silent
 		e.doubt(s)
 	}
+}
+
+// heardBy is when s must have been heard to be live: the close of a closed
+// run for an egress source, else the run's last plane event with a time, if
+// any.
+func (e *evaluation) heardBy(s Source) (time.Time, bool) {
+	if run := e.in.Run; isEgress(s) && run.Closed && !run.ClosedAt.IsZero() {
+		return run.ClosedAt, true
+	}
+	if e.last == nil {
+		return time.Time{}, false
+	}
+	return e.last.GetOccurredAt().AsTime(), true
 }
 
 // doubt records why what s reported may not be every call: a descriptor

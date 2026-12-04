@@ -43,9 +43,9 @@ func joinWindow() observe.RunWindow {
 
 func TestJoinCallerAtEachEdgeOfTheWindow(t *testing.T) {
 	closedEarly := joinWindow()
-	closedEarly.ClosedAt = opened.Add(10 * time.Minute)
+	closedEarly.Closed, closedEarly.ClosedAt = true, opened.Add(10*time.Minute)
 	closedLate := joinWindow()
-	closedLate.ClosedAt = opened.Add(2 * time.Hour)
+	closedLate.Closed, closedLate.ClosedAt = true, opened.Add(2*time.Hour)
 	for name, c := range map[string]struct {
 		run  observe.RunWindow
 		at   time.Duration
@@ -107,13 +107,8 @@ var refusals = map[string]func(*observev1.SourceDescriptor, *observev1.Observati
 	"observation self-reported": func(_ *observev1.SourceDescriptor, o *observev1.Observation) {
 		o.Source.Trust = observev1.Trust_TRUST_SELF_REPORTED
 	},
-	"status 407":          func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.Connection.HttpStatus = 407 },
-	"caller not a run id": func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.Connection.Caller = "alice" },
-	"caller of uppercase": func(_ *observev1.SourceDescriptor, o *observev1.Observation) {
-		o.Connection.Caller = "run-0123456789ABCDEF0123456789ABCDEF"
-	},
-	"caller another run":    func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.Connection.Caller = otherRun },
-	"caller the run's, cut": func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.Connection.Caller = joinRun[:35] },
+	"status 407":         func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.Connection.HttpStatus = 407 },
+	"caller another run": func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.Connection.Caller = otherRun },
 }
 
 // lateRefusals are the reasons judged after the run's record is read.
@@ -167,8 +162,9 @@ func TestJoinCallerRefusesEachReasonBeforeOrAfterTheRecord(t *testing.T) {
 }
 
 // TestJoinCallerIsUnknownWhenTheRunCannotPlaceIt: the run's own connection
-// with its record unread or pruned, or with no event time, is unknown; and a
-// status other than 407, the proxy's refusal, still attributes.
+// with its record unread or pruned, with no event time, or with no status the
+// proxy logged, within the window or outside it, is unknown; a status other
+// than 407, the proxy's refusal, still attributes.
 func TestJoinCallerIsUnknownWhenTheRunCannotPlaceIt(t *testing.T) {
 	unread := joinWindow()
 	unread.Readable = false
@@ -182,7 +178,14 @@ func TestJoinCallerIsUnknownWhenTheRunCannotPlaceIt(t *testing.T) {
 			t.Errorf("event time %s: JoinCaller = %d, want unknown", name, got)
 		}
 	}
-	for _, status := range []uint32{0, 200, 403, 406, 408, 502} {
+	for _, at := range []time.Duration{time.Minute, -time.Minute, 2 * time.Hour} {
+		o := joinConnection(at)
+		o.Connection.HttpStatus = 0
+		if got := observe.JoinCaller(joinDescriptor(), o, joinWindow()); got != observe.UnknownRun {
+			t.Errorf("no status at %s: JoinCaller = %d, want unknown", at, got)
+		}
+	}
+	for _, status := range []uint32{100, 200, 403, 406, 408, 502} {
 		o := joinConnection(time.Minute)
 		o.Connection.HttpStatus = status
 		if got := observe.JoinCaller(joinDescriptor(), o, joinWindow()); got != observe.Attributed {
@@ -218,7 +221,7 @@ func TestJoinCallerOfZeroValuesAttributesNothing(t *testing.T) {
 		}
 	}
 	readable := observe.RunWindow{ID: joinRun, Tenant: "tenant-a", Project: "project-a", Readable: true}
-	if got := observe.JoinCaller(joinDescriptor(), joinConnection(time.Minute), readable); got != observe.OutsideWindow {
-		t.Errorf("a readable window with no times: JoinCaller = %d, want outside", got)
+	if got := observe.JoinCaller(joinDescriptor(), joinConnection(time.Minute), readable); got != observe.UnknownRun {
+		t.Errorf("a readable window with no times: JoinCaller = %d, want unknown", got)
 	}
 }

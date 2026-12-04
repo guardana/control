@@ -136,8 +136,8 @@ message SuperviseReport {
 }
 
 // EgressOfRun is what one authenticating egress source saw of the supervised
-// run: the connections whose authenticated caller is the run. No rule reads
-// it.
+// run: the connections whose authenticated caller is the run, and those
+// within its window that name no run. No rule reads it.
 message EgressOfRun {
   string source_id = 1;
   // At most a bound the writer names, by event time, then observation id.
@@ -146,9 +146,12 @@ message EgressOfRun {
   uint64 attributed = 3;
   // Connections whose caller is the run, at a time outside its window.
   uint64 outside_window = 4;
-  // Connections whose caller is the run that its record or their time could
-  // not place; each puts the run in doubt.
+  // Connections whose caller is the run that its record, their time or the
+  // proxy's status could not place; each puts the run in doubt.
   uint64 unknown_run = 5;
+  // Connections the source let through within the run's window that name no
+  // run; each puts the run in doubt.
+  uint64 unnamed = 6;
 }
 
 // One connection of the run, as the egress source recorded it.

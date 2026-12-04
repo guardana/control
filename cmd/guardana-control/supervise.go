@@ -139,7 +139,8 @@ func superviseStatus(res *supervise.Result, unread []string) int {
 
 // appendFindings writes the findings and the report to the log in dir,
 // bound to the tenant and project the run supervised is of, and returns nil
-// when there was nothing to write. A procedure id and version the log holds
+// when there was nothing to write: no event of the run was read and no
+// egress source saw a connection that may be the run's. A procedure id and version the log holds
 // under another digest is refused before the log is opened, so the refusal
 // leaves it as it was, and again once the log is held, so no write that came
 // between is missed: findings under one version must rest on one document.
@@ -147,9 +148,7 @@ func appendFindings(dir string, p *supervise.Procedure, res *supervise.Result) (
 	if err := checkOneDigest(dir, p); err != nil {
 		return nil, err
 	}
-	// A run none of whose events was read names no project, and the log
-	// keeps no record without one; nothing was judged, so nothing is lost.
-	if res.Report.GetRead().GetEventsTaken() == 0 {
+	if res.Report.GetRead().GetEventsTaken() == 0 && !egressSaw(res.Report) {
 		return nil, nil
 	}
 	log, err := openFindings(dir, res.Report.GetTenantId(), res.Report.GetProjectId())
@@ -158,6 +157,17 @@ func appendFindings(dir string, p *supervise.Procedure, res *supervise.Result) (
 	}
 	logged, err := writeUnderOneDigest(log, dir, p, res)
 	return logged, errors.Join(err, log.Close())
+}
+
+// egressSaw reports whether an egress source saw a connection that is, or
+// may be, the run's.
+func egressSaw(r *findingv1alpha1.SuperviseReport) bool {
+	for _, e := range r.GetEgress() {
+		if e.GetAttributed() > 0 || e.GetOutsideWindow() > 0 || e.GetUnknownRun() > 0 || e.GetUnnamed() > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // openFindings opens the findings log in dir bound to tenant and project,

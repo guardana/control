@@ -2,6 +2,7 @@ package findinglog
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -39,6 +40,78 @@ func egress03Record() *findingv1alpha1.SuperviseReport {
 		{SourceId: "quiet-proxy"},
 	}
 	return r
+}
+
+// listing is n connections in order, the first two in one second, ordered
+// by their nanoseconds against their ids.
+func listing(n int) []*findingv1alpha1.AttributedConnection {
+	var out []*findingv1alpha1.AttributedConnection
+	for i := range n {
+		out = append(out, &findingv1alpha1.AttributedConnection{ObservationId: fmt.Sprintf("obs-%032x", n-i), Host: "api.example.com", Port: 443,
+			EventTime: &timestamppb.Timestamp{Seconds: 1791108000 + int64(max(i, 1)), Nanos: int32(i)}})
+	}
+	return out
+}
+
+// withEgress is egress03Record with n sources, each listing m connections.
+func withEgress(n, m int) *findingv1alpha1.Record {
+	return reportRecord(changeReport(egress03Record(), func(r *findingv1alpha1.SuperviseReport) {
+		r.Egress = nil
+		for i := range n {
+			conns := listing(m)
+			r.Egress = append(r.Egress, &findingv1alpha1.EgressOfRun{SourceId: fmt.Sprintf("egress-%d", i), Attributed: uint64(len(conns)), Connections: conns})
+		}
+	}))
+}
+
+// TestTheEgressOfAReportIsBoundAndOrdered: a report lists at most four
+// egress sources, each once, and each at most six connections in order of
+// event time, then id, each once; any other is refused on both sides, and
+// two at one time in order of id are not.
+func TestTheEgressOfAReportIsBoundAndOrdered(t *testing.T) {
+	if MaxEgressSources != 4 || MaxListedConnections != 6 {
+		t.Fatalf("bounds %d and %d", MaxEgressSources, MaxListedConnections)
+	}
+	if _, err := marshalLine(withEgress(4, 6)); err != nil {
+		t.Fatalf("four sources of six connections: %v", err)
+	}
+	sameTime := withEgress(1, 2)
+	c := sameTime.GetSuperviseReport().GetEgress()[0].GetConnections()
+	c[1].EventTime, c[0].ObservationId, c[1].ObservationId = c[0].EventTime, c[1].ObservationId, c[0].ObservationId
+	if _, err := marshalLine(sameTime); err != nil {
+		t.Fatalf("two connections at one time in order of id: %v", err)
+	}
+	edit := func(f func(e []*findingv1alpha1.EgressOfRun)) *findingv1alpha1.Record {
+		r := withEgress(2, 3)
+		f(r.GetSuperviseReport().GetEgress())
+		return r
+	}
+	for name, c := range map[string]struct {
+		r     *findingv1alpha1.Record
+		field string
+	}{
+		"five sources":         {withEgress(5, 0), "egress"},
+		"seven connections":    {withEgress(1, 7), "egress.connections"},
+		"a source named twice": {edit(func(e []*findingv1alpha1.EgressOfRun) { e[1].SourceId = e[0].SourceId }), "egress.source_id"},
+		"later before earlier": {edit(func(e []*findingv1alpha1.EgressOfRun) {
+			e[0].Connections[1], e[0].Connections[2] = e[0].Connections[2], e[0].Connections[1]
+		}), "egress.connections"},
+		"in one second, nanoseconds reversed": {edit(func(e []*findingv1alpha1.EgressOfRun) {
+			e[0].Connections[0].EventTime.Nanos, e[0].Connections[1].EventTime.Nanos = 2, 1
+		}), "egress.connections"},
+		"at one time, ids reversed": {edit(func(e []*findingv1alpha1.EgressOfRun) {
+			e[0].Connections[1].EventTime = e[0].Connections[0].EventTime
+		}), "egress.connections"},
+		"one connection twice": {edit(func(e []*findingv1alpha1.EgressOfRun) { e[1].Connections[1] = e[1].Connections[0] }), "egress.connections"},
+	} {
+		if _, err := marshalLine(c.r); err == nil || !strings.HasPrefix(err.Error(), c.field+":") {
+			t.Errorf("%s: the writer: %v; want a refusal naming %s", name, err, c.field)
+		}
+		var fe fieldError
+		if _, err := unmarshalLine(forge(t, c.r)); !errors.As(err, &fe) || !strings.HasPrefix(err.Error(), c.field+":") {
+			t.Errorf("%s: the reader: %v; want a refusal naming %s", name, err, c.field)
+		}
+	}
 }
 
 // TestAReportOfEgressIsSchema03: a report naming what an egress source saw

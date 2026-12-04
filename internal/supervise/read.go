@@ -204,6 +204,9 @@ func admitKind(s Source) error {
 		trust := observe.TrustOf(s.Trust) == observev1.Trust_TRUST_INDEPENDENT
 		var lacks string
 		switch {
+		case basis && trust && !s.MapsStatus:
+			return ErrInput.with(fmt.Sprintf("source %s is of kind %s and maps no status, so a refused authentication "+
+				"cannot be told from an admitted one; supervise reads none", strconv.Quote(s.SourceID), strconv.Quote(s.Kind)))
 		case basis && trust:
 			return nil
 		case !basis && !trust:
