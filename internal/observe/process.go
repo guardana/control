@@ -65,18 +65,20 @@ func executableElement(elem string) bool {
 	}
 	first, _ := utf8.DecodeRuneInString(elem)
 	last, _ := utf8.DecodeLastRuneInString(elem)
-	return !printsBlank(first) && !printsBlank(last) && !unicode.Is(unicode.M, first)
+	return !PrintsBlank(first) && !PrintsBlank(last) && !unicode.Is(unicode.M, first)
 }
 
-// printsBlank reports a rune that prints as empty space: white space, and
-// the Hangul fillers and the blank Braille pattern, which are letters and
-// symbols that unicode.IsSpace does not name.
-func printsBlank(r rune) bool {
+// PrintsBlank reports a rune that prints as empty space or as nothing, so
+// that text holding it can look like other text: white space; the Hangul
+// fillers and the blank Braille pattern, which are letters and symbols that
+// unicode.IsSpace does not name; the other default-ignorable code points,
+// such as the combining grapheme joiner; and the variation selectors.
+func PrintsBlank(r rune) bool {
 	switch r {
 	case '\u115F', '\u1160', '\u3164', '\uFFA0', '\u2800':
 		return true
 	}
-	return unicode.IsSpace(r)
+	return unicode.IsSpace(r) || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
 }
 
 // checkProcess holds an observation whose subject is a process to the one

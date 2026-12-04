@@ -59,7 +59,8 @@ const (
 	// names where what stood there is.
 	ErrNotPutBack Error = "files: what stood at the name could not be put back"
 	// ErrNotOneName is a name that is not one entry of the directory: empty,
-	// ".", "..", or holding a separator.
+	// ".", "..", or holding a separator; or a path to a file whose last
+	// element is one of those, or that ends in a separator.
 	ErrNotOneName Error = "files: not one name in the directory"
 	// ErrNothingWritten marks a refusal that left the directory as it found
 	// it, so a caller may judge the name again and retry.
@@ -81,6 +82,14 @@ const (
 	// and whose sticky bit is not set, so another account can put a file of
 	// its own under the name.
 	ErrSharedDir Error = "files: group or others may write the directory, and it is not sticky"
+	// ErrSharedDirOwner is an entry in a sticky directory that group or
+	// others may write, owned by neither root nor the directory's owner:
+	// the sticky bit stops another account replacing a name, not creating
+	// it first.
+	ErrSharedDirOwner Error = "files: the directory is sticky and group or others may write it, and neither root nor its owner owns the entry"
+	// ErrTooManyLinks is a path WalkJudged was handed that passes more links
+	// than MaxLinks, as a loop of links does.
+	ErrTooManyLinks Error = "files: too many links"
 )
 
 // tmpPrefix starts every temporary name this package makes. The random rest,

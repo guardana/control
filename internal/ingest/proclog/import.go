@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1alpha1"
 	"github.com/guardana/control/internal/observe"
@@ -150,12 +149,15 @@ func (im *importer) process(vals values) *observev1.Process {
 const MaxUserBytes = 64
 
 // account reports a user value with the shape of an account: a name of at
-// most MaxUserBytes of copyable text holding no white space, or a uid written
+// most MaxUserBytes of copyable text holding no rune that prints blank, so
+// that no name prints as nothing or as another, and no "=", which no account
+// name holds and an argument or an environment entry does; or a uid written
 // in plain digits that fits in 32 bits, so that one uid has one spelling.
 func account(v value) bool {
 	switch v.kind {
 	case kindString:
-		return len(v.text) <= MaxUserBytes && observe.CopyableText(v.text) && !strings.ContainsFunc(v.text, unicode.IsSpace)
+		return len(v.text) <= MaxUserBytes && observe.CopyableText(v.text) &&
+			!strings.ContainsFunc(v.text, observe.PrintsBlank) && !strings.ContainsRune(v.text, '=')
 	case kindNumber:
 		n, err := strconv.ParseUint(v.text, 10, 64)
 		return err == nil && n <= math.MaxUint32

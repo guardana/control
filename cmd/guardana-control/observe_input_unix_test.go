@@ -22,11 +22,15 @@ var inputTrees = map[string]func(t *testing.T, trust string, mode os.FileMode) o
 // Independent trust states that the agent cannot write the input, so an
 // input in a directory group or others may write, which lets them rename a
 // file of their own over its name, is refused unless the directory is sticky,
-// and so is a symbolic link at the name; nothing is written either way.
+// and so is a symbolic link at the name; nothing is written either way. The
+// refusal names the directory with every link on its path followed.
 func TestObserveImportRefusesAnIndependentInputAnotherCanSwap(t *testing.T) {
 	for kind, tree := range inputTrees {
 		tr := tree(t, "TRUST_INDEPENDENT", 0o600)
-		dir := inputIn(t, &tr, 0o777)
+		dir, err := filepath.EvalSymlinks(inputIn(t, &tr, 0o777))
+		if err != nil {
+			t.Fatal(err)
+		}
 		code, stdout, stderr := invoke(t, tr.importArgs()...)
 		want := fmt.Sprintf("input %s: files: group or others may write the directory, and it is not sticky: %s, mode 0777",
 			strconv.Quote(tr.input), strconv.Quote(dir))

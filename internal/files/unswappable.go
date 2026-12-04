@@ -9,49 +9,129 @@ import (
 )
 
 // ReadUnswappable is ReadRegular of a file no other account can put a file
-// of its own in place of. It refuses, with ErrLink, a symbolic link at the
-// name and, with ErrSharedDir, a file whose directory's permission bits
-// include any of forbidden unless that directory is sticky. The directory is
-// judged and the file opened through one handle to it, and an Lstat of the
-// name must describe the file opened, so the file read is in the directory
-// judged and is not reached through a link.
+// of its own in place of. Before any open it refuses, with ErrNotOneName, a
+// path that ends in a separator or whose last element is "." or "..". It
+// walks the path of the file's directory from the root of the file system,
+// as WalkJudged does, and refuses with ErrSharedDir any directory on it whose
+// permission bits include any of forbidden unless that directory is sticky.
+// In a sticky directory whose bits include one, a link the walk passes, and
+// the file, must be root's or the directory owner's, or it is refused with
+// ErrSharedDirOwner. A symbolic link at the name is refused with ErrLink. The
+// last directory is judged again and the file opened through one handle to
+// it, and an Lstat of the name must describe the file opened, so the file
+// read is in the directory judged and is not reached through a link.
 func ReadUnswappable(path string, limit int64, forbidden fs.FileMode) ([]byte, error) {
 	if !PermissionBits {
 		return nil, ErrNoPermissionBits
 	}
-	dir, name := filepath.Dir(path), filepath.Base(path)
+	if !namesAFile(path) {
+		return nil, fmt.Errorf("%w: %q", ErrNotOneName, path)
+	}
+	judge := unswappableJudge(forbidden)
+	dir, err := WalkJudged(filepath.Dir(path), judge)
+	if err != nil {
+		return nil, err
+	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = root.Close() }()
 	d, err := root.Stat(".")
+	if err == nil {
+		err = judge.Dir(dir, d)
+	}
 	if err != nil {
 		return nil, err
 	}
-	if perm := d.Mode().Perm(); perm&forbidden != 0 && d.Mode()&fs.ModeSticky == 0 {
-		return nil, fmt.Errorf("%w: %q, mode %04o", ErrSharedDir, dir, perm)
+	name := filepath.Base(path)
+	f, opened, err := openUnswappable(root, name, path)
+	if err != nil {
+		return nil, err
 	}
+	if err := judgeSharedOwner(dir, d, filepath.Join(dir, name), opened, forbidden); err != nil {
+		return nil, errors.Join(err, f.Close())
+	}
+	return readOpened(f, limit, forbidden, anyOwner)
+}
+
+// namesAFile reports a path whose last element names an entry of its
+// directory: it does not end in a separator, and that element is not "."
+// or "..".
+func namesAFile(path string) bool {
+	if path == "" || os.IsPathSeparator(path[len(path)-1]) {
+		return false
+	}
+	base := filepath.Base(path)
+	return base != "." && base != ".."
+}
+
+// unswappableJudge refuses a directory whose bits include any of forbidden
+// unless it is sticky, and a link in such a sticky directory that neither
+// root nor the directory's owner owns.
+func unswappableJudge(forbidden fs.FileMode) WalkJudge {
+	return WalkJudge{
+		Dir: func(dir string, info fs.FileInfo) error {
+			if perm := info.Mode().Perm(); perm&forbidden != 0 && info.Mode()&fs.ModeSticky == 0 {
+				return fmt.Errorf("%w: %q, mode %04o", ErrSharedDir, dir, perm)
+			}
+			return nil
+		},
+		Link: func(link string, info fs.FileInfo) error {
+			dir := filepath.Dir(link)
+			d, err := os.Lstat(dir)
+			if err != nil {
+				return err
+			}
+			return judgeSharedOwner(dir, d, link, info, forbidden)
+		},
+	}
+}
+
+// judgeSharedOwner refuses entry, named name, when its directory's bits
+// include any of forbidden, which the walk lets pass only when the directory
+// is sticky, and neither root nor the directory's owner owns it: the sticky
+// bit keeps another account from replacing a name, not from creating it
+// first.
+func judgeSharedOwner(dir string, d fs.FileInfo, name string, entry fs.FileInfo, forbidden fs.FileMode) error {
+	if d.Mode().Perm()&forbidden == 0 {
+		return nil
+	}
+	dirOwner, dirNamed := ownerOf(d)
+	owner, named := ownerOf(entry)
+	switch {
+	case !dirNamed || !named:
+		return fmt.Errorf("%w: %q in %q", ErrOwnerUnknown, name, dir)
+	case owner != 0 && owner != dirOwner:
+		return fmt.Errorf("%w: %q is uid %d's, the directory %q uid %d's", ErrSharedDirOwner, name, owner, dir, dirOwner)
+	}
+	return nil
+}
+
+// openUnswappable opens name in root unless a symbolic link stands there, and
+// refuses it with ErrNotJudged unless it is the entry an Lstat of the name
+// described. It returns the file and what its descriptor states.
+func openUnswappable(root *os.Root, name, path string) (*os.File, fs.FileInfo, error) {
 	entry, err := root.Lstat(name)
 	switch {
 	case err != nil:
-		return nil, err
+		return nil, nil, err
 	case entry.Mode()&fs.ModeSymlink != 0:
-		return nil, ErrLink
+		return nil, nil, ErrLink
 	}
 	beforeUnswappableOpen(root, name)
 	f, err := root.OpenFile(name, os.O_RDONLY|nonBlocking, 0)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	opened, err := f.Stat()
 	if err == nil && !os.SameFile(opened, entry) {
 		err = fmt.Errorf("%w: %s", ErrNotJudged, path)
 	}
 	if err != nil {
-		return nil, errors.Join(err, f.Close())
+		return nil, nil, errors.Join(err, f.Close())
 	}
-	return readOpened(f, limit, forbidden, anyOwner)
+	return f, opened, nil
 }
 
 // beforeUnswappableOpen runs between ReadUnswappable's Lstat of the name and
