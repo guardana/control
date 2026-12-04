@@ -77,6 +77,10 @@ type evaluation struct {
 	// waived is what each exception took away, filled as the rules it waives
 	// are applied.
 	waived map[waiverKey]*waiver
+	// egress is what each egress source saw of the run, and unplaced the
+	// sources with a connection of the run that could not be placed.
+	egress   []*findingv1alpha1.EgressOfRun
+	unplaced []string
 }
 
 // refusals are the runs a source's imports refused a copy of, or every run.
@@ -105,6 +109,7 @@ func newEvaluation(in Input, rd *read) *evaluation {
 	}
 	e.spanEvents()
 	e.hearSources()
+	e.joinEgress()
 	j := newJoiner(e.ix, e.reqs, rd.spans)
 	for _, o := range rd.obs {
 		joined, doubt := j.joined(o, rd.obsSource[o.GetObservationId()])

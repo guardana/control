@@ -124,32 +124,28 @@ func TestEveryReportAroundADenialIsWeighed(t *testing.T) {
 // TestAReportAtTheTreeBoundIsWritten: a tree of MaxTreeRuns open runs, with
 // the tenant, project, procedure id and version at contract.MaxStringBytes
 // of a byte JSON escapes in two, and MaxSources sources never heard, each
-// with the longest id a descriptor holds, makes a report the findings log
-// writes within seven eighths of its line.
+// with the longest id a descriptor holds, MaxEgressSources of them egress
+// sources each listing MaxListedConnections connections to the longest host
+// with every count at its largest, makes a report the findings log writes
+// within seven eighths of its line.
 func TestAReportAtTheTreeBoundIsWritten(t *testing.T) {
 	long := strings.Repeat(`"`, contract.MaxStringBytes)
-	doc := v02With(t, `"procedure_id": "refund"`, `"procedure_id": "`+strings.Repeat(`\"`, contract.MaxStringBytes)+`"`,
-		`"version": "2"`, `"version": "`+strings.Repeat(`\\`, contract.MaxStringBytes)+`"`)
-	p, err := supervise.ReadProcedure([]byte(doc))
-	if err != nil {
-		t.Fatal(err)
-	}
-	tree := []supervise.Run{{ID: runID, Tenant: long}}
-	for i := 1; i < supervise.MaxTreeRuns; i++ {
-		tree = append(tree, supervise.Run{ID: fmt.Sprintf("run-%032x", i), Tenant: long, Parent: tree[i-1].ID})
-	}
-	var sources []supervise.Source
-	for i := range supervise.MaxSources {
-		sources = append(sources, supervise.Source{SourceID: fmt.Sprintf("%0128d", i), Kind: otelKind, Sampling: observev1.Sampling_SAMPLING_COMPLETE, Tenant: long, Project: long,
-			HeartbeatSeconds: math.MaxUint32})
-	}
-	lookup := call{req: "r1", tool: "get_order", upstream: "shop", tenant: long, proj: long}
-	res, err := supervise.Evaluate(supervise.Input{Procedure: p, Run: tree[0], Tree: tree, Exports: []supervise.Export{export(lookup)}, Sources: sources})
+	res, err := supervise.Evaluate(boundInput(t, long))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(res.Report.GetRunTree()) != supervise.MaxTreeRuns || res.Report.GetProjectId() != long || len(res.Report.GetSourcesInDoubt()) != supervise.MaxSources {
 		t.Fatalf("the report names %d runs and %d sources", len(res.Report.GetRunTree()), len(res.Report.GetSourcesInDoubt()))
+	}
+	egress := res.Report.GetEgress()
+	if len(egress) != supervise.MaxEgressSources {
+		t.Fatalf("the report names %d egress sources", len(egress))
+	}
+	for _, e := range egress {
+		if len(e.GetConnections()) != supervise.MaxListedConnections || e.GetAttributed() != uint64(supervise.MaxListedConnections+1) {
+			t.Fatalf("egress source lists %d connections of %d", len(e.GetConnections()), e.GetAttributed())
+		}
+		e.Attributed, e.OutsideWindow, e.UnknownRun = math.MaxUint64, math.MaxUint64, math.MaxUint64
 	}
 	line, err := findinglog.Line(&findingv1alpha1.Record{Record: &findingv1alpha1.Record_SuperviseReport{SuperviseReport: res.Report}})
 	if err != nil {
@@ -159,6 +155,49 @@ func TestAReportAtTheTreeBoundIsWritten(t *testing.T) {
 	if len(line) > findinglog.MaxLineBytes*7/8 {
 		t.Fatalf("a report of %d bytes, more than seven eighths of %d", len(line), findinglog.MaxLineBytes)
 	}
+}
+
+// boundInput is the supervision of TestAReportAtTheTreeBoundIsWritten, with
+// long as the tenant and project.
+func boundInput(t *testing.T, long string) supervise.Input {
+	t.Helper()
+	doc := v02With(t, `"procedure_id": "refund"`, `"procedure_id": "`+strings.Repeat(`\"`, contract.MaxStringBytes)+`"`,
+		`"version": "2"`, `"version": "`+strings.Repeat(`\\`, contract.MaxStringBytes)+`"`)
+	p, err := supervise.ReadProcedure([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree := []supervise.Run{{ID: runID, Tenant: long, OpenedAt: t0.Add(-time.Minute), ExpiresAt: t0.Add(time.Hour)}}
+	for i := 1; i < supervise.MaxTreeRuns; i++ {
+		tree = append(tree, supervise.Run{ID: fmt.Sprintf("run-%032x", i), Tenant: long, Parent: tree[i-1].ID})
+	}
+	var sources []supervise.Source
+	for i := range supervise.MaxSources {
+		s := supervise.Source{SourceID: fmt.Sprintf("%0128d", i), Kind: otelKind, Sampling: observev1.Sampling_SAMPLING_COMPLETE, Tenant: long, Project: long,
+			HeartbeatSeconds: math.MaxUint32}
+		if i < supervise.MaxEgressSources {
+			s.Kind, s.Trust, s.CallerBasis = egressKind, observev1.Trust_TRUST_INDEPENDENT, observev1.CallerBasis_CALLER_BASIS_AUTHENTICATED
+			s.Observations = longestConnections(s.SourceID, long, supervise.MaxListedConnections+1)
+		}
+		sources = append(sources, s)
+	}
+	lookup := call{req: "r1", tool: "get_order", upstream: "shop", tenant: long, proj: long}
+	return supervise.Input{Procedure: p, Run: tree[0], Tree: tree, Exports: []supervise.Export{export(lookup)}, Sources: sources}
+}
+
+// longestConnections is n connections of runID's authenticated caller to
+// the longest host a connection keeps, each at a time of nine fractional
+// digits, of the source named in tenant and project.
+func longestConnections(source, tenantProject string, n int) []*observev1.Observation {
+	label := strings.Repeat("a", 63)
+	host := label + "." + label + "." + label + "." + strings.Repeat("b", 61)
+	var out []*observev1.Observation
+	for i := range n {
+		o := conn{id: fmt.Sprintf("obs-%032x", i), host: host, source: source, at: time.Duration(i)*time.Second + 999999999}.obs()
+		o.TenantId, o.ProjectId, o.Connection.Port = tenantProject, tenantProject, math.MaxUint16
+		out = append(out, o)
+	}
+	return out
 }
 
 // floodOf is a closed child's n denials of the refund on order 42, each with

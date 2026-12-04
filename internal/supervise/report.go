@@ -125,6 +125,7 @@ func (e *evaluation) result(drafts []draft, states map[string]ruleState) *Result
 	}
 	e.reportTree(res.Report)
 	e.reportSources(res.Report)
+	e.reportEgress(res.Report)
 	for _, rq := range e.reqs {
 		if rq.terminal.GetKind() == blocked && !rq.denied() {
 			res.PlaneBlocks[rq.blockCode()]++
@@ -233,6 +234,9 @@ func (e *evaluation) reportDoubts() []string {
 	}
 	if why := inDoubt("source", e.unclosed); why != "" {
 		reports = append(reports, why+": its log holds a write no import report closes")
+	}
+	if why := inDoubt("source", e.unplaced); why != "" {
+		reports = append(reports, why+": a connection whose caller is the run could not be placed in the run's window")
 	}
 	reports = append(reports, e.prunedDoubts()...)
 	if slices.Contains(slices.Collect(maps.Values(e.joinDoubt)), true) {
