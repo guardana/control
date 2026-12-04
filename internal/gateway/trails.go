@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -235,23 +236,28 @@ func (p *Pipeline) closeExpired(ctx context.Context, h *heldRequest, now time.Ti
 func (p *Pipeline) append(ctx context.Context, trail *evidence.Builder, event *controlv1.Event) bool {
 	gen := p.counts.generation()
 	if err := p.sinkAppend(ctx, trail, event); err != nil {
-		p.counts.sinkFailed(false)
+		p.counts.sinkFailed(err, false)
 		return false
 	}
 	p.counts.appended(gen)
 	return true
 }
 
+// errUnsealed marks an append that failed before the sink was asked: the
+// event could not be sealed as a line.
+var errUnsealed = errors.New("gateway: the event could not be sealed as an evidence line")
+
 // sinkAppend is the one way an event reaches the sink: as the line trail, the
 // Builder that made it, seals, which carries the link to the line trail sealed
 // before it. Content capture has no setting and is off (ADR-0004), so the
 // previews an adapter put on the event, and the profiles naming them, are
-// cleared before the line is encoded and are in no line or digest.
+// cleared before the line is encoded and are in no line or digest. A Seal
+// failure is returned marked with errUnsealed.
 func (p *Pipeline) sinkAppend(ctx context.Context, trail *evidence.Builder, event *controlv1.Event) error {
 	uncapture(event)
 	line, err := trail.Seal(event)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errUnsealed, err)
 	}
 	return p.cfg.Sink.Append(ctx, line)
 }

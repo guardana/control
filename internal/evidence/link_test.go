@@ -116,6 +116,8 @@ func TestSealRefusesAnEventItCannotLinkTruly(t *testing.T) {
 		t.Errorf("sealing the same event twice = %v, want ErrSeal", err)
 	}
 
+	expectAnotherTrailRefused(t, newBuilder)
+
 	skipping := newBuilder()
 	mustSeal(t, skipping, skipping.Proposed(nil))
 	skipping.Decided(nil)
@@ -128,6 +130,35 @@ func TestSealRefusesAnEventItCannotLinkTruly(t *testing.T) {
 	}
 	if at := skipping.Position(); at.LastLineDigest != "" {
 		t.Errorf("Position after a skipped line = %+v, want no digest", at)
+	}
+}
+
+// expectAnotherTrailRefused holds Seal to refusing the last event once its
+// tenant, project or request is not the Builder's, stamping nothing and
+// leaving the link where it was: the same event, named back, links to the
+// line before it.
+func expectAnotherTrailRefused(t *testing.T, newBuilder func() *evidence.Builder) {
+	t.Helper()
+	for name, field := range map[string]func(*controlv1.Event) *string{
+		"another tenant":  func(e *controlv1.Event) *string { return &e.TenantId },
+		"another project": func(e *controlv1.Event) *string { return &e.ProjectId },
+		"another request": func(e *controlv1.Event) *string { return &e.RequestId },
+	} {
+		b := newBuilder()
+		first := mustSeal(t, b, b.Proposed(nil))
+		event := b.Decided(nil)
+		own := *field(event)
+		*field(event) = own + "-other"
+		if _, err := b.Seal(event); !errors.Is(err, evidence.ErrSeal) {
+			t.Errorf("%s: Seal = %v, want ErrSeal", name, err)
+		}
+		if event.GetPrevEventDigest() != "" {
+			t.Errorf("%s: the refused event was stamped with %q", name, event.GetPrevEventDigest())
+		}
+		*field(event) = own
+		if got := mustSeal(t, b, event).Event().GetPrevEventDigest(); got != linkTo(first.Bytes()) {
+			t.Errorf("%s: after the refusal the line links to %q, want the first line's", name, got)
+		}
 	}
 }
 
@@ -285,6 +316,33 @@ func TestParseLineKeepsAPeersBytes(t *testing.T) {
 	raw[0] = 'x'
 	if kept.Bytes()[0] != '{' {
 		t.Error("ParseLine kept the caller's buffer rather than a copy")
+	}
+}
+
+// TestCheckCanonicalRefusesAPeersSpelling: the line ParseLine keeps from
+// another encoder is refused as not the codec's spelling, naming nothing it
+// holds, and the line this build writes for the same event is taken.
+func TestCheckCanonicalRefusesAPeersSpelling(t *testing.T) {
+	peer, err := evidence.ParseLine([]byte(peerLine))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := evidence.CheckCanonical(peer); !errors.Is(err, evidence.ErrNotCanonical) || strings.Contains(err.Error(), "req-") {
+		t.Errorf("CheckCanonical of the peer's line = %v, want ErrNotCanonical naming nothing it holds", err)
+	}
+	var own bytes.Buffer
+	if err := evidence.EncodeJSONL(&own, []*controlv1.Event{peer.Event()}); err != nil {
+		t.Fatal(err)
+	}
+	ownLine, err := evidence.ParseLine(bytes.TrimSuffix(own.Bytes(), []byte{'\n'}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := evidence.CheckCanonical(ownLine); err != nil {
+		t.Errorf("CheckCanonical of this build's spelling = %v", err)
+	}
+	if err := evidence.CheckCanonical(evidence.Line{}); !errors.Is(err, evidence.ErrNotCanonical) {
+		t.Errorf("CheckCanonical of the zero Line = %v, want ErrNotCanonical", err)
 	}
 }
 

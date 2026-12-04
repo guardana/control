@@ -11,6 +11,7 @@ import (
 
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/evidence"
+	"github.com/guardana/control/internal/evidence/evidencetest"
 )
 
 // TestTheWorstRecordFitsInOneRequest: a record at the line bound whose
@@ -34,7 +35,7 @@ func TestTheWorstRecordFitsInOneRequest(t *testing.T) {
 	if line.Len()-1 != evidence.MaxLineBytes {
 		t.Fatalf("the line is %d bytes, want exactly %d", line.Len()-1, evidence.MaxLineBytes)
 	}
-	body, err := encode(linesOf(t, []*controlv1.Event{ev}))
+	body, err := encode(evidencetest.LinesOf(t, []*controlv1.Event{ev}))
 	if err != nil {
 		t.Fatal(err)
 	}

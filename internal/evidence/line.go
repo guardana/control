@@ -25,6 +25,10 @@ var (
 	// ErrSeal reports an event a Builder will not seal: not the last one it
 	// made, sealed already, or one whose predecessor has no line it sealed.
 	ErrSeal = errors.New("evidence: the event cannot be sealed")
+
+	// ErrNotCanonical reports a line that reads as an event and is not the
+	// bytes EncodeJSONL writes for that event.
+	ErrNotCanonical = errors.New("evidence: the line is not the codec's spelling of its event")
 )
 
 // LineDigest is the link to line, an evidence line without its line end:
@@ -77,7 +81,9 @@ func (l Line) Digest() string { return LineDigest(l.raw) }
 // that no hop could keep byte for byte and still hand every reader one line:
 // a line end or a carriage return in it, a rune EncodeJSONL escapes left raw,
 // or a JSON null, which the codec reads as an absent member and an export
-// reads as malformed. The bytes are copied.
+// reads as malformed. It keeps a spelling another encoder chose, as a spool
+// an earlier build wrote holds; CheckCanonical says whether the line is the
+// codec's own. The bytes are copied.
 func ParseLine(raw []byte) (Line, error) {
 	if len(raw) > MaxLineBytes {
 		return Line{}, fmt.Errorf("%w: %d bytes, limit %d", ErrLineTooLong, len(raw), MaxLineBytes)
@@ -98,6 +104,24 @@ func ParseLine(raw []byte) (Line, error) {
 		return Line{}, fmt.Errorf("%w: a null", ErrMalformedLine)
 	}
 	return Line{event: event, raw: bytes.Clone(raw)}, nil
+}
+
+// CheckCanonical refuses, with ErrNotCanonical, a line whose bytes are not
+// the ones EncodeJSONL writes for the event it holds. Only such a line reads
+// the same to a reader that keys on member names or trims a line before it
+// digests it. The refusal names nothing the line holds.
+func CheckCanonical(l Line) error {
+	if l.event == nil {
+		return fmt.Errorf("%w: %w", ErrNotCanonical, ErrNoEvent)
+	}
+	var buf bytes.Buffer
+	if err := EncodeJSONL(&buf, []*controlv1.Event{l.event}); err != nil {
+		return fmt.Errorf("%w: the codec cannot write its event", ErrNotCanonical)
+	}
+	if !bytes.Equal(bytes.TrimSuffix(buf.Bytes(), []byte{'\n'}), l.raw) {
+		return ErrNotCanonical
+	}
+	return nil
 }
 
 // holdsNull reports whether a line the codec read holds a JSON null.

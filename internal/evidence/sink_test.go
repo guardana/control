@@ -1,7 +1,6 @@
 package evidence_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"strconv"
@@ -10,23 +9,10 @@ import (
 
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/evidence"
+	"github.com/guardana/control/internal/evidence/evidencetest"
 )
 
 var _ evidence.Sink = (*evidence.MemorySink)(nil)
-
-// lineOf is ev as an unlinked line, the bytes EncodeJSONL writes for it.
-func lineOf(t *testing.T, ev *controlv1.Event) evidence.Line {
-	t.Helper()
-	var b bytes.Buffer
-	if err := evidence.EncodeJSONL(&b, []*controlv1.Event{ev}); err != nil {
-		t.Fatal(err)
-	}
-	line, err := evidence.ParseLine(bytes.TrimSuffix(b.Bytes(), []byte{'\n'}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return line
-}
 
 func TestMemorySinkRefusesAnEmptyLineAndDoneContext(t *testing.T) {
 	var sink evidence.MemorySink
@@ -35,7 +21,7 @@ func TestMemorySinkRefusesAnEmptyLineAndDoneContext(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := sink.Append(ctx, lineOf(t, &controlv1.Event{EventId: "e-1"})); !errors.Is(err, context.Canceled) {
+	if err := sink.Append(ctx, evidencetest.LineOf(t, &controlv1.Event{EventId: "e-1"})); !errors.Is(err, context.Canceled) {
 		t.Errorf("Append with a cancelled context = %v, want context.Canceled", err)
 	}
 	if got := sink.Events(); len(got) != 0 {
@@ -45,11 +31,11 @@ func TestMemorySinkRefusesAnEmptyLineAndDoneContext(t *testing.T) {
 
 func TestMemorySinkStoresCopiesInOrder(t *testing.T) {
 	var sink evidence.MemorySink
-	first := lineOf(t, &controlv1.Event{EventId: "e-1"})
+	first := evidencetest.LineOf(t, &controlv1.Event{EventId: "e-1"})
 	if err := sink.Append(context.Background(), first); err != nil {
 		t.Fatalf("Append: %v", err)
 	}
-	if err := sink.Append(context.Background(), lineOf(t, &controlv1.Event{EventId: "e-2"})); err != nil {
+	if err := sink.Append(context.Background(), evidencetest.LineOf(t, &controlv1.Event{EventId: "e-2"})); err != nil {
 		t.Fatalf("Append: %v", err)
 	}
 	first.Event().EventId = "rewritten"
@@ -76,7 +62,7 @@ func TestMemorySinkIsSafeForConcurrentUse(t *testing.T) {
 	var wg sync.WaitGroup
 	const writers, each = 8, 50
 	for w := range writers {
-		line := lineOf(t, &controlv1.Event{EventId: "w", PrevEventId: strconv.Itoa(w)})
+		line := evidencetest.LineOf(t, &controlv1.Event{EventId: "w", PrevEventId: strconv.Itoa(w)})
 		wg.Add(1)
 		go func() {
 			defer wg.Done()

@@ -162,10 +162,10 @@ func (r *requestReader) logRecord(raw json.RawMessage) error {
 }
 
 // evidenceLines reads each body as the one line it has to be, of a version
-// this build reads and holding nothing captured. The trail file keeps the
-// bytes received, so a line that fits the bound as sent fits it there. An
-// event of another major is refused with the request, so its sender
-// quarantines it where an operator sees it.
+// this build reads, holding nothing captured and spelled as the plane spells
+// its event. The trail file keeps the bytes received, so a line that fits the
+// bound as sent fits it there. An event of another major is refused with the
+// request, so its sender quarantines it where an operator sees it.
 func (r *requestReader) evidenceLines() ([]evidence.Line, error) {
 	lines := make([]evidence.Line, 0, len(r.bodies))
 	for i, body := range r.bodies {
@@ -178,6 +178,9 @@ func (r *requestReader) evidenceLines() ([]evidence.Line, error) {
 		}
 		if captured(line.Event()) {
 			return nil, fmt.Errorf("%w: log record %d holds a preview or a redaction profile", ErrRequest, i+1)
+		}
+		if err := evidence.CheckCanonical(line); err != nil {
+			return nil, fmt.Errorf("%w: log record %d: %w", ErrRequest, i+1, err)
 		}
 		lines = append(lines, line)
 	}

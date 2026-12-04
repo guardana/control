@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"testing"
 	"time"
 
@@ -40,26 +41,39 @@ func stored(t *testing.T, h *harness) []storedLine {
 	return out
 }
 
-// expectLinked holds every stored line to the link: its event carries the
-// digest of the line stored before it on the same tenant, project and
-// request, and nothing on that request's first. It returns the lines of each
-// request.
-func expectLinked(t *testing.T, lines []storedLine) map[string]int {
+// expectLinked holds the stored lines to the link rule. The lines of one
+// tenant, project and request form chains, each opened by an ACTION_PROPOSED
+// that names no line by id or by digest; every other line names the line
+// stored before it on its chain by both, but a line whose index is in
+// unlinked, the first a plane writes after a hold journal entry from before
+// the link, which names it by id alone. It returns the lines of each request.
+func expectLinked(t *testing.T, lines []storedLine, unlinked ...int) map[string]int {
 	t.Helper()
-	last := map[[3]string][]byte{}
+	last := map[[3]string]storedLine{}
 	counts := map[string]int{}
 	for i, l := range lines {
 		ev := l.event
 		key := [3]string{ev.GetTenantId(), ev.GetProjectId(), ev.GetRequestId()}
-		want := ""
-		if prev, ok := last[key]; ok {
-			want = linkTo(prev)
-		}
-		if got := ev.GetPrevEventDigest(); got != want {
-			t.Errorf("line %d, %s %s of %s, links to %q, want %q", i, ev.GetEventId(), ev.GetKind(), ev.GetRequestId(), got, want)
-		}
-		last[key] = l.raw
 		counts[ev.GetRequestId()]++
+		prev, onChain := last[key]
+		last[key] = l
+		wantID, wantLink := "", ""
+		switch {
+		case ev.GetKind() == kindProposed:
+		case !onChain:
+			t.Errorf("line %d, %s %s of %s, stands on no chain", i, ev.GetEventId(), ev.GetKind(), ev.GetRequestId())
+			continue
+		case slices.Contains(unlinked, i):
+			wantID = prev.event.GetEventId()
+		default:
+			wantID, wantLink = prev.event.GetEventId(), linkTo(prev.raw)
+		}
+		if got := ev.GetPrevEventId(); got != wantID {
+			t.Errorf("line %d, %s %s of %s, names %q, want %q", i, ev.GetEventId(), ev.GetKind(), ev.GetRequestId(), got, wantID)
+		}
+		if got := ev.GetPrevEventDigest(); got != wantLink {
+			t.Errorf("line %d, %s %s of %s, links to %q, want %q", i, ev.GetEventId(), ev.GetKind(), ev.GetRequestId(), got, wantLink)
+		}
 	}
 	return counts
 }
@@ -158,4 +172,5 @@ func TestAnEntryBeforeTheLinkGoesOnWithAnEmptyLink(t *testing.T) {
 	if got := closing[1].event.GetPrevEventDigest(); got != linkTo(closing[0].raw) {
 		t.Errorf("the line after it links to %q, want %q", got, linkTo(closing[0].raw))
 	}
+	expectLinked(t, lines, before)
 }

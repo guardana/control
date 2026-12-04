@@ -246,9 +246,13 @@ func TestApprovalCountersReadEachKeyFromItsOwnField(t *testing.T) {
 // TestPipelineCountersReadEachKeyFromItsOwnField: the counters only the
 // pipeline keeps each read their own field.
 func TestPipelineCountersReadEachKeyFromItsOwnField(t *testing.T) {
-	out := pipelineOnly(gateway.Stats{MultiUseRefused: 3, StaleHandedOut: 5, Abandoned: 7, ReadsUnrecorded: 11})
+	out := pipelineOnly(gateway.Stats{
+		MultiUseRefused: 3, StaleHandedOut: 5, Abandoned: 7, ReadsUnrecorded: 11, SealFailures: 13,
+		SinkFailuresBeforeEffect: 17, SinkFailuresAfterEffect: 19, SinkFailuresAbandoned: 23,
+	})
 	for key, want := range map[string]uint64{
-		"multi_use_refused": 3, "stale_handed_out": 5, "abandoned": 7, "reads_unrecorded": 11,
+		"multi_use_refused": 3, "stale_handed_out": 5, "abandoned": 7, "reads_unrecorded": 11, "seal_failures": 13,
+		"sink_failures_before_effect": 17, "sink_failures_after_effect": 19, "sink_failures_abandoned": 23,
 	} {
 		if got, ok := out[key].(uint64); !ok || got != want {
 			t.Errorf("%s is %v, want %d", key, out[key], want)

@@ -32,7 +32,8 @@ var unusableReadings = []struct {
 
 // expectUnencoded holds a call whose closing record could not be encoded to
 // the block of an unrecorded trail: EVIDENCE_UNAVAILABLE, nothing handed out,
-// want on the trail of request and no more, and one sink failure counted.
+// want on the trail of request and no more, and one seal failure counted and
+// no sink failure.
 func expectUnencoded(t *testing.T, h *harness, request string, d gateway.Disposition, want []controlv1.EventKind) {
 	t.Helper()
 	expectBlock(t, d, verdictIndeterminate, codeEvidenceUnavailable, gateway.PDPType)
@@ -40,8 +41,8 @@ func expectUnencoded(t *testing.T, h *harness, request string, d gateway.Disposi
 		t.Errorf("a call whose record has no line was handed execution %q", d.ExecutionID)
 	}
 	expectKinds(t, kindsOf(h.trailOf(request)), want)
-	if s := h.p.Stats(); s.SinkFailuresBeforeEffect+s.SinkFailuresAfterEffect != 1 {
-		t.Errorf("Stats = %+v; want the one record that has no line counted as a sink failure", s)
+	if s := h.p.Stats(); s.SealFailures != 1 || s.SinkFailuresBeforeEffect+s.SinkFailuresAfterEffect != 0 {
+		t.Errorf("Stats = %+v; want the one record that has no line counted as a seal failure and not as a sink failure", s)
 	}
 }
 

@@ -247,7 +247,7 @@ func (c *call) record(trail *evidence.Builder, event *controlv1.Event) bool {
 	}
 	gen := c.p.counts.generation()
 	if err := c.p.sinkAppend(c.ctx, trail, event); err != nil {
-		c.p.counts.sinkFailed(false)
+		c.p.counts.sinkFailed(err, false)
 		if c.material || c.held || !c.p.cfg.AllowReadsUnrecorded {
 			return false
 		}

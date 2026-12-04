@@ -151,17 +151,15 @@ func exportedEvents(t *testing.T, export []byte) [][]byte {
 	return out
 }
 
-// TestALineIsTheSameBytesAtEveryHop: the line a plane sealed, and a line
-// another encoder spelled, are the same bytes in the spool, out of its
-// reader, in the exporter's request, in the collector's receive, in its trail
-// segments and in the evidence export.
+// TestALineIsTheSameBytesAtEveryHop: the lines a plane sealed are the same
+// bytes in the spool, out of its reader, in the exporter's request, in the
+// collector's receive, in its trail segments and in the evidence export. A
+// line another encoder spelled never passes the collector; appended to the
+// trail log it is kept, and exported, as its bytes too.
 func TestALineIsTheSameBytesAtEveryHop(t *testing.T) {
-	var want [][]byte
-	lines := append(planeLines(t), peerLines(t)...)
-	for _, l := range lines {
-		want = append(want, bytes.Clone(l.Bytes()))
-	}
-	s := spoolHolding(t, lines, want)
+	plane, peer := planeLines(t), peerLines(t)
+	want := bytesOf(plane)
+	s, _ := spoolHolding(t, plane, want)
 	logDir := filepath.Join(t.TempDir(), "trail")
 	log, err := trailfile.OpenLog(trailfile.LogConfig{Dir: logDir, Tenant: "tenant-1", Project: "proj-1", SegmentBytes: 1 << 20, MaxBytes: 1 << 22})
 	if err != nil {
@@ -179,6 +177,10 @@ func TestALineIsTheSameBytesAtEveryHop(t *testing.T) {
 	tee.mu.Lock()
 	expectSame(t, "the collector received", tee.got, want)
 	tee.mu.Unlock()
+	if err := log.Append(context.Background(), peer); err != nil {
+		t.Fatalf("the trail log refused a peer's lines: %v", err)
+	}
+	want = append(want, bytesOf(peer)...)
 	segments, err := trailfile.LogBytes(logDir, 1<<22)
 	if err != nil {
 		t.Fatal(err)
@@ -191,9 +193,18 @@ func TestALineIsTheSameBytesAtEveryHop(t *testing.T) {
 	expectSame(t, "the export carries", exportedEvents(t, export.Bytes()), want)
 }
 
+// bytesOf is the bytes of each line, copied.
+func bytesOf(lines []evidence.Line) [][]byte {
+	out := make([][]byte, 0, len(lines))
+	for _, l := range lines {
+		out = append(out, bytes.Clone(l.Bytes()))
+	}
+	return out
+}
+
 // spoolHolding appends lines to a new spool and checks that its segments, and
-// a reader of it, hold want.
-func spoolHolding(t *testing.T, lines []evidence.Line, want [][]byte) *spool.Spool {
+// a reader of it, hold want. It returns the spool and its directory.
+func spoolHolding(t *testing.T, lines []evidence.Line, want [][]byte) (*spool.Spool, string) {
 	t.Helper()
 	s, dir := openSpoolIn(t, 1<<20)
 	for _, l := range lines {
@@ -216,7 +227,7 @@ func spoolHolding(t *testing.T, lines []evidence.Line, want [][]byte) *spool.Spo
 		read = append(read, line.Bytes())
 	}
 	expectSame(t, "the reader hands out", read, want)
-	return s
+	return s, dir
 }
 
 // expectSame holds the lines a hop kept to want, byte for byte and in order.
@@ -261,26 +272,43 @@ func (c *bodyTap) lines(t *testing.T) [][]byte {
 	return out
 }
 
-// TestAQuarantinedLineIsKeptAsItsBytes: a line the collector refuses for
-// good goes to the plane's quarantine as the bytes the plane stored.
+// TestAQuarantinedLineIsKeptAsItsBytes: a line another encoder spelled is
+// carried to the collector as its bytes, refused there for good and kept in
+// the plane's quarantine as the bytes the plane stored; the collector keeps
+// none of it.
 func TestAQuarantinedLineIsKeptAsItsBytes(t *testing.T) {
-	s, dir := openSpoolIn(t, 1<<20)
-	peer := peerLines(t)[0]
-	if err := s.Append(context.Background(), peer); err != nil {
-		t.Fatal(err)
-	}
-	refusing := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusBadRequest)
-	}))
-	t.Cleanup(refusing.Close)
-	e := exporterTo(t, s, refusing, fast(otel.Options{InFlight: 1}))
+	peer := peerLines(t)[:1]
+	want := bytesOf(peer)
+	s, dir := spoolHolding(t, peer, want)
+	tee := &teeSink{next: keepNothing{}}
+	c := &bodyTap{next: newReceiver(t, tee)}
+	srv := httptest.NewTLSServer(c)
+	t.Cleanup(srv.Close)
+	e := exporterTo(t, s, srv, fast(otel.Options{InFlight: 1}))
 	runUntil(t, e, func() bool { return e.Stats().Quarantined == 1 })
+	carried := c.lines(t)
+	if len(carried) == 0 {
+		t.Fatal("no request reached the collector")
+	}
+	for _, line := range carried {
+		expectSame(t, "a request carried", [][]byte{line}, want)
+	}
+	tee.mu.Lock()
+	if len(tee.got) != 0 {
+		t.Errorf("the collector kept a peer's spelling:\n%s", joined(tee.got))
+	}
+	tee.mu.Unlock()
 	raw, err := os.ReadFile(filepath.Join(dir, "quarantine.log")) //nolint:gosec // G304: the spool's quarantine under the test's temp dir
 	if err != nil {
 		t.Fatal(err)
 	}
 	const header = 8
-	if len(raw) < header || !bytes.Equal(raw[header:], joined([][]byte{peer.Bytes()})) {
-		t.Errorf("the quarantine holds\n%q\nwant one framed record of\n%s", raw, peer.Bytes())
+	if len(raw) < header || !bytes.Equal(raw[header:], joined(want)) {
+		t.Errorf("the quarantine holds\n%q\nwant one framed record of\n%s", raw, want[0])
 	}
 }
+
+// keepNothing is a sink that takes every line and keeps none.
+type keepNothing struct{}
+
+func (keepNothing) Append(context.Context, []evidence.Line) error { return nil }

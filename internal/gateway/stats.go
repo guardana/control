@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"errors"
 	"maps"
 	"sync"
 )
@@ -42,6 +43,12 @@ type Stats struct {
 	// that could not be written. None halts the plane: nothing says the
 	// effect happened, and each leaves its trail at ACTION_STARTED.
 	SinkFailuresAbandoned uint64
+	// SealFailures counts events the plane could not seal as evidence lines:
+	// one its trail refused to link, which is a fault of the plane, or one
+	// the codec cannot write, such as one timed after 9999. Each takes the
+	// path a refused append takes, a halt included, and is counted here and
+	// in none of the sink failures.
+	SealFailures uint64
 	// Abandoned counts executions closed as abandoned, their record written
 	// or not.
 	Abandoned uint64
@@ -197,18 +204,24 @@ func (c *counters) appended(gen uint64) {
 	}
 }
 
-// sinkFailed records an append that failed, after an effect when
-// afterEffect, which halts the plane.
-func (c *counters) sinkFailed(afterEffect bool) {
+// sinkFailed records an append that failed with err, after an effect when
+// afterEffect, which halts the plane. An event that was never sealed is
+// counted apart from what the sink refused.
+func (c *counters) sinkFailed(err error, afterEffect bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.failures++
-	if afterEffect {
+	switch {
+	case errors.Is(err, errUnsealed):
+		c.stats.SealFailures++
+	case afterEffect:
 		c.stats.SinkFailuresAfterEffect++
-		c.sinkHalt = true
-		return
+	default:
+		c.stats.SinkFailuresBeforeEffect++
 	}
-	c.stats.SinkFailuresBeforeEffect++
+	if afterEffect {
+		c.sinkHalt = true
+	}
 }
 
 // mismatched counts a mismatch and halts run, or the plane when run is empty
@@ -227,12 +240,16 @@ func (c *counters) mismatched(run string, bound int) {
 	c.runHalts[run] = struct{}{}
 }
 
-// sinkFailedAbandoning records a refused closing of an abandoned execution,
-// which halts nothing.
-func (c *counters) sinkFailedAbandoning() {
+// sinkFailedAbandoning records a closing of an abandoned execution that
+// failed with err, which halts nothing.
+func (c *counters) sinkFailedAbandoning(err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.failures++
+	if errors.Is(err, errUnsealed) {
+		c.stats.SealFailures++
+		return
+	}
 	c.stats.SinkFailuresAbandoned++
 }
 

@@ -17,6 +17,7 @@ import (
 
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/evidence"
+	"github.com/guardana/control/internal/evidence/evidencetest"
 	"github.com/guardana/control/internal/spool"
 )
 
@@ -37,7 +38,7 @@ func spoolOf(t *testing.T, n int) (*spool.Spool, *spool.Reader, []spool.Cursor) 
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	for i := 1; i <= n; i++ {
-		if err := s.Append(context.Background(), lineOf(t, sample(i))); err != nil {
+		if err := s.Append(context.Background(), evidencetest.LineOf(t, sample(i))); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -96,7 +97,7 @@ func TestARecordTheEncoderRefusesIsQuarantinedAtOnce(t *testing.T) {
 		}
 		return encode(lines)
 	}
-	if err := e.deliver(context.Background(), linesOf(t, []*controlv1.Event{sample(1), sample(2), sample(3)})); err != nil {
+	if err := e.deliver(context.Background(), evidencetest.LinesOf(t, []*controlv1.Event{sample(1), sample(2), sample(3)})); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()
@@ -120,7 +121,7 @@ func TestAQuarantineThatFailsIsNotDelivered(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.deliver(context.Background(), linesOf(t, []*controlv1.Event{sample(1)})); !errors.Is(err, spool.ErrClosed) {
+	if err := e.deliver(context.Background(), evidencetest.LinesOf(t, []*controlv1.Event{sample(1)})); !errors.Is(err, spool.ErrClosed) {
 		t.Errorf("deliver with a quarantine that fails = %v, want the quarantine's error", err)
 	}
 }
@@ -141,7 +142,7 @@ func TestAcknowledgementStopsAtTheFirstBatchNotDelivered(t *testing.T) {
 			queue := make(chan *pending, 3)
 			slots := make(chan struct{}, 3)
 			for i, err := range []error{nil, tc.cause, nil} {
-				p := &pending{batch: &batch{lines: []evidence.Line{lineOf(t, sample(i+1))}, cursor: cursors[i]}, done: make(chan error, 1)}
+				p := &pending{batch: &batch{lines: []evidence.Line{evidencetest.LineOf(t, sample(i+1))}, cursor: cursors[i]}, done: make(chan error, 1)}
 				p.done <- err
 				queue <- p
 				slots <- struct{}{}
@@ -181,7 +182,7 @@ func TestAReplayAfterAQuarantineWritesNoSecondCopy(t *testing.T) {
 	s, r, _ := spoolOf(t, 1)
 	e := exporterOver(t, r, srv)
 	for range 2 {
-		if err := e.deliver(context.Background(), linesOf(t, []*controlv1.Event{sample(1)})); err != nil {
+		if err := e.deliver(context.Background(), evidencetest.LinesOf(t, []*controlv1.Event{sample(1)})); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -219,7 +220,7 @@ func TestStatsWaitsForAReleaseUnderWay(t *testing.T) {
 	if n := <-got; n != 0 {
 		t.Fatalf("Stats = %d before any release, want 0", n)
 	}
-	if err := e.release(&batch{lines: linesOf(t, []*controlv1.Event{sample(1), sample(2)}), cursor: cursors[1]}); err != nil {
+	if err := e.release(&batch{lines: evidencetest.LinesOf(t, []*controlv1.Event{sample(1), sample(2)}), cursor: cursors[1]}); err != nil {
 		t.Fatal(err)
 	}
 	if n := e.Stats().Acknowledged; n != 2 {

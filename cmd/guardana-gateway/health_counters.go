@@ -31,6 +31,7 @@ func pipelineOnly(s gateway.Stats) map[string]any {
 		"sink_failures_before_effect": s.SinkFailuresBeforeEffect,
 		"sink_failures_after_effect":  s.SinkFailuresAfterEffect,
 		"sink_failures_abandoned":     s.SinkFailuresAbandoned,
+		"seal_failures":               s.SealFailures,
 		"reads_unrecorded":            s.ReadsUnrecorded, "mismatches": s.Mismatches,
 		"multi_use_refused": s.MultiUseRefused, "stale_handed_out": s.StaleHandedOut, "open": s.Open, "held": s.Held,
 		"abandoned": s.Abandoned, "runs_halted": s.RunsHalted,

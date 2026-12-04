@@ -20,6 +20,7 @@ import (
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/approvals"
 	"github.com/guardana/control/internal/evidence"
+	"github.com/guardana/control/internal/evidence/evidencetest"
 	"github.com/guardana/control/internal/holdjournal"
 	"github.com/guardana/control/internal/runs"
 	"github.com/guardana/control/internal/trailfile"
@@ -52,7 +53,7 @@ func damagedTree(t *testing.T) (tree, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = sp.Append(context.Background(), lineOf(t, &controlv1.Event{
+	err = sp.Append(context.Background(), evidencetest.LineOf(t, &controlv1.Event{
 		EventId: "evt-1", Kind: controlv1.EventKind_EVENT_KIND_ACTION_PROPOSED, RequestId: "req-1",
 		RunId: "run-1", ProjectId: "orders", TenantId: "acme", SchemaVersion: evidence.SchemaVersion,
 	}))
@@ -115,7 +116,7 @@ func segmentedTrail(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	for _, ev := range events {
-		if err := l.Append(context.Background(), linesOf(t, []*controlv1.Event{ev})); err != nil {
+		if err := l.Append(context.Background(), evidencetest.LinesOf(t, []*controlv1.Event{ev})); err != nil {
 			t.Fatal(err)
 		}
 	}

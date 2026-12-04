@@ -1,4 +1,6 @@
-package main
+// Package evidencetest builds evidence lines for the tests of the packages
+// that store, send or read them. No code outside a test imports it.
+package evidencetest
 
 import (
 	"bytes"
@@ -7,17 +9,16 @@ import (
 	"github.com/guardana/control/internal/evidence"
 )
 
-// lineFailer is the part of a test, a benchmark or a property run the line
-// helpers stop.
-type lineFailer interface {
+// Failer is the part of a test, a benchmark or a property run LineOf stops.
+type Failer interface {
 	Helper()
 	Fatalf(format string, args ...any)
 }
 
-// lineOf is ev as the line a plane hands its sink, with no link: the bytes
+// LineOf is ev as the line a plane hands its sink, with no link: the bytes
 // EncodeJSONL writes, without the line end. A nil ev is the zero Line, which
 // holds no event.
-func lineOf(t lineFailer, ev *controlv1.Event) evidence.Line {
+func LineOf(t Failer, ev *controlv1.Event) evidence.Line {
 	t.Helper()
 	if ev == nil {
 		return evidence.Line{}
@@ -33,12 +34,12 @@ func lineOf(t lineFailer, ev *controlv1.Event) evidence.Line {
 	return line
 }
 
-// linesOf is lineOf over events.
-func linesOf(t lineFailer, events []*controlv1.Event) []evidence.Line {
+// LinesOf is LineOf over events.
+func LinesOf(t Failer, events []*controlv1.Event) []evidence.Line {
 	t.Helper()
 	out := make([]evidence.Line, 0, len(events))
 	for _, ev := range events {
-		out = append(out, lineOf(t, ev))
+		out = append(out, LineOf(t, ev))
 	}
 	return out
 }

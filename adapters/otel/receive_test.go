@@ -188,7 +188,7 @@ func TestABodyIsOneEvidenceLine(t *testing.T) {
 		"not an event":               {`{"nope":1}`, evidence.ErrMalformedLine},
 		"not JSON":                   {`hello`, evidence.ErrMalformedLine},
 		"empty":                      {``, evidence.ErrMalformedLine},
-		"a line over the bound":      {padded(bodyLine, evidence.MaxLineBytes+1), evidence.ErrLineTooLong},
+		"a line over the bound":      {stretched(bodyLine, evidence.MaxLineBytes+1), evidence.ErrLineTooLong},
 		// Raw, a line separator is three bytes; the codec writes it as six.
 		// The line fits as sent and is refused as one a reader could split.
 		"a line of raw separators at the bound": {longAsWritten(), evidence.ErrMalformedLine},
@@ -199,15 +199,15 @@ func TestABodyIsOneEvidenceLine(t *testing.T) {
 			t.Errorf("%s: ReadRequest = %v, %v; want ErrRequest and %v", name, events, err, c.want)
 		}
 	}
-	if _, err := otel.ReadRequest([]byte(requestWithBody(strconv.Quote(padded(bodyLine, evidence.MaxLineBytes))))); err != nil {
+	if _, err := otel.ReadRequest([]byte(requestWithBody(strconv.Quote(stretched(bodyLine, evidence.MaxLineBytes))))); err != nil {
 		t.Errorf("a line at the bound was refused: %v", err)
 	}
 }
 
-// padded is line with spaces before its closing brace up to n bytes. JSON
-// counts them as white space, so the event is the same.
-func padded(line string, n int) string {
-	return line[:len(line)-1] + strings.Repeat(" ", n-len(line)) + "}"
+// stretched is line with its event id lengthened to make it n bytes, still
+// spelled as the codec spells it.
+func stretched(line string, n int) string {
+	return strings.Replace(line, `"evt-1"`, `"evt-1`+strings.Repeat("x", n-len(line))+`"`, 1)
 }
 
 // esc is the JSON escape of one UTF-16 code unit, built at run time so the

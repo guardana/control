@@ -72,7 +72,7 @@ func (p *Pipeline) close(ctx context.Context, d Disposition, sent []byte, result
 	}
 	gen := p.counts.generation()
 	if err := p.sinkAppend(ctx, ex.trail, ex.closing(result, executed, matched)); err != nil {
-		p.counts.sinkFailed(true)
+		p.counts.sinkFailed(err, true)
 		if mismatch != nil {
 			return fmt.Errorf("%w: %w: %w", mismatch, ErrNotRecorded, err)
 		}
@@ -201,7 +201,7 @@ func (p *Pipeline) abort(ctx context.Context, d Disposition, code string) error 
 	aborted.EndedAt = timestampOf(p.cfg.Clock())
 	gen := p.counts.generation()
 	if err := p.sinkAppend(ctx, ex.trail, ex.trail.Failed(aborted)); err != nil {
-		p.counts.sinkFailed(false)
+		p.counts.sinkFailed(err, false)
 		return fmt.Errorf("%w: %w", ErrNotRecorded, err)
 	}
 	p.counts.appended(gen)
@@ -248,7 +248,7 @@ func (p *Pipeline) Abandon(ctx context.Context, d Disposition) error {
 	abandoned.EndedAt = timestampOf(p.cfg.Clock())
 	gen := p.counts.generation()
 	if err := p.sinkAppend(ctx, ex.trail, ex.trail.Failed(abandoned)); err != nil {
-		p.counts.sinkFailedAbandoning()
+		p.counts.sinkFailedAbandoning(err)
 		return fmt.Errorf("%w: %w", ErrNotRecorded, err)
 	}
 	p.counts.appended(gen)
