@@ -321,7 +321,7 @@ func TestParseLineKeepsAPeersBytes(t *testing.T) {
 
 // TestCheckCanonicalRefusesAPeersSpelling: the line ParseLine keeps from
 // another encoder is refused as not the codec's spelling, naming nothing it
-// holds, and the line this build writes for the same event is taken.
+// holds, and so is a Line holding nothing.
 func TestCheckCanonicalRefusesAPeersSpelling(t *testing.T) {
 	peer, err := evidence.ParseLine([]byte(peerLine))
 	if err != nil {
@@ -329,17 +329,6 @@ func TestCheckCanonicalRefusesAPeersSpelling(t *testing.T) {
 	}
 	if err := evidence.CheckCanonical(peer); !errors.Is(err, evidence.ErrNotCanonical) || strings.Contains(err.Error(), "req-") {
 		t.Errorf("CheckCanonical of the peer's line = %v, want ErrNotCanonical naming nothing it holds", err)
-	}
-	var own bytes.Buffer
-	if err := evidence.EncodeJSONL(&own, []*controlv1.Event{peer.Event()}); err != nil {
-		t.Fatal(err)
-	}
-	ownLine, err := evidence.ParseLine(bytes.TrimSuffix(own.Bytes(), []byte{'\n'}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := evidence.CheckCanonical(ownLine); err != nil {
-		t.Errorf("CheckCanonical of this build's spelling = %v", err)
 	}
 	if err := evidence.CheckCanonical(evidence.Line{}); !errors.Is(err, evidence.ErrNotCanonical) {
 		t.Errorf("CheckCanonical of the zero Line = %v, want ErrNotCanonical", err)

@@ -27,6 +27,8 @@ import (
 // the result either way. The journal entry of a hold the execution resumed is
 // forgotten only once the closing record lands: a trail a refused append left
 // open keeps its entry, for a later plane to report as an interrupted close.
+// The request id is open until the closing record is appended or refused, so
+// a call admitted under it meanwhile is refused as one whose trail is open.
 func (p *Pipeline) Close(ctx context.Context, d Disposition, sent []byte, result *controlv1.ActionResult) error {
 	return p.close(ctx, d, sent, result, false)
 }
@@ -57,6 +59,7 @@ func (p *Pipeline) close(ctx context.Context, d Disposition, sent []byte, result
 	if ex == nil {
 		return ErrNotMinted
 	}
+	defer p.release(ex.requestID)
 	executed, err := canon.DigestV1(ex.envelope, sent)
 	matched := err == nil && executed == ex.digest
 	var mismatch error
@@ -192,6 +195,7 @@ func (p *Pipeline) abort(ctx context.Context, d Disposition, code string) error 
 	if ex == nil {
 		return ErrNotMinted
 	}
+	defer p.release(ex.requestID)
 	if ex.unrecorded {
 		return nil
 	}
@@ -238,6 +242,7 @@ func (p *Pipeline) Abandon(ctx context.Context, d Disposition) error {
 	if ex == nil {
 		return ErrNotMinted
 	}
+	defer p.release(ex.requestID)
 	p.counts.add(func(s *Stats) *uint64 { return &s.Abandoned })
 	if ex.unrecorded {
 		return nil

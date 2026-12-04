@@ -142,8 +142,7 @@ func (c *call) run() Disposition {
 		return c.blockUnrecorded()
 	}
 	if c.action == core.Block {
-		d, _ := c.block()
-		return d
+		return c.block(false)
 	}
 	return c.start(c.trail)
 }
@@ -276,16 +275,21 @@ func (c *call) blockUnrecorded() Disposition {
 }
 
 // block writes ACTION_BLOCKED with the decision the block carries, the
-// kernel's or the plane's own, answers it, and reports whether the record is
-// on the trail. A refused record the call may not go on without leaves the
-// trail open, so the answer is blockUnrecorded's.
-func (c *call) block() (Disposition, bool) {
+// kernel's or the plane's own, and answers it. A refused record the call may
+// not go on without leaves the trail open, so the answer is
+// blockUnrecorded's. With forget, the trail's journal entry is forgotten
+// once ACTION_BLOCKED is on it, while its request id is still this call's,
+// so the entry of a later chain under the id is never the one forgotten.
+func (c *call) block(forget bool) Disposition {
 	if !c.record(c.trail, c.trail.Blocked(c.decision)) {
-		return c.blockUnrecorded(), false
+		return c.blockUnrecorded()
 	}
 	c.p.counts.blocked(firstCode(c.decision))
+	if forget && !c.unrecorded {
+		c.p.journalForget(c.ctx, c.requestID)
+	}
 	c.close()
-	return Disposition{Action: core.Block, Decision: c.decision}, !c.unrecorded
+	return Disposition{Action: core.Block, Decision: c.decision}
 }
 
 // agentGone reports whether the agent gave up on this call, which then spends
@@ -307,30 +311,29 @@ func (c *call) close() {
 // a resumed hold's entry is forgotten there, as Close would. One that lapsed
 // while ACTION_STARTED was appended is aborted instead of handed out.
 func (c *call) start(trail *evidence.Builder) Disposition {
-	requestID := c.requestID
 	if c.refusedBeforeStart() {
-		return c.blockStart(trail, requestID)
+		return c.blockStart(trail)
 	}
 	handle, executionID := c.decision.GetDecisionId(), c.p.cfg.NewID()
 	ex := &execution{
-		trail: trail, requestID: requestID, executionID: executionID,
+		trail: trail, requestID: c.requestID, executionID: executionID,
 		envelope: c.env, digest: c.actionDigest, runID: c.flow.openedID(), unrecorded: c.unrecorded,
 	}
 	if executionID == "" || !c.p.keep(handle, ex) {
 		c.decide(verdictIndeterminate, codeEvidenceUnavailable)
-		return c.blockStart(trail, requestID)
+		return c.blockStart(trail)
 	}
 	ok, wrote := c.raise()
 	if !ok {
 		c.p.drop(handle)
 		c.decide(verdictIndeterminate, codeEvidenceUnavailable)
-		return c.blockStart(trail, requestID)
+		return c.blockStart(trail)
 	}
 	// A raise can wait on its root's lock; a pause or stop published while it
 	// waited covers the call before it is recorded as started.
 	if wrote && c.refusedBeforeStart() {
 		c.p.drop(handle)
-		return c.blockStart(trail, requestID)
+		return c.blockStart(trail)
 	}
 	if !c.record(trail, trail.Started(executionID)) {
 		c.p.drop(handle)
@@ -360,15 +363,11 @@ func (c *call) start(trail *evidence.Builder) Disposition {
 	}
 }
 
-// blockStart writes the block start decided on trail and forgets the journal
-// entry of requestID once the trail is closed.
-func (c *call) blockStart(trail *evidence.Builder, requestID string) Disposition {
+// blockStart writes the block start decided on trail and forgets the
+// trail's journal entry once the trail is closed.
+func (c *call) blockStart(trail *evidence.Builder) Disposition {
 	c.trail = trail
-	d, closed := c.block()
-	if closed {
-		c.p.journalForget(c.ctx, requestID)
-	}
-	return d
+	return c.block(true)
 }
 
 func firstCode(d *controlv1.Decision) string {

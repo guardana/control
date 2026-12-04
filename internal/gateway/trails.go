@@ -54,7 +54,9 @@ func (p *Pipeline) keep(handle string, ex *execution) bool {
 }
 
 // take removes and returns the execution under handle, or nil, so a trail
-// closes once; its request id stops being open.
+// closes once. Its request id stays reserved: the caller releases it once
+// the closing record is appended or refused, so no second chain of the id
+// starts before the first chain's last line.
 func (p *Pipeline) take(handle string) *execution {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -63,7 +65,6 @@ func (p *Pipeline) take(handle string) *execution {
 		return nil
 	}
 	delete(p.open, handle)
-	delete(p.trails, ex.requestID)
 	return ex
 }
 
@@ -146,6 +147,17 @@ func (p *Pipeline) release(requestID string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	delete(p.trails, requestID)
+}
+
+// keepReserved reserves requestID for a trail this plane found open and
+// could not close, so no call starts a second chain of the id before a later
+// plane closes the first. An id reserved already is left as it is.
+func (p *Pipeline) keepReserved(requestID string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, open := p.trails[requestID]; !open {
+		p.trails[requestID] = openTrail{}
+	}
 }
 
 // sweep closes the trails of holds that expired at now and frees their request

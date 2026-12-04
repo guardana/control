@@ -16,22 +16,26 @@ import (
 // afterTheCodec is a reading no evidence line can carry.
 var afterTheCodec = time.Date(10000, time.January, 1, 0, 0, 0, 0, time.UTC)
 
-// sinkCounts is what the plane counted as failed appends: its seal failures
-// and each of its sink failures.
+// sinkCounts is what the plane counted as failed appends: its seal failures,
+// those of them after an effect and of an abandon, and each of its sink
+// failures.
 type sinkCounts struct {
-	seal, before, after, abandoned uint64
-	halted                         bool
+	seal, sealAfter, sealAbandoned, before, after, abandoned uint64
+	halted                                                   bool
 }
 
 func countsOf(s gateway.Stats) sinkCounts {
-	return sinkCounts{s.SealFailures, s.SinkFailuresBeforeEffect, s.SinkFailuresAfterEffect, s.SinkFailuresAbandoned, s.SinkHalted}
+	return sinkCounts{
+		s.SealFailures, s.SealFailuresAfterEffect, s.SealFailuresAbandoned,
+		s.SinkFailuresBeforeEffect, s.SinkFailuresAfterEffect, s.SinkFailuresAbandoned, s.SinkHalted,
+	}
 }
 
 // TestAnEventThatCannotBeSealedIsNotASinkFailure: a closing record the codec
-// cannot write is counted as a seal failure and as no sink failure, and the
-// plane does what a refused append makes it do: the close is not recorded
-// and halts material calls, an abort or an abandon halts nothing. The same
-// record refused by the sink is counted as the sink's.
+// cannot write is counted as a seal failure, in its phase, and as no sink
+// failure, and the plane does what a refused append makes it do: the close
+// is not recorded and halts material calls, an abort or an abandon halts
+// nothing. The same record refused by the sink is counted as the sink's.
 func TestAnEventThatCannotBeSealedIsNotASinkFailure(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -46,7 +50,7 @@ func TestAnEventThatCannotBeSealedIsNotASinkFailure(t *testing.T) {
 				res.EndedAt = timestamppb.New(afterTheCodec)
 			}
 			return h.p.Close(context.Background(), d, []byte(`{}`), res)
-		}, kindCompleted, sinkCounts{seal: 1, halted: true}, sinkCounts{after: 1, halted: true}},
+		}, kindCompleted, sinkCounts{seal: 1, sealAfter: 1, halted: true}, sinkCounts{after: 1, halted: true}},
 		{"an abort", func(h *harness, d gateway.Disposition, unsealable bool) error {
 			if unsealable {
 				h.clock.set(afterTheCodec)
@@ -58,7 +62,7 @@ func TestAnEventThatCannotBeSealedIsNotASinkFailure(t *testing.T) {
 				h.clock.set(afterTheCodec)
 			}
 			return h.p.Abandon(context.Background(), d)
-		}, kindFailed, sinkCounts{seal: 1}, sinkCounts{abandoned: 1}},
+		}, kindFailed, sinkCounts{seal: 1, sealAbandoned: 1}, sinkCounts{abandoned: 1}},
 	}
 	for _, c := range cases {
 		for _, unsealable := range []bool{true, false} {

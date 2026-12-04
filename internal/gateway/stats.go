@@ -47,8 +47,17 @@ type Stats struct {
 	// one its trail refused to link, which is a fault of the plane, or one
 	// the codec cannot write, such as one timed after 9999. Each takes the
 	// path a refused append takes, a halt included, and is counted here and
-	// in none of the sink failures.
+	// in none of the sink failures. The two counts below are the ones of
+	// them that were closing records; the rest were written before anything
+	// ran.
 	SealFailures uint64
+	// SealFailuresAfterEffect counts the seal failures of closing records
+	// after an effect: each lost that record and halted the plane for
+	// material calls, as a closing record the sink refused does.
+	SealFailuresAfterEffect uint64
+	// SealFailuresAbandoned counts the seal failures of closing records of
+	// abandoned executions. None halts the plane.
+	SealFailuresAbandoned uint64
 	// Abandoned counts executions closed as abandoned, their record written
 	// or not.
 	Abandoned uint64
@@ -211,8 +220,12 @@ func (c *counters) sinkFailed(err error, afterEffect bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.failures++
+	unsealed := errors.Is(err, errUnsealed)
 	switch {
-	case errors.Is(err, errUnsealed):
+	case unsealed && afterEffect:
+		c.stats.SealFailures++
+		c.stats.SealFailuresAfterEffect++
+	case unsealed:
 		c.stats.SealFailures++
 	case afterEffect:
 		c.stats.SinkFailuresAfterEffect++
@@ -248,6 +261,7 @@ func (c *counters) sinkFailedAbandoning(err error) {
 	c.failures++
 	if errors.Is(err, errUnsealed) {
 		c.stats.SealFailures++
+		c.stats.SealFailuresAbandoned++
 		return
 	}
 	c.stats.SinkFailuresAbandoned++
