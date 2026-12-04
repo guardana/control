@@ -18,6 +18,18 @@ const processIDDomain = "observation-id:process:1"
 // path.
 const MaxExecutableBytes = 4096
 
+// MaxUserBytes bounds a process's user.
+const MaxUserBytes = 64
+
+// ValidUser reports a user with the shape of an account's name or uid: at
+// most MaxUserBytes of copyable text holding no rune that prints blank, so
+// that no name prints as nothing or as another, and no "=", which no account
+// name holds and an argument or an environment entry does.
+func ValidUser(s string) bool {
+	return len(s) <= MaxUserBytes && CopyableText(s) &&
+		!strings.ContainsFunc(s, PrintsBlank) && !strings.ContainsRune(s, '=')
+}
+
 // ProcessID derives a process observation's id from its content: "obs-" and
 // the first 32 lowercase hex digits of SHA-256 over the domain, the tenant,
 // project and source ids, the event time's seconds and nanos, the process id,
@@ -101,8 +113,8 @@ func checkProcess(o *observev1.Observation) error {
 		return fmt.Errorf("%w: subject.name: %s is not an absolute, clean path of at most %d bytes whose elements print",
 			ErrLine, quoted(name, MaxTextBytes), MaxExecutableBytes)
 	}
-	if u := p.GetUser(); u != "" && !CopyableText(u) {
-		return fmt.Errorf("%w: process.user: not text a record keeps", ErrLine)
+	if u := p.GetUser(); u != "" && !ValidUser(u) {
+		return fmt.Errorf("%w: process.user: not an account's name or uid of at most %d bytes that prints", ErrLine, MaxUserBytes)
 	}
 	if member := spanMember(o); member != "" {
 		return fmt.Errorf("%w: %s: set on a process", ErrLine, member)

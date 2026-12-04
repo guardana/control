@@ -197,11 +197,15 @@ func TestTheCodecChecksAProcess(t *testing.T) {
 		{"content dropped", func(o *observev1.Observation) { o.ContentAttributesDropped = 1 }, "content_attributes_dropped: set on a process"},
 		{"no user", func(o *observev1.Observation) { o.Process.User = "" }, ""},
 		{"a user of digits", func(o *observev1.Observation) { o.Process.User = "1000" }, ""},
-		{"a user with a bidi override", func(o *observev1.Observation) { o.Process.User = "root\u202e" }, "process.user: not text"},
-		{"a user with a newline", func(o *observev1.Observation) { o.Process.User = "a\nb" }, "process.user: not text"},
-		{"a user of whitespace", func(o *observev1.Observation) { o.Process.User = " " }, "process.user: not text"},
-		{"a user at the text bound", func(o *observev1.Observation) { o.Process.User = strings.Repeat("a", observe.MaxTextBytes) }, ""},
-		{"a user past the text bound", func(o *observev1.Observation) { o.Process.User = strings.Repeat("a", observe.MaxTextBytes+1) }, "process.user: not text"},
+		{"a user with a bidi override", func(o *observev1.Observation) { o.Process.User = "root\u202e" }, "process.user: not an account's"},
+		{"a user with a newline", func(o *observev1.Observation) { o.Process.User = "a\nb" }, "process.user: not an account's"},
+		{"a user of whitespace", func(o *observev1.Observation) { o.Process.User = " " }, "process.user: not an account's"},
+		{"a user ending in a braille blank", func(o *observev1.Observation) { o.Process.User = "root\u2800" }, "process.user: not an account's"},
+		{"a user holding a variation selector", func(o *observev1.Observation) { o.Process.User = "root\ufe0f" }, "process.user: not an account's"},
+		{"a user holding a combining grapheme joiner", func(o *observev1.Observation) { o.Process.User = "ro\u034fot" }, "process.user: not an account's"},
+		{"a user holding =", func(o *observev1.Observation) { o.Process.User = "--token=sk-X" }, "process.user: not an account's"},
+		{"a user at the user bound", func(o *observev1.Observation) { o.Process.User = strings.Repeat("a", observe.MaxUserBytes) }, ""},
+		{"a user past the user bound", func(o *observev1.Observation) { o.Process.User = strings.Repeat("a", observe.MaxUserBytes+1) }, "process.user: not an account's"},
 	} {
 		o := fixtureProcess()
 		c.edit(o)

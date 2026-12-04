@@ -141,10 +141,10 @@ func TestReadUnswappableReadsAPathNoOtherAccountCanChange(t *testing.T) {
 	readAs(t, "under "+tmp, logAt(t, filepath.Join(own, "proc.jsonl"), "tmp\n"), "tmp\n")
 }
 
-// sharedTmp is /tmp, as the platform spells it, once it is root's, sticky and
-// writable by others, as the cases that need a directory another account
-// owns take it. As root, every entry the test makes is root's, which those
-// cases take.
+// sharedTmp is /tmp once it is root's, sticky and writable by others, as the
+// cases that need a directory another account owns take it. As root, every
+// entry the test makes is root's, so the case would not tell this account
+// from the directory's owner.
 func sharedTmp(t *testing.T) string {
 	t.Helper()
 	if os.Geteuid() == 0 {
@@ -162,11 +162,10 @@ func sharedTmp(t *testing.T) string {
 }
 
 // In a sticky directory others may write, another account may create the
-// name first; there an entry is read only when the directory's owner or root
-// owns it. One account can make only its own entries, so the refusals are of
-// this account's file, link and hard link in root's /tmp, and the reads are
-// of the same in a sticky directory this account owns.
-func TestReadUnswappableTakesFromAStickySharedDirectoryOnlyItsOwnersEntry(t *testing.T) {
+// name first; there an entry is read only when root, the directory's owner or
+// this account owns it. One account makes only its own entries, so these are
+// read; judge_owner_unix_test.go refuses another account's.
+func TestReadUnswappableTakesFromAStickySharedDirectoryThisAccountsEntry(t *testing.T) {
 	tmp := sharedTmp(t)
 	private, err := os.MkdirTemp(tmp, "unswappable-")
 	if err != nil {
@@ -192,11 +191,10 @@ func TestReadUnswappableTakesFromAStickySharedDirectoryOnlyItsOwnersEntry(t *tes
 		"a file":                   file,
 		"a hard link":              hard,
 		"a link to a private tree": filepath.Join(link, "proc.jsonl"),
+		"the private tree itself":  src,
 	} {
-		raw, err := files.ReadUnswappable(path, 1<<10, 0o022)
-		refusedNaming(t, what+" in root's "+tmp, raw, err, files.ErrSharedDirOwner, resolved(t, tmp))
+		readAs(t, what+" of this account's in root's "+tmp, path, "mine\n")
 	}
-	readAs(t, "the private tree itself", src, "mine\n")
 
 	own := dirAt(t, filepath.Join(t.TempDir(), "own"), 0o777|os.ModeSticky)
 	readAs(t, "a file in a sticky directory of its owner's", logAt(t, filepath.Join(own, "proc.jsonl"), "own\n"), "own\n")
