@@ -176,14 +176,19 @@ hash in the domain <code>observation-id:process:1</code>. The hash covers tenant
 project, source, event time, process id, parent process id, executable
 and user. A re-import yields the same ids.</li>
 <li><strong>Trust.</strong> As with egress, an unsigned descriptor may declare
-<code>TRUST_INDEPENDENT</code>. The operator declares that the agent can write
-neither the log nor the descriptor. Under this trust, <code>observe import</code>
-refuses inputs writable by the group or others, inputs in non-sticky
-directories they may write, and symbolic links at input names. The check
-uses mode bits alone and ignores access control lists. The importer skips
-file and directory ownership checks because it cannot know the agent's
-account. An input the agent owns can pass. Until descriptors are signed
-(planned), a finding that relies on this trust is at most <code>suspected</code>.</li>
+<code>TRUST_INDEPENDENT</code>. The operator declares that the agent can write neither
+the log nor the descriptor. Under this trust, <code>observe import</code> walks from
+<code>/</code>, following symbolic links and checking every directory it reaches.
+After a symbolic link, <code>..</code> names the resolved target's parent, as in
+the kernel. Group- or other-writable directories must be sticky. Each
+path entry there must belong to root, the directory's owner or the
+importing account. An input file there with a second name is refused,
+since another account could hard-link a file it does not own at the
+input name. The importer refuses symbolic links at input names, trailing
+separators and final <code>.</code> or <code>..</code> elements. Checks use mode bits and owner
+ids and ignore access control lists. Group- or other-writable descriptors
+fail under any trust. Until descriptors are signed (planned), a finding
+that relies on this trust is at most <code>suspected</code>.</li>
 <li><strong>Runs.</strong> A process names no run in this release. <code>supervise</code> refuses
 both process sources and run-less egress sources.</li>
 <li><strong>Coverage.</strong> A <code>process</code> path is observed when a live source it names

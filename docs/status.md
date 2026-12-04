@@ -839,8 +839,11 @@ for a process or a process source's report, and the descriptor `0.1`, `0.2`
 for an egress source or `0.3` for a process source, outside the v1 promise; an
 egress source may declare `TRUST_INDEPENDENT` on an unsigned descriptor, the
 operator's word that the agent cannot write the log, under which `observe
-import` refuses an input in a directory the group or others can write unless
-it is sticky, or behind a symbolic link at its name; no connection names a run,
+import` follows symbolic links from `/`, requires group- or other-writable
+directories on the path to be sticky, takes from them only entries of root,
+the directory's owner or the importing account and an input file with one
+name, and refuses symbolic links at input names, trailing separators and final
+`.` or `..` elements; no connection names a run,
 and `supervise` refuses such a source; `buf breaking` ignores that package and
 `scripts/proto-breaking-probe.sh` shows v1 still compared.
 
@@ -889,14 +892,17 @@ required. It reads no other member, so arguments, environment and working
 directory are never copied unless the mapping names them. It refuses a line if it cannot read the time or the executable
 fails the clean absolute path check. It counts each refusal by reason. It
 drops and counts malformed values for process id, parent process id or user;
-a user is kept only as copyable text of at most 64 bytes without whitespace,
-or as the digits of a plain-digit number.
+a `user` is kept only as copyable text up to 64 bytes without `=` or runes that
+print blank, or as the digits of a plain-digit JSON number up to `4294967295`.
 
 The descriptor is unsigned and may declare `TRUST_INDEPENDENT`, the
 operator's word that the agent cannot write the log. Under that declaration,
-`observe import` refuses an input the group or others can write, one in a
-directory they can write unless it is sticky, and a symbolic link at its
-name; it reads mode bits only, not access control lists or owners. The import
+`observe import` follows symbolic links from `/` and checks mode bits and owner
+ids, ignoring access control lists. Group- or other-writable directories must
+be sticky, with path entries owned by root, the directory's owner or the
+importing account, and an input file there with a second name is refused. It
+refuses symbolic links at input names, trailing separators and final `.` or
+`..` elements. The import
 makes no claim that the host's log is complete or truthful. The plane reads
 nothing of the log. A process names no run and casts no doubt on one.
 Nothing else ties it to a run. `supervise` refuses a process source.

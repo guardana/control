@@ -45,14 +45,19 @@ the same name therefore counts as observing a process path.
    project, source, event time, process id, parent process id, executable
    and user. A re-import yields the same ids.
 6. **Trust.** As with egress, an unsigned descriptor may declare
-   `TRUST_INDEPENDENT`. The operator declares that the agent can write
-   neither the log nor the descriptor. Under this trust, `observe import`
-   refuses inputs writable by the group or others, inputs in non-sticky
-   directories they may write, and symbolic links at input names. The check
-   uses mode bits alone and ignores access control lists. The importer skips
-   file and directory ownership checks because it cannot know the agent's
-   account. An input the agent owns can pass. Until descriptors are signed
-   (planned), a finding that relies on this trust is at most `suspected`.
+   `TRUST_INDEPENDENT`. The operator declares that the agent can write neither
+   the log nor the descriptor. Under this trust, `observe import` walks from
+   `/`, following symbolic links and checking every directory it reaches.
+   After a symbolic link, `..` names the resolved target's parent, as in
+   the kernel. Group- or other-writable directories must be sticky. Each
+   path entry there must belong to root, the directory's owner or the
+   importing account. An input file there with a second name is refused,
+   since another account could hard-link a file it does not own at the
+   input name. The importer refuses symbolic links at input names, trailing
+   separators and final `.` or `..` elements. Checks use mode bits and owner
+   ids and ignore access control lists. Group- or other-writable descriptors
+   fail under any trust. Until descriptors are signed (planned), a finding
+   that relies on this trust is at most `suspected`.
 7. **Runs.** A process names no run in this release. `supervise` refuses
    both process sources and run-less egress sources.
 8. **Coverage.** A `process` path is observed when a live source it names

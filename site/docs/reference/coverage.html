@@ -340,7 +340,7 @@ not, and <code>coverage</code> exits 1; a path naming it stays unknown:</p>
 <pre><code>unseen egress by egress-envoy: past its heartbeat: last heard 2026-10-04T10:00:01Z, heartbeat 300 s; connections since its last import are unseen; no plane decides egress
 unseen process by h2: past its heartbeat: last heard 2026-10-05T11:50:00Z, heartbeat 300 s; processes since its last import are unseen
 </code></pre>
-<p>The <code>TRUST_INDEPENDENT</code> input check uses file and directory mode bits alone.
+<p>The <code>TRUST_INDEPENDENT</code> input check uses mode bits, checks owners in shared sticky directories and ignores access control lists.
 It ignores access control lists and ownership
 (<a href="/docs/reference/egress-access-log#trust">egress access log</a>).</p>
 <div class="tbl">

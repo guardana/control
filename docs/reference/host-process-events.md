@@ -52,7 +52,7 @@ nothing.
 | `event_time` | the instant read from the mapped time, kept even when it is after the receive time |
 | `received_time` | the import's clock |
 | `process.pid`, `process.ppid` | an unsigned 32-bit process id and parent process id, each 0 when unset or dropped |
-| `process.user` | a string `observe.CopyableText` accepts, at most 64 bytes with no whitespace, or a JSON number of plain digits up to `4294967295`, kept as those digits |
+| `process.user` | a string `observe.CopyableText` accepts, up to 64 bytes, without `=` or runes that print blank, or a plain-digit JSON number up to `4294967295`, kept as those digits. Log reads and writes use `observe.ValidUser` to reject lines with other `user` values. |
 | `stage` | `STAGE_INDIRECT` |
 | `correlation` | basis `BASIS_NONE`, with no trace, span or run |
 | `observation_id` | the id of the process's content, as described below |
@@ -64,11 +64,14 @@ take at most nine fractional digits and Unix milliseconds take none.
 
 An executable is a JSON string naming an absolute, clean path of at most
 4096 bytes (`MaxExecutableBytes` in `internal/observe/process.go`).
-`ValidExecutable` refuses the root, empty elements, `.` and `..`. It also
-refuses elements that begin or end with whitespace, `U+115F`, `U+1160`,
-`U+3164`, `U+FFA0` or `U+2800`, or begin with a mark (`Mn`, `Mc`, `Me`). The
-path is kept as written, including blanks inside elements as in
-`/Applications/Some App.app/Contents/MacOS/Some App`.
+`ValidExecutable` refuses the root, empty elements, `.` and `..`, and
+elements starting with a mark (`Mn`, `Mc`, `Me`). An element may hold white
+space inside it, but no other rune that prints blank anywhere.
+`observe.PrintsBlank` covers whitespace, `U+115F`, `U+1160`, `U+3164`,
+`U+FFA0`, `U+2800`, `U+303F`, `U+16FE4`, `U+1D159`, and default-ignorable
+code points including `U+034F` and variation selectors. Interior spaces
+(`/Applications/Some App.app/Contents/MacOS/Some App`) and a trailing
+`U+0301` are kept.
 
 The executable and user must use runes accepted by `printable`. It refuses
 control and format characters, private-use characters, line and paragraph
@@ -81,8 +84,8 @@ The importer checks the whole line for valid UTF-8 and JSON. It decodes only
 the values the operator's mapping names and skips all other values,
 including unmapped arguments, environment and working directory. A command
 line mapped as the executable becomes the subject name, arguments included.
-The importer cannot tell it is a command line. A command line with
-whitespace fails the account check when mapped to `user`.
+The importer cannot tell it is a command line. A command line mapped
+to `user` is dropped when it holds whitespace or `=`.
 
 ## Refusals and drops
 
@@ -132,15 +135,17 @@ log already holds. [Observations](observations.md) describes the log.
 ## Trust
 
 An unsigned descriptor may declare `TRUST_INDEPENDENT`. The operator vouches
-that the agent can write neither the log nor the descriptor. `observe import`
-refuses group- or other-writable inputs, inputs in non-sticky directories
-with those write bits, and symbolic links at input names. It refuses
-descriptors with those write bits under any trust. The check uses mode bits
-alone and ignores access control lists and file and directory ownership.
-The importer cannot know the agent's account, so agent-owned inputs can
-pass. `coverage` prints the trust as `independent (unsigned descriptor)`.
-
-A process names no run, so a refused line casts no doubt on one.
+that the agent can write neither the log nor the descriptor. Under this trust,
+`observe import` walks from `/`, following symbolic links and checking every
+directory it reaches. Group- or other-writable directories must be sticky.
+Each path entry there must belong to root, the directory's owner or the
+importing account, and an input file there with a second name is refused. The
+importer cannot identify the agent's account, so outside those directories an
+input the agent's account owns can pass. It refuses symbolic links at input
+names and rejects trailing separators and final `.` or `..` elements before
+opening anything. Checks use mode bits and owner ids and ignore access control
+lists. Group- or other-writable descriptors fail under any trust. `coverage`
+prints the trust as `independent (unsigned descriptor)`.
 
 ## Coverage
 

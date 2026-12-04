@@ -178,7 +178,7 @@ unseen egress by egress-envoy: past its heartbeat: last heard 2026-10-04T10:00:0
 unseen process by h2: past its heartbeat: last heard 2026-10-05T11:50:00Z, heartbeat 300 s; processes since its last import are unseen
 ```
 
-The `TRUST_INDEPENDENT` input check uses file and directory mode bits alone.
+The `TRUST_INDEPENDENT` input check uses mode bits, checks owners in shared sticky directories and ignores access control lists.
 It ignores access control lists and ownership
 ([egress access log](egress-access-log.md#trust)).
 

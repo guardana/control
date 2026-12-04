@@ -28,9 +28,13 @@ verify one.
   `TRUST_INDEPENDENT` on an unsigned descriptor. With that trust setting,
   `observe import` refuses input writable by the group or others. Such a
   source names no run, and its refused lines cast doubt on no run. The
-  importer keeps `user` as copyable text up to 64 bytes without whitespace or
-  as the digits of a plain-digit JSON number up to `4294967295`, and refuses
-  executable path elements with a blank rune at either end or a leading mark
+  importer keeps `user` as copyable text up to 64 bytes without `=` or
+  blank runes, or as the digits of a plain-digit JSON number up to
+  `4294967295`. It counts dropped values in `strings_dropped` and keeps the
+  line. Log reads and writes reject lines with invalid `user`. Executable
+  path elements cannot start with a mark, and may hold white space only
+  inside an element and no other blank rune. Blank runes include `U+303F`,
+  `U+16FE4` and `U+1D159`
   ([host process events](docs/reference/host-process-events.md),
   [ADR-0095](docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor.md)).
 - Source descriptor schema `0.3` carries the process mapping. Descriptors
@@ -83,12 +87,17 @@ verify one.
 
 ### Changed
 
-- Under `TRUST_INDEPENDENT`, `observe import` now refuses egress and process
-  inputs in directories the group or others may write unless the directory
-  is sticky, such as a group-writable `/var/log`, and a symbolic link at the
-  input's name, naming the directory and its mode or the link on standard
-  error. The check uses mode bits alone and ignores access control lists and
-  file and directory ownership
+- Under `TRUST_INDEPENDENT`, `observe import` now walks egress and process
+  input paths from `/`, following symbolic links and checking each directory.
+  Group- or other-writable directories like a group-writable `/var/log` must
+  be sticky. Standard error names the resolved directory and mode on failure.
+  Each entry there must belong to root, the directory's owner or the importing
+  account. Ownership refusals name both owner ids. An input file there with a
+  second name is refused. The sticky bit stops another account replacing a
+  name, not creating it first. Mode-bit and owner-id checks ignore access
+  control lists. The importer refuses symbolic links at input names and
+  rejects trailing separators and final `.` or `..` elements before opening
+  anything
   ([ADR-0095](docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor.md)).
 - `coverage` requires a `process` path's `name` to be an absolute, clean
   path of an executable. Each of its sources must name that executable and
