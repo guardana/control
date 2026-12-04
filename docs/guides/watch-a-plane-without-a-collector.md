@@ -11,10 +11,12 @@ covers: [cmd/guardana-gateway/collect.go, cmd/guardana-gateway/trail.go, cmd/gua
 
 A plane exports its evidence to an OpenTelemetry collector and will not start
 without `export.endpoint`. On a first run, or on a small plane you watch yourself, you may
-have no collector. `guardana-gateway collect` is one: it takes what a plane
-exports over OTLP/HTTP and appends it, argument and result previews cleared,
-to a directory of trail segments, and `guardana-gateway trail` reads it back,
-one line per request.
+have no collector. `guardana-gateway collect` is one.
+It appends accepted OTLP/HTTP log record bodies to
+trail segments byte for byte. It returns 400 for argument or result previews,
+redaction profiles, carriage returns, JSON `null`, raw runes the encoder
+escapes, and lines that differ from the plane's encoding. `guardana-gateway
+trail` reads back one line per request.
 Both commands are `experimental`; [status.md](../status.md) is the inventory.
 
 ## Prerequisites

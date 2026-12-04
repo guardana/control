@@ -13,6 +13,18 @@ verify one.
 
 ### Added
 
+- `Event.prev_event_digest` (field 31) holds the SHA-256 of the previous
+  evidence line's exact bytes in the chain, excluding the newline. A filled
+  link is `sha256:` followed by 64 lower-case hex digits. Each
+  `ACTION_PROPOSED` starts a chain with an empty link, even when a request id
+  is reused after its trail closes. `prev_event_id` keeps its meaning. The
+  exporter sends the spooled line as the log record's body. The collector
+  stores those bytes. Trail export copies them. If the plane cannot seal an
+  event, it takes the refused append path and halts material calls.
+  `Pipeline.SealFailures`, `guardana_control_pipeline_seal_failures_total` and
+  `seal_failures` count seal failures separately from sink failures. The trail
+  is still not tamper-evident. Signed checkpoints and the verifier are planned
+  under B29. ([ADR-0096](docs/adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md))
 - `guardana-control runs check-token` is a Squid basic authentication helper
   over a runs directory. It answers `OK` for an open, unexpired run matching
   the tenant, project and secret, and `ERR` for a refused token or a malformed
@@ -44,6 +56,24 @@ verify one.
   standard error of each `export.headers` key set by a configuration file its
   group or others may read, even when the environment sets it again, naming
   the key, the file and its mode. No refusal or warning holds the value.
+
+### Changed
+
+- The collector returns 400 for log records with argument or result previews
+  or redaction profiles. It used to clear those fields. Clearing would change
+  the bytes the link covers. It also refuses JSON `null`, lines with a
+  carriage return or a raw rune the encoder escapes, and lines whose bytes
+  differ from the plane's encoding of the decoded event.
+  `testdata/evidence/lines.jsonl` pins that spelling. Refusals quote no
+  content. The plane retries the record, then quarantines and counts it. The
+  next event links to the missing line. ([ADR-0096](docs/adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md))
+- Hold journal `1.1` stores the last line's digest beside its event id. After
+  a restart, the next event links to that line. A `1.0` entry holds no digest.
+  The first event after resumption has an empty link, as do that request's
+  earlier events. On rollback to 0.20, the plane refuses `1.1` entries. Their
+  requests stay at `APPROVAL_REQUESTED`. The lost-hold close leaves them open,
+  and they never run. Before rolling back, close every held request or let it
+  expire. ([ADR-0096](docs/adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md))
 
 ### Fixed
 

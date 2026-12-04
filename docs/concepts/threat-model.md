@@ -425,10 +425,13 @@ event cannot be written is blocked, unless `evidence.on_unwritable: allow_reads`
 lets a read run unrecorded ([evidence](evidence-and-the-spool.md)). The
 closing event is written after the effect: when the spool refuses it, the
 result still reaches the agent, the trail stays open, and every material call
-is blocked until an append succeeds again. That makes the evidence exist before the effect; it does not make it
-tamper-evident. No hash links the events, and no
-checkpoint is signed: `prev_event_digest` is left empty
-([ADR-0004](../adr/0004-evidence-and-privacy-defaults.md)). `trail` checks
+is blocked until an append succeeds again.
+The evidence exists before the effect
+([ADR-0004](../adr/0004-evidence-and-privacy-defaults.md)). The plane links
+events within each chain by hashing the previous evidence line. The trail is
+still not tamper-evident. Whoever can write the trail can rewrite an event and
+every link after it. No checkpoint is signed, and no verifier reads the links.
+Signed checkpoints and the verifier are planned under B29 ([ADR-0096](../adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md)). `trail` checks
 that each chain has a shape a run could produce. It does not prove nobody
 changed it: the plane's account can rewrite the file, bytes rewritten in place
 at the same size are not detected, and whoever holds the collector's

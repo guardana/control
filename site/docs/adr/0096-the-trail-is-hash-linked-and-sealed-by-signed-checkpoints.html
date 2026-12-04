@@ -156,20 +156,33 @@ JSON encoder does not guarantee stable output across versions.</p>
 <p><strong>The link.</strong> <code>prev_event_digest</code> is <code>sha256:</code> followed by 64 lower-case
 hex digits. It holds the SHA-256 digest of the previous event's evidence
 line for the same tenant, project and request. The digest covers the line
-exactly as the plane encoded it, excluding the newline. The field is
-empty only on the request's first event. A later algorithm gets a new
-prefix. The meaning of <code>sha256:</code> stays fixed.</p>
+exactly as the plane encoded it, excluding the newline. A chain starts at
+an <code>ACTION_PROPOSED</code> with an empty link. Each later event in the chain
+links to the previous line. If the plane admits the same request id after
+its trail closes, the new <code>ACTION_PROPOSED</code> starts a new chain with an
+empty link. A later algorithm gets a new prefix. The meaning of <code>sha256:</code>
+stays fixed.</p>
 </li>
 <li>
 <p><strong>Lines travel as bytes.</strong> The spool hands the stored line to the
 exporter, which sends it as the log record's body. The collector decodes
 the line only to check it and stores the bytes it received. The export
-copies those bytes. A hop refuses a line it cannot keep byte for byte.</p>
+copies those bytes. A hop refuses a line it cannot keep byte for byte.
+The collector that <code>collect</code> runs returns 400 for records with argument
+or result previews or redaction profiles. It also refuses JSON <code>null</code>,
+lines with a carriage return or a raw rune the encoder escapes, and
+lines whose bytes differ from the plane's encoding of the decoded event.
+Refusals quote no content. The golden lines in
+<code>testdata/evidence/lines.jsonl</code> pin that spelling. Changing that spelling
+requires updating this record.</p>
 </li>
 <li>
 <p><strong>Across a restart.</strong> The plane's saved position for a held request
 carries the last line's digest beside its event id. The hold journal's
-format version rises.</p>
+format version rises to <code>1.1</code>. After a restart, the plane uses that
+digest to link the resumed request's next event. A <code>1.0</code> entry from an
+earlier release holds no digest. The first event after the plane
+resumes that request has an empty link, as do its earlier events.</p>
 </li>
 <li>
 <p><strong>Checkpoints.</strong> The plane signs a chain of checkpoints off the decision
@@ -210,11 +223,13 @@ checkpoints, the public key, the expected planes and the query used to
 make the export. For each request it reports <code>verified</code>, <code>altered</code>,
 <code>truncated</code>, <code>pruned</code>, <code>filtered</code> or <code>unsealed</code>. For the checkpoint chain
 it reports a bad signature, a sequence gap, a previous checkpoint digest
-mismatch or an unexpected plane. An empty link after a filled one is
-<code>altered</code>. An empty link on its own is unverified. The log's tombstones
-distinguish pruned requests from deleted ones. The query identifies
-filtered requests. Exit 0 requires every request to be <code>verified</code>,
-<code>pruned</code> or <code>filtered</code>.</p>
+mismatch or an unexpected plane. A chain starts at an <code>ACTION_PROPOSED</code>.
+A request can have several chains. An empty link after a filled one in
+the same chain is <code>altered</code>. The checkpoint's event count covers all of
+the request's chains. An empty link on its own is unverified. The log's
+tombstones distinguish pruned requests from deleted ones. The query
+identifies filtered requests. Exit 0 requires every request to be
+<code>verified</code>, <code>pruned</code> or <code>filtered</code>.</p>
 </li>
 <li>
 <p><strong>A second verifier.</strong> A Python verifier under <code>clients/python</code> is
@@ -258,7 +273,11 @@ format and code than the claim requires. Checkpoints can grow into it later.</li
 window is detectable. Operators enable this coverage by configuring
 <code>plane_id</code> and a checkpoint key and running a collector of this release.</p>
 <p>Rolling back the collector stops checkpoints. The older collector refuses
-them and the plane quarantines them. Rolling back the plane stops links.</p>
+them and the plane quarantines them. Rolling back the plane stops links. A
+0.20 plane refuses <code>1.1</code> hold journal entries. A request held in one of
+those entries across a rollback stays at <code>APPROVAL_REQUESTED</code>. The lost-hold
+close leaves it open, and the request never runs. Before rolling back, close
+every held request or let it expire.</p>
 <h2 id="validation">Validation</h2>
 <ul>
 <li>Check byte identity from the plane's encoding through the spool, exporter

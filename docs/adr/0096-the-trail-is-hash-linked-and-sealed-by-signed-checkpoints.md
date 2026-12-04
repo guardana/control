@@ -24,18 +24,31 @@ JSON encoder does not guarantee stable output across versions.
 1. **The link.** `prev_event_digest` is `sha256:` followed by 64 lower-case
    hex digits. It holds the SHA-256 digest of the previous event's evidence
    line for the same tenant, project and request. The digest covers the line
-   exactly as the plane encoded it, excluding the newline. The field is
-   empty only on the request's first event. A later algorithm gets a new
-   prefix. The meaning of `sha256:` stays fixed.
+   exactly as the plane encoded it, excluding the newline. A chain starts at
+   an `ACTION_PROPOSED` with an empty link. Each later event in the chain
+   links to the previous line. If the plane admits the same request id after
+   its trail closes, the new `ACTION_PROPOSED` starts a new chain with an
+   empty link. A later algorithm gets a new prefix. The meaning of `sha256:`
+   stays fixed.
 
 2. **Lines travel as bytes.** The spool hands the stored line to the
    exporter, which sends it as the log record's body. The collector decodes
    the line only to check it and stores the bytes it received. The export
    copies those bytes. A hop refuses a line it cannot keep byte for byte.
+   The collector that `collect` runs returns 400 for records with argument
+   or result previews or redaction profiles. It also refuses JSON `null`,
+   lines with a carriage return or a raw rune the encoder escapes, and
+   lines whose bytes differ from the plane's encoding of the decoded event.
+   Refusals quote no content. The golden lines in
+   `testdata/evidence/lines.jsonl` pin that spelling. Changing that spelling
+   requires updating this record.
 
 3. **Across a restart.** The plane's saved position for a held request
    carries the last line's digest beside its event id. The hold journal's
-   format version rises.
+   format version rises to `1.1`. After a restart, the plane uses that
+   digest to link the resumed request's next event. A `1.0` entry from an
+   earlier release holds no digest. The first event after the plane
+   resumes that request has an empty link, as do its earlier events.
 
 4. **Checkpoints.** The plane signs a chain of checkpoints off the decision
    path. Each checkpoint records the plane's `plane_id`, tenant and project,
@@ -71,11 +84,13 @@ JSON encoder does not guarantee stable output across versions.
    make the export. For each request it reports `verified`, `altered`,
    `truncated`, `pruned`, `filtered` or `unsealed`. For the checkpoint chain
    it reports a bad signature, a sequence gap, a previous checkpoint digest
-   mismatch or an unexpected plane. An empty link after a filled one is
-   `altered`. An empty link on its own is unverified. The log's tombstones
-   distinguish pruned requests from deleted ones. The query identifies
-   filtered requests. Exit 0 requires every request to be `verified`,
-   `pruned` or `filtered`.
+   mismatch or an unexpected plane. A chain starts at an `ACTION_PROPOSED`.
+   A request can have several chains. An empty link after a filled one in
+   the same chain is `altered`. The checkpoint's event count covers all of
+   the request's chains. An empty link on its own is unverified. The log's
+   tombstones distinguish pruned requests from deleted ones. The query
+   identifies filtered requests. Exit 0 requires every request to be
+   `verified`, `pruned` or `filtered`.
 
 9. **A second verifier.** A Python verifier under `clients/python` is
    written from the specification on the docs page and checks the same
@@ -123,7 +138,11 @@ window is detectable. Operators enable this coverage by configuring
 `plane_id` and a checkpoint key and running a collector of this release.
 
 Rolling back the collector stops checkpoints. The older collector refuses
-them and the plane quarantines them. Rolling back the plane stops links.
+them and the plane quarantines them. Rolling back the plane stops links. A
+0.20 plane refuses `1.1` hold journal entries. A request held in one of
+those entries across a rollback stays at `APPROVAL_REQUESTED`. The lost-hold
+close leaves it open, and the request never runs. Before rolling back, close
+every held request or let it expire.
 
 ## Validation
 
