@@ -174,7 +174,7 @@ An egress or process source not live gets an unseen row, named by a path or
 not, and `coverage` exits 1; a path naming it stays unknown:
 
 ```
-\1
+unseen egress by egress-envoy: past its heartbeat: last heard 2026-10-04T10:00:01Z, heartbeat 300 s; connections since its last import are unseen; no plane decides egress
 unseen process by h2: past its heartbeat: last heard 2026-10-05T11:50:00Z, heartbeat 300 s; processes since its last import are unseen
 ```
 

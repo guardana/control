@@ -337,7 +337,7 @@ process source saw is undeclared if no <code>process</code> path declares it. Co
 prints up to 256 undeclared executables in byte order, with a count of the rest.</p>
 <p>An egress or process source not live gets an unseen row, named by a path or
 not, and <code>coverage</code> exits 1; a path naming it stays unknown:</p>
-<pre><code>\1
+<pre><code>unseen egress by egress-envoy: past its heartbeat: last heard 2026-10-04T10:00:01Z, heartbeat 300 s; connections since its last import are unseen; no plane decides egress
 unseen process by h2: past its heartbeat: last heard 2026-10-05T11:50:00Z, heartbeat 300 s; processes since its last import are unseen
 </code></pre>
 <p>The <code>TRUST_INDEPENDENT</code> input check uses file and directory mode bits alone.
