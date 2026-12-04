@@ -87,6 +87,7 @@
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
 <li><a href="/docs/reference/findings">Findings</a></li>
+<li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
@@ -164,6 +165,46 @@ Closing records lost to seal failures after the effect or to the spool
 count as lost closings for <code>run</code>'s exit status. The trail
 is still not tamper-evident. Signed checkpoints and the verifier are planned
 under B29. (<a href="/docs/adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints">ADR-0096</a>)</li>
+<li><code>observe import</code> reads a log of processes started on the agent's host. A
+<code>host-process-events</code> source maps top-level members of each JSON line to
+time, process id, parent process id, executable and user. Time and
+executable are required. <code>time_format</code> accepts RFC 3339, Unix seconds or
+Unix milliseconds. Each accepted line becomes one process observation.
+Import reads only the mapped members, so it copies arguments, environment
+and working directory only if the mapping names them. Each line must be
+at most 64 KiB and parse as a JSON object with unique member names. It
+must include a readable time and an absolute, clean executable path of at
+most 4096 bytes. The import report counts refused lines by reason in
+<code>refused_by</code>. Import drops malformed process ids, parent process ids and
+users and counts them in <code>strings_dropped</code>. A source may declare
+<code>TRUST_INDEPENDENT</code> on an unsigned descriptor. With that trust setting,
+<code>observe import</code> refuses input writable by the group or others. Such a
+source names no run, and its refused lines cast doubt on no run. The
+importer keeps <code>user</code> as copyable text up to 64 bytes without <code>=</code> or
+blank runes, or as the digits of a plain-digit JSON number up to
+<code>4294967295</code>. It counts dropped values in <code>strings_dropped</code> and keeps the
+line. Log reads and writes reject lines with invalid <code>user</code>. Executable
+path elements cannot start with a mark, and may hold white space only
+inside an element and no other blank rune. Blank runes include <code>U+303F</code>,
+<code>U+16FE4</code> and <code>U+1D159</code>
+(<a href="/docs/reference/host-process-events">host process events</a>,
+<a href="/docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor">ADR-0095</a>).</li>
+<li>Source descriptor schema <code>0.3</code> carries the process mapping. Descriptors
+<code>0.1</code> and <code>0.2</code> read as before. Observation record schema <code>0.4</code> carries a
+process observation or an import report of this kind. Version 0.20
+rejects logs containing a <code>0.4</code> line as damaged and <code>0.3</code> descriptors as
+unknown versions
+(<a href="/docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor">ADR-0095</a>).</li>
+<li><code>coverage</code> counts a <code>process</code> path as observed when a live
+<code>host-process-events</code> source named by the path holds a process
+observation of its executable. Each process source whose import refused
+a line gets its own row, as does each executable a process source saw
+that no <code>process</code> path declares. <code>coverage</code> prints up to 256 of those
+executables in byte order and reports how many it omitted. Either kind
+of row makes <code>coverage</code> exit with status 1. <code>coverage</code> also prints an
+<code>unseen process by</code> row and exits 1 for a process source never heard, past
+its heartbeat or heard in the future, even when no path names it
+(<a href="/docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor">ADR-0095</a>).</li>
 <li><code>guardana-control runs check-token</code> is a Squid basic authentication helper
 over a runs directory. It answers <code>OK</code> for an open, unexpired run matching
 the tenant, project and secret, and <code>ERR</code> for a refused token or a malformed
@@ -220,6 +261,25 @@ earlier events. On rollback to 0.20, the plane refuses <code>1.1</code> entries.
 requests stay at <code>APPROVAL_REQUESTED</code>. The lost-hold close leaves them open,
 and they never run. Before rolling back, close every held request or let it
 expire. (<a href="/docs/adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints">ADR-0096</a>)</li>
+<li>Under <code>TRUST_INDEPENDENT</code>, <code>observe import</code> now walks egress and process
+input paths from <code>/</code>, following symbolic links and checking each directory.
+Group- or other-writable directories like a group-writable <code>/var/log</code> must
+be sticky. Standard error names the resolved directory and mode on failure.
+Each entry there must belong to root, the directory's owner or the importing
+account. Ownership refusals name both owner ids. An input file there with a
+second name is refused. The sticky bit stops another account replacing a
+name, not creating it first. Mode-bit and owner-id checks ignore access
+control lists. The importer refuses symbolic links at input names and
+rejects trailing separators and final <code>.</code> or <code>..</code> elements before opening
+anything
+(<a href="/docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor">ADR-0095</a>).</li>
+<li><code>coverage</code> requires a <code>process</code> path's <code>name</code> to be an absolute, clean
+path of an executable. Each of its sources must name that executable and
+omit <code>server_address</code>. <code>coverage</code> refuses inventories that fail these
+checks. Tool observations no longer count toward <code>process</code> path coverage.
+<code>coverage</code> refuses a log containing a process source's records unless
+that source's descriptor is supplied with the log
+(<a href="/docs/adr/0095-process-events-from-the-agents-host-are-a-second-independent-sensor">ADR-0095</a>).</li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
@@ -4418,6 +4478,7 @@ independence of this project from Guardana
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
 <li><a href="/docs/reference/findings">Findings</a></li>
+<li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
