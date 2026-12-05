@@ -2,8 +2,11 @@ package checkpoint_test
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
+	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/evidence/checkpoint"
 )
 
@@ -211,4 +214,61 @@ func TestAPresentChainStartCountsAsAPresentLine(t *testing.T) {
 	rep := verify(t, pruned(input(cat(d.lines[:1], e.lines), planeChain(t, keyA, seals(d.seal(2)), seals(c.seal(3)), seals(e.seal(2))))))
 	expectVerdict(t, rep, "req-1", checkpoint.Truncated)
 	expectVerdict(t, rep, "req-2", checkpoint.Truncated)
+}
+
+// TestAQueryLeavingOutTheVerifiedScopeIsRefused: such an export holds
+// nothing of the trail, so nothing in it can be judged.
+func TestAQueryLeavingOutTheVerifiedScopeIsRefused(t *testing.T) {
+	c := newChain(t, "req-1", "a", 2)
+	cps := planeChain(t, keyA, seals(c.seal(2)))
+	for name, f := range map[string]checkpoint.Filters{
+		"tenant":  {Tenants: []string{"someone-else"}},
+		"project": {Projects: []string{"other", "more"}},
+	} {
+		in := input(nil, cps)
+		in.Exports[0].Filters = f
+		_, err := checkpoint.Verify(in)
+		if !errors.Is(err, checkpoint.ErrInput) || !strings.Contains(err.Error(), name+" filter") {
+			t.Errorf("%s: %v, want ErrInput naming the %s filter", name, err, name)
+		}
+	}
+	in := input(c.lines, cps)
+	in.Exports[0].Filters = checkpoint.Filters{Tenants: []string{"someone-else", tenant}, Projects: []string{project}}
+	expectVerdict(t, verify(t, in), "req-1", checkpoint.Verified)
+}
+
+// TestAKindFilterNamingEveryKindIsNoFilter: it leaves no event out, so a
+// deleted request is truncated, not filtered.
+func TestAKindFilterNamingEveryKindIsNoFilter(t *testing.T) {
+	c, d := newChain(t, "req-1", "a", 2), newChain(t, "req-2", "b", 2)
+	in := input(c.lines, planeChain(t, keyA, seals(c.seal(2), d.seal(2))))
+	var all []string
+	for n, name := range controlv1.EventKind_name {
+		if n != 0 {
+			all = append(all, name)
+		}
+	}
+	slices.Sort(all)
+	in.Exports[0].Filters.Kinds = all
+	expectVerdict(t, verify(t, in), "req-2", checkpoint.Truncated)
+	in.Exports[0].Filters.Kinds = slices.DeleteFunc(slices.Clone(all), func(k string) bool { return k == "EVENT_KIND_ACTION_FAILED" })
+	expectVerdict(t, verify(t, in), "req-2", checkpoint.Filtered)
+}
+
+// TestPrecedenceUnderTheQuery: the query explains missing events, never a
+// present line no seal covers; and it holds over a prune.
+func TestPrecedenceUnderTheQuery(t *testing.T) {
+	c := newChain(t, "req-1", "a", 4)
+	in := input(c.lines[1:2], planeChain(t, keyA, seals()))
+	in.Exports[0].Filters.Kinds = []string{"EVENT_KIND_POLICY_DECIDED"}
+	got := expectVerdict(t, verify(t, in), "req-1", checkpoint.Unsealed)
+	if got.Tail != 1 {
+		t.Errorf("tail %d, want 1", got.Tail)
+	}
+
+	g, d := newChain(t, "req-g", "g", 3), newChain(t, "req-2", "b", 2)
+	whole := pruned(input(d.lines, planeChain(t, keyA, seals(g.seal(3)), seals(d.seal(2)))))
+	expectVerdict(t, verify(t, whole), "req-g", checkpoint.Pruned)
+	whole.Exports[0].Filters.Requests = []string{"req-2"}
+	expectVerdict(t, verify(t, whole), "req-g", checkpoint.Filtered)
 }

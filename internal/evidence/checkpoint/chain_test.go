@@ -72,12 +72,31 @@ func TestAPreviousDigestThatDoesNotMatchIsAMismatch(t *testing.T) {
 	}
 }
 
-func TestAChainNotStartingAtOneHasNoStartUnlessItsHeadWasPruned(t *testing.T) {
+// TestAChainNotStartingAtOneHasNoStartUnlessBothHeadsWerePruned: the
+// checkpoint export's head prune counts only when the evidence export says
+// its head was pruned too.
+func TestAChainNotStartingAtOneHasNoStartUnlessBothHeadsWerePruned(t *testing.T) {
 	c, cps := chainFixture(t)
 	in := input(c.lines, cps[1:])
 	expectFault(t, verify(t, in), checkpoint.NoStart)
 	in.HeadPruned = true
+	expectFault(t, verify(t, in), checkpoint.NoStart)
+	in = pruned(in)
 	expectNoFault(t, verify(t, in))
+	in.HeadPruned = false
+	expectFault(t, verify(t, in), checkpoint.NoStart)
+}
+
+// TestAPlaneSaysItsLowestAndNewestCheckpoint: checkpoints 3 and 2, in that
+// order, of a head-pruned chain.
+func TestAPlaneSaysItsLowestAndNewestCheckpoint(t *testing.T) {
+	c, cps := chainFixture(t)
+	in := pruned(input(c.lines, []checkpoint.Envelope{cps[2], cps[1]}))
+	in.HeadPruned = true
+	rep := verify(t, in)
+	if len(rep.Planes) != 1 || rep.Planes[0].Lowest != 2 || rep.Planes[0].Newest != 3 || rep.Planes[0].Checkpoints != 2 {
+		t.Errorf("planes %+v, want lowest 2, newest 3, two checkpoints", rep.Planes)
+	}
 }
 
 func TestACheckpointSignedWithAnotherKeyIsABadSignature(t *testing.T) {

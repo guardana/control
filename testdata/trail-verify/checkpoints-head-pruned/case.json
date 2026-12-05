@@ -1,5 +1,5 @@
 {
-  "note": "checkpoints 2 and 3 of 3 kept, the checkpoint export saying 1 was pruned",
+  "note": "checkpoints 2 and 3 of 3 kept, both exports saying their heads were pruned",
   "tenant": "acme",
   "project": "orders",
   "exports": [

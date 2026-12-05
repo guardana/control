@@ -107,7 +107,9 @@ func trailVerifyCases(t *testing.T) []tvCase {
 	cases = append(cases, tvChainCases(t, r1, r2, untouched)...)
 	cases = append(cases, tvSegmentCases(t, r1, r2, base)...)
 	cases = append(cases, tvPlaneCases(t, keyA, keyB)...)
-	return cases
+	cases = append(cases, tvPruneCases(t, r1, r2, base)...)
+	cases = append(cases, tvQueryCases(t, r1, untouched, base)...)
+	return append(cases, tvCheckpointCases(t, r1, r2, untouched, base)...)
 }
 
 // payloadOf is the payload an envelope line carries.
@@ -153,8 +155,14 @@ func tvChainCases(t *testing.T, r1, r2 tvRequest, untouched []byte) []tvCase {
 			tvWhole(t, tvFile(r1.lines, reused.lines), trailfile.Query{}),
 			tvCheckpointExport(t, 0, tvCheckpoints(t, "plane-a", keyA, sl(r1.seal(4)), sl(reused.seal(3)))...), 0,
 			map[string]string{"req-1": "verified"}),
-		tvOne("checkpoints-head-pruned", "checkpoints 2 and 3 of 3 kept, the checkpoint export saying 1 was pruned",
-			tvWhole(t, untouched, trailfile.Query{}), tvCheckpointExport(t, 1, three[1], three[2]), 0, both("verified", "verified")),
+		tvOne("checkpoints-head-pruned", "checkpoints 2 and 3 of 3 kept, both exports saying their heads were pruned",
+			tvPruned(t, untouched, 1), tvCheckpointExport(t, 1, three[1], three[2]), 0, both("verified", "verified")),
+		tvOne("checkpoints-head-pruned-alone", "checkpoints 2 and 3 of 3 kept, only the checkpoint export saying 1 was pruned",
+			tvWhole(t, untouched, trailfile.Query{}), tvCheckpointExport(t, 1, three[1], three[2]), 1, both("verified", "verified"), "no_start"),
+		tvOne("head-hidden", "req-0, sealed only by checkpoint 1, deleted with checkpoint 1, the checkpoint export alone saying its head was pruned",
+			tvWhole(t, untouched, trailfile.Query{}),
+			tvCheckpointExport(t, 1, tvCheckpoints(t, "plane-a", keyA, sl(gone.seal(3)), sl(r1.seal(4), r2.seal(3)))[1]), 1,
+			both("verified", "verified"), "no_start"),
 		tvOne("checkpoints-head-missing", "checkpoints 2 and 3 of 3 kept, nothing saying 1 was pruned",
 			tvWhole(t, untouched, trailfile.Query{}), tvCheckpointExport(t, 0, three[1], three[2]), 1, both("verified", "verified"), "no_start"),
 		tvOne("held-resumed", "req-3 held for an approval and resumed after a restart, its link carried over",

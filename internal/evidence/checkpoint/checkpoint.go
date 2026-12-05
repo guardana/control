@@ -4,9 +4,7 @@
 package checkpoint
 
 import (
-	"bytes"
 	"cmp"
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -53,8 +51,8 @@ func Encode(cp *evidencev1alpha1.Checkpoint) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrFormat, err)
 	}
-	if len(payload) > MaxPayloadBytes {
-		return nil, fmt.Errorf("%w: %d bytes, the bound is %d", ErrFormat, len(payload), MaxPayloadBytes)
+	if err := fits(payload); err != nil {
+		return nil, err
 	}
 	return payload, nil
 }
@@ -64,10 +62,10 @@ func Encode(cp *evidencev1alpha1.Checkpoint) ([]byte, error) {
 // null, and a checkpoint Check accepts. It does not require the bytes to be
 // the ones Encode writes.
 func Decode(payload []byte) (*evidencev1alpha1.Checkpoint, error) {
-	if len(payload) > MaxPayloadBytes {
-		return nil, fmt.Errorf("%w: %d bytes, the bound is %d", ErrFormat, len(payload), MaxPayloadBytes)
+	if err := fits(payload); err != nil {
+		return nil, err
 	}
-	if holdsNull(payload) {
+	if evidence.HoldsNull(payload) {
 		return nil, fmt.Errorf("%w: a null", ErrFormat)
 	}
 	cp := &evidencev1alpha1.Checkpoint{}
@@ -78,6 +76,15 @@ func Decode(payload []byte) (*evidencev1alpha1.Checkpoint, error) {
 		return nil, err
 	}
 	return cp, nil
+}
+
+// fits refuses a payload past MaxPayloadBytes. No checkpoint Check accepts
+// encodes past it, so Encode's call guards the bound and Decode's enforces it.
+func fits(payload []byte) error {
+	if len(payload) > MaxPayloadBytes {
+		return fmt.Errorf("%w: %d bytes, the bound is %d", ErrFormat, len(payload), MaxPayloadBytes)
+	}
+	return nil
 }
 
 // Digest is the previous checkpoint digest a checkpoint names for the one
@@ -157,19 +164,4 @@ func isLink(s string) bool { return s != "" && evidence.CheckLink(s) == nil }
 
 func compareSeals(a, b *evidencev1alpha1.Seal) int {
 	return cmp.Or(cmp.Compare(a.GetRequestId(), b.GetRequestId()), cmp.Compare(a.GetChainStartDigest(), b.GetChainStartDigest()))
-}
-
-// holdsNull reports whether JSON holds a null, which protojson reads as an
-// absent member.
-func holdsNull(raw []byte) bool {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	for {
-		tok, err := dec.Token()
-		if err != nil {
-			return false
-		}
-		if tok == nil {
-			return true
-		}
-	}
 }

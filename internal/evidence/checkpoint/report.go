@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// The totals one verification holds. Past any of them Verify refuses the
-// input with ErrBound and judges nothing.
+// The totals one verification holds by default. Past any of them Verify
+// refuses the input with ErrBound and judges nothing.
 const (
 	MaxExports     = 10_000
 	MaxEvents      = 1_000_000
@@ -18,12 +18,38 @@ const (
 	MaxPlanes = 64
 )
 
+// Limits are the totals one verification holds; a zero field is its
+// default above.
+type Limits struct {
+	Exports, Events, Requests, Checkpoints, Seals, Planes int
+}
+
+// DefaultLimits is every total at its default.
+func DefaultLimits() Limits {
+	return Limits{Exports: MaxExports, Events: MaxEvents, Requests: MaxRequests, Checkpoints: MaxCheckpoints,
+		Seals: MaxSeals, Planes: MaxPlanes}
+}
+
+// withDefaults is l with each zero field at its default.
+func (l Limits) withDefaults() Limits {
+	d := DefaultLimits()
+	or := func(v, def int) int {
+		if v == 0 {
+			return def
+		}
+		return v
+	}
+	return Limits{Exports: or(l.Exports, d.Exports), Events: or(l.Events, d.Events), Requests: or(l.Requests, d.Requests),
+		Checkpoints: or(l.Checkpoints, d.Checkpoints), Seals: or(l.Seals, d.Seals), Planes: or(l.Planes, d.Planes)}
+}
+
 var (
-	// ErrInput is input Verify cannot judge: exports that do not chain, an
+	// ErrInput is input Verify cannot judge: exports that do not chain, a
+	// query whose tenant or project filter leaves out the verified one, an
 	// event line the codec refuses, an event outside the query, the tenant
 	// or the project, no plane, a plane with no key.
 	ErrInput = errors.New("checkpoint: input not verifiable")
-	// ErrBound is input past one of the totals above.
+	// ErrBound is input past one of the input's Limits.
 	ErrBound = errors.New("checkpoint: input past a bound")
 )
 
@@ -32,7 +58,7 @@ var (
 type Verdict uint8
 
 // The verdicts, in no order of precedence; Verify's precedence is altered,
-// filtered, truncated, unsealed, pruned, verified.
+// truncated, unsealed, filtered, pruned, verified.
 const (
 	Unknown Verdict = iota
 	// Verified: every event a seal counts is present and linked, and every
@@ -77,7 +103,8 @@ const (
 	OtherScope
 	// Gap: sequences missing between two present.
 	Gap
-	// NoStart: a chain whose first sequence is not 1, its head not pruned.
+	// NoStart: a chain whose first sequence is not 1, its head not pruned
+	// by both exports' word.
 	NoStart
 	// Replay: a checkpoint repeating an earlier one.
 	Replay
@@ -142,8 +169,10 @@ type Input struct {
 	Exports []Export
 	// Checkpoints are the checkpoint export's envelopes in its order, and
 	// HeadPruned whether its header says checkpoints before them are gone.
+	// HeadPruned counts only when the first export follows pruned segments.
 	Checkpoints []Envelope
 	HeadPruned  bool
+	Limits      Limits
 }
 
 // Request is one request's verdict: the present events a seal covers, and
@@ -164,14 +193,15 @@ type Fault struct {
 	From, To uint64
 }
 
-// Plane is what the valid checkpoints of one expected plane say: the newest
-// sequence, when it was issued, and how many there are.
+// Plane is what the valid checkpoints of one expected plane say: the lowest
+// and the newest sequence, when the newest was issued, and how many there
+// are.
 type Plane struct {
-	ID          string
-	Newest      uint64
-	IssuedAt    time.Time
-	Checkpoints int
-	Faults      int
+	ID             string
+	Lowest, Newest uint64
+	IssuedAt       time.Time
+	Checkpoints    int
+	Faults         int
 }
 
 // Report is a verification's outcome.

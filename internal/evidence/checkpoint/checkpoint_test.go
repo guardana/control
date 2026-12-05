@@ -61,6 +61,10 @@ func TestDecodeReadsAnotherSpellingOfACheckpoint(t *testing.T) {
 	if cp.GetSequence() != 1 || cp.GetTenantId() != "acme" {
 		t.Errorf("decoded %v", cp)
 	}
+	nulled := strings.Replace(spaced, `"seals": [],`, `"seals": [], "prevCheckpointDigest": null,`, 1)
+	if _, err := checkpoint.Decode([]byte(nulled)); !errors.Is(err, checkpoint.ErrFormat) {
+		t.Errorf("a known member null, which protojson reads as absent: %v, want ErrFormat", err)
+	}
 }
 
 func TestDecodeRefusesWhatIsNotACheckpoint(t *testing.T) {

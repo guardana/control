@@ -98,6 +98,7 @@ func mapsEqual(a, b map[string]string) bool {
 }
 
 func TestEveryVerdictMapsToItsExitStatus(t *testing.T) {
+	plane := []checkpoint.Plane{{ID: "plane-a", Lowest: 1, Newest: 1, Checkpoints: 1}}
 	for v, want := range map[checkpoint.Verdict]int{
 		checkpoint.Unknown: 1, checkpoint.Verified: 0, checkpoint.Altered: 1, checkpoint.Truncated: 1,
 		checkpoint.Unsealed: 3, checkpoint.Pruned: 0, checkpoint.Filtered: 0, checkpoint.Verdict(99): 1,
@@ -110,11 +111,13 @@ func TestEveryVerdictMapsToItsExitStatus(t *testing.T) {
 		rep  checkpoint.Report
 		want int
 	}{
-		"nothing":            {checkpoint.Report{}, 0},
-		"a fault":            {checkpoint.Report{Faults: []checkpoint.Fault{{Kind: checkpoint.Gap}}}, 1},
-		"unsealed":           {checkpoint.Report{Requests: []checkpoint.Request{{Verdict: checkpoint.Verified}, {Verdict: checkpoint.Unsealed}}}, 3},
-		"unsealed, then bad": {checkpoint.Report{Requests: []checkpoint.Request{{Verdict: checkpoint.Unsealed}, {Verdict: checkpoint.Truncated}}}, 1},
-		"unknown":            {checkpoint.Report{Requests: []checkpoint.Request{{}}}, 1},
+		"nothing":             {checkpoint.Report{}, 1},
+		"a plane, no request": {checkpoint.Report{Planes: plane}, 0},
+		"a fault":             {checkpoint.Report{Planes: plane, Faults: []checkpoint.Fault{{Kind: checkpoint.Gap}}}, 1},
+		"unsealed":            {checkpoint.Report{Planes: plane, Requests: []checkpoint.Request{{Verdict: checkpoint.Verified}, {Verdict: checkpoint.Unsealed}}}, 3},
+		"unsealed, then bad":  {checkpoint.Report{Planes: plane, Requests: []checkpoint.Request{{Verdict: checkpoint.Unsealed}, {Verdict: checkpoint.Truncated}}}, 1},
+		"unknown":             {checkpoint.Report{Planes: plane, Requests: []checkpoint.Request{{}}}, 1},
+		"verified, no plane":  {checkpoint.Report{Requests: []checkpoint.Request{{Verdict: checkpoint.Verified}}}, 1},
 	} {
 		if got := trailVerifyExit(c.rep); got != c.want {
 			t.Errorf("%s: exit %d, want %d", name, got, c.want)
@@ -123,8 +126,8 @@ func TestEveryVerdictMapsToItsExitStatus(t *testing.T) {
 }
 
 // TestTrailVerifyPrintsWhatItVerified: each request with its counts, each
-// plane's newest checkpoint, and the summary naming the checkpoint each
-// plane is verified through.
+// plane's lowest and newest checkpoint, and the summary naming the
+// checkpoints each plane is verified over.
 func TestTrailVerifyPrintsWhatItVerified(t *testing.T) {
 	dir := filepath.Join(trailVerifyDir, "unsealed-tail")
 	code, stdout, _ := trailCommand(t, "verify", "--export", filepath.Join(dir, "export-1.jsonl"),
@@ -133,9 +136,9 @@ func TestTrailVerifyPrintsWhatItVerified(t *testing.T) {
 	for _, want := range []string{
 		`request "req-1" unsealed sealed=4 tail=2` + "\n",
 		`request "req-2" verified sealed=3 tail=0` + "\n",
-		`plane "plane-a" checkpoints=2 newest=2 issued_at=2026-12-01T10:02:00Z faults=0` + "\n",
+		`plane "plane-a" checkpoints=2 lowest=1 newest=2 issued_at=2026-12-01T10:02:00Z faults=0` + "\n",
 		"summary: 2 requests: verified=1 altered=0 truncated=0 unsealed=1 pruned=0 filtered=0; 0 chain faults; 9 events, 0 gaps, 0 duplicates; " +
-			`plane "plane-a" verified through checkpoint 2` + "\n",
+			`plane "plane-a" verified checkpoints 1 through 2` + "\n",
 	} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout lacks %q:\n%s", want, stdout)

@@ -16,8 +16,11 @@ type accepted struct {
 }
 
 // chains judges every envelope and returns the accepted checkpoints, the
-// chain faults and what each expected plane's checkpoints say.
+// chain faults and what each expected plane's checkpoints say. Both prune
+// markers are unsigned, so the checkpoint export's head prune counts only
+// beside the first evidence export's.
 func chains(in Input) ([]accepted, []Fault, []Plane) {
+	headPruned := in.HeadPruned && len(in.Exports) > 0 && in.Exports[0].PrunedBefore > 0
 	var faults []Fault
 	byPlane := map[string][]accepted{}
 	for i, env := range in.Checkpoints {
@@ -38,7 +41,7 @@ func chains(in Input) ([]accepted, []Fault, []Plane) {
 	for _, id := range ids {
 		list := byPlane[id]
 		all = append(all, list...)
-		faults = append(faults, sequenceFaults(id, list, in.HeadPruned)...)
+		faults = append(faults, sequenceFaults(id, list, headPruned)...)
 		planes = append(planes, summarise(id, list))
 	}
 	for i := range planes {
@@ -143,12 +146,17 @@ func gaps(plane string, seen map[uint64][]string, headPruned bool) []Fault {
 	return faults
 }
 
-// summarise is a plane's newest accepted sequence and when it was issued.
+// summarise is a plane's lowest and newest accepted sequence, and when the
+// newest was issued.
 func summarise(plane string, list []accepted) Plane {
 	p := Plane{ID: plane, Checkpoints: len(list)}
 	for _, a := range list {
-		if s := a.cp.GetSequence(); s > p.Newest {
+		s := a.cp.GetSequence()
+		if s > p.Newest {
 			p.Newest, p.IssuedAt = s, a.cp.GetIssuedAt().AsTime()
+		}
+		if p.Lowest == 0 || s < p.Lowest {
+			p.Lowest = s
 		}
 	}
 	return p

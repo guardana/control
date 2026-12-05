@@ -28,6 +28,9 @@ type requestLines struct {
 	succeeded map[string]bool
 	// twice is an event id two different lines carry.
 	twice bool
+	// rooted is 0 until orphaned has judged the request, then 1 when every
+	// line leads back to a start and 2 when one does not.
+	rooted uint8
 }
 
 // trail is every present line by its digest and by its request.
@@ -38,22 +41,24 @@ type trail struct {
 	partial  bool
 	pruned   bool
 	// origin is the checkpoint each accepted seal came from, and lowest
-	// each plane's lowest sequence with a seal naming a present line.
+	// each plane's lowest sequence with a seal covering a present line.
 	origin    map[*evidencev1alpha1.Seal]*evidencev1alpha1.Checkpoint
 	lowest    map[string]uint64
 	events    int
 	gaps, dup int
+	// steps counts the links the walks followed.
+	steps int
 }
 
 // checkExports refuses exports that do not chain: the first starts at the
 // beginning, each next after the cursor the one before ended at, the last
 // reached the end, and every one asked the same filters.
-func checkExports(exports []Export) error {
+func checkExports(exports []Export, limit int) error {
 	switch {
 	case len(exports) == 0:
 		return fmt.Errorf("%w: no evidence export", ErrInput)
-	case len(exports) > MaxExports:
-		return fmt.Errorf("%w: %d exports, the bound is %d", ErrBound, len(exports), MaxExports)
+	case len(exports) > limit:
+		return fmt.Errorf("%w: %d exports, the bound is %d", ErrBound, len(exports), limit)
 	case exports[0].After != "":
 		return fmt.Errorf("%w: export 1 starts after a cursor", ErrInput)
 	case !exports[len(exports)-1].EndReached:
@@ -71,30 +76,46 @@ func checkExports(exports []Export) error {
 	return nil
 }
 
+// checkScope refuses a query whose tenant or project filter leaves out the
+// verified tenant or project.
+func checkScope(q Filters, tenant, project string) error {
+	switch {
+	case len(q.Tenants) > 0 && !slices.Contains(q.Tenants, tenant):
+		return fmt.Errorf("%w: the export's tenant filter leaves out the verified tenant", ErrInput)
+	case len(q.Projects) > 0 && !slices.Contains(q.Projects, project):
+		return fmt.Errorf("%w: the export's project filter leaves out the verified project", ErrInput)
+	}
+	return nil
+}
+
 func sameFilters(a, b Filters) bool {
 	return slices.Equal(a.Requests, b.Requests) && slices.Equal(a.Runs, b.Runs) && slices.Equal(a.Tenants, b.Tenants) &&
 		slices.Equal(a.Projects, b.Projects) && slices.Equal(a.Kinds, b.Kinds)
 }
 
-// readTrail reads every event of the exports. A line the codec refuses, one
-// with no event id or request id, one of another tenant or project, and one
-// the query leaves out are refused: none is a line an export of the
-// verified scope writes.
+// readTrail reads every event of the exports. A query whose tenant or
+// project filter leaves out the verified one cannot hold the trail and is
+// refused. A line the codec refuses, one with no event id or request id,
+// one of another tenant or project, and one the query leaves out are
+// refused: none is a line an export of the verified scope writes.
 func readTrail(in Input) (*trail, error) {
-	if err := checkExports(in.Exports); err != nil {
+	if err := checkExports(in.Exports, in.Limits.Exports); err != nil {
 		return nil, err
 	}
 	q := in.Exports[0].Filters
+	if err := checkScope(q, in.Tenant, in.Project); err != nil {
+		return nil, err
+	}
 	t := &trail{byDigest: map[string]*line{}, requests: map[string]*requestLines{}, query: q,
-		partial: len(q.Runs) > 0 || len(q.Kinds) > 0, pruned: in.Exports[0].PrunedBefore > 0}
+		partial: len(q.Runs) > 0 || (len(q.Kinds) > 0 && !everyKind(q.Kinds)), pruned: in.Exports[0].PrunedBefore > 0}
 	first := true
 	for xi, x := range in.Exports {
 		t.gaps += x.Gaps
 		t.dup += x.Duplicates
 		first = first && x.Source == in.Exports[0].Source
 		for ei, raw := range x.Events {
-			if t.events++; t.events > MaxEvents {
-				return nil, fmt.Errorf("%w: more than %d events", ErrBound, MaxEvents)
+			if t.events++; t.events > in.Limits.Events {
+				return nil, fmt.Errorf("%w: more than %d events", ErrBound, in.Limits.Events)
 			}
 			if err := t.add(in, raw, first); err != nil {
 				return nil, fmt.Errorf("export %d, event %d: %w", xi+1, ei+1, err)
@@ -120,8 +141,8 @@ func (t *trail) add(in Input, raw []byte, first bool) error {
 		request: ev.GetRequestId(), proposed: ev.GetKind() == controlv1.EventKind_EVENT_KIND_ACTION_PROPOSED, first: first}
 	r := t.requests[ln.request]
 	if r == nil {
-		if len(t.requests) >= MaxRequests {
-			return fmt.Errorf("%w: more than %d requests", ErrBound, MaxRequests)
+		if len(t.requests) >= in.Limits.Requests {
+			return fmt.Errorf("%w: more than %d requests", ErrBound, in.Limits.Requests)
 		}
 		r = newRequest(ln.request)
 		t.requests[ln.request] = r
@@ -174,8 +195,19 @@ func (t *trail) matches(ev *controlv1.Event) bool {
 }
 
 // excludes is whether the query leaves the whole of a request out: a
-// request, tenant or project filter keeps a request whole or not at all.
-func (t *trail) excludes(request, tenant, project string) bool {
-	out := func(set []string, v string) bool { return len(set) > 0 && !slices.Contains(set, v) }
-	return out(t.query.Requests, request) || out(t.query.Tenants, tenant) || out(t.query.Projects, project)
+// request filter keeps a request whole or not at all. A tenant or project
+// filter holds the verified one, or readTrail refused the query.
+func (t *trail) excludes(request string) bool {
+	return len(t.query.Requests) > 0 && !slices.Contains(t.query.Requests, request)
+}
+
+// everyKind is whether kinds names every event kind the contract defines,
+// which leaves no event out.
+func everyKind(kinds []string) bool {
+	for n, name := range controlv1.EventKind_name {
+		if n != int32(controlv1.EventKind_EVENT_KIND_UNSPECIFIED) && !slices.Contains(kinds, name) {
+			return false
+		}
+	}
+	return true
 }

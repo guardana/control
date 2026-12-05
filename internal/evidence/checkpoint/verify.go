@@ -19,19 +19,61 @@ import (
 // signature, and it names the verified tenant and project. Only an accepted
 // checkpoint's seals count.
 func Verify(in Input) (Report, error) {
+	rep, _, err := verify(in)
+	return rep, err
+}
+
+// judged is one request and what its checks found.
+type judged struct {
+	r       *requestLines
+	o       *outcome
+	walkers []*walker
+}
+
+func verify(in Input) (Report, *trail, error) {
+	in.Limits = in.Limits.withDefaults()
 	if err := checkInput(in); err != nil {
-		return Report{}, err
+		return Report{}, nil, err
 	}
 	t, err := readTrail(in)
 	if err != nil {
-		return Report{}, err
+		return Report{}, nil, err
 	}
 	acc, faults, planes := chains(in)
-	seals, origin, err := sealsByRequest(acc)
+	seals, origin, err := sealsByRequest(acc, in.Limits.Seals)
 	if err != nil {
-		return Report{}, err
+		return Report{}, nil, err
 	}
-	t.origin, t.lowest = origin, t.lowestPresent(acc)
+	t.origin = origin
+	ids, err := t.requestIDs(seals, in.Limits.Requests)
+	if err != nil {
+		return Report{}, nil, err
+	}
+	all := make([]judged, 0, len(ids))
+	var walkers []*walker
+	for _, id := range ids {
+		r := t.requests[id]
+		if r == nil {
+			r = newRequest(id)
+		}
+		j := judged{r: r, o: &outcome{covered: map[*line]bool{}}}
+		t.checkLines(r, j.o)
+		j.walkers = t.checkSeals(r, seals[id], j.o)
+		walkers = append(walkers, j.walkers...)
+		all = append(all, j)
+	}
+	t.lowest = t.lowestCovering(walkers)
+	rep := Report{Faults: faults, Planes: planes, Events: t.events, Gaps: t.gaps, Duplicates: t.dup}
+	for _, j := range all {
+		t.settle(j.o, j.walkers)
+		rep.Requests = append(rep.Requests, t.verdict(j.r, j.o))
+	}
+	return rep, t, nil
+}
+
+// requestIDs is every request a present line or an accepted seal names, at
+// most limit, sorted.
+func (t *trail) requestIDs(seals map[string][]*evidencev1alpha1.Seal, limit int) ([]string, error) {
 	ids := make([]string, 0, len(t.requests)+len(seals))
 	for id := range t.requests {
 		ids = append(ids, id)
@@ -41,28 +83,17 @@ func Verify(in Input) (Report, error) {
 			ids = append(ids, id)
 		}
 	}
-	if len(ids) > MaxRequests {
-		return Report{}, fmt.Errorf("%w: %d requests, the bound is %d", ErrBound, len(ids), MaxRequests)
+	if len(ids) > limit {
+		return nil, fmt.Errorf("%w: %d requests, the bound is %d", ErrBound, len(ids), limit)
 	}
 	slices.Sort(ids)
-	rep := Report{Faults: faults, Planes: planes, Events: t.events, Gaps: t.gaps, Duplicates: t.dup}
-	for _, id := range ids {
-		r := t.requests[id]
-		if r == nil {
-			r = newRequest(id)
-		}
-		o := &outcome{covered: map[*line]bool{}}
-		t.checkLines(r, o)
-		t.checkSeals(r, seals[id], o)
-		rep.Requests = append(rep.Requests, t.verdict(r, o, in.Tenant, in.Project))
-	}
-	return rep, nil
+	return ids, nil
 }
 
 // checkInput refuses a tenant or project the identifier rule refuses, no
-// expected plane or more than MaxPlanes, a plane id that is not an
+// expected plane or more than the planes limit, a plane id that is not an
 // identifier or whose key is not an Ed25519 public key with an id, and more
-// than MaxCheckpoints checkpoints.
+// checkpoints than the checkpoints limit.
 func checkInput(in Input) error {
 	if contract.CheckID(in.Tenant) != nil || contract.CheckID(in.Project) != nil {
 		return fmt.Errorf("%w: the tenant or the project is not an identifier", ErrInput)
@@ -70,10 +101,10 @@ func checkInput(in Input) error {
 	switch {
 	case len(in.Planes) == 0:
 		return fmt.Errorf("%w: no expected plane", ErrInput)
-	case len(in.Planes) > MaxPlanes:
-		return fmt.Errorf("%w: %d planes, the bound is %d", ErrBound, len(in.Planes), MaxPlanes)
-	case len(in.Checkpoints) > MaxCheckpoints:
-		return fmt.Errorf("%w: %d checkpoints, the bound is %d", ErrBound, len(in.Checkpoints), MaxCheckpoints)
+	case len(in.Planes) > in.Limits.Planes:
+		return fmt.Errorf("%w: %d planes, the bound is %d", ErrBound, len(in.Planes), in.Limits.Planes)
+	case len(in.Checkpoints) > in.Limits.Checkpoints:
+		return fmt.Errorf("%w: %d checkpoints, the bound is %d", ErrBound, len(in.Checkpoints), in.Limits.Checkpoints)
 	}
 	for id, key := range in.Planes {
 		if contract.CheckID(id) != nil || key.ID == "" || len(key.Public) != ed25519.PublicKeySize {
@@ -83,16 +114,16 @@ func checkInput(in Input) error {
 	return nil
 }
 
-// sealsByRequest is every accepted checkpoint's seals by request id, and
-// the checkpoint each came from.
-func sealsByRequest(acc []accepted) (map[string][]*evidencev1alpha1.Seal, map[*evidencev1alpha1.Seal]*evidencev1alpha1.Checkpoint, error) {
+// sealsByRequest is every accepted checkpoint's seals by request id, at
+// most limit in all, and the checkpoint each came from.
+func sealsByRequest(acc []accepted, limit int) (map[string][]*evidencev1alpha1.Seal, map[*evidencev1alpha1.Seal]*evidencev1alpha1.Checkpoint, error) {
 	out := map[string][]*evidencev1alpha1.Seal{}
 	origin := map[*evidencev1alpha1.Seal]*evidencev1alpha1.Checkpoint{}
 	total := 0
 	for _, a := range acc {
 		for _, s := range a.cp.GetSeals() {
-			if total++; total > MaxSeals {
-				return nil, nil, fmt.Errorf("%w: more than %d seals", ErrBound, MaxSeals)
+			if total++; total > limit {
+				return nil, nil, fmt.Errorf("%w: more than %d seals", ErrBound, limit)
 			}
 			out[s.GetRequestId()] = append(out[s.GetRequestId()], s)
 			origin[s] = a.cp

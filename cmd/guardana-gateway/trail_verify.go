@@ -30,6 +30,15 @@ const (
 	exitUnsealed = 3
 )
 
+// trailVerifyBounds are what trail verify reads within: each file's bytes,
+// all files' bytes, and the verifier's totals.
+type trailVerifyBounds struct {
+	file, total int64
+	limits      checkpoint.Limits
+}
+
+var trailVerifyDefaults = trailVerifyBounds{file: maxTrailVerifyFileBytes, total: maxTrailVerifyBytes, limits: checkpoint.DefaultLimits()}
+
 // trailVerifyArgs is what trail verify reads: its own flags, and the
 // tenant and project it shares with trail export, each given once.
 type trailVerifyArgs struct {
@@ -81,7 +90,7 @@ func trailVerify(flags *flag.FlagSet, a *trailVerifyArgs, tenants, projects valu
 		return refuse(message)
 	}
 	a.tenant, a.project = tenants[0], projects[0]
-	in, err := trailVerifyInput(a)
+	in, err := trailVerifyInput(a, trailVerifyDefaults)
 	if err != nil {
 		return refuse(err.Error())
 	}
@@ -108,20 +117,20 @@ func trailVerifyUsage(flags *flag.FlagSet, a *trailVerifyArgs, tenants, projects
 	return ""
 }
 
-func trailVerifyInput(a *trailVerifyArgs) (checkpoint.Input, error) {
-	in := checkpoint.Input{Tenant: a.tenant, Project: a.project, Planes: map[string]checkpoint.Key{}}
-	if len(a.planes) > checkpoint.MaxPlanes || len(a.exports) > checkpoint.MaxExports {
-		return checkpoint.Input{}, fmt.Errorf("%w: more than %d planes or %d exports", checkpoint.ErrBound, checkpoint.MaxPlanes, checkpoint.MaxExports)
+func trailVerifyInput(a *trailVerifyArgs, b trailVerifyBounds) (checkpoint.Input, error) {
+	in := checkpoint.Input{Tenant: a.tenant, Project: a.project, Planes: map[string]checkpoint.Key{}, Limits: b.limits}
+	if len(a.planes) > b.limits.Planes || len(a.exports) > b.limits.Exports {
+		return checkpoint.Input{}, fmt.Errorf("%w: more than %d planes or %d exports", checkpoint.ErrBound, b.limits.Planes, b.limits.Exports)
 	}
 	for _, p := range a.planes {
 		if err := readTrailPlane(in.Planes, p); err != nil {
 			return checkpoint.Input{}, err
 		}
 	}
-	budget := int64(maxTrailVerifyBytes)
-	events := checkpoint.MaxEvents
+	budget := b.total
+	events := b.limits.Events
 	for _, path := range a.exports {
-		raw, err := readTrailVerifyFile("export", path, &budget)
+		raw, err := readTrailVerifyFile("export", path, b.file, &budget)
 		if err != nil {
 			return checkpoint.Input{}, err
 		}
@@ -132,11 +141,11 @@ func trailVerifyInput(a *trailVerifyArgs) (checkpoint.Input, error) {
 		events -= len(x.Events)
 		in.Exports = append(in.Exports, x)
 	}
-	raw, err := readTrailVerifyFile("checkpoints", a.checkpoints[0], &budget)
+	raw, err := readTrailVerifyFile("checkpoints", a.checkpoints[0], b.file, &budget)
 	if err != nil {
 		return checkpoint.Input{}, err
 	}
-	h, envs, err := checkpointfile.ReadExport(bytes.NewReader(raw), checkpoint.MaxCheckpoints)
+	h, envs, err := checkpointfile.ReadExport(bytes.NewReader(raw), b.limits.Checkpoints)
 	if err != nil {
 		return checkpoint.Input{}, refusedInput("checkpoints", a.checkpoints[0], err)
 	}
@@ -162,10 +171,10 @@ func readTrailPlane(planes map[string]checkpoint.Key, value string) error {
 	return nil
 }
 
-// readTrailVerifyFile reads one input whole, as a regular file, within what
-// is left of the bound on all of them.
-func readTrailVerifyFile(flagName, path string, budget *int64) ([]byte, error) {
-	raw, err := ondisk.ReadRegular(path, min(maxTrailVerifyFileBytes, *budget), 0)
+// readTrailVerifyFile reads one input whole, as a regular file of at most
+// limit bytes, within what is left of the bound on all of them.
+func readTrailVerifyFile(flagName, path string, limit int64, budget *int64) ([]byte, error) {
+	raw, err := ondisk.ReadRegular(path, min(limit, *budget), 0)
 	if err != nil {
 		return nil, refusedInput(flagName, path, err)
 	}
@@ -195,7 +204,7 @@ func printTrailVerify(w io.Writer, rep checkpoint.Report) error {
 		b.WriteString("\n")
 	}
 	for _, p := range rep.Planes {
-		fmt.Fprintf(&b, "plane %s checkpoints=%d newest=%d", planeName(p.ID), p.Checkpoints, p.Newest)
+		fmt.Fprintf(&b, "plane %s checkpoints=%d lowest=%d newest=%d", planeName(p.ID), p.Checkpoints, p.Lowest, p.Newest)
 		if p.Newest > 0 {
 			b.WriteString(" issued_at=" + p.IssuedAt.UTC().Format(time.RFC3339Nano))
 		}
@@ -208,7 +217,7 @@ func printTrailVerify(w io.Writer, rep checkpoint.Report) error {
 	fmt.Fprintf(&b, "; %d chain faults; %d events, %d gaps, %d duplicates", len(rep.Faults), rep.Events, rep.Gaps, rep.Duplicates)
 	for _, p := range rep.Planes {
 		if p.Faults == 0 {
-			fmt.Fprintf(&b, "; plane %s verified through checkpoint %d", planeName(p.ID), p.Newest)
+			fmt.Fprintf(&b, "; plane %s verified checkpoints %d through %d", planeName(p.ID), p.Lowest, p.Newest)
 		} else {
 			fmt.Fprintf(&b, "; plane %s not verified", planeName(p.ID))
 		}
@@ -237,11 +246,11 @@ func verdictExit(v checkpoint.Verdict) int {
 	return exitFail
 }
 
-// trailVerifyExit is 1 on a chain fault or a request asking 1, else 3 on a
-// request asking 3, else 0.
+// trailVerifyExit is 1 on a chain fault, a request asking 1 or no plane
+// judged, else 3 on a request asking 3, else 0.
 func trailVerifyExit(rep checkpoint.Report) int {
 	code := exitOK
-	if len(rep.Faults) > 0 {
+	if len(rep.Faults) > 0 || len(rep.Planes) == 0 {
 		return exitFail
 	}
 	for _, r := range rep.Requests {
