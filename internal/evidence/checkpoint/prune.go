@@ -94,9 +94,10 @@ func (w *walker) classify(pruned bool) {
 
 // prunable is whether a prune can explain the chain's events below position
 // low: every seal counting fewer events is in a checkpoint below its plane's
-// c_min, and on every plane sealing the chain the lowest checkpoint doing so
-// is at or below that plane's c_min. A plane with no c_min shows nothing of
-// where the prune ended.
+// c_min, and on every plane sealing position low-1 the lowest checkpoint doing
+// so is at or below that plane's c_min. A checkpoint above c_min that first
+// seals low-1 dates the missing events after a present line, so no prune took
+// them. A plane with no c_min shows nothing of where the prune ended.
 func (w *walker) prunable(low uint64) bool {
 	first := map[string]uint64{}
 	for _, s := range w.list {
@@ -105,6 +106,9 @@ func (w *walker) prunable(low uint64) bool {
 		cmin, ok := w.t.lowest[plane]
 		if !ok || (s.GetEventCount() < low && seq >= cmin) {
 			return false
+		}
+		if s.GetEventCount() < low-1 {
+			continue
 		}
 		if f, seen := first[plane]; !seen || seq < f {
 			first[plane] = seq

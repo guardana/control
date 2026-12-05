@@ -50,8 +50,7 @@ type trailVerifyArgs struct {
 // command's set.
 func declareTrailVerify(flags *flag.FlagSet) *trailVerifyArgs {
 	a := &trailVerifyArgs{}
-	flags.Var(&a.exports, "export", "trail verify: an evidence export `file`; repeated in the order the exports chain, the first "+
-		"from the start, each next after the cursor the one before ended at, the last at the end")
+	flags.Var(&a.exports, "export", "trail verify: an evidence export `file`; repeated in chain order, the first from the start")
 	flags.Var(&a.checkpoints, "checkpoints", "trail verify: the checkpoint export `file`; given once")
 	flags.Var(&a.planes, "plane", "trail verify: an expected plane and the public key file its checkpoints verify under, as `id=file`; repeatable")
 	return a
