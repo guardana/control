@@ -306,8 +306,8 @@ strings need only <code>\&quot;</code> and <code>\\</code> and never exercise th
 spellings for <code>\b</code>, <code>\f</code>, <code>\n</code>, <code>\r</code> or <code>\t</code>. Evidence lines use the
 same message encoding.</p>
 <p>The writer checks <code>MaxPayloadBytes</code> after encoding. Every checkpoint
-that passes validation fits. The maximum is <code>6373 + 2285 × 255</code>,
-or 589,048 bytes.</p>
+that passes validation fits. The maximum is <code>6372 + 2285 × 255</code>,
+or 589,047 bytes.</p>
 <p>The reader checks <code>MaxPayloadBytes</code> before decoding. It accepts an
 otherwise valid payload padded with JSON white space to exactly the
 bound. It refuses any JSON <code>null</code> anywhere, including
@@ -843,10 +843,10 @@ them.</p>
 </div>
 <p><code>MaxPayloadBytes</code> is <code>(MaxLineBytes − envelopeOverhead) / 4 × 3</code> with
 integer division. <code>envelopeOverhead</code> is the length of the envelope
-member skeleton plus the length of the payload type, 256 for the key
-id and 88 for the signature. The worst-case payload is
-<code>6373 + 2285 × N</code> bytes for <code>N</code> seals. At 255 it fits. At 256 it exceeds
-the payload bound.</p>
+member skeleton plus the length of the payload type, 256 for the key id
+and 88 for the signature. The worst-case payload is <code>6372 + 2285 × N</code>
+bytes for <code>N</code> seals, at least one, and 6362 with none. At 255 it fits.
+At 256 it exceeds the payload bound.</p>
 <p>A checkpoint export line of exactly <code>MaxExportLineBytes</code> fits. A <code>log</code>
 of 4096 bytes and a key id of 256 bytes fit. The readers refuse one more
 byte in each case.</p>

@@ -108,8 +108,8 @@ spellings for `\b`, `\f`, `\n`, `\r` or `\t`. Evidence lines use the
 same message encoding.
 
 The writer checks `MaxPayloadBytes` after encoding. Every checkpoint
-that passes validation fits. The maximum is `6373 + 2285 × 255`,
-or 589,048 bytes.
+that passes validation fits. The maximum is `6372 + 2285 × 255`,
+or 589,047 bytes.
 
 The reader checks `MaxPayloadBytes` before decoding. It accepts an
 otherwise valid payload padded with JSON white space to exactly the
@@ -550,10 +550,10 @@ plane with faults, in plane order.
 
 `MaxPayloadBytes` is `(MaxLineBytes − envelopeOverhead) / 4 × 3` with
 integer division. `envelopeOverhead` is the length of the envelope
-member skeleton plus the length of the payload type, 256 for the key
-id and 88 for the signature. The worst-case payload is
-`6373 + 2285 × N` bytes for `N` seals. At 255 it fits. At 256 it exceeds
-the payload bound.
+member skeleton plus the length of the payload type, 256 for the key id
+and 88 for the signature. The worst-case payload is `6372 + 2285 × N`
+bytes for `N` seals, at least one, and 6362 with none. At 255 it fits.
+At 256 it exceeds the payload bound.
 
 A checkpoint export line of exactly `MaxExportLineBytes` fits. A `log`
 of 4096 bytes and a key id of 256 bytes fit. The readers refuse one more
