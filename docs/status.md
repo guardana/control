@@ -37,14 +37,16 @@ In short:
   recorded requests, every result simulated, and run scripted attempts against
   the demo's victims, counted at the victims.
 - The limits: the gateway sees only the calls routed through it, the caller's
-  principal comes from configuration or an MCP HTTP listener's token file rather
-  than a login, and the evidence trail is not tamper-evident. It is not a
-  security boundary.
+  principal comes from configuration or an MCP HTTP listener's token file
+  rather than a login, and the evidence trail is tamper-evident only for events
+  a signed checkpoint seals, with no claim against whoever controls the plane
+  host and its key. It is not a security boundary.
 - What to download: the
   [latest release](https://github.com/guardana/control/releases)'s demo
   archive runs the demo with no Go and no model key, its platform archive holds
-  `guardana-gateway` and `guardana-control`, and the image `ghcr.io/guardana/control-gateway` holds the
-  gateway. [The tutorial](get-started/try-the-demo.md) starts there.
+  `guardana-gateway` and `guardana-control`, and the image
+  `ghcr.io/guardana/control-gateway` holds the gateway. [The
+  tutorial](get-started/try-the-demo.md) starts there.
 
 What the labels mean:
 
@@ -715,10 +717,17 @@ seam and a memory sink for tests; the package itself reads no clock and touches
 no file, and the spool that writes disk implements the seam from
 `internal/spool/`.
 The plane links events within each chain by hashing the previous evidence
-line (`prev_event_digest`). `guardana-gateway trail verify` judges exports against signed checkpoints
-([trail verification](spec/trail-verification.md)). The plane does not sign
-checkpoints yet, so the trail is still not tamper-evident
-([ADR-0096](adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md)).
+line (`prev_event_digest`). When configured, the plane signs checkpoints
+([Sign a plane's trail](guides/sign-a-planes-trail.md)).
+`guardana-gateway trail verify` checks evidence exports against signed
+checkpoints ([trail verification](spec/trail-verification.md)). Anyone with
+the plane's public key can detect alteration, deletion or reordering of an
+event a signed checkpoint seals. The claim excludes events the plane never
+wrote or wrote falsely, events after the newest checkpoint, tampering by
+whoever controls the plane host and its key, and, in the absence of an outside
+anchor, removal of the newest checkpoints together with the events after them
+([ADR-0096](
+adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md)).
 
 ### evidence-spool
 

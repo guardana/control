@@ -1111,8 +1111,11 @@ of the previous evidence line's exact bytes in the chain, excluding the
 newline. Each `ACTION_PROPOSED` starts a chain with an empty link, including
 when the plane admits a request id again after its trail closes. An empty link
 makes no integrity claim. Hash links are `implemented`. Signed checkpoints and
-the verifier are `planned` under B29. The trail is still not tamper-evident
-([ADR-0096](adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md)).
+the verifiers are `experimental` ([Sign a plane's
+trail](guides/sign-a-planes-trail.md)). With the plane's public key and a
+signed checkpoint, a reader can detect alteration, deletion or reordering of
+an event it seals, within the limits of [ADR-0096](
+adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md).
 [ADR-0004](adr/0004-evidence-and-privacy-defaults.md) states this and it is the
 one claim on this page most likely to be read as stronger than it is.
 

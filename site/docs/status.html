@@ -48,6 +48,7 @@
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
+<li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
 <li><a href="/docs/guides/test-a-procedure">Test a procedure</a></li>
 <li><a href="/docs/guides/troubleshoot-a-plane">Troubleshoot a plane</a></li>
@@ -164,14 +165,16 @@ compare a candidate policy with the current one over test cases and a plane's
 recorded requests, every result simulated, and run scripted attempts against
 the demo's victims, counted at the victims.</li>
 <li>The limits: the gateway sees only the calls routed through it, the caller's
-principal comes from configuration or an MCP HTTP listener's token file rather
-than a login, and the evidence trail is not tamper-evident. It is not a
-security boundary.</li>
+principal comes from configuration or an MCP HTTP listener's token file
+rather than a login, and the evidence trail is tamper-evident only for events
+a signed checkpoint seals, with no claim against whoever controls the plane
+host and its key. It is not a security boundary.</li>
 <li>What to download: the
 <a href="https://github.com/guardana/control/releases">latest release</a>'s demo
 archive runs the demo with no Go and no model key, its platform archive holds
-<code>guardana-gateway</code> and <code>guardana-control</code>, and the image <code>ghcr.io/guardana/control-gateway</code> holds the
-gateway. <a href="/docs/get-started/try-the-demo">The tutorial</a> starts there.</li>
+<code>guardana-gateway</code> and <code>guardana-control</code>, and the image
+<code>ghcr.io/guardana/control-gateway</code> holds the gateway. <a href="/docs/get-started/try-the-demo">The
+tutorial</a> starts there.</li>
 </ul>
 <p>What the labels mean:</p>
 <ul>
@@ -1128,9 +1131,15 @@ seam and a memory sink for tests; the package itself reads no clock and touches
 no file, and the spool that writes disk implements the seam from
 <code>internal/spool/</code>.
 The plane links events within each chain by hashing the previous evidence
-line (<code>prev_event_digest</code>). <code>guardana-gateway trail verify</code> judges exports against signed checkpoints
-(<a href="/docs/spec/trail-verification">trail verification</a>). The plane does not sign
-checkpoints yet, so the trail is still not tamper-evident
+line (<code>prev_event_digest</code>). When configured, the plane signs checkpoints
+(<a href="/docs/guides/sign-a-planes-trail">Sign a plane's trail</a>).
+<code>guardana-gateway trail verify</code> checks evidence exports against signed
+checkpoints (<a href="/docs/spec/trail-verification">trail verification</a>). Anyone with
+the plane's public key can detect alteration, deletion or reordering of an
+event a signed checkpoint seals. The claim excludes events the plane never
+wrote or wrote falsely, events after the newest checkpoint, tampering by
+whoever controls the plane host and its key, and, in the absence of an outside
+anchor, removal of the newest checkpoints together with the events after them
 (<a href="/docs/adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints">ADR-0096</a>).</p>
 <h3 id="evidence-spool">evidence-spool</h3>
 <p><code>internal/spool/</code> (segmented log with CRC32C per record, fsync policy, a budget
@@ -1851,6 +1860,7 @@ never withheld from the open build, whatever its status above.</p>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
+<li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
 <li><a href="/docs/guides/test-a-procedure">Test a procedure</a></li>
 <li><a href="/docs/guides/troubleshoot-a-plane">Troubleshoot a plane</a></li>
