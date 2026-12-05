@@ -27,6 +27,7 @@ type CheckpointExport struct {
 // checkpointCauses are the causes an unknown integrity names.
 var checkpointCauses = []checkpointer.Cause{
 	checkpointer.CauseKey, checkpointer.CauseFloor, checkpointer.CauseSign, checkpointer.CauseAppend, checkpointer.CauseCollector,
+	checkpointer.CauseTrust,
 }
 
 // checkpointRows are the checkpoint signer's and its exporter's.

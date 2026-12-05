@@ -22,6 +22,10 @@ const quarantineName = "quarantine.log"
 // checkpoint log, which the spool neither reads nor writes.
 const NestedDir = "checkpoints"
 
+// NestedCursor is the one file of another writer the spool's directory may
+// hold: where the plane's checkpoint exporter stands in that log.
+const NestedCursor = "checkpoints.cursor"
+
 // quarantine is what the quarantine file holds: the records that check, the
 // offset just past the last of them, and the digest of every one's line, which
 // carries its event identifier, so a record the quarantine holds is never

@@ -51,10 +51,19 @@ type Log struct {
 	bound Binding
 	// held is the digest of every line of the segments not pruned, so a line
 	// sent again is not written twice.
-	held   map[[sha256.Size]byte]struct{}
-	last   Entry
-	hasAny bool
-	closed bool
+	held map[[sha256.Size]byte]struct{}
+	// sequences is every plane and sequence those lines are of, so a line of
+	// one with other bytes is told as a fork.
+	sequences map[place]struct{}
+	last      Entry
+	hasAny    bool
+	closed    bool
+}
+
+// place is one checkpoint of one plane.
+type place struct {
+	plane    string
+	sequence uint64
 }
 
 // DirOf is the log's directory beside the spool or trail in dir.
@@ -75,7 +84,7 @@ func Open(cfg Config) (*Log, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &Log{bound: cfg.Binding, held: map[[sha256.Size]byte]struct{}{}}
+	l := &Log{bound: cfg.Binding, held: map[[sha256.Size]byte]struct{}{}, sequences: map[place]struct{}{}}
 	number := 0
 	rc := recordConfig(DirOf(cfg.Dir))
 	rc.Tenant, rc.Project, rc.LogID, rc.Now = cfg.Binding.Tenant, cfg.Binding.Project, id, now
@@ -117,36 +126,60 @@ func newLogID() (string, error) {
 
 func (l *Log) keep(line []byte, e Entry) {
 	l.held[sha256.Sum256(line)] = struct{}{}
+	l.sequences[place{e.Plane, e.Sequence}] = struct{}{}
 	l.last, l.hasAny = e, true
 }
 
-// Append writes line, an envelope without its line end, and returns nil once
-// it is durable. A line the log holds byte for byte is not written again,
-// and wrote is false. A line Parse refuses is ErrLine, one of another
-// binding ErrBinding, and nothing is written for either.
+// Kept says what Keep did with a line.
+type Kept int
+
+const (
+	// KeptNew is a line written.
+	KeptNew Kept = iota + 1
+	// KeptDuplicate is a line the log holds byte for byte, not written again.
+	KeptDuplicate
+	// KeptFork is a line written whose plane and sequence a line the log
+	// holds has, with other bytes: a reader of the log sees both.
+	KeptFork
+)
+
+// Append is Keep that reports whether the line was written.
 func (l *Log) Append(ctx context.Context, line []byte) (wrote bool, err error) {
+	k, err := l.Keep(ctx, line)
+	return err == nil && k != KeptDuplicate, err
+}
+
+// Keep writes line, an envelope without its line end, and returns once it
+// is durable. A line the log holds byte for byte is not written again. A
+// line Parse refuses is ErrLine, one of another binding ErrBinding, and
+// nothing is written for either.
+func (l *Log) Keep(ctx context.Context, line []byte) (Kept, error) {
 	e, err := Parse(line)
 	if err != nil {
-		return false, err
+		return 0, err
 	}
 	if l.bound.refuses(e) {
-		return false, ErrBinding
+		return 0, ErrBinding
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.closed {
-		return false, ErrClosed
+		return 0, ErrClosed
 	}
 	if _, ok := l.held[sha256.Sum256(line)]; ok {
-		return false, nil
+		return KeptDuplicate, nil
+	}
+	kept := KeptNew
+	if _, ok := l.sequences[place{e.Plane, e.Sequence}]; ok {
+		kept = KeptFork
 	}
 	buf := make([]byte, 0, len(line)+1)
 	buf = append(append(buf, line...), '\n')
 	if err := l.rl.Append(ctx, buf); err != nil {
-		return false, err
+		return 0, err
 	}
 	l.keep(line, e)
-	return true, nil
+	return kept, nil
 }
 
 // Last is the last checkpoint the log holds, read at open or appended since,

@@ -69,7 +69,9 @@ func openCheckpoints(ctx context.Context, cfg *gatewayconfig.Config, logger *slo
 		return c, nil
 	}
 	c.signer = checkpointer.NewSigner(checkpointer.Config{Plane: scope.Plane, Tenant: scope.Tenant, Project: scope.Project,
-		Key: key, Interval: cfg.Evidence.CheckpointInterval, Now: time.Now}, from, c.notary, keptLog{c}, floor, c.state)
+		Key: key, Interval: cfg.Evidence.CheckpointInterval, Now: time.Now,
+		Trusted: func(ctx context.Context) error { return checkCheckpointKey(ctx, cfg, pub, roster) }},
+		from, c.notary, keptLog{c}, floor, c.state)
 	return c, nil
 }
 

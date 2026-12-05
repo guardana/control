@@ -41,6 +41,8 @@ type Page struct {
 	Next uint64
 	// More says the log holds lines after Next.
 	More bool
+	// Total is how many checkpoints the log took, pruned ones included.
+	Total uint64
 }
 
 // ReadAfter reads at most limit lines after position after from the log
@@ -73,10 +75,12 @@ func readAfter(dir string, after uint64, limit int) (Page, error) {
 		return Page{}, ErrDropped
 	}
 	var p Page
-	for _, s := range m.Segments {
+	for _, s := range append(m.Segments, m.Live) {
+		lines := uint64(s.Lines) //nolint:gosec // G115: a count of lines is never negative
 		if s.State == recordlog.StatePruned {
-			p.PrunedBefore += uint64(s.Lines) //nolint:gosec // G115: a count of lines is never negative
+			p.PrunedBefore += lines
 		}
+		p.Total += lines
 	}
 	p.Next = max(after, p.PrunedBefore)
 	at := p.PrunedBefore

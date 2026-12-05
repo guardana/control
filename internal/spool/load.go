@@ -67,9 +67,10 @@ func (s *Spool) read() (fileSizes, error) {
 }
 
 // listSegments names every segment in the spool's directory in log order: the
-// entries are sorted by name and the names are zero-padded. The quarantine and the lock file are
-// the spool's too, and the directory NestedDir another log's; anything else
-// there is refused. Each segment and the quarantine keep the file their entry
+// entries are sorted by name and the names are zero-padded. The quarantine
+// and the lock file are the spool's too, the directory NestedDir another
+// log's and the regular file NestedCursor its exporter's; anything else there
+// is refused. Each segment and the quarantine keep the file their entry
 // names, which every later open has to find again.
 func (s *Spool) listSegments() error {
 	entries, err := s.readDir()
@@ -91,7 +92,7 @@ func (s *Spool) listSegments() error {
 			}
 			s.quarantine.info, s.quarantine.synced = info, true
 			continue
-		case lockFile != "" && name == lockFile:
+		case lockFile != "" && name == lockFile, name == NestedCursor:
 			continue
 		case m == nil:
 			return fmt.Errorf("%w: %q", ErrForeignFile, name)

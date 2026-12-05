@@ -283,11 +283,11 @@ profile's statuses, <a href="/docs/extending/runtime-profiles">extending/runtime
   guardana-control policy explain &lt;case&gt;
   guardana-control policy compare --current &lt;document&gt; --candidate &lt;document&gt; [--cases &lt;dir&gt;]
       [--evidence &lt;export&gt;] [--labels &lt;file&gt;] --report &lt;file&gt;
-  guardana-control policy keygen --out &lt;dir&gt;
+  guardana-control policy keygen [--checkpoint] --out &lt;dir&gt;
   guardana-control policy sign --key &lt;file&gt; --out &lt;file&gt; &lt;document&gt;
   guardana-control policy renew --key --bundle --bundle-public-key --floor --out
-  guardana-control policy state init --kind plane|signer|route
-      (--bundle-id &lt;id&gt; | --route-id &lt;id&gt;) &lt;dir&gt;
+  guardana-control policy state init --kind plane|signer|route|checkpoint
+      (--bundle-id &lt;id&gt; | --route-id &lt;id&gt; | --plane-id &lt;id&gt; --tenant &lt;id&gt; --project &lt;id&gt;) &lt;dir&gt;
   guardana-control policy state reset --kind plane|signer --bundle-id &lt;id&gt; --reason &lt;text&gt;
       (--empty | --serial &lt;n&gt; --digest &lt;d&gt; --issued-at &lt;t&gt;) &lt;dir&gt;
   guardana-control state backup &lt;config&gt; &lt;dir&gt;

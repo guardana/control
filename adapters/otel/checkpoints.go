@@ -34,6 +34,13 @@ type CheckpointPage struct {
 // after from the plane's checkpoint log.
 type CheckpointSource func(after uint64, limit int) (CheckpointPage, error)
 
+// CheckpointCursor keeps the exporter's position across starts: Load once
+// as it starts, Store after each run of checkpoints it is done with.
+type CheckpointCursor interface {
+	Load() (uint64, error)
+	Store(at uint64) error
+}
+
 // CheckpointHooks are told what became of the checkpoints sent: Accepted
 // after a request a collector accepted, Quarantined after n were passed
 // over, refused or dropped. Either may be nil.
@@ -49,11 +56,12 @@ type CheckpointStats struct {
 
 // CheckpointExporter sends the plane's checkpoint log to the collector the
 // exporter it was made from sends to, as records of their own type, in
-// requests of their own, from a position of its own that starts at the
-// log's first line not pruned each time the plane starts.
+// requests of their own, from a position of its own that its cursor keeps
+// across starts.
 type CheckpointExporter struct {
 	e      *Exporter
 	source CheckpointSource
+	store  CheckpointCursor
 	hooks  CheckpointHooks
 	wake   chan struct{}
 	cursor uint64
@@ -61,9 +69,11 @@ type CheckpointExporter struct {
 	accepted, quarantined, refused atomic.Uint64
 }
 
-// Checkpoints returns the checkpoint exporter of e's collector over source.
-func (e *Exporter) Checkpoints(source CheckpointSource, hooks CheckpointHooks) *CheckpointExporter {
-	return &CheckpointExporter{e: e, source: source, hooks: hooks, wake: make(chan struct{}, 1)}
+// Checkpoints returns the checkpoint exporter of e's collector over source,
+// its position kept by cursor; a nil cursor keeps it in memory from the
+// log's first line.
+func (e *Exporter) Checkpoints(source CheckpointSource, cursor CheckpointCursor, hooks CheckpointHooks) *CheckpointExporter {
+	return &CheckpointExporter{e: e, source: source, store: cursor, hooks: hooks, wake: make(chan struct{}, 1)}
 }
 
 // Wake tells the exporter a checkpoint was kept, without waiting.
@@ -79,9 +89,10 @@ func (c *CheckpointExporter) Stats() CheckpointStats {
 	return CheckpointStats{Accepted: c.accepted.Load(), Quarantined: c.quarantined.Load(), Refused: c.refused.Load()}
 }
 
-// Run sends every checkpoint the log holds and then each one kept, until ctx
-// ends; it returns nil then.
+// Run sends every checkpoint the log holds after the position its cursor
+// loads and then each one kept, until ctx ends; it returns nil then.
 func (c *CheckpointExporter) Run(ctx context.Context) error {
+	c.load()
 	for {
 		page, err := c.source(c.cursor, c.e.opts.MaxBatch)
 		switch {
@@ -91,10 +102,10 @@ func (c *CheckpointExporter) Run(ctx context.Context) error {
 			if !c.deliver(ctx, page.Lines) {
 				return nil
 			}
-			c.cursor = page.Next
+			c.advance(page.Next)
 			continue
 		default:
-			c.cursor = page.Next
+			c.advance(page.Next)
 		}
 		select {
 		case <-ctx.Done():
@@ -102,6 +113,35 @@ func (c *CheckpointExporter) Run(ctx context.Context) error {
 		case <-c.wake:
 		case <-time.After(CheckpointPoll):
 		}
+	}
+}
+
+// load starts the position where the cursor keeps it, at the log's first
+// line when it cannot say: what a collector holds already it skips.
+func (c *CheckpointExporter) load() {
+	if c.store == nil {
+		return
+	}
+	at, err := c.store.Load()
+	if err != nil {
+		c.e.log.Warn("otel: the checkpoint cursor could not be read; sending the checkpoint log from its start", "error", err.Error())
+		at = 0
+	}
+	c.cursor = at
+}
+
+// advance moves the position to next and stores it when it moved. A store
+// that fails costs checkpoints sent again after a restart.
+func (c *CheckpointExporter) advance(next uint64) {
+	if next == c.cursor {
+		return
+	}
+	c.cursor = next
+	if c.store == nil {
+		return
+	}
+	if err := c.store.Store(next); err != nil {
+		c.e.log.Warn("otel: the checkpoint cursor was not kept; a restart sends these checkpoints again", "error", err.Error())
 	}
 }
 

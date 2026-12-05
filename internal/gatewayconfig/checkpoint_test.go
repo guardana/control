@@ -2,11 +2,13 @@ package gatewayconfig
 
 import (
 	"crypto/ed25519"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/guardana/control/internal/checkpointkey"
 	"github.com/guardana/control/internal/policykey"
 )
 
@@ -85,8 +87,9 @@ func TestCheckpointSettingsWithNoKeyAreRefused(t *testing.T) {
 
 // TestTheCheckpointKeyIsReadAsACredentialFile: a key file of mode 0600 reads
 // as the key it holds; one its group or others may read, a link to one, a
-// file with a second name, and one that holds no private key are refused,
-// each naming the key and none quoting the file.
+// file with a second name, and one that holds no key are refused, each
+// naming the key and none quoting the file; the same key as a policy key
+// file is refused for its format.
 func TestTheCheckpointKeyIsReadAsACredentialFile(t *testing.T) {
 	path := withCheckpoints(t, "plane-1", "", "checkpoint-floor")
 	cfg := load(t, path)
@@ -95,11 +98,8 @@ func TestTheCheckpointKeyIsReadAsACredentialFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pem, err := policykey.MarshalPrivate(priv)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(keyPath, pem, 0o600); err != nil {
+	seed := checkpointkey.FormatSeed(priv)
+	if err := os.WriteFile(keyPath, seed, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	got, err := cfg.ReadCheckpointKey()
@@ -109,7 +109,7 @@ func TestTheCheckpointKeyIsReadAsACredentialFile(t *testing.T) {
 	refused := func(name string) {
 		t.Helper()
 		if _, err := cfg.ReadCheckpointKey(); err == nil || !strings.HasPrefix(err.Error(), "evidence.checkpoint_key: ") ||
-			strings.Contains(err.Error(), "PRIVATE KEY") {
+			strings.Contains(err.Error(), "PRIVATE KEY") || strings.Contains(err.Error(), string(seed[:20])) {
 			t.Errorf("%s: ReadCheckpointKey = %v", name, err)
 		}
 	}
@@ -125,6 +125,13 @@ func TestTheCheckpointKeyIsReadAsACredentialFile(t *testing.T) {
 	mustDo(t, os.Remove(keyPath))
 	mustDo(t, os.WriteFile(keyPath, []byte("not a key\n"), 0o600))
 	refused("no key")
+	pem, err := policykey.MarshalPrivate(priv)
+	mustDo(t, err)
+	mustDo(t, os.Remove(keyPath))
+	mustDo(t, os.WriteFile(keyPath, pem, 0o600))
+	if _, err := cfg.ReadCheckpointKey(); !errors.Is(err, checkpointkey.ErrFormat) {
+		t.Errorf("the same key as a policy key file: ReadCheckpointKey = %v, want ErrFormat", err)
+	}
 }
 
 // mustDo fails the test at once on err, a step setting a case up.

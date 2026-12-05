@@ -154,11 +154,11 @@ usage:
   guardana-control policy explain <case>
   guardana-control policy compare --current <document> --candidate <document> [--cases <dir>]
       [--evidence <export>] [--labels <file>] --report <file>
-  guardana-control policy keygen --out <dir>
+  guardana-control policy keygen [--checkpoint] --out <dir>
   guardana-control policy sign --key <file> --out <file> <document>
   guardana-control policy renew --key --bundle --bundle-public-key --floor --out
-  guardana-control policy state init --kind plane|signer|route
-      (--bundle-id <id> | --route-id <id>) <dir>
+  guardana-control policy state init --kind plane|signer|route|checkpoint
+      (--bundle-id <id> | --route-id <id> | --plane-id <id> --tenant <id> --project <id>) <dir>
   guardana-control policy state reset --kind plane|signer --bundle-id <id> --reason <text>
       (--empty | --serial <n> --digest <d> --issued-at <t>) <dir>
   guardana-control state backup <config> <dir>

@@ -203,7 +203,7 @@ func TestACheckpointAnOlderCollectorRefusesIsQuarantined(t *testing.T) {
 	_, r, _ := spoolOf(t, 0)
 	src := &pagesOf{lines: checkpointLines(t, 2)}
 	var quarantined, accepted atomic.Int32
-	c := exporterOver(t, r, srv).Checkpoints(src.read, CheckpointHooks{
+	c := exporterOver(t, r, srv).Checkpoints(src.read, nil, CheckpointHooks{
 		Quarantined: func(n int) { quarantined.Add(int32(n)) }, Accepted: func() { accepted.Add(1) }}) //nolint:gosec // G115: a small test count
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
@@ -314,7 +314,7 @@ func TestCheckpointsAndEvidenceTravelInRequestsOfTheirOwn(t *testing.T) {
 	}
 	lines := checkpointLines(t, 3)
 	var accepted atomic.Int32
-	c := e.Checkpoints((&pagesOf{lines: lines}).read, CheckpointHooks{Accepted: func() { accepted.Add(1) }})
+	c := e.Checkpoints((&pagesOf{lines: lines}).read, nil, CheckpointHooks{Accepted: func() { accepted.Add(1) }})
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 2)
 	go func() { done <- e.Run(ctx) }()

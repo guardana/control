@@ -58,6 +58,9 @@ type Config struct {
 	Interval               time.Duration
 	// Now is the plane's clock, which dates each checkpoint and the interval.
 	Now func() time.Time
+	// Trusted says again, before each checkpoint, that the key signs for no
+	// other authority the plane trusts; nil asks nothing.
+	Trusted func(context.Context) error
 }
 
 // Signer signs the seals a notary holds into checkpoints, keeps each in the
@@ -124,6 +127,9 @@ func (s *Signer) Stop(ctx context.Context) error {
 func (s *Signer) issue(ctx context.Context) error {
 	now := s.cfg.Now()
 	s.at = now
+	if err := s.trusted(ctx); err != nil {
+		return err
+	}
 	runs := chunks(s.notary.take())
 	var raised error
 	for i, seals := range runs {
@@ -142,6 +148,20 @@ func (s *Signer) issue(ctx context.Context) error {
 		s.state.Clear(CauseFloor)
 	}
 	return raised
+}
+
+// trusted asks Trusted, marking the integrity unknown for CauseTrust while
+// it refuses; the seals stay with the notary for the next checkpoint.
+func (s *Signer) trusted(ctx context.Context) error {
+	if s.cfg.Trusted == nil {
+		return nil
+	}
+	if err := s.cfg.Trusted(ctx); err != nil {
+		s.state.Set(CauseTrust)
+		return fmt.Errorf("the checkpoint key: %w", err)
+	}
+	s.state.Clear(CauseTrust)
+	return nil
 }
 
 // keep signs one checkpoint over seals after s.last and appends it.

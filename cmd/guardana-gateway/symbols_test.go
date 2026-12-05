@@ -64,6 +64,8 @@ var (
 		brand.ModulePath + "/internal/holdjournal.(*Ledger)",
 		brand.ModulePath + "/internal/runs.(*Plane)",
 		brand.ModulePath + "/internal/policykey.SignBundle",
+		// The checkpoint key is read in a format no approver key file has.
+		brand.ModulePath + "/internal/checkpointkey.ParseSeed",
 		brand.ModulePath + "/internal/reaction.VerifyRoute",
 		// RaiseRoute is inlined where it is called; the raise it wraps writes
 		// through this method.

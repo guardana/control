@@ -8,8 +8,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/guardana/control/internal/checkpointkey"
 	"github.com/guardana/control/internal/files"
-	"github.com/guardana/control/internal/policykey"
 )
 
 // The bounds of evidence.checkpoint_interval. Below the floor a plane signs
@@ -64,8 +64,9 @@ func (c *Config) checkCheckpoints() error {
 	return nil
 }
 
-// ReadCheckpointKey reads the private key evidence.checkpoint_key names,
-// once the file and every entry on its path are judged as the collector's
+// ReadCheckpointKey reads the checkpoint key evidence.checkpoint_key names,
+// one seed line in checkpointkey's format and no other key format, once the
+// file and every entry on its path are judged as the collector's
 // credential file is: a regular file of one name, of the plane's account or
 // root, that its group and others cannot reach, with no access control
 // list. A refusal names the key and why, never the file's bytes.
@@ -85,15 +86,15 @@ func (c *Config) ReadCheckpointKey() (ed25519.PrivateKey, error) {
 	if named.Mode()&fs.ModeSymlink != 0 {
 		return nil, fmt.Errorf("evidence.checkpoint_key: %w", errAuthorizationLink)
 	}
-	raw, _, err := readJudgedAs(path, judgeAuthorization, policykey.MaxKeyFileBytes)
+	raw, _, err := readJudgedAs(path, judgeAuthorization, checkpointkey.MaxFileBytes)
 	defer clear(raw)
 	switch {
 	case errors.Is(err, files.ErrTooLarge):
-		return nil, fmt.Errorf("evidence.checkpoint_key: over %d bytes", policykey.MaxKeyFileBytes)
+		return nil, fmt.Errorf("evidence.checkpoint_key: over %d bytes, so not a checkpoint key: %w", checkpointkey.MaxFileBytes, checkpointkey.ErrFormat)
 	case err != nil:
 		return nil, fmt.Errorf("evidence.checkpoint_key: %w", err)
 	}
-	key, err := policykey.ParsePrivate(raw)
+	key, err := checkpointkey.ParseSeed(raw)
 	if err != nil {
 		return nil, fmt.Errorf("evidence.checkpoint_key: %w", err)
 	}

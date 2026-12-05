@@ -22,6 +22,10 @@ const (
 	// CauseCollector is a checkpoint the collector refused and the exporter
 	// quarantined, until it accepts a later one.
 	CauseCollector Cause = "collector_refused"
+	// CauseTrust is a checkpoint key that another authority the plane trusts
+	// now names, or one whose standing could not be asked: nothing is signed
+	// until it can be asked again and names none.
+	CauseTrust Cause = "key_trust_failed"
 )
 
 // The states Integrity reports.

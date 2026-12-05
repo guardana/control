@@ -17,6 +17,7 @@ import (
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/checkpointer"
 	"github.com/guardana/control/internal/checkpointfile"
+	"github.com/guardana/control/internal/checkpointkey"
 	"github.com/guardana/control/internal/checkpointlog"
 	"github.com/guardana/control/internal/evidence"
 	"github.com/guardana/control/internal/evidence/checkpoint"
@@ -26,14 +27,11 @@ import (
 
 var testCheckpointKey = ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x43}, ed25519.SeedSize))
 
-// writePrivateKey writes key as a key file only this account can read.
+// writePrivateKey writes key as a checkpoint key file only this account can
+// read.
 func writePrivateKey(t *testing.T, path string, key ed25519.PrivateKey) {
 	t.Helper()
-	raw, err := policykey.MarshalPrivate(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
+	if err := os.WriteFile(path, checkpointkey.FormatSeed(key), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -88,8 +86,7 @@ func TestACheckpointKeyAnotherAuthorityHoldsRefusesTheStart(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), policykey.KeyID(pub)) {
 				t.Fatalf("build = %v, want a refusal naming %s", err, policykey.KeyID(pub))
 			}
-			raw, _ := policykey.MarshalPrivate(key)
-			if strings.Contains(err.Error(), string(raw[30:60])) {
+			if raw := checkpointkey.FormatSeed(key); strings.Contains(err.Error(), string(raw[:20])) {
 				t.Errorf("the refusal quotes the key file: %v", err)
 			}
 		})
