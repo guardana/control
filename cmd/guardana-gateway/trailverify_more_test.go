@@ -18,7 +18,14 @@ func tvPruneCases(t *testing.T, r1, r2 tvRequest, base [][]byte) []tvCase {
 	three := tvCheckpointExport(t, 0, tvCheckpoints(t, "plane-a", keyA, sl(q.seal(2)), sl(r.seal(2)), sl(r.seal(6)))...)
 	qr := func(v string) map[string]string { return map[string]string{"req-q": "verified", "req-r": v} }
 	forged := r1.edit(t, 1, func(ev *controlv1.Event) { ev.EventId = "a-forged" }, false)
+	r7 := tvChain(t, "req-r", "r", 7, false)
+	quiet := tvCheckpointExport(t, 0, tvCheckpoints(t, "plane-a", keyA, sl(r7.seal(2)), sl(q.seal(2)), sl(r7.seal(7)))...)
 	return []tvCase{
+		tvOne("quiet-interval-control", "req-r sealed by checkpoints 1 and 3, quiet at checkpoint 2, which seals req-q; the "+
+			"trail whole, pruned_before 1", tvPruned(t, tvFile(q.lines, r7.lines), 1), quiet, 0, qr("verified")),
+		tvOne("quiet-interval-deleted", "req-r's first four events deleted, pruned_before 1: its third and fourth were first "+
+			"sealed by checkpoint 3, after checkpoint 2 sealed present req-q, so no prune took them",
+			tvPruned(t, tvFile(q.lines, r7.lines[4:]), 1), quiet, 1, qr("truncated")),
 		tvOne("middle-deleted-moved", "req-1's third event deleted and its fourth moved first in the file, pruned_before 1: "+
 			"the deleted event follows present, sealed events in link order",
 			tvPruned(t, tvFile(r1.lines[3:], r1.lines[:2], r2.lines), 1), tvCheckpointExport(t, 0, base...), 1, both("truncated", "verified")),

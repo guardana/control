@@ -37,7 +37,7 @@ type requestLines struct {
 type trail struct {
 	byDigest map[string]*line
 	requests map[string]*requestLines
-	query    Filters
+	query    filterSets
 	partial  bool
 	pruned   bool
 	// origin is the checkpoint each accepted seal came from, and lowest
@@ -106,7 +106,7 @@ func readTrail(in Input) (*trail, error) {
 	if err := checkScope(q, in.Tenant, in.Project); err != nil {
 		return nil, err
 	}
-	t := &trail{byDigest: map[string]*line{}, requests: map[string]*requestLines{}, query: q,
+	t := &trail{byDigest: map[string]*line{}, requests: map[string]*requestLines{}, query: setsOf(q),
 		partial: len(q.Runs) > 0 || (len(q.Kinds) > 0 && !everyKind(q.Kinds)), pruned: in.Exports[0].PrunedBefore > 0}
 	first := true
 	for xi, x := range in.Exports {
@@ -186,19 +186,39 @@ func newRequest(id string) *requestLines {
 	return &requestLines{id: id, byEventID: map[string]*line{}, children: map[string][]*line{}, succeeded: map[string]bool{}}
 }
 
+// filterSets are an export's filters as sets, so each event is matched in
+// constant time however long a filter is; a nil set is no filter.
+type filterSets struct {
+	requests, runs, tenants, projects, kinds map[string]bool
+}
+
+func setsOf(q Filters) filterSets {
+	set := func(list []string) map[string]bool {
+		if len(list) == 0 {
+			return nil
+		}
+		m := make(map[string]bool, len(list))
+		for _, v := range list {
+			m[v] = true
+		}
+		return m
+	}
+	return filterSets{requests: set(q.Requests), runs: set(q.Runs), tenants: set(q.Tenants), projects: set(q.Projects), kinds: set(q.Kinds)}
+}
+
 // matches is the export's filters applied to one event.
 func (t *trail) matches(ev *controlv1.Event) bool {
-	in := func(set []string, v string) bool { return len(set) == 0 || slices.Contains(set, v) }
-	return in(t.query.Requests, ev.GetRequestId()) && in(t.query.Runs, ev.GetRunId()) &&
-		in(t.query.Tenants, ev.GetTenantId()) && in(t.query.Projects, ev.GetProjectId()) &&
-		in(t.query.Kinds, ev.GetKind().String())
+	in := func(set map[string]bool, v string) bool { return set == nil || set[v] }
+	return in(t.query.requests, ev.GetRequestId()) && in(t.query.runs, ev.GetRunId()) &&
+		in(t.query.tenants, ev.GetTenantId()) && in(t.query.projects, ev.GetProjectId()) &&
+		in(t.query.kinds, ev.GetKind().String())
 }
 
 // excludes is whether the query leaves the whole of a request out: a
 // request filter keeps a request whole or not at all. A tenant or project
 // filter holds the verified one, or readTrail refused the query.
 func (t *trail) excludes(request string) bool {
-	return len(t.query.Requests) > 0 && !slices.Contains(t.query.Requests, request)
+	return t.query.requests != nil && !t.query.requests[request]
 }
 
 // everyKind is whether kinds names every event kind the contract defines,
