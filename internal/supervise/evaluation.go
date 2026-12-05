@@ -77,10 +77,12 @@ type evaluation struct {
 	// waived is what each exception took away, filled as the rules it waives
 	// are applied.
 	waived map[waiverKey]*waiver
-	// egress is what each egress source saw of the run, and unplaced the
-	// sources with a connection of the run that could not be placed.
-	egress            []*findingv1alpha1.EgressOfRun
-	unplaced, unnamed []string
+	// egress is what each egress source saw of the run; unplaced the sources
+	// with a connection of the run that could not be placed, unnamed those
+	// with one that may be the run's, and unwindowed every egress source when
+	// the run's window is unknown.
+	egress                        []*findingv1alpha1.EgressOfRun
+	unplaced, unnamed, unwindowed []string
 }
 
 // refusals are the runs a source's imports refused a copy of, or every run.
@@ -141,10 +143,9 @@ func (e *evaluation) spanEvents() {
 }
 
 // hearSources marks a source silent when it was never heard, or when its
-// heartbeat ran out before the run's last plane event, or for an egress
-// source of a closed run before the run's close, since the run's window is
-// what it watches: what it did not report by then may simply not have
-// arrived. A source named and not read reported nothing that was read.
+// heartbeat ran out before the time heardBy gives: what it did not report by
+// then may simply not have arrived. A source named and not read reported
+// nothing that was read.
 func (e *evaluation) hearSources() {
 	e.silent, e.refused, e.refusedJudged, e.pruned = map[string]bool{}, map[string]refusals{}, map[string]bool{}, map[string]int{}
 	e.anySilent = len(e.in.SourcesNotRead) > 0
@@ -167,17 +168,28 @@ func (e *evaluation) hearSources() {
 	}
 }
 
-// heardBy is when s must have been heard to be live: the close of a closed
-// run for an egress source, else the run's last plane event with a time, if
-// any.
+// heardBy is when s must have been heard to be live: the run's last plane
+// event with a time, if any, and for an egress source, which watches the
+// run's window, the latest of that, the run's opening and, once it closed,
+// its close, read from a window its record gives whole.
 func (e *evaluation) heardBy(s Source) (time.Time, bool) {
-	if run := e.in.Run; isEgress(s) && run.Closed && !run.ClosedAt.IsZero() {
-		return run.ClosedAt, true
+	var at time.Time
+	if e.last != nil {
+		at = e.last.GetOccurredAt().AsTime()
 	}
-	if e.last == nil {
-		return time.Time{}, false
+	run := e.in.Run
+	w := observe.RunWindow{OpenedAt: run.OpenedAt, ExpiresAt: run.ExpiresAt, ClosedAt: run.ClosedAt, Closed: run.Closed}
+	if _, _, whole := w.Bounds(); isEgress(s) && whole {
+		at = latest(latest(at, run.OpenedAt), run.ClosedAt)
 	}
-	return e.last.GetOccurredAt().AsTime(), true
+	return at, !at.IsZero()
+}
+
+func latest(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 // doubt records why what s reported may not be every call: a descriptor

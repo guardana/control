@@ -11,9 +11,11 @@ import (
 	"strings"
 
 	findingv1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1"
+	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1alpha1"
 	"github.com/guardana/control/internal/brand"
 	ondisk "github.com/guardana/control/internal/files"
 	"github.com/guardana/control/internal/findinglog"
+	"github.com/guardana/control/internal/observe"
 	"github.com/guardana/control/internal/recordlog"
 	"github.com/guardana/control/internal/supervise"
 )
@@ -251,5 +253,22 @@ func readSuperviseInput(a *superviseArgs) (supervise.Input, error) {
 			in.SourcesNotRead = append(in.SourcesNotRead, a.sources[i])
 		}
 	}
-	return in, nil
+	in.Recorded, err = recordedCallers(a.runs[0], a.read, egressCallers(in))
+	return in, err
+}
+
+// egressCallers is each run id outside the run's tree that a connection of
+// an egress source names as its caller.
+func egressCallers(in supervise.Input) []string {
+	known := map[string]bool{in.Run.ID: true}
+	for _, r := range in.Tree {
+		known[r.ID] = true
+	}
+	var obs []*observev1.Observation
+	for _, s := range in.Sources {
+		if s.Kind == observe.KindEgressAccessLog {
+			obs = append(obs, s.Observations...)
+		}
+	}
+	return connectionCallers(obs, known)
 }

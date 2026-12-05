@@ -35,7 +35,7 @@ type Run struct {
 // MaxTreeRuns bounds the runs one supervision reads as its tree, the
 // supervised run included, so the report that lists them fits a findings
 // log line with every string it carries at the contract's longest.
-const MaxTreeRuns = 270
+const MaxTreeRuns = 190
 
 // MaxSources bounds the sources one supervision is given, read or not, so
 // the report that names each one it could not rely on still fits a findings
@@ -113,6 +113,11 @@ type Input struct {
 	Exports        []Export
 	Sources        []Source
 	SourcesNotRead []string
+	// Recorded is the well-formed ids, other than the tree's, that an egress
+	// source names as callers and whose record the runs directory holds, as
+	// the caller looked them up: a connection naming any other run may be the
+	// supervised run's.
+	Recorded []string
 }
 
 // StepMatch names one step's instances, the plane requests, and the

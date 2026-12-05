@@ -69,9 +69,10 @@ func TestJoinCallerAtEachEdgeOfTheWindow(t *testing.T) {
 	}
 }
 
-// refusals is each reason a connection is not the run's that precedes the
-// run's record being read, keyed by name, as an edit of the descriptor or
-// the observation.
+// refusals is each reason a connection is not the run's whether or not the
+// run's record was read, keyed by name, as an edit of the descriptor or the
+// observation: the descriptor cannot name a run, the proxy refused it, or it
+// is of another tenant than the run's.
 var refusals = map[string]func(*observev1.SourceDescriptor, *observev1.Observation){
 	"descriptor of another kind": func(d *observev1.SourceDescriptor, _ *observev1.Observation) {
 		d.Kind = observe.KindHostProcessEvents
@@ -94,27 +95,20 @@ var refusals = map[string]func(*observev1.SourceDescriptor, *observev1.Observati
 	"descriptor basis undeclared": func(d *observev1.SourceDescriptor, _ *observev1.Observation) {
 		d.EgressAccessLog.CallerBasis = 99
 	},
-	"observation basis none": func(_ *observev1.SourceDescriptor, o *observev1.Observation) {
-		o.Connection.CallerBasis = observev1.CallerBasis_CALLER_BASIS_NONE
-	},
-	"observation basis address": func(_ *observev1.SourceDescriptor, o *observev1.Observation) {
-		o.Connection.CallerBasis = observev1.CallerBasis_CALLER_BASIS_ADDRESS
-	},
 	"descriptor self-reported": func(d *observev1.SourceDescriptor, _ *observev1.Observation) {
 		d.Trust = observev1.Trust_TRUST_SELF_REPORTED
 	},
-	"descriptor trust undeclared": func(d *observev1.SourceDescriptor, _ *observev1.Observation) { d.Trust = 99 },
-	"observation self-reported": func(_ *observev1.SourceDescriptor, o *observev1.Observation) {
-		o.Source.Trust = observev1.Trust_TRUST_SELF_REPORTED
+	"descriptor trust undeclared":  func(d *observev1.SourceDescriptor, _ *observev1.Observation) { d.Trust = 99 },
+	"status 407":                   func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.Connection.HttpStatus = 407 },
+	"descriptor of another tenant": func(d *observev1.SourceDescriptor, _ *observev1.Observation) { d.TenantId = "tenant-b" },
+	"observation of another tenant": func(_ *observev1.SourceDescriptor, o *observev1.Observation) {
+		o.TenantId = "tenant-b"
 	},
-	"status 407":         func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.Connection.HttpStatus = 407 },
-	"caller another run": func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.Connection.Caller = otherRun },
 }
 
-// lateRefusals are the reasons judged after the run's record is read.
+// lateRefusals are the reasons judged after the run's record is read: an
+// unread record names no project.
 var lateRefusals = map[string]func(*observev1.SourceDescriptor, *observev1.Observation){
-	"descriptor of another tenant":  func(d *observev1.SourceDescriptor, _ *observev1.Observation) { d.TenantId = "tenant-b" },
-	"observation of another tenant": func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.TenantId = "tenant-b" },
 	"descriptor of another project": func(d *observev1.SourceDescriptor, _ *observev1.Observation) { d.ProjectId = "project-b" },
 	"observation of another project": func(_ *observev1.SourceDescriptor, o *observev1.Observation) {
 		o.ProjectId = "project-b"
@@ -122,10 +116,10 @@ var lateRefusals = map[string]func(*observev1.SourceDescriptor, *observev1.Obser
 }
 
 // TestJoinCallerRefusesEachReasonBeforeOrAfterTheRecord: every refusal leaves
-// a connection of the run's window unattributed. Those of the connection
-// itself precede the run's record, so an unreadable record does not make
-// them unknown; tenant and project follow it, since an unread record names
-// neither, and precede the event time.
+// a connection of the run's window unattributed. Those of the descriptor, the
+// proxy and the tenant precede the run's record, so an unreadable record does
+// not make them unknown; the project follows it, since an unread record names
+// none, and precedes the event time.
 func TestJoinCallerRefusesEachReasonBeforeOrAfterTheRecord(t *testing.T) {
 	unread := joinWindow()
 	unread.Readable = false
@@ -185,11 +179,24 @@ func TestJoinCallerIsUnknownWhenTheRunCannotPlaceIt(t *testing.T) {
 			t.Errorf("no status at %s: JoinCaller = %d, want unknown", at, got)
 		}
 	}
-	for _, status := range []uint32{100, 200, 403, 406, 408, 502} {
+}
+
+// TestOnly407Refuses: a line records the run's attempt, not its success, so
+// within the window any status the proxy logged attributes the connection to
+// the run but 407, the proxy refusing its credential.
+func TestOnly407Refuses(t *testing.T) {
+	for _, c := range []struct {
+		status uint32
+		want   observe.Attribution
+	}{
+		{101, observe.Attributed}, {200, observe.Attributed}, {401, observe.Attributed},
+		{403, observe.Attributed}, {406, observe.Attributed}, {408, observe.Attributed},
+		{502, observe.Attributed}, {407, observe.Unattributed},
+	} {
 		o := joinConnection(time.Minute)
-		o.Connection.HttpStatus = status
-		if got := observe.JoinCaller(joinDescriptor(), o, joinWindow()); got != observe.Attributed {
-			t.Errorf("status %d: JoinCaller = %d, want attributed", status, got)
+		o.Connection.HttpStatus = c.status
+		if got := observe.JoinCaller(joinDescriptor(), o, joinWindow()); got != c.want {
+			t.Errorf("status %d: JoinCaller = %d, want %d", c.status, got, c.want)
 		}
 	}
 }
@@ -208,13 +215,12 @@ func TestJoinCallerOfZeroValuesAttributesNothing(t *testing.T) {
 		o   *observev1.Observation
 		run observe.RunWindow
 	}{
-		"zero window":                  {joinDescriptor(), joinConnection(time.Minute), observe.RunWindow{}},
-		"zero window, no caller":       {joinDescriptor(), unnamed, observe.RunWindow{}},
-		"no caller, its window unread": {joinDescriptor(), unnamed, observe.RunWindow{Tenant: "tenant-a", Project: "project-a"}},
-		"no descriptor":                {nil, joinConnection(time.Minute), joinWindow()},
-		"no observation":               {joinDescriptor(), nil, joinWindow()},
-		"zero descriptor":              {&observev1.SourceDescriptor{}, joinConnection(time.Minute), joinWindow()},
-		"zero observation":             {joinDescriptor(), &observev1.Observation{}, joinWindow()},
+		"zero window":            {joinDescriptor(), joinConnection(time.Minute), observe.RunWindow{}},
+		"zero window, no caller": {joinDescriptor(), unnamed, observe.RunWindow{}},
+		"no descriptor":          {nil, joinConnection(time.Minute), joinWindow()},
+		"no observation":         {joinDescriptor(), nil, joinWindow()},
+		"zero descriptor":        {&observev1.SourceDescriptor{}, joinConnection(time.Minute), joinWindow()},
+		"zero observation":       {joinDescriptor(), &observev1.Observation{}, joinWindow()},
 	} {
 		if got := observe.JoinCaller(c.d, c.o, c.run); got != observe.Unattributed {
 			t.Errorf("%s: JoinCaller = %d, want unattributed", name, got)

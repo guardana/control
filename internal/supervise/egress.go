@@ -17,13 +17,17 @@ const reportSchema03 = "0.3"
 // joinEgress joins each egress source's connections to the supervised run
 // alone, in the order the sources were given, one entry per source even when
 // it saw nothing of the run. A source with a connection of the run that
-// could not be placed, or one it let through within the run's window naming
-// no run, is in doubt.
+// could not be placed, or one it let through that may be the run's, is in
+// doubt, and every one is when the run's window is unknown.
 func (e *evaluation) joinEgress() {
 	w := e.window()
+	_, _, whole := w.Bounds()
 	for _, s := range e.in.Sources {
 		if !isEgress(s) {
 			continue
+		}
+		if !whole || !w.Readable {
+			e.unwindowed = append(e.unwindowed, s.SourceID)
 		}
 		out := joinSource(s, w)
 		if out.GetUnknownRun() > 0 {
@@ -38,13 +42,20 @@ func (e *evaluation) joinEgress() {
 
 // window is the supervised run's window as its record gives it, which
 // observe judges whole or not. Its record is read only when the run's project
-// is known.
+// is known. The runs on record are those the caller looked up and the tree's.
 func (e *evaluation) window() observe.RunWindow {
 	run, project := e.in.Run, e.rd.projectOf()
+	recorded := map[string]bool{}
+	for _, id := range e.in.Recorded {
+		recorded[id] = true
+	}
+	for _, r := range e.in.Tree {
+		recorded[r.ID] = true
+	}
 	return observe.RunWindow{
 		ID: run.ID, Tenant: run.Tenant, Project: project,
 		OpenedAt: run.OpenedAt, ExpiresAt: run.ExpiresAt, ClosedAt: run.ClosedAt, Closed: run.Closed,
-		Readable: project != "",
+		Readable: project != "", Recorded: recorded,
 	}
 }
 

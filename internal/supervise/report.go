@@ -239,7 +239,10 @@ func (e *evaluation) reportDoubts() []string {
 		reports = append(reports, why+": a connection whose caller is the run could not be placed in the run's window")
 	}
 	if why := inDoubt("source", e.unnamed); why != "" {
-		reports = append(reports, why+": a connection it let through within the run's window names no run")
+		reports = append(reports, why+": a connection it let through names no run on record and is not placed outside the run's window")
+	}
+	if why := inDoubt("source", e.unwindowed); why != "" {
+		reports = append(reports, why+": the run's window is unknown, so what it saw cannot be placed")
 	}
 	reports = append(reports, e.prunedDoubts()...)
 	if slices.Contains(slices.Collect(maps.Values(e.joinDoubt)), true) {

@@ -73,17 +73,18 @@ func reportEgress(t *testing.T, dir string) string {
 // TestSuperviseListsTheRunsConnectionsAnAuthenticatingProxySaw: the run's
 // own connection within its window is listed in the report; one before the
 // run opened, by the run's record, is counted outside it, and one by another
-// caller is not the run's. Once the run is closed, a connection timed after
-// the close is outside its window too.
+// run on record is not the run's. Once the run is closed, a connection timed
+// after the close is outside its window too.
 func TestSuperviseListsTheRunsConnectionsAnAuthenticatingProxySaw(t *testing.T) {
 	tr := newSupTree(t)
 	openedBy := time.Now()
 	descriptor, log := tr.egressDescriptor(t, "egress-proxy", "CALLER_BASIS_AUTHENTICATED", "TRUST_INDEPENDENT")
+	other := openRun(t, tr.runs, who, "1h").runID
 	input := filepath.Join(tr.dir, "proxy.jsonl")
 	writeFixture(t, input, strings.Join([]string{
 		egressLine("api.example.com", tr.run, openedBy.Add(30*time.Minute)),
 		egressLine("early.example.com", tr.run, openedBy.Add(-time.Hour)),
-		egressLine("other.example.com", "run-ffffffffffffffffffffffffffffffff", openedBy.Add(30*time.Minute)),
+		egressLine("other.example.com", other, openedBy.Add(30*time.Minute)),
 	}, "\n")+"\n")
 	if code, stdout, stderr := invoke(t, "observe", "import", "--source", descriptor, "--log", log, input); code != exitOK {
 		t.Fatalf("import: exit %d, stdout %q, stderr %q", code, stdout, stderr)
@@ -148,19 +149,22 @@ func importEgress(t *testing.T, tr supTree, descriptor, log string, lines ...str
 
 // TestSuperviseRecordsAndPrintsWhatAProxyAloneSaw: with no event of the run
 // read, a connection of the run within its window or outside it, one of
-// the run whose status the proxy did not log, or one naming no run within
-// the window, is still recorded in the report and printed, each connection
-// listed; with nothing of the run seen either, nothing is written.
+// the run whose status the proxy did not log, or one naming no run on record
+// within the window, is still recorded in the report and printed, each
+// connection listed; with only another run's connection seen, one whose
+// record the runs directory holds, nothing is written.
 func TestSuperviseRecordsAndPrintsWhatAProxyAloneSaw(t *testing.T) {
 	tr := newSupTree(t)
 	when := time.Now().Add(30 * time.Minute).UTC().Truncate(time.Millisecond)
-	x := tr.export(t, openRun(t, tr.runs, who, "1h").runID, supBase, conformingCalls()...)
+	other := openRun(t, tr.runs, who, "1h").runID
+	x := tr.export(t, other, supBase, conformingCalls()...)
 	for i, c := range []struct{ line, report, counts string }{
 		{egressLine("api.example.com", tr.run, when), "0.3 proxy-0:1/0/0/0 api.example.com", "1 attributed, 0 outside the window, 0 of unknown run, 0 naming no run"},
 		{egressLine("api.example.com", tr.run, when.Add(-2*time.Hour)), "0.3 proxy-1:0/1/0/0", "0 attributed, 1 outside the window, 0 of unknown run, 0 naming no run"},
 		{strings.Replace(egressLine("api.example.com", tr.run, when), `"response_code":200,`, "", 1), "0.3 proxy-2:0/0/1/0", "0 attributed, 0 outside the window, 1 of unknown run, 0 naming no run"},
 		{egressLine("api.example.com", "-", when), "0.3 proxy-3:0/0/0/1", "0 attributed, 0 outside the window, 0 of unknown run, 1 naming no run"},
-		{egressLine("api.example.com", "run-ffffffffffffffffffffffffffffffff", when), "no report", "0 attributed, 0 outside the window, 0 of unknown run, 0 naming no run"},
+		{egressLine("api.example.com", "run-ffffffffffffffffffffffffffffffff", when), "0.3 proxy-4:0/0/0/1", "0 attributed, 0 outside the window, 0 of unknown run, 1 naming no run"},
+		{egressLine("api.example.com", other, when), "no report", "0 attributed, 0 outside the window, 0 of unknown run, 0 naming no run"},
 	} {
 		id := fmt.Sprintf("proxy-%d", i)
 		descriptor, log := tr.egressDescriptor(t, id, "CALLER_BASIS_AUTHENTICATED", "TRUST_INDEPENDENT")

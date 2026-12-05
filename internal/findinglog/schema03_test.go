@@ -29,12 +29,12 @@ func report02File(t *testing.T) *descriptorpb.FileDescriptorProto {
 }
 
 // egress03Record is a report of "0.3": sources02Record with one egress
-// source that saw two connections of the run and listed one of them.
+// source that saw one connection of the run and listed it.
 func egress03Record() *findingv1alpha1.SuperviseReport {
 	r := sources02Record()
 	r.SchemaVersion = "0.3"
 	r.Egress = []*findingv1alpha1.EgressOfRun{
-		{SourceId: "egress-proxy", Attributed: 2, OutsideWindow: 1, UnknownRun: 1, Connections: []*findingv1alpha1.AttributedConnection{
+		{SourceId: "egress-proxy", Attributed: 1, OutsideWindow: 1, UnknownRun: 1, Connections: []*findingv1alpha1.AttributedConnection{
 			{ObservationId: "obs-0123456789abcdef0123456789abcdef", Host: "api.example.com", Port: 443, EventTime: &timestamppb.Timestamp{Seconds: 1791108000, Nanos: 250000000}},
 		}},
 		{SourceId: "quiet-proxy"},
@@ -142,7 +142,7 @@ func TestAReportOfEgressIsSchema03(t *testing.T) {
 		"a 0.3 cut":                 {findingRecord(change02(func(f *findingv1alpha1.FindingRecord) { f.SchemaVersion, f.RefsLeftOut = "0.3", 1 })), "schema_version"},
 		"a 0.4 report":              {reportRecord(changeReport(egress03Record(), func(r *findingv1alpha1.SuperviseReport) { r.SchemaVersion = "0.4" })), "schema_version"},
 		"a source of no id":         {reportRecord(changeReport(egress03Record(), func(r *findingv1alpha1.SuperviseReport) { r.Egress[1].SourceId = "" })), "egress.source_id"},
-		"fewer counted than listed": {reportRecord(changeReport(egress03Record(), func(r *findingv1alpha1.SuperviseReport) { r.Egress[0].Attributed = 0 })), "egress.attributed"},
+		"fewer counted than listed": {reportRecord(changeReport(egress03Record(), func(r *findingv1alpha1.SuperviseReport) { r.Egress[0].Attributed = 0 })), "egress.connections"},
 		"an id of another form": {reportRecord(changeReport(egress03Record(), func(r *findingv1alpha1.SuperviseReport) {
 			r.Egress[0].Connections[0].ObservationId = "obs-1"
 		})), "egress.connections.observation_id"},
@@ -159,10 +159,6 @@ func TestAReportOfEgressIsSchema03(t *testing.T) {
 		if _, err := unmarshalLine(forge(t, c.r)); !errors.As(err, &fe) || !strings.HasPrefix(err.Error(), c.field+":") {
 			t.Errorf("%s: the reader: %v; want a refusal naming %s", name, err, c.field)
 		}
-	}
-	listedAsCounted := changeReport(egress03Record(), func(r *findingv1alpha1.SuperviseReport) { r.Egress[0].Attributed = 1 })
-	if _, err := marshalLine(reportRecord(listedAsCounted)); err != nil {
-		t.Errorf("as many counted as listed: %v", err)
 	}
 }
 

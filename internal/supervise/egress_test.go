@@ -66,9 +66,12 @@ func opened() supervise.Run {
 	return supervise.Run{ID: runID, Tenant: tenant, OpenedAt: t0.Add(-time.Minute), ExpiresAt: t0.Add(time.Hour)}
 }
 
+// egressEvaluate supervises run over the conforming calls with sources,
+// childRun's record looked up and found.
 func egressEvaluate(t *testing.T, run supervise.Run, sources ...supervise.Source) *supervise.Result {
 	t.Helper()
-	return evaluate(t, supervise.Input{Procedure: procWith(t), Run: run, Exports: []supervise.Export{export(conforming()...)}, Sources: sources})
+	return evaluate(t, supervise.Input{Procedure: procWith(t), Run: run, Exports: []supervise.Export{export(conforming()...)},
+		Sources: sources, Recorded: []string{childRun}})
 }
 
 // listed is each entry's source, counts and listed connections, spelled out.

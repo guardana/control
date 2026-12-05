@@ -7,6 +7,7 @@ import (
 
 	findingv1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1"
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
+	"github.com/guardana/control/pkg/contract"
 )
 
 // The record schemas this build writes and reads. A record is of the latest
@@ -24,6 +25,14 @@ const (
 const (
 	MaxEgressSources     = 4
 	MaxListedConnections = 6
+)
+
+// The bounds of a source id and a host the observation log holds them to:
+// this package reaches no observation code, so its tests pin them equal.
+const (
+	maxSourceIDBytes = 128
+	maxHostBytes     = 253
+	maxPort          = 65535
 )
 
 // fieldError is a refusal by checkRecord. It names a field and is never
@@ -143,32 +152,64 @@ func checkEgressList(es []*findingv1alpha1.EgressOfRun) error {
 	return nil
 }
 
-// checkEgress holds what a report says one egress source saw of its run: a
-// source named, at most MaxListedConnections connections listed, each by its
-// id, host and time, in order of time, then id, and no fewer counted than
-// listed.
+// checkEgress holds what a report says one egress source saw of its run as
+// supervise writes it: a source id the observation log takes, at most
+// MaxListedConnections connections, exactly as many as were attributed up to
+// that bound, each by its id, a host and port the observation log takes and
+// its time, in order of time, then id.
 func checkEgress(e *findingv1alpha1.EgressOfRun) error {
 	switch {
 	case e.GetSourceId() == "":
 		return fieldError("egress.source_id: required")
+	case !sourceID(e.GetSourceId()):
+		return fieldError("egress.source_id: not 1 to " + strconv.Itoa(maxSourceIDBytes) + " bytes of [A-Za-z0-9._:-]")
 	case len(e.GetConnections()) > MaxListedConnections:
 		return fieldError("egress.connections: more than " + strconv.Itoa(MaxListedConnections) + " listed")
-	case e.GetAttributed() < uint64(len(e.GetConnections())):
-		return fieldError("egress.attributed: fewer than the connections listed")
+	case uint64(len(e.GetConnections())) != min(e.GetAttributed(), MaxListedConnections):
+		return fieldError("egress.connections: not as many listed as were attributed, up to " + strconv.Itoa(MaxListedConnections))
 	}
 	for i, c := range e.GetConnections() {
-		switch {
-		case !prefixedHex(c.GetObservationId(), "obs-"):
-			return fieldError(`egress.connections.observation_id: not "obs-" and 32 lowercase hex digits`)
-		case c.GetHost() == "":
-			return fieldError("egress.connections.host: required")
-		case !c.GetEventTime().IsValid():
-			return fieldError("egress.connections.event_time: required")
-		case i > 0 && connectionOrder(e.GetConnections()[i-1], c) >= 0:
+		if err := checkConnection(c); err != nil {
+			return err
+		}
+		if i > 0 && connectionOrder(e.GetConnections()[i-1], c) >= 0 {
 			return fieldError("egress.connections: not in order of event time, then observation id, each once")
 		}
 	}
 	return nil
+}
+
+// checkConnection holds one listed connection: its id, a host and port the
+// observation log takes, and its time.
+func checkConnection(c *findingv1alpha1.AttributedConnection) error {
+	switch {
+	case !prefixedHex(c.GetObservationId(), "obs-"):
+		return fieldError(`egress.connections.observation_id: not "obs-" and 32 lowercase hex digits`)
+	case c.GetHost() == "":
+		return fieldError("egress.connections.host: required")
+	case len(c.GetHost()) > maxHostBytes || contract.CheckHost(c.GetHost()) != nil:
+		return fieldError("egress.connections.host: not a host of up to " + strconv.Itoa(maxHostBytes) + " bytes in its one spelling")
+	case c.GetPort() > maxPort:
+		return fieldError("egress.connections.port: past " + strconv.Itoa(maxPort))
+	case !c.GetEventTime().IsValid():
+		return fieldError("egress.connections.event_time: required")
+	}
+	return nil
+}
+
+// sourceID reports an id the observation log takes as a source's.
+func sourceID(s string) bool {
+	if len(s) > maxSourceIDBytes {
+		return false
+	}
+	for i := range len(s) {
+		switch c := s[i]; {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9', c == '.', c == '_', c == ':', c == '-':
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func connectionOrder(a, b *findingv1alpha1.AttributedConnection) int {

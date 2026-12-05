@@ -11,8 +11,8 @@ import (
 // TestBoundsKnowsAWindowOnlyGivenWhole: a window is known from its opening to
 // the earlier of its expiry and its close; with no opening or expiry, a close
 // before the opening, or a close time and a closed state that disagree, it is
-// not, and the run's own connection is unknown while one naming no run is not
-// counted.
+// not, and the run's own connection is unknown while one naming no run is
+// unnamed.
 func TestBoundsKnowsAWindowOnlyGivenWhole(t *testing.T) {
 	edit := func(f func(*observe.RunWindow)) observe.RunWindow {
 		w := joinWindow()
@@ -42,7 +42,7 @@ func TestBoundsKnowsAWindowOnlyGivenWhole(t *testing.T) {
 		}
 		want, unnamedWant := observe.Attributed, observe.Unnamed
 		if !c.ok {
-			want, unnamedWant = observe.UnknownRun, observe.Unattributed
+			want = observe.UnknownRun
 		}
 		if !c.start.Before(c.end) && c.ok {
 			want, unnamedWant = observe.OutsideWindow, observe.Unattributed
@@ -70,10 +70,9 @@ func unnamedConnection(caller string, d time.Duration) *observev1.Observation {
 
 // TestAConnectionNamingNoRunInTheWindowIsUnnamed: a connection the proxy let
 // through within the run's window with no caller, or a caller that is not a
-// run id, is unnamed; outside the window, refused by the proxy, under a
-// source that does not authenticate or is not independent, of another tenant
-// or project, or with the record not read, it is not counted; a well-formed
-// id of another run is that run's.
+// run id, is unnamed; before or at the end of the window, refused by the
+// proxy, under a descriptor that does not authenticate or is not independent,
+// or of another tenant or project, it is not counted.
 func TestAConnectionNamingNoRunInTheWindowIsUnnamed(t *testing.T) {
 	for name, caller := range map[string]string{
 		"no caller": "", "a dash": "-", "upper case": "run-0123456789ABCDEF0123456789ABCDEF",
@@ -83,35 +82,26 @@ func TestAConnectionNamingNoRunInTheWindowIsUnnamed(t *testing.T) {
 			t.Errorf("%s: JoinCaller = %d, want unnamed", name, got)
 		}
 	}
-	unread := joinWindow()
-	unread.Readable = false
-	for name, c := range map[string]struct {
-		edit func(*observev1.SourceDescriptor, *observev1.Observation)
-		run  observe.RunWindow
-	}{
-		"another run": {func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.Connection.Caller = otherRun }, joinWindow()},
-		"before the window": {func(_ *observev1.SourceDescriptor, o *observev1.Observation) {
+	for name, edit := range map[string]func(*observev1.SourceDescriptor, *observev1.Observation){
+		"before the window": func(_ *observev1.SourceDescriptor, o *observev1.Observation) {
 			o.EventTime = ts("2026-10-04T09:59:59Z")
-		}, joinWindow()},
-		"at the window's end": {func(_ *observev1.SourceDescriptor, o *observev1.Observation) {
+		},
+		"at the window's end": func(_ *observev1.SourceDescriptor, o *observev1.Observation) {
 			o.EventTime = ts("2026-10-04T11:00:00Z")
-		}, joinWindow()},
-		"refused by the proxy": {func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.Connection.HttpStatus = 407 }, joinWindow()},
-		"no time":              {func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.EventTime = nil }, joinWindow()},
-		"the record not read":  {func(*observev1.SourceDescriptor, *observev1.Observation) {}, unread},
-		"another tenant":       {func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.TenantId = "tenant-b" }, joinWindow()},
-		"another project":      {func(d *observev1.SourceDescriptor, _ *observev1.Observation) { d.ProjectId = "project-b" }, joinWindow()},
-		"an address basis": {func(d *observev1.SourceDescriptor, _ *observev1.Observation) {
+		},
+		"refused by the proxy": func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.Connection.HttpStatus = 407 },
+		"another tenant":       func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.TenantId = "tenant-b" },
+		"another project":      func(d *observev1.SourceDescriptor, _ *observev1.Observation) { d.ProjectId = "project-b" },
+		"an address basis": func(d *observev1.SourceDescriptor, _ *observev1.Observation) {
 			d.EgressAccessLog.CallerBasis = observev1.CallerBasis_CALLER_BASIS_ADDRESS
-		}, joinWindow()},
-		"self-reported": {func(d *observev1.SourceDescriptor, _ *observev1.Observation) {
+		},
+		"self-reported": func(d *observev1.SourceDescriptor, _ *observev1.Observation) {
 			d.Trust = observev1.Trust_TRUST_SELF_REPORTED
-		}, joinWindow()},
-		"a caller of basis none": {func(_ *observev1.SourceDescriptor, o *observev1.Observation) { o.Connection.Caller = "alice" }, joinWindow()},
+		},
 	} {
 		d, o := joinDescriptor(), unnamedConnection("", time.Minute)
-		c.edit(d, o)
-		if got := observe.JoinCaller(d, o, c.run); got != observe.Unattributed {
+		edit(d, o)
+		if got := observe.JoinCaller(d, o, joinWindow()); got != observe.Unattributed {
 			t.Errorf("%s: JoinCaller = %d, want unattributed", name, got)
 		}
 	}

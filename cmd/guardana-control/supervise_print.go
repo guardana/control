@@ -42,6 +42,7 @@ func superviseLines(in supervise.Input, res *supervise.Result, unread []string, 
 	for _, path := range in.SourcesNotRead {
 		out = append(out, "source "+oneLine(path)+": left out, no descriptor at that path")
 	}
+	out = append(out, prunedLines(in.Sources)...)
 	out = append(out, egressLines(r)...)
 	for _, s := range res.Steps {
 		out = append(out, stepLine(s))
@@ -56,6 +57,18 @@ func superviseLines(in supervise.Input, res *supervise.Result, unread []string, 
 		out = append(out, "not checked: "+line)
 	}
 	return append(out, loggedLines(logged)...)
+}
+
+// prunedLines name, in order of id, each source whose log had segments
+// pruned and how many: the report folds them into one line.
+func prunedLines(sources []supervise.Source) []string {
+	var out []string
+	for _, s := range slices.SortedFunc(slices.Values(sources), func(a, b supervise.Source) int { return strings.Compare(a.SourceID, b.SourceID) }) {
+		if s.Pruned > 0 {
+			out = append(out, fmt.Sprintf("source %s: %d segment(s) of its log were pruned", oneLine(s.SourceID), s.Pruned))
+		}
+	}
+	return out
 }
 
 // egressLines are each egress source's counts of the run's connections, then

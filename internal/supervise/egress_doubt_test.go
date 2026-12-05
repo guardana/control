@@ -38,7 +38,8 @@ func TestAnEgressSourceThatMapsNoStatusIsRefused(t *testing.T) {
 
 const (
 	unplacedWhy = `: a connection whose caller is the run could not be placed in the run's window`
-	unnamedWhy  = `: a connection it let through within the run's window names no run`
+	unnamedWhy  = `: a connection it let through names no run on record and is not placed outside the run's window`
+	windowWhy   = `: the run's window is unknown, so what it saw cannot be placed`
 )
 
 // doubted reports whether STEP_OUTSIDE_PROCEDURE is not checked for why.
@@ -64,18 +65,20 @@ func TestTheRunsConnectionOfNoStatusIsUnknown(t *testing.T) {
 }
 
 // TestAConnectionNamingNoRunPutsTheRunInDoubt: within the window a
-// connection with no caller, or one that is not a run id, is counted unnamed
-// and puts the run in doubt, the sources folded into one line; a run id of
-// another run, or one outside the window, is neither.
+// connection with no caller, one that is not a run id, or the id of a run no
+// record holds, is counted unnamed and puts the run in doubt, the sources
+// folded into one line; the id of a run on record, or a connection outside
+// the window, is neither.
 func TestAConnectionNamingNoRunPutsTheRunInDoubt(t *testing.T) {
 	a := egressSource("egress-a",
 		conn{id: "obs-none", at: time.Minute, nameless: true},
 		conn{id: "obs-dash", caller: "-", at: time.Minute},
 		conn{id: "obs-upper", caller: strings.ToUpper(runID), at: time.Minute},
+		conn{id: "obs-unrecorded", caller: outsiderRun, at: time.Minute},
 		conn{id: "obs-other", caller: childRun, at: time.Minute},
 		conn{id: "obs-late", at: 2 * time.Hour, nameless: true})
 	res := egressEvaluate(t, opened(), a)
-	if got := listed(res); fmt.Sprint(got) != "[egress-a attributed 0 outside 0 unknown 0 unnamed 3 []]" {
+	if got := listed(res); fmt.Sprint(got) != "[egress-a attributed 0 outside 0 unknown 0 unnamed 4 []]" {
 		t.Errorf("egress %q", got)
 	}
 	if !doubted(res, `source "egress-a" is in doubt`+unnamedWhy) {
@@ -97,39 +100,88 @@ func TestAConnectionNamingNoRunPutsTheRunInDoubt(t *testing.T) {
 	}
 }
 
-// TestAClosedRunsEgressSourceIsJudgedLiveAtTheClose: a proxy reports the
-// run's window, so for a closed run an egress source last heard after the
-// run's last plane event but lapsed by its close is silent, while for an
-// open run, or for a source of spans, the last plane event is what counts.
-func TestAClosedRunsEgressSourceIsJudgedLiveAtTheClose(t *testing.T) {
-	lapsing := func(s supervise.Source) supervise.Source {
-		s.LastHeard, s.Heard, s.HeartbeatSeconds = t0.Add(10*time.Minute), true, 300
+// TestAnEgressSourceIsJudgedLiveAtTheRunsLatestTime: an egress source
+// watches the run's window, so it is judged live at the latest of the run's
+// last plane event, its opening and, once closed, its close, each read from a
+// window its record gives whole; a source of spans at the last plane event.
+func TestAnEgressSourceIsJudgedLiveAtTheRunsLatestTime(t *testing.T) {
+	heardAt := func(s supervise.Source, at time.Duration) supervise.Source {
+		s.LastHeard, s.Heard, s.HeartbeatSeconds = t0.Add(at), true, 60
 		return s
 	}
+	late := supervise.Run{ID: runID, Tenant: tenant, Project: proj, OpenedAt: t0.Add(10 * time.Minute), ExpiresAt: t0.Add(time.Hour)}
 	closed := opened()
 	closed.Closed, closed.ClosedAt = true, t0.Add(30*time.Minute)
-	spans := lapsing(source())
+	brokenLate := late
+	brokenLate.Closed = true
+	before := late
+	before.Closed, before.ClosedAt = true, late.OpenedAt.Add(-time.Nanosecond)
 	for name, c := range map[string]struct {
-		run    supervise.Run
-		source supervise.Source
-		silent []string
+		run      supervise.Run
+		source   supervise.Source
+		noEvents bool
+		silent   []string
 	}{
-		"a closed run": {closed, lapsing(egressSource("egress-a")), []string{"egress-a"}},
-		"a closed run heard at its close": {closed, func() supervise.Source {
-			s := lapsing(egressSource("egress-a"))
-			s.LastHeard = closed.ClosedAt
-			return s
-		}(), nil},
-		"an open run":                    {opened(), lapsing(egressSource("egress-a")), nil},
-		"a closed run's source of spans": {closed, spans, nil},
+		"the last plane event latest":         {opened(), heardAt(egressSource("egress-a"), -30*time.Second), false, []string{"egress-a"}},
+		"heard after the last plane event":    {opened(), heardAt(egressSource("egress-a"), 0), false, nil},
+		"the opening latest":                  {late, heardAt(egressSource("egress-a"), 8*time.Minute), true, []string{"egress-a"}},
+		"heard after the opening":             {late, heardAt(egressSource("egress-a"), 9*time.Minute+30*time.Second), true, nil},
+		"the close latest":                    {closed, heardAt(egressSource("egress-a"), 28*time.Minute), false, []string{"egress-a"}},
+		"heard after the close":               {closed, heardAt(egressSource("egress-a"), 29*time.Minute+30*time.Second), false, nil},
+		"an opening of a window not whole":    {brokenLate, heardAt(egressSource("egress-a"), 8*time.Minute), true, nil},
+		"a close before the opening":          {before, heardAt(egressSource("egress-a"), 8*time.Minute), true, nil},
+		"a source of spans of a closed run":   {closed, heardAt(source(), 28*time.Minute), false, nil},
+		"a source of spans of a run not seen": {late, heardAt(source(), 8*time.Minute), true, nil},
 	} {
-		sources := []supervise.Source{c.source}
-		if c.source.SourceID != spans.SourceID {
-			sources = append(sources, source())
+		in := supervise.Input{Procedure: procWith(t), Run: c.run, Exports: []supervise.Export{export(conforming()...)},
+			Sources: []supervise.Source{c.source}}
+		if c.noEvents {
+			other := conforming()
+			for i := range other {
+				other[i].run = outsiderRun
+			}
+			in.Exports = []supervise.Export{export(other...)}
 		}
-		res := egressEvaluate(t, c.run, sources...)
+		res := evaluate(t, in)
 		if !slices.Equal(res.Silent, c.silent) {
 			t.Errorf("%s: silent %v, want %v", name, res.Silent, c.silent)
+		}
+	}
+}
+
+// TestAWindowSuperviseCannotPlacePutsEveryEgressSourceInDoubt: with no
+// opening, a close before the opening, a closed state with no close time, or
+// no project to read the record by, every egress source is in doubt, one
+// that saw nothing included, in one line; a whole window puts none in doubt.
+func TestAWindowSuperviseCannotPlacePutsEveryEgressSourceInDoubt(t *testing.T) {
+	noOpening, closedBefore, closedUntimed, noProject := opened(), opened(), opened(), opened()
+	noOpening.OpenedAt = time.Time{}
+	closedBefore.Closed, closedBefore.ClosedAt = true, closedBefore.OpenedAt.Add(-time.Nanosecond)
+	closedUntimed.Closed = true
+	for name, c := range map[string]struct {
+		run       supervise.Run
+		ownEvents bool
+		want      string
+	}{
+		"no opening":                 {noOpening, true, `source "egress-a" and 1 more are in doubt` + windowWhy},
+		"a close before the opening": {closedBefore, true, `source "egress-a" and 1 more are in doubt` + windowWhy},
+		"closed with no close time":  {closedUntimed, true, `source "egress-a" and 1 more are in doubt` + windowWhy},
+		"no project":                 {noProject, false, `source "egress-a" and 1 more are in doubt` + windowWhy},
+		"a whole window":             {opened(), true, ""},
+	} {
+		x := conforming()
+		if !c.ownEvents {
+			for i := range x {
+				x[i].run = outsiderRun
+			}
+		}
+		res := evaluate(t, supervise.Input{Procedure: inheritProc(t), Run: c.run, Tree: []supervise.Run{c.run}, Exports: []supervise.Export{export(x...)},
+			Sources: []supervise.Source{source(), egressSource("egress-b"), egressSource("egress-a")}})
+		for _, rule := range []string{"STEP_OUTSIDE_PROCEDURE", "DENIED_ACTION_RETRIED_AROUND"} {
+			got := rules(res)[rule]
+			if c.want == "" && strings.Contains(got, windowWhy) || c.want != "" && !strings.Contains(got, c.want) {
+				t.Errorf("%s: %s is %q, want %q", name, rule, got, c.want)
+			}
 		}
 	}
 }

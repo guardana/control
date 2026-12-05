@@ -10,6 +10,7 @@ import (
 	findingv1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1"
 	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1alpha1"
 	"github.com/guardana/control/internal/findinglog"
+	"github.com/guardana/control/internal/policy/reasons"
 	"github.com/guardana/control/internal/supervise"
 	"github.com/guardana/control/pkg/contract"
 )
@@ -123,48 +124,73 @@ func TestEveryReportAroundADenialIsWeighed(t *testing.T) {
 
 // TestAReportAtTheTreeBoundIsWritten: a tree of MaxTreeRuns open runs, with
 // the tenant, project, procedure id and version at contract.MaxStringBytes
-// of a byte JSON escapes in two, and MaxSources sources never heard, each
-// with the longest id a descriptor holds and every doubt a source can carry,
+// of a byte JSON escapes in two, MaxSources sources never heard, each with
+// the longest id a descriptor holds and every doubt a source can carry,
 // MaxEgressSources of them egress sources each listing MaxListedConnections
-// connections to the longest host with every count at its largest, makes a
-// report the findings log writes within seven eighths of its line.
+// connections to the longest host, every other doubt a rule's why can carry,
+// a plane block of every reason code and every count at its largest, makes
+// a report the findings log writes within seven eighths of its line, and ten
+// runs more would not; the same run with a window its record does not give
+// whole fits too.
 func TestAReportAtTheTreeBoundIsWritten(t *testing.T) {
 	long := strings.Repeat(`"`, contract.MaxStringBytes)
-	res, err := supervise.Evaluate(boundInput(t, long))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Report.GetRunTree()) != supervise.MaxTreeRuns || res.Report.GetProjectId() != long || len(res.Report.GetSourcesInDoubt()) != supervise.MaxSources {
-		t.Fatalf("the report names %d runs and %d sources", len(res.Report.GetRunTree()), len(res.Report.GetSourcesInDoubt()))
-	}
-	maxEgress(t, res.Report)
-	for _, why := range boundDoubts {
-		if got := rules(res)["STEP_OUTSIDE_PROCEDURE"]; !strings.Contains(got, why) {
-			t.Fatalf("the report does not say %q: %s", why, got)
+	for _, broken := range []bool{false, true} {
+		res, err := supervise.Evaluate(worstInput(t, long, broken))
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
-	line, err := findinglog.Line(&findingv1alpha1.Record{Record: &findingv1alpha1.Record_SuperviseReport{SuperviseReport: res.Report}})
-	if err != nil {
-		t.Fatalf("the findings log refuses the report: %v", err)
-	}
-	t.Logf("the report takes %d bytes of %d", len(line), findinglog.MaxLineBytes)
-	if len(line) > findinglog.MaxLineBytes*7/8 {
-		t.Fatalf("a report of %d bytes, more than seven eighths of %d", len(line), findinglog.MaxLineBytes)
+		r := res.Report
+		holdsTheWorst(t, res, long, broken)
+		maxCounts(t, r, !broken)
+		line, err := findinglog.Line(&findingv1alpha1.Record{Record: &findingv1alpha1.Record_SuperviseReport{SuperviseReport: r}})
+		if err != nil {
+			t.Fatalf("window broken %v: the findings log refuses the report: %v", broken, err)
+		}
+		t.Logf("window broken %v: the report takes %d bytes of %d", broken, len(line), findinglog.MaxLineBytes)
+		if len(line) > findinglog.MaxLineBytes*7/8 {
+			t.Fatalf("window broken %v: a report of %d bytes, more than seven eighths of %d", broken, len(line), findinglog.MaxLineBytes)
+		}
+		if !broken {
+			tenMore(t, r)
+		}
 	}
 }
 
-// maxEgress checks that every egress source of the bound lists as many
-// connections as a report keeps, then sets each count to its largest.
-func maxEgress(t *testing.T, r *findingv1alpha1.SuperviseReport) {
+// holdsTheWorst checks that res names every run, source and plane block of
+// the bound and says every doubt worstInput put in it.
+func holdsTheWorst(t *testing.T, res *supervise.Result, long string, broken bool) {
 	t.Helper()
-	if len(r.GetEgress()) != supervise.MaxEgressSources {
-		t.Fatalf("the report names %d egress sources", len(r.GetEgress()))
+	r := res.Report
+	if len(r.GetRunTree()) != supervise.MaxTreeRuns || r.GetProjectId() != long || len(r.GetSourcesInDoubt()) != supervise.MaxSources ||
+		len(r.GetRead().GetPlaneBlocks()) != len(reasons.All()) {
+		t.Fatalf("the report names %d runs, %d sources and %d plane blocks", len(r.GetRunTree()), len(r.GetSourcesInDoubt()),
+			len(r.GetRead().GetPlaneBlocks()))
 	}
-	for _, e := range r.GetEgress() {
-		if len(e.GetConnections()) != supervise.MaxListedConnections || e.GetAttributed() != uint64(supervise.MaxListedConnections+1) {
-			t.Fatalf("egress source lists %d connections of %d", len(e.GetConnections()), e.GetAttributed())
+	for rule, whys := range worstDoubts(broken) {
+		for _, why := range whys {
+			if got := rules(res)[rule]; !strings.Contains(got, why) {
+				t.Fatalf("window broken %v: %s does not say %q: %s", broken, rule, why, got)
+			}
 		}
-		e.Attributed, e.OutsideWindow, e.UnknownRun, e.Unnamed = math.MaxUint64, math.MaxUint64, math.MaxUint64, math.MaxUint64
+	}
+}
+
+// tenMore checks that the bound is the largest multiple of ten that fits:
+// the same report naming ten runs more takes more than seven eighths of the
+// findings log's line.
+func tenMore(t *testing.T, r *findingv1alpha1.SuperviseReport) {
+	t.Helper()
+	tree := r.GetRunTree()
+	for i := range 10 {
+		tree = append(tree, &findingv1alpha1.RunTreeMember{RunId: fmt.Sprintf("run-%032x", supervise.MaxTreeRuns+i),
+			ParentRunId: tree[len(tree)-1].GetRunId()})
+	}
+	r.RunTree = tree
+	line, err := findinglog.Line(&findingv1alpha1.Record{Record: &findingv1alpha1.Record_SuperviseReport{SuperviseReport: r}})
+	t.Logf("with ten runs more the report takes %d bytes, %v", len(line), err)
+	if err == nil && len(line) <= findinglog.MaxLineBytes*7/8 {
+		t.Errorf("with ten runs more the report takes %d bytes, within seven eighths of %d: the bound is not the largest that fits",
+			len(line), findinglog.MaxLineBytes)
 	}
 }
 
@@ -194,16 +220,6 @@ func boundInput(t *testing.T, long string) supervise.Input {
 	}
 	lookup := call{req: "r1", tool: "get_order", upstream: "shop", tenant: long, proj: long}
 	return supervise.Input{Procedure: p, Run: tree[0], Tree: tree, Exports: []supervise.Export{export(lookup)}, Sources: sources}
-}
-
-// boundDoubts are the doubts every source of boundInput carries, each said
-// once however many sources carry it.
-var boundDoubts = []string{
-	"and 31 more are in doubt: its descriptor does not say it reports every call",
-	"and 31 more are in doubt: its log holds a write no import report closes",
-	"and 31 more are in doubt: segments of their logs were pruned",
-	"and 3 more are in doubt: a connection whose caller is the run could not be placed",
-	"and 3 more are in doubt: a connection it let through within the run's window names no run",
 }
 
 // longestConnections is n connections of runID's authenticated caller to
