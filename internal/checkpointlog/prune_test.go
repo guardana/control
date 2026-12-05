@@ -145,3 +145,26 @@ func TestARefusedPruneLeavesThePruneRecordAsItWas(t *testing.T) {
 		t.Errorf("a fork of plane-a's held second: Keep = %v, %v; want a fork", got, err)
 	}
 }
+
+// TestAForkOfAHeldSequenceUnderThePruneRecordIsKept: a prune record raised
+// over lines the log still holds, as a crash before the prune leaves it,
+// hides no fork of them; a resend of one is still a duplicate.
+func TestAForkOfAHeldSequenceUnderThePruneRecordIsKept(t *testing.T) {
+	dir, a, _ := prunableLog(t)
+	if err := writePruned(DirOf(dir), map[string]uint64{planeA.Plane: 3}); err != nil {
+		t.Fatal(err)
+	}
+	l := openAt(t, dir, collectorOf(planeA))
+	defer func() { _ = l.Close() }()
+	for name, c := range map[string]struct {
+		line []byte
+		want Kept
+	}{
+		"a resend of plane-a's first": {a[0], KeptDuplicate},
+		"a fork of plane-a's first":   {forkFirst(t, planeA), KeptFork},
+	} {
+		if got, err := l.Keep(t.Context(), c.line); err != nil || got != c.want {
+			t.Errorf("%s: %v, %v; want %v", name, got, err, c.want)
+		}
+	}
+}

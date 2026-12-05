@@ -181,12 +181,11 @@ func (l *Log) Keep(ctx context.Context, line []byte) (Kept, error) {
 	if _, ok := l.held[id]; ok {
 		return KeptDuplicate, nil
 	}
-	if top, ok := l.pruned[e.Plane]; ok && e.Sequence <= top {
-		return KeptPruned, nil
-	}
 	kept := KeptNew
 	if _, ok := l.sequences[place{e.Plane, e.Sequence}]; ok {
 		kept = KeptFork
+	} else if top, ok := l.pruned[e.Plane]; ok && e.Sequence <= top {
+		return KeptPruned, nil
 	}
 	if kept == KeptFork && l.bound.Plane != "" {
 		return 0, ErrOwnFork
