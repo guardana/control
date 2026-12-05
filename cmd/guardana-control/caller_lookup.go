@@ -53,19 +53,22 @@ func recordedCallers(dir string, read runsReadFlags, ids []string) ([]string, er
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	return lookUpCallers(dir, read, ids, func(string, runs.Record, bool) {})
+	return lookUpCallers(dir, read, ids, func(string, runs.Record, error) {})
 }
 
 // callerWindows is the window of each of the first MaxCallerLookups of ids,
 // read as recordedCallers reads them: the window of an id whose record is
 // absent, unreadable, refused or pruned is not Readable, and an id past the
 // bound has none. It opens dir, and judges its layout by read, even for no
-// id.
+// id. A record that is there but was not read is named on read's note.
 func callerWindows(dir string, read runsReadFlags, ids []string) (map[string]observe.RunWindow, error) {
 	out := map[string]observe.RunWindow{}
-	_, err := lookUpCallers(dir, read, ids, func(id string, r runs.Record, found bool) {
+	_, err := lookUpCallers(dir, read, ids, func(id string, r runs.Record, err error) {
+		if err != nil && !errors.Is(err, runs.ErrNoRun) {
+			read.note.unread(id, err)
+		}
 		w := observe.RunWindow{ID: id}
-		if found && r.ID == id {
+		if err == nil && r.ID == id {
 			w = observe.RunWindow{ID: id, Tenant: r.Who.TenantID, Project: r.Who.ProjectID, OpenedAt: r.OpenedAt,
 				ExpiresAt: r.ExpiresAt, ClosedAt: r.ClosedAt, Closed: r.Closed(), Readable: true}
 		}
@@ -79,8 +82,8 @@ func callerWindows(dir string, read runsReadFlags, ids []string) (map[string]obs
 
 // lookUpCallers opens the runs directory dir under the layout rules and the
 // roster read gives, looks up the first MaxCallerLookups of ids, hands each
-// to take with its record and whether it was found, and returns those found.
-func lookUpCallers(dir string, read runsReadFlags, ids []string, take func(id string, r runs.Record, found bool)) ([]string, error) {
+// to take with its record or the error that kept it, and returns those found.
+func lookUpCallers(dir string, read runsReadFlags, ids []string, take func(id string, r runs.Record, err error)) ([]string, error) {
 	admin, err := openRuns(runs.OpenAdmin, dir)
 	if err != nil {
 		return nil, refusedInput("runs", dir, err)
@@ -92,7 +95,7 @@ func lookUpCallers(dir string, read runsReadFlags, ids []string, take func(id st
 		ctx, cancel := context.WithTimeout(context.Background(), runsLockWait)
 		defer cancel()
 		r, err := admin.Lookup(ctx, id)
-		take(id, r, err == nil)
+		take(id, r, err)
 		return err == nil
 	})
 	if err := admin.Close(); err != nil {

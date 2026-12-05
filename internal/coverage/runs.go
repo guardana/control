@@ -121,14 +121,14 @@ func (in Input) joinRuns() ([]RunEgress, int, []EgressJoin) {
 // count joins o, a connection of the source d describes, to the window of
 // the run its line names. A caller its line was not imported to authenticate
 // picks no window, since any run could have made it. A run with no readable
-// record, or one not looked up, says nothing of its tenant or project, so the
-// source's stand for them: the source's own connection is then of unknown
-// run or names no run.
+// record, or one not looked up, says nothing of its tenant, so the source's
+// stands for it: the source's own connection is then of unknown run or names
+// no run.
 func (r *Runs) count(d *observev1.SourceDescriptor, o *observev1.Observation, j *EgressJoin, row func(string) *RunEgress) {
 	caller := observe.NamedRun(o)
 	w := r.Windows[caller]
 	if !w.Readable {
-		w.Tenant, w.Project = d.GetTenantId(), d.GetProjectId()
+		w.Tenant = d.GetTenantId()
 	}
 	switch observe.JoinCaller(d, o, w) {
 	case observe.Attributed:

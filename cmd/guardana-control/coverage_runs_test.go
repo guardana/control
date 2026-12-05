@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -87,6 +88,18 @@ func (c runsCoverage) rows(t *testing.T, extra []string, logs ...string) (int, [
 	return code, lines[2 : len(lines)-1], stderr
 }
 
+// closeRun closes the run id in dir at the time at.
+func closeRun(t *testing.T, dir, id string, at time.Time) {
+	t.Helper()
+	a, err := runs.InitAdmin(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(a.CloseRun(context.Background(), id, at), a.Close()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func cliRunRow(run string, attributed, outside, unknown int) string {
 	return fmt.Sprintf("egress of run %s by proxy: %d attributed, %d outside the window, %d of unknown run; no plane decides egress",
 		run, attributed, outside, unknown)
@@ -97,9 +110,10 @@ func cliNoRunRow(unattributed, unnamed int) string {
 }
 
 // TestCoverageJoinsEachConnectionToTheRunItsCallerNames: with --runs, a run
-// with connections within its window and outside it leaves coverage at 0; a
-// caller with no record, an unreadable record, a pruned record or a
-// connection with no status is of unknown run, and a caller naming no run is
+// with connections within its window and outside it, or after its close,
+// leaves coverage at 0; a caller with no record, an unreadable record, a
+// pruned record or a connection with no status is of unknown run, an
+// unreadable record named on standard error, and a caller naming no run is
 // unnamed, each exit 1; a 407 and a run of another tenant are unattributed,
 // exit 0. Without --runs, nothing is joined and nothing changes.
 func TestCoverageJoinsEachConnectionToTheRunItsCallerNames(t *testing.T) {
@@ -111,10 +125,12 @@ func TestCoverageJoinsEachConnectionToTheRunItsCallerNames(t *testing.T) {
 	ofOther := runAt(t, c.runs, other, now.Add(-time.Hour), 2*time.Hour)
 	unreadable := runAt(t, c.runs, who, now.Add(-time.Hour), 2*time.Hour)
 	pruned := runAt(t, c.runs, who, now.Add(-3*time.Hour), time.Hour)
+	closed := runAt(t, c.runs, who, now.Add(-time.Hour), 2*time.Hour)
 	cutoff := now.Add(-90 * time.Minute).UTC().Format(time.RFC3339)
 	if code, stdout, stderr := invoke(t, "runs", "prune", "--expired-before", cutoff, "--archive", filepath.Join(c.dir, "archive"), c.runs); code != exitOK {
 		t.Fatalf("prune: exit %d, %q, %q", code, stdout, stderr)
 	}
+	closeRun(t, c.runs, closed, now.Add(-30*time.Minute))
 	writeFixture(t, filepath.Join(c.runs, unreadable+".run.json"), "{")
 	const absent = "run-ffffffffffffffffffffffffffffffff"
 	inside := now.Add(-30 * time.Minute)
@@ -124,23 +140,28 @@ func TestCoverageJoinsEachConnectionToTheRunItsCallerNames(t *testing.T) {
 		lines []string
 		want  []string
 		exit  int
+		note  string
 	}{
 		{"within and outside the window", []string{egressLine("api.example.com", run, inside), egressLine("api.example.com", run, now.Add(-2*time.Hour))},
-			[]string{cliRunRow(run, 1, 1, 0), cliNoRunRow(0, 0)}, exitOK},
-		{"no record", []string{egressLine("api.example.com", absent, inside)}, []string{cliRunRow(absent, 0, 0, 1), cliNoRunRow(0, 0)}, exitFail},
+			[]string{cliRunRow(run, 1, 1, 0), cliNoRunRow(0, 0)}, exitOK, ""},
+		{"after the run's close", []string{egressLine("api.example.com", closed, now.Add(-10*time.Minute))},
+			[]string{cliRunRow(closed, 0, 1, 0), cliNoRunRow(0, 0)}, exitOK, ""},
+		{"no record", []string{egressLine("api.example.com", absent, inside)}, []string{cliRunRow(absent, 0, 0, 1), cliNoRunRow(0, 0)}, exitFail, ""},
 		{"an unreadable record", []string{egressLine("api.example.com", unreadable, inside)},
-			[]string{cliRunRow(unreadable, 0, 0, 1), cliNoRunRow(0, 0)}, exitFail},
+			[]string{cliRunRow(unreadable, 0, 0, 1), cliNoRunRow(0, 0)}, exitFail,
+			brand.CLI + ": coverage: run " + unreadable + ": its record was not read: "},
 		{"a pruned record", []string{egressLine("api.example.com", pruned, now.Add(-150*time.Minute))},
-			[]string{cliRunRow(pruned, 0, 0, 1), cliNoRunRow(0, 0)}, exitFail},
-		{"no status", []string{noStatus}, []string{cliRunRow(run, 0, 0, 1), cliNoRunRow(0, 0)}, exitFail},
+			[]string{cliRunRow(pruned, 0, 0, 1), cliNoRunRow(0, 0)}, exitFail, ""},
+		{"no status", []string{noStatus}, []string{cliRunRow(run, 0, 0, 1), cliNoRunRow(0, 0)}, exitFail, ""},
 		{"a 407", []string{strings.Replace(egressLine("api.example.com", run, inside), `"response_code":200`, `"response_code":407`, 1)},
-			[]string{cliNoRunRow(1, 0)}, exitOK},
-		{"another tenant", []string{egressLine("api.example.com", ofOther, inside)}, []string{cliNoRunRow(1, 0)}, exitOK},
-		{"no run named", []string{egressLine("api.example.com", "-", inside)}, []string{cliNoRunRow(0, 1)}, exitFail},
+			[]string{cliNoRunRow(1, 0)}, exitOK, ""},
+		{"another tenant", []string{egressLine("api.example.com", ofOther, inside)}, []string{cliNoRunRow(1, 0)}, exitOK, ""},
+		{"no run named", []string{egressLine("api.example.com", "-", inside)}, []string{cliNoRunRow(0, 1)}, exitFail, ""},
 	} {
 		log := c.logOf(t, c.descriptor, fmt.Sprintf("log-%d", i), k.lines...)
 		code, rows, stderr := c.rows(t, []string{"--runs", c.runs}, log)
-		if code != k.exit || stderr != "" || strings.Join(rows, "\n") != strings.Join(k.want, "\n") {
+		noted := stderr == "" && k.note == "" || k.note != "" && strings.HasPrefix(stderr, k.note) && strings.Count(stderr, "\n") == 1
+		if code != k.exit || !noted || strings.Join(rows, "\n") != strings.Join(k.want, "\n") {
 			t.Errorf("%s: exit %d, stderr %q, rows:\n%s\nwant exit %d and:\n%s", k.name, code, stderr, strings.Join(rows, "\n"), k.exit, strings.Join(k.want, "\n"))
 		}
 		if code, rows, _ := c.rows(t, nil, log); code != exitOK || len(rows) != 0 {
