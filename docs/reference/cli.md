@@ -277,7 +277,7 @@ directory and back:
 
 <!-- generated: go test ./cmd/guardana-gateway -run TestCLIPage -->
 ```
-usage: guardana-gateway [run --config <file> [--run-token-file <file>] | doctor --config <file> | collect --listen unix:///<path> --dir <dir> --tenant <id> --project <id> --credential-file <file> [--segment-bytes <n>] [--max-bytes <n>] | trail [segments] [export [--after <cursor>] [--limit <n>] [--max-bytes <n>] [--request <id>]... [--run <id>]... [--tenant <id>]... [--project <id>]... [--kind <kind>]...] <file or dir> | prune --through <segment> <dir> | log {backup <dir> <dest>|restore <src> <dir>} | spool drain <dir> <out> | scenario run --config <file> --trail <file> [--control <file>] [--timeout <d>] <path>... | dev --config <file> --policy <file> [--decision-point=silent] [--state <dir>] [--scenario <file>]... | attempts run --manifest <file> --report <file> [--state <dir>]]
+usage: guardana-gateway [run --config <file> [--run-token-file <file>] | doctor --config <file> | collect --listen unix:///<path> --dir <dir> --tenant <id> --project <id> --credential-file <file> [--segment-bytes <n>] [--max-bytes <n>] | trail {[segments] [export [--after <cursor>] [--limit <n>] [--max-bytes <n>] [--request <id>]... [--run <id>]... [--tenant <id>]... [--project <id>]... [--kind <kind>]...] <file or dir>|verify --export <file>... --checkpoints <file> --plane <id>=<public-key-file>... --tenant <id> --project <id>} | prune --through <segment> <dir> | log {backup <dir> <dest>|restore <src> <dir>} | spool drain <dir> <out> | scenario run --config <file> --trail <file> [--control <file>] [--timeout <d>] <path>... | dev --config <file> --policy <file> [--decision-point=silent] [--state <dir>] [--scenario <file>]... | attempts run --manifest <file> --report <file> [--state <dir>]]
 
 run
   -config string
@@ -308,20 +308,26 @@ collect
 trail
   -after cursor
     	trail export: start after the line this cursor, from an earlier export, names
+  -checkpoints file
+    	trail verify: the checkpoint export file; given once
+  -export file
+    	trail verify: an evidence export file; repeated in the order the exports chain, the first from the start, each next after the cursor the one before ended at, the last at the end
   -kind kind
     	trail export: write the events of this kind, as the contract spells it; repeatable
   -limit int
     	trail export: the most records to write, every type counted; at most 100000 (default 1000)
   -max-bytes int
     	trail export: the most bytes of whole lines to read; 0 is no bound
+  -plane id=file
+    	trail verify: an expected plane and the public key file its checkpoints verify under, as id=file; repeatable
   -project id
-    	trail export: write the events of this project id; repeatable
+    	trail export: write the events of this project id; repeatable. trail verify: the one project the trail is of
   -request id
     	trail export: write the events of this request id; repeatable
   -run id
     	trail export: write the events of this run id; repeatable
   -tenant id
-    	trail export: write the events of this tenant id; repeatable
+    	trail export: write the events of this tenant id; repeatable. trail verify: the one tenant the trail is of
 
 prune
   -through segment
