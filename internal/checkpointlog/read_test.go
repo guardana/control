@@ -7,6 +7,7 @@ import (
 
 	"github.com/guardana/control/internal/checkpointfile"
 	"github.com/guardana/control/internal/evidence"
+	"github.com/guardana/control/internal/evidence/checkpoint"
 	"github.com/guardana/control/internal/segmentlog"
 )
 
@@ -66,17 +67,23 @@ func TestAnExportSaysHowManyCheckpointsWerePruned(t *testing.T) {
 	if next, more, err := Export(&out, dir, 0, DefaultExportLimit); err != nil || next != 5 || more {
 		t.Fatalf("Export = %d %v %v", next, more, err)
 	}
-	h, envs, err := checkpointfile.ReadExport(&out, 10)
+	h, envs, tr, err := checkpointfile.ReadExport(&out, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.PrunedBefore != 2 || h.Log != DirOf(dir) || len(envs) != 3 {
-		t.Fatalf("header %+v and %d envelopes", h, len(envs))
+	if h.PrunedBefore != 2 || h.Log != DirOf(dir) || h.After != 0 || len(envs) != 3 ||
+		tr != (checkpointfile.ExportTrailer{EndReached: true, Next: 5}) {
+		t.Fatalf("header %+v, %d envelopes, trailer %+v", h, len(envs), tr)
 	}
+	asLogged(t, envs, lines[2:])
+}
+
+func asLogged(t *testing.T, envs []checkpoint.Envelope, lines [][]byte) {
+	t.Helper()
 	for i, env := range envs {
-		want, _ := checkpointfile.ParseEnvelope(lines[i+2])
+		want, _ := checkpointfile.ParseEnvelope(lines[i])
 		if !bytes.Equal(env.Payload, want.Payload) || !bytes.Equal(env.Sig, want.Sig) {
-			t.Errorf("envelope %d is not checkpoint %d", i+1, i+3)
+			t.Errorf("envelope %d is not the log's line %d", i+1, i+1)
 		}
 	}
 }
@@ -108,8 +115,36 @@ func TestAnExportOfALogWithNoPruneSaysNone(t *testing.T) {
 	if err := l.Close(); err != nil {
 		t.Fatal(err)
 	}
-	h, envs, err := checkpointfile.ReadExport(&out, 10)
-	if err != nil || h.PrunedBefore != 0 || len(envs) != 1 {
-		t.Fatalf("header %+v, %d envelopes, %v", h, len(envs), err)
+	h, envs, tr, err := checkpointfile.ReadExport(&out, 10)
+	if err != nil || h.PrunedBefore != 0 || len(envs) != 1 || tr != (checkpointfile.ExportTrailer{Next: 1}) {
+		t.Fatalf("header %+v, %d envelopes, trailer %+v, %v", h, len(envs), tr, err)
+	}
+}
+
+// TestAnExportSaysWhereItStartsAndEnds: an export after a position names it
+// in its header, and its trailer says whether the log's end was reached and
+// the position the next export starts after.
+func TestAnExportSaysWhereItStartsAndEnds(t *testing.T) {
+	dir, _ := prunedLog(t)
+	for _, c := range []struct {
+		after uint64
+		limit int
+		want  checkpointfile.ExportTrailer
+	}{
+		{3, 1, checkpointfile.ExportTrailer{Next: 4}},
+		{3, 2, checkpointfile.ExportTrailer{EndReached: true, Next: 5}},
+		{0, 2, checkpointfile.ExportTrailer{Next: 4}},
+		{5, 1, checkpointfile.ExportTrailer{EndReached: true, Next: 5}},
+	} {
+		var out bytes.Buffer
+		next, more, err := Export(&out, dir, c.after, c.limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, _, tr, err := checkpointfile.ReadExport(&out, 10)
+		if err != nil || h.After != c.after || tr != c.want || next != c.want.Next || more == c.want.EndReached {
+			t.Errorf("after %d, limit %d: header %+v, trailer %+v, next %d, more %v, %v; want trailer %+v",
+				c.after, c.limit, h, tr, next, more, err, c.want)
+		}
 	}
 }

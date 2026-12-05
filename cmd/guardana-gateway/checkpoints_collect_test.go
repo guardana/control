@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -108,7 +109,7 @@ func exportCheckpoints(t *testing.T, args ...string) (int, checkpointfile.Export
 	t.Helper()
 	var out, errs bytes.Buffer
 	status := run(t.Context(), args, &out, &errs)
-	h, envs, err := checkpointfile.ReadExport(&out, 10)
+	h, envs, _, err := checkpointfile.ReadExport(&out, 10)
 	if err != nil {
 		t.Fatalf("%v exited %d and wrote no export: %v: %s", args, status, err, errs.String())
 	}
@@ -156,18 +157,38 @@ func keepLog(t *testing.T, dir string, lines [][]byte) {
 }
 
 // TestTrailCheckpointsSaysWhenMoreFollow: an export cut at its limit exits
-// 1 naming the cursor to go on from, which exports the rest; a cursor that
-// is no count and a flag of another subcommand are usage errors.
+// 1 naming the cursor to go on from, saying it is not whole and the most a
+// whole export holds, and its trailer says the same; the rest, exported
+// after that cursor, names it in its header and reaches the end.
 func TestTrailCheckpointsSaysWhenMoreFollow(t *testing.T) {
 	dir := t.TempDir()
 	keepLog(t, dir, signedCheckpoints(t, "acme", "orders", 3))
-	if status, _, n, errs := exportCheckpoints(t, "trail", "checkpoints", "--limit", "2", dir); status != exitFail ||
-		!strings.Contains(errs, "--after 2") || n != 2 {
-		t.Fatalf("a cut export exited %d holding %d: %s", status, n, errs)
+	status, h, n, errs := exportCheckpoints(t, "trail", "checkpoints", "--limit", "2", dir)
+	if status != exitFail || !saysNotWhole(errs, "--after 2") || n != 2 || h.After != 0 {
+		t.Fatalf("a cut export exited %d holding %d after %d: %s", status, n, h.After, errs)
 	}
-	if status, _, n, _ := exportCheckpoints(t, "trail", "checkpoints", dir, "--after", "2"); status != exitOK || n != 1 {
-		t.Fatalf("the rest exited %d holding %d", status, n)
+	if status, h, n, errs := exportCheckpoints(t, "trail", "checkpoints", dir, "--after", "2"); status != exitOK || n != 1 ||
+		h.After != 2 || errs != "" {
+		t.Fatalf("the rest exited %d holding %d after %d: %s", status, n, h.After, errs)
 	}
+	var out bytes.Buffer
+	if status := run(t.Context(), []string{"trail", "checkpoints", "--limit", "2", dir}, &out, &bytes.Buffer{}); status != exitFail ||
+		!strings.HasSuffix(out.String(), `{"type":"trailer","end_reached":false,"next":2}`+"\n") {
+		t.Fatalf("a cut export exited %d and ends %q", status, out.String()[max(0, out.Len()-80):])
+	}
+}
+
+// saysNotWhole reports whether a cut export's note names the cursor to go on
+// from, says the export is not whole and names the most a whole one holds.
+func saysNotWhole(errs, cursor string) bool {
+	return strings.Contains(errs, cursor) && strings.Contains(errs, "not whole") &&
+		strings.Contains(errs, strconv.Itoa(checkpointlog.MaxExportLimit))
+}
+
+// TestTrailCheckpointsRefusesItsUsageErrors: a cursor that is no count, a
+// flag of another subcommand and anything but one directory are usage errors.
+func TestTrailCheckpointsRefusesItsUsageErrors(t *testing.T) {
+	dir := t.TempDir()
 	for name, args := range map[string][]string{
 		"a cursor no count": {"trail", "checkpoints", "--after", "v1:abc", dir},
 		"export's flag":     {"trail", "checkpoints", "--request", "r", dir},

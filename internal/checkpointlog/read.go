@@ -132,9 +132,10 @@ func (p *Page) read(r recordlog.Reader, s recordlog.Segment, first uint64, limit
 
 // Export writes the checkpoint export of the log beside the spool or trail
 // in dir: at most limit checkpoints after position after, its header naming
-// the log's directory and how many checkpoints its pruned segments held. It
-// returns the position after the last checkpoint written, and whether more
-// follow it, which the export itself does not say.
+// the log's directory, how many checkpoints its pruned segments held and
+// after, its trailer whether the log held no checkpoint past the last
+// written and the position after that one. It returns that position, and
+// whether more follow it.
 func Export(w io.Writer, dir string, after uint64, limit int) (next uint64, more bool, err error) {
 	if limit < 1 || limit > MaxExportLimit {
 		return 0, false, fmt.Errorf("checkpointlog: a limit of %d; it is 1 to %d", limit, MaxExportLimit)
@@ -143,6 +144,7 @@ func Export(w io.Writer, dir string, after uint64, limit int) (next uint64, more
 	if err != nil {
 		return 0, false, err
 	}
-	err = checkpointfile.WriteExport(w, checkpointfile.ExportHeader{Log: DirOf(dir), PrunedBefore: p.PrunedBefore}, p.Lines)
+	err = checkpointfile.WriteExport(w, checkpointfile.ExportHeader{Log: DirOf(dir), PrunedBefore: p.PrunedBefore, After: after},
+		p.Lines, checkpointfile.ExportTrailer{EndReached: !p.More, Next: p.Next})
 	return p.Next, p.More, err
 }

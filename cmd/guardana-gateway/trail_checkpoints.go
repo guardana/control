@@ -75,9 +75,11 @@ func oneDir(flags *flag.FlagSet, args []string, stderr io.Writer) (string, bool)
 // trailCheckpoints writes the checkpoint export of the log beside the spool
 // or the trail in dir, a plane's evidence.dir or a collector's directory: at
 // most limit checkpoints after the first after the log took, pruned ones
-// counted. It exits 0 when the export holds every checkpoint after the
-// cursor, 1 when more follow, naming the cursor the next export starts
-// after, and 2 when it was refused or its output could not be written.
+// counted. Its trailer says whether it reached the log's end and the cursor
+// the next export starts after. It exits 0 when the export holds every
+// checkpoint after the cursor, 1 when more follow, naming that cursor and
+// the bound on a whole export, and 2 when it was refused or its output
+// could not be written.
 func trailCheckpoints(dir string, after uint64, limit int, stdout, stderr io.Writer) int {
 	next, more, err := checkpointlog.Export(stdout, dir, after, limit)
 	if err != nil {
@@ -85,8 +87,9 @@ func trailCheckpoints(dir string, after uint64, limit int, stdout, stderr io.Wri
 		return exitUsage
 	}
 	if more {
-		return fail(stderr, "trail checkpoints", fmt.Errorf("%s: more checkpoints follow; export them with --after %d",
-			strconv.Quote(dir), next))
+		return fail(stderr, "trail checkpoints", fmt.Errorf("%s: more checkpoints follow; export them with --after %d. "+
+			"This export is not whole, and trail verify takes only a whole one, from the log's start to its end, of at most "+
+			"%d checkpoints: a log holding more cannot be verified whole", strconv.Quote(dir), next, checkpointlog.MaxExportLimit))
 	}
 	return exitOK
 }
