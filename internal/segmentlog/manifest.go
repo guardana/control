@@ -27,6 +27,10 @@ const (
 	// log's, the checkpoint log beside a trail, which this log neither reads
 	// nor writes, nor copies into a backup.
 	NestedDir = "checkpoints"
+	// SideFile is the one file a log's directory may hold besides its own:
+	// one the log's owner keeps beside the manifest, which this log neither
+	// reads nor writes, nor copies into a backup.
+	SideFile = "side.json"
 )
 
 const (

@@ -24,9 +24,9 @@ func TestTheCursorIsTheFileTheSpoolLeaves(t *testing.T) {
 func TestACursorKeepsItsPositionAcrossOpens(t *testing.T) {
 	dir := spoolDir(t)
 	wantLoad(t, dir, "log-a", 0)
-	store(t, dir, "log-a", 12345)
+	store(t, dir, 12345)
 	wantLoad(t, dir, "log-a", 12345)
-	store(t, dir, "log-a", 7)
+	store(t, dir, 7)
 	wantLoad(t, dir, "log-a", 7)
 	wantLoad(t, dir, "log-b", 0)
 	info, err := os.Lstat(filepath.Join(dir, CursorFile))
@@ -38,9 +38,10 @@ func TestACursorKeepsItsPositionAcrossOpens(t *testing.T) {
 	}
 }
 
-func store(t *testing.T, dir, logID string, at uint64) {
+// store stores at as the position of log-a's cursor in dir.
+func store(t *testing.T, dir string, at uint64) {
 	t.Helper()
-	if err := NewCursor(dir, logID).Store(at); err != nil {
+	if err := NewCursor(dir, "log-a").Store(at); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -110,5 +111,75 @@ func TestACursorWritesNoFileItDidNotMake(t *testing.T) {
 	}
 	if err := NewCursor(dir, "log-a").Store(3); !errors.Is(err, ErrCursor) {
 		t.Errorf("a directory at the cursor's name: Store = %v, want ErrCursor", err)
+	}
+}
+
+// TestTheCursorTempIsTheFileTheSpoolLeaves: the spool takes the file a
+// position is written to before its rename as no file of its own.
+func TestTheCursorTempIsTheFileTheSpoolLeaves(t *testing.T) {
+	if CursorTemp != spool.NestedCursorTemp {
+		t.Fatalf("CursorTemp %q, the spool leaves %q", CursorTemp, spool.NestedCursorTemp)
+	}
+}
+
+// TestACursorOfTwoNamesIsRefused: a cursor file with another name elsewhere
+// is neither read nor stored, and the file behind the other name keeps its
+// bytes.
+func TestACursorOfTwoNamesIsRefused(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no link count on windows")
+	}
+	dir := spoolDir(t)
+	other := filepath.Join(t.TempDir(), "other")
+	if err := os.WriteFile(other, []byte("log-a 4\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(other, filepath.Join(dir, CursorFile)); err != nil {
+		t.Fatal(err)
+	}
+	if at, err := NewCursor(dir, "log-a").Load(); !errors.Is(err, ErrCursor) || at != 0 {
+		t.Errorf("Load of a cursor of two names = %d, %v; want 0 and ErrCursor", at, err)
+	}
+	if err := NewCursor(dir, "log-a").Store(7); !errors.Is(err, ErrCursor) {
+		t.Errorf("Store over a cursor of two names = %v, want ErrCursor", err)
+	}
+	if raw, err := os.ReadFile(other); err != nil || string(raw) != "log-a 4\n" { //nolint:gosec // G304: a test's own temporary file
+		t.Errorf("the other name's file holds %q, %v", raw, err)
+	}
+}
+
+// TestACursorIsStoredByARename: each position goes to a file of its own,
+// renamed over the cursor's name, so a store torn by a crash leaves the last
+// position whole; a temporary file a crash left, even one with another name
+// elsewhere, is replaced and that other file keeps its bytes.
+func TestACursorIsStoredByARename(t *testing.T) {
+	dir := spoolDir(t)
+	store(t, dir, 1)
+	first, err := os.Lstat(filepath.Join(dir, CursorFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store(t, dir, 2)
+	second, err := os.Lstat(filepath.Join(dir, CursorFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.SameFile(first, second) {
+		t.Error("the second position was written into the first's file")
+	}
+	other := filepath.Join(t.TempDir(), "other")
+	if err := os.WriteFile(other, []byte("kept\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(other, filepath.Join(dir, CursorTemp)); err != nil {
+		t.Fatal(err)
+	}
+	store(t, dir, 3)
+	wantLoad(t, dir, "log-a", 3)
+	if raw, err := os.ReadFile(other); err != nil || string(raw) != "kept\n" { //nolint:gosec // G304: a test's own temporary file
+		t.Errorf("the left temporary file's other name holds %q, %v", raw, err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, CursorTemp)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a store left its temporary file: %v", err)
 	}
 }

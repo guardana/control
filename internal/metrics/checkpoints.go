@@ -10,10 +10,12 @@ import (
 // CheckpointReading is what the plane's checkpoint signer and exporter
 // counted (ADR-0096); all zero where no checkpoint key is configured.
 type CheckpointReading struct {
-	// On says a checkpoint key is configured.
-	On bool
-	// Unknown holds 1 under each cause the integrity of the checkpoints is
-	// unknown for, and nothing while it is known.
+	// Signing says the signer signs: its key and floor were read, the key's
+	// trust holds and no cause leaves the integrity unknown.
+	Signing bool
+	// Unknown holds, while a key is configured, 1 under each cause the
+	// integrity of the checkpoints is unknown for and 0 under every other
+	// one checkpointer.Causes names; nothing while no key is.
 	Unknown map[checkpointer.Cause]uint64
 	Signer  checkpointer.Stats
 	Export  CheckpointExport
@@ -25,18 +27,17 @@ type CheckpointExport struct {
 }
 
 // checkpointCauses are the causes an unknown integrity names.
-var checkpointCauses = []checkpointer.Cause{
-	checkpointer.CauseKey, checkpointer.CauseFloor, checkpointer.CauseSign, checkpointer.CauseAppend, checkpointer.CauseCollector,
-	checkpointer.CauseTrust,
-}
+var checkpointCauses = checkpointer.Causes()
 
 // checkpointRows are the checkpoint signer's and its exporter's.
 var checkpointRows = []Metric{
-	flag("checkpoint_signing", "Checkpoints.On",
-		"1 when a checkpoint key is configured, so the plane signs checkpoints over its trail.",
-		func(r Reading) bool { return r.Checkpoints.On }),
+	flag("checkpoint_signing", "Checkpoints.Signing",
+		"1 when the plane signs checkpoints over its trail: its checkpoint key and floor were read, the key's trust "+
+			"holds and no cause leaves the integrity unknown. 0 when no checkpoint key is configured.",
+		func(r Reading) bool { return r.Checkpoints.Signing }),
 	labelled(Gauge, "checkpoint_integrity_unknown", "cause", "Checkpoints.Unknown",
-		"1 under each cause the integrity of the plane's checkpoints is unknown for; no sample while it is known. "+
+		"While a checkpoint key is configured, 1 under each cause the integrity of the plane's checkpoints is unknown "+
+			"for and 0 under every other, so a known integrity reads 0 under every cause; no sample while no key is. "+
 			"A cause outside the signer's list is counted under "+Other+".",
 		func(r Reading) ([]sample, error) {
 			return closedSamples(r.Checkpoints.Unknown, func(c checkpointer.Cause) bool { return slices.Contains(checkpointCauses, c) })

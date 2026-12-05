@@ -26,6 +26,10 @@ const NestedDir = "checkpoints"
 // hold: where the plane's checkpoint exporter stands in that log.
 const NestedCursor = "checkpoints.cursor"
 
+// NestedCursorTemp is the file that exporter writes a position to before
+// renaming it over NestedCursor; a crash can leave it.
+const NestedCursorTemp = NestedCursor + ".tmp"
+
 // quarantine is what the quarantine file holds: the records that check, the
 // offset just past the last of them, and the digest of every one's line, which
 // carries its event identifier, so a record the quarantine holds is never

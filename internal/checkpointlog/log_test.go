@@ -75,8 +75,8 @@ func TestALogKeepsEachCheckpointOnceAndReadsItsLastAgain(t *testing.T) {
 	dir := spoolDir(t)
 	lines := chain(t, planeA, 3)
 	l := openAt(t, dir, planeA)
-	if _, ok := l.Last(); ok {
-		t.Fatal("a new log names a last checkpoint")
+	if _, ok := l.Highest(); ok {
+		t.Fatal("a new log names a highest checkpoint")
 	}
 	appendAll(t, l, lines)
 	if wrote, err := l.Append(t.Context(), lines[1]); err != nil || wrote {
@@ -90,10 +90,10 @@ func TestALogKeepsEachCheckpointOnceAndReadsItsLastAgain(t *testing.T) {
 	}
 	again := openAt(t, dir, planeA)
 	defer func() { _ = again.Close() }()
-	last, ok := again.Last()
+	last, ok := again.Highest()
 	want, _ := Parse(lines[2])
 	if !ok || last != want || last.Sequence != 3 {
-		t.Errorf("Last = %+v, %v; want sequence 3 %+v", last, ok, want)
+		t.Errorf("Highest = %+v, %v; want sequence 3 %+v", last, ok, want)
 	}
 	if wrote, err := again.Append(t.Context(), lines[0]); err != nil || wrote {
 		t.Errorf("a line held before the open: wrote %v, %v", wrote, err)

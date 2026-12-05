@@ -55,7 +55,18 @@ func (c *planeCheckpoints) attach(e *otel.Exporter, dir string) {
 	}, cursor, otel.CheckpointHooks{
 		Accepted:    func() { c.state.Clear(checkpointer.CauseCollector) },
 		Quarantined: func(int) { c.state.Set(checkpointer.CauseCollector) },
+		Stalled:     c.exportStalled,
 	})
+}
+
+// exportStalled marks the integrity unknown while the checkpoint export is
+// stalled.
+func (c *planeCheckpoints) exportStalled(stalled bool) {
+	if stalled {
+		c.state.Set(checkpointer.CauseStalled)
+		return
+	}
+	c.state.Clear(checkpointer.CauseStalled)
 }
 
 // readCheckpoints reads the checkpoint log in dir after position after; a
@@ -118,12 +129,12 @@ func (c *planeCheckpoints) close() error {
 // is configured, otherwise known or unknown with each cause, and what the
 // signer and its exporter counted.
 func (c *planeCheckpoints) health() map[string]any {
-	r := c.reading()
 	state, causes := c.integrity()
 	out := map[string]any{"integrity": state}
-	if !r.On {
+	if state == checkpointer.StateOff {
 		return out
 	}
+	r := c.reading()
 	named := make([]string, 0, len(causes))
 	for _, cause := range causes {
 		named = append(named, string(cause))
@@ -147,13 +158,15 @@ func (c *planeCheckpoints) reading() metrics.CheckpointReading {
 	if c == nil {
 		return metrics.CheckpointReading{}
 	}
-	r := metrics.CheckpointReading{On: true}
-	if _, causes := c.state.State(); len(causes) > 0 {
-		r.Unknown = map[checkpointer.Cause]uint64{}
-		for _, cause := range causes {
-			r.Unknown[cause] = 1
-		}
+	r := metrics.CheckpointReading{Unknown: map[checkpointer.Cause]uint64{}}
+	for _, cause := range checkpointer.Causes() {
+		r.Unknown[cause] = 0
 	}
+	state, causes := c.state.State()
+	for _, cause := range causes {
+		r.Unknown[cause] = 1
+	}
+	r.Signing = c.signer != nil && state == checkpointer.StateKnown
 	if c.signer != nil {
 		r.Signer = c.signer.Stats()
 	}

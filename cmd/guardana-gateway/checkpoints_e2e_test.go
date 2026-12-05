@@ -209,3 +209,40 @@ func waitUntil(t *testing.T, what string, ok func() bool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+// TestACollectorThatTakesNothingStallsTheExport: a collector that answers
+// every checkpoint 503 leaves the integrity unknown for a stalled export,
+// until it accepts one.
+func TestACollectorThatTakesNothingStallsTheExport(t *testing.T) {
+	var up atomic.Bool
+	endpoint := serveUnix(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		if !up.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	tr := newTree(t)
+	signCheckpoints(t, tr, testCheckpointKey)
+	exportTo(t, endpoint)
+	setEnv(t, "export.backoff", "1ms")
+	setEnv(t, "export.max_backoff", "1ms")
+	p := tr.plane(t)
+	requireSigning(t, p.checkpoints)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- p.checkpoints.export.Run(ctx) }()
+	p.checkpoints.stop()
+	waitUntil(t, "the export stalled", func() bool { return p.checkpoints.state.Has(checkpointer.CauseStalled) })
+	if r := p.checkpoints.reading(); r.Unknown[checkpointer.CauseStalled] != 1 {
+		t.Errorf("reading %+v", r)
+	}
+	up.Store(true)
+	waitUntil(t, "the stall cleared", func() bool { return !p.checkpoints.state.Has(checkpointer.CauseStalled) })
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

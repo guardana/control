@@ -15,6 +15,10 @@ import (
 // position after the last checkpoint its collector took.
 const CursorFile = "checkpoints.cursor"
 
+// CursorTemp is the file in the same directory a position is written to
+// before it is renamed over CursorFile.
+const CursorTemp = CursorFile + ".tmp"
+
 // maxCursorBytes bounds the cursor's file: a log id and a position.
 const maxCursorBytes = 128
 
@@ -24,14 +28,14 @@ var ErrCursor = errors.New("checkpointlog: the checkpoint cursor")
 // Cursor is where a plane's checkpoint exporter stands in its log, kept in
 // CursorFile as the log id and the position, so a position of a log made
 // again is not taken for one of this log. A lost or damaged cursor costs
-// checkpoints sent again, which a collector holds byte for byte and skips.
+// checkpoints sent again, which a collector holds already and skips.
 type Cursor struct {
-	path, logID string
+	dir, path, logID string
 }
 
 // NewCursor is the cursor of the log named logID beside the spool in dir.
 func NewCursor(dir, logID string) Cursor {
-	return Cursor{path: filepath.Join(dir, CursorFile), logID: logID}
+	return Cursor{dir: dir, path: filepath.Join(dir, CursorFile), logID: logID}
 }
 
 // Load reads the position stored: 0 when none is or it is of another log,
@@ -61,8 +65,12 @@ func (c Cursor) read() ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
-		return nil, errors.Join(errors.New("not a regular file"), err)
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if err := oneRegularName(info); err != nil {
+		return nil, err
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, maxCursorBytes+1))
 	if err == nil && len(raw) > maxCursorBytes {
@@ -71,8 +79,9 @@ func (c Cursor) read() ([]byte, error) {
 	return raw, err
 }
 
-// Store writes position at durably, over the file in place: a write torn by
-// a crash leaves a file Load refuses, and the exporter starts over.
+// Store writes position at durably to CursorTemp, then renames it over
+// CursorFile, so a crash leaves the last position or this one. A cursor file
+// that is not a regular file of one name is refused.
 func (c Cursor) Store(at uint64) error {
 	if err := c.write(cursorLine(c.logID, at)); err != nil {
 		return fmt.Errorf("%w: %w", ErrCursor, err)
@@ -81,24 +90,50 @@ func (c Cursor) Store(at uint64) error {
 }
 
 func (c Cursor) write(line []byte) error {
-	f, err := os.OpenFile(c.path, os.O_WRONLY|os.O_CREATE|openFlags, 0o600)
+	root, err := os.OpenRoot(c.dir)
 	if err != nil {
 		return err
 	}
-	info, err := f.Stat()
-	if err == nil && !info.Mode().IsRegular() {
-		err = errors.New("not a regular file")
+	defer func() { _ = root.Close() }()
+	info, err := root.Lstat(CursorFile)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return err
+	default:
+		if err := oneRegularName(info); err != nil {
+			return err
+		}
 	}
-	if err == nil {
-		_, err = f.WriteAt(line, 0)
+	// A temporary file a crash left is unlinked, never opened, so a second
+	// name it may have keeps its bytes.
+	if err := root.Remove(CursorTemp); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
 	}
-	if err == nil {
-		err = f.Truncate(int64(len(line)))
+	f, err := root.OpenFile(CursorTemp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|openFlags, 0o600)
+	if err != nil {
+		return err
 	}
-	if err == nil {
-		err = f.Sync()
+	_, err = f.Write(line)
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return errors.Join(err, root.Remove(CursorTemp))
 	}
-	return errors.Join(err, f.Close())
+	if err := root.Rename(CursorTemp, CursorFile); err != nil {
+		return errors.Join(err, root.Remove(CursorTemp))
+	}
+	return syncRoot(root)
+}
+
+// oneRegularName refuses a file that is not a regular file of one name: a
+// second name would let a write meant for the cursor reach another file.
+func oneRegularName(info fs.FileInfo) error {
+	switch {
+	case !info.Mode().IsRegular():
+		return errors.New("not a regular file")
+	case !singleName(info):
+		return errors.New("not a file of one name")
+	}
+	return nil
 }
 
 func cursorLine(logID string, at uint64) []byte {

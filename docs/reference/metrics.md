@@ -128,8 +128,8 @@ edit made here does not survive the next run.
 | `guardana_control_policy_awaiting_statement_total` | counter |  | `Policy.AwaitingStatement` | Polls that found a new bundle whose statement still names another. |
 | `guardana_control_policy_awaiting_bundle_total` | counter |  | `Policy.AwaitingBundle` | Polls that found a statement naming a bundle not yet on disk. |
 | `guardana_control_policy_withdrawals_total` | counter |  | `Policy.Withdrawals` | Confirmations withdrawn because the wall clock stood more than a second below the highest it had read. |
-| `guardana_control_checkpoint_signing` | gauge |  | `Checkpoints.On` | 1 when a checkpoint key is configured, so the plane signs checkpoints over its trail. |
-| `guardana_control_checkpoint_integrity_unknown` | gauge | `cause` | `Checkpoints.Unknown` | 1 under each cause the integrity of the plane's checkpoints is unknown for; no sample while it is known. A cause outside the signer's list is counted under other. |
+| `guardana_control_checkpoint_signing` | gauge |  | `Checkpoints.Signing` | 1 when the plane signs checkpoints over its trail: its checkpoint key and floor were read, the key's trust holds and no cause leaves the integrity unknown. 0 when no checkpoint key is configured. |
+| `guardana_control_checkpoint_integrity_unknown` | gauge | `cause` | `Checkpoints.Unknown` | While a checkpoint key is configured, 1 under each cause the integrity of the plane's checkpoints is unknown for and 0 under every other, so a known integrity reads 0 under every cause; no sample while no key is. A cause outside the signer's list is counted under other. |
 | `guardana_control_checkpoints_kept_total` | counter |  | `Checkpoints.Signer.Kept` | Checkpoints signed and kept in the checkpoint log. |
 | `guardana_control_checkpoint_sign_failures_total` | counter |  | `Checkpoints.Signer.SignFailures` | Checkpoints that could not be signed; their seals go into the next. |
 | `guardana_control_checkpoint_append_failures_total` | counter |  | `Checkpoints.Signer.AppendFailures` | Signed checkpoints the checkpoint log did not keep; their seals go into the next. |

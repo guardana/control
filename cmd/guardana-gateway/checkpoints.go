@@ -106,16 +106,16 @@ func checkCheckpointKey(ctx context.Context, cfg *gatewayconfig.Config, pub ed25
 			return named(k.name)
 		}
 	}
-	if cfg.Approvals.Authority != gatewayconfig.AuthoritySigned || roster == nil {
+	if cfg.Approvals.Authority != gatewayconfig.AuthoritySigned {
 		return nil
 	}
 	return checkTrustHolds(ctx, cfg, pub, roster, named)
 }
 
-// checkTrustHolds refuses a checkpoint key that is the trust root's or one
-// the roster names, and one whose standing the roster cannot say.
+// checkTrustHolds refuses a checkpoint key that is the trust root's, and,
+// when roster is open, one the roster names, as itself or as the twin
+// SameKey takes for it, and one whose standing the roster cannot say.
 func checkTrustHolds(ctx context.Context, cfg *gatewayconfig.Config, pub ed25519.PublicKey, roster trust.Roster, named func(string) error) error {
-	id := policykey.KeyID(pub)
 	root, err := readRouteKey(cfg.Resolve(cfg.Trust.RootPublicKey))
 	if err != nil {
 		return fmt.Errorf("trust.root_public_key: %w", err)
@@ -123,13 +123,19 @@ func checkTrustHolds(ctx context.Context, cfg *gatewayconfig.Config, pub ed25519
 	if policykey.SameKey(root, pub) {
 		return named("trust.root_public_key")
 	}
+	if roster == nil {
+		return nil
+	}
 	asking, cancel := context.WithTimeout(ctx, trustOpenTimeout)
 	defer cancel()
-	switch a := roster.Lookup(asking, id); a.State() {
-	case trust.StateKey:
-		return named("the trust roster")
-	case trust.StateUnavailable:
-		return fmt.Errorf("evidence.checkpoint_key: whether the trust roster names key %s is unknown (%s), so the plane does not start", id, a.Cause())
+	for _, key := range []ed25519.PublicKey{pub, policykey.Twin(pub)} {
+		switch a := roster.Lookup(asking, policykey.KeyID(key)); a.State() {
+		case trust.StateKey:
+			return named("the trust roster")
+		case trust.StateUnavailable:
+			return fmt.Errorf("evidence.checkpoint_key: whether the trust roster names key %s is unknown (%s), so the plane does not start",
+				policykey.KeyID(pub), a.Cause())
+		}
 	}
 	return nil
 }
@@ -157,7 +163,7 @@ func (f checkpointFloor) Raise(ctx context.Context, sequence uint64, digest stri
 // ahead of it. The plane never makes a floor: one removed would otherwise
 // come back empty and let the sequence start over.
 func (f checkpointFloor) resume(ctx context.Context, log *checkpointlog.Log) (checkpointer.Mark, error) {
-	last, _ := log.Last()
+	last, _ := log.Highest()
 	floor, err := policystate.ReadCheckpoint(f.dir, f.scope)
 	if err != nil {
 		return checkpointer.Mark{}, fmt.Errorf("evidence.checkpoint_floor_dir: %w; %s", err, floorMadeBy)

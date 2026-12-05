@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/guardana/control/internal/gatewayconfig"
 	"github.com/guardana/control/internal/policy"
 	"github.com/guardana/control/internal/policystate"
 )
@@ -154,6 +155,9 @@ func stateInitCheckpoint(dir string, v *stateFlagValues, given map[string]bool, 
 		return usageError(stderr, stateInitName, "--bundle-id and --route-id name other floors, not a checkpoint floor")
 	case !given["plane-id"] || !given["tenant"] || !given["project"]:
 		return usageError(stderr, stateInitName, "--kind checkpoint takes --plane-id, --tenant and --project")
+	}
+	if err := gatewayconfig.CheckPlaneID(v.planeID); err != nil {
+		return usageError(stderr, stateInitName, "--plane-id names no plane a configuration takes: "+err.Error())
 	}
 	scope := policystate.CheckpointScope{Plane: v.planeID, Tenant: v.tenant, Project: v.project}
 	ctx, cancel := context.WithTimeout(context.Background(), floorLockWait)

@@ -259,17 +259,19 @@ func (cs closers) Close() error {
 // collectedCheckpoints is the collector's checkpoint log as its receiver
 // appends to it: each line kept byte for byte, or refused for good when it
 // is no checkpoint of the collector's tenant and project. A plane sends at
-// least once, so a line held already is skipped and counted; a line of a
-// sequence held with other bytes is a fork, kept so a verifier reads it, and
-// counted.
+// least once, so a line whose envelope is held already, in any spelling, is
+// skipped and counted; a line of a sequence held with another envelope is a
+// fork, kept so a verifier reads it, and counted. A line at or below what a prune removed of its plane is skipped
+// and counted too: the log no longer holds what it would be told against.
 type collectedCheckpoints struct {
-	log               *checkpointlog.Log
-	logger            *slog.Logger
-	duplicates, forks *atomic.Uint64
+	log                       *checkpointlog.Log
+	logger                    *slog.Logger
+	duplicates, forks, pruned *atomic.Uint64
 }
 
 func newCollectedCheckpoints(log *checkpointlog.Log, logger *slog.Logger) collectedCheckpoints {
-	return collectedCheckpoints{log: log, logger: logger, duplicates: new(atomic.Uint64), forks: new(atomic.Uint64)}
+	return collectedCheckpoints{log: log, logger: logger, duplicates: new(atomic.Uint64), forks: new(atomic.Uint64),
+		pruned: new(atomic.Uint64)}
 }
 
 func (c collectedCheckpoints) AppendCheckpoints(ctx context.Context, lines [][]byte) error {
@@ -286,17 +288,22 @@ func (c collectedCheckpoints) AppendCheckpoints(ctx context.Context, lines [][]b
 	return nil
 }
 
-// note logs and counts a line skipped as one held or kept as a fork.
+// note logs and counts a line skipped as one held or pruned, or kept as a
+// fork.
 func (c collectedCheckpoints) note(kept checkpointlog.Kept, line []byte) {
-	if kept != checkpointlog.KeptDuplicate && kept != checkpointlog.KeptFork {
+	if kept == checkpointlog.KeptNew {
 		return
 	}
 	e, _ := checkpointlog.Parse(line)
-	if kept == checkpointlog.KeptDuplicate {
+	switch kept {
+	case checkpointlog.KeptDuplicate:
 		c.logger.Info("collect: a checkpoint held already was sent again and skipped",
 			"plane", e.Plane, "sequence", e.Sequence, "checkpoint_duplicates", c.duplicates.Add(1))
-		return
+	case checkpointlog.KeptPruned:
+		c.logger.Warn("collect: a checkpoint at or below what a prune removed of its plane was skipped; a fork of it is not kept",
+			"plane", e.Plane, "sequence", e.Sequence, "checkpoint_pruned_resends", c.pruned.Add(1))
+	case checkpointlog.KeptFork:
+		c.logger.Warn("collect: a checkpoint forks one held with the same sequence; both are kept, so a verifier reads the fork",
+			"plane", e.Plane, "sequence", e.Sequence, "checkpoint_forks", c.forks.Add(1))
 	}
-	c.logger.Warn("collect: a checkpoint forks one held with the same sequence; both are kept, so a verifier reads the fork",
-		"plane", e.Plane, "sequence", e.Sequence, "checkpoint_forks", c.forks.Add(1))
 }

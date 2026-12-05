@@ -3,6 +3,7 @@ package otel
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -47,7 +48,16 @@ type CheckpointCursor interface {
 type CheckpointHooks struct {
 	Accepted    func()
 	Quarantined func(n int)
+	// Stalled is told true once the export has failed StalledAfter times
+	// running, and false at the next accepted send or read with nothing
+	// left to send.
+	Stalled func(stalled bool)
 }
+
+// StalledAfter is how many reads of the checkpoint log, or sends a collector
+// did not take, fail running before the export is stalled. A collector that
+// refuses a checkpoint outright quarantines it instead.
+const StalledAfter = 3
 
 // CheckpointStats counts what the checkpoint exporter did.
 type CheckpointStats struct {
@@ -65,6 +75,10 @@ type CheckpointExporter struct {
 	hooks  CheckpointHooks
 	wake   chan struct{}
 	cursor uint64
+	// failures counts the reads and sends that failed running, and stalled
+	// is what the Stalled hook was last told.
+	failures int
+	stalled  bool
 
 	accepted, quarantined, refused atomic.Uint64
 }
@@ -97,7 +111,7 @@ func (c *CheckpointExporter) Run(ctx context.Context) error {
 		page, err := c.source(c.cursor, c.e.opts.MaxBatch)
 		switch {
 		case err != nil:
-			c.e.log.Debug("otel: the checkpoint log could not be read; reading it again later", "error", err.Error())
+			c.readFailed(err)
 		case len(page.Lines) > 0:
 			if !c.deliver(ctx, page.Lines) {
 				return nil
@@ -106,6 +120,7 @@ func (c *CheckpointExporter) Run(ctx context.Context) error {
 			continue
 		default:
 			c.advance(page.Next)
+			c.flowing()
 		}
 		select {
 		case <-ctx.Done():
@@ -187,6 +202,7 @@ func (c *CheckpointExporter) settled(a answer, n int, refusals *int) bool {
 		return true
 	case a.class == classAccepted:
 		c.accepted.Add(uint64(n)) //nolint:gosec // G115: a count of lines is never negative
+		c.flowing()
 		if c.hooks.Accepted != nil {
 			c.hooks.Accepted()
 		}
@@ -202,7 +218,43 @@ func (c *CheckpointExporter) settled(a answer, n int, refusals *int) bool {
 	*refusals = 0
 	c.e.log.Warn("otel: checkpoints not accepted; sending them again",
 		append(a.fields(), "error", c.e.scrub(a.err), "checkpoints", n)...)
+	c.failed()
 	return false
+}
+
+// readFailed logs a read of the checkpoint log that failed, at Warn for the
+// first of a run of failures and at Debug after, and counts it.
+func (c *CheckpointExporter) readFailed(err error) {
+	level := slog.LevelDebug
+	if c.failures == 0 {
+		level = slog.LevelWarn
+	}
+	c.e.log.Log(context.Background(), level, "otel: the checkpoint log could not be read; reading it again later", "error", err.Error())
+	c.failed()
+}
+
+// failed counts one read or send that failed, and stalls the export at
+// StalledAfter running.
+func (c *CheckpointExporter) failed() {
+	if c.failures++; c.failures >= StalledAfter && !c.stalled {
+		c.setStalled(true)
+	}
+}
+
+// flowing ends a run of failures: a send was accepted, or a read found
+// nothing left to send.
+func (c *CheckpointExporter) flowing() {
+	c.failures = 0
+	if c.stalled {
+		c.setStalled(false)
+	}
+}
+
+func (c *CheckpointExporter) setStalled(stalled bool) {
+	c.stalled = stalled
+	if c.hooks.Stalled != nil {
+		c.hooks.Stalled(stalled)
+	}
 }
 
 // quarantine passes over n checkpoints the collector will not keep. They

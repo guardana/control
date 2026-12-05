@@ -120,3 +120,22 @@ func TestStateInitCheckpointUsageErrors(t *testing.T) {
 		t.Errorf("a refused init made %s: %v", dir, err)
 	}
 }
+
+// TestStateInitRefusesAPlaneIdNoPlaneCarries: a plane id the configuration
+// refuses as plane_id is a usage error naming it, and no floor is made; one
+// it takes, an inner space included, makes the floor.
+func TestStateInitRefusesAPlaneIdNoPlaneCarries(t *testing.T) {
+	for id, ok := range map[string]bool{"pl ane": true, " plane": false, "pl ane": false} {
+		dir := filepath.Join(t.TempDir(), "cpfloor")
+		args := checkpointInitArgs(dir)
+		args[6] = id
+		code, _, stderr := invoke(t, args...)
+		_, statErr := os.Stat(dir)
+		switch {
+		case ok && (code != exitOK || statErr != nil):
+			t.Errorf("--plane-id %q: exit %d, %q, %v; want the floor made", id, code, stderr, statErr)
+		case !ok && (code != exitUsage || !strings.Contains(stderr, "plane_id") || !errors.Is(statErr, os.ErrNotExist)):
+			t.Errorf("--plane-id %q: exit %d, %q, %v; want %d naming plane_id and no floor", id, code, stderr, statErr, exitUsage)
+		}
+	}
+}

@@ -266,7 +266,7 @@ func TestAPlaneWithNoKeyReportsCheckpointsOff(t *testing.T) {
 	if p.checkpoints != nil || len(answer.Checkpoints) != 1 || answer.Checkpoints["integrity"] != checkpointer.StateOff {
 		t.Errorf("checkpoints %v", answer.Checkpoints)
 	}
-	if r := p.checkpoints.reading(); r.On {
+	if r := p.checkpoints.reading(); r.Signing || r.Unknown != nil {
 		t.Errorf("reading %+v", r)
 	}
 }

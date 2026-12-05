@@ -46,9 +46,10 @@ func TestTheSpoolLeavesTheCheckpointLogBesideIt(t *testing.T) {
 	}
 }
 
-// TestTheSpoolLeavesTheCheckpointCursorBesideIt: a regular file named
-// NestedCursor is the checkpoint exporter's and the spool opens beside it;
-// a directory or a link of that name is still foreign.
+// TestTheSpoolLeavesTheCheckpointCursorBesideIt: regular files named
+// NestedCursor and NestedCursorTemp are the checkpoint exporter's and the
+// spool opens beside them; a directory or a link of the first name is still
+// foreign.
 func TestTheSpoolLeavesTheCheckpointCursorBesideIt(t *testing.T) {
 	if spool.NestedCursor != "checkpoints.cursor" {
 		t.Fatalf("NestedCursor = %q", spool.NestedCursor)
@@ -56,9 +57,14 @@ func TestTheSpoolLeavesTheCheckpointCursorBesideIt(t *testing.T) {
 	opts := func(dir string) spool.Options {
 		return spool.Options{Dir: dir, MaxBytes: 1 << 20, SegmentBytes: 1 << 16}
 	}
+	if spool.NestedCursorTemp != "checkpoints.cursor.tmp" {
+		t.Fatalf("NestedCursorTemp = %q", spool.NestedCursorTemp)
+	}
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "checkpoints.cursor"), []byte("x\n"), 0o600); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"checkpoints.cursor", "checkpoints.cursor.tmp"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	s, err := spool.Open(opts(dir))
 	if err != nil {
@@ -71,6 +77,9 @@ func TestTheSpoolLeavesTheCheckpointCursorBesideIt(t *testing.T) {
 		"a directory named checkpoints.cursor": func(d string) error { return os.Mkdir(filepath.Join(d, "checkpoints.cursor"), 0o700) },
 		"a link named checkpoints.cursor": func(d string) error {
 			return os.Symlink(filepath.Join(t.TempDir(), "f"), filepath.Join(d, "checkpoints.cursor"))
+		},
+		"a directory named checkpoints.cursor.tmp": func(d string) error {
+			return os.Mkdir(filepath.Join(d, "checkpoints.cursor.tmp"), 0o700)
 		},
 	} {
 		d := t.TempDir()

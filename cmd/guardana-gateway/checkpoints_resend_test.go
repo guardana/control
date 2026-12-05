@@ -171,3 +171,30 @@ func TestACursorPastTheLogReadsFromItsStart(t *testing.T) {
 		}
 	}
 }
+
+// TestACollectorTakesARespelledResendAsADuplicate: a checkpoint sent again in
+// other bytes, the same envelope spelled another way, is skipped as a
+// duplicate, so what the collector exports holds the first spelling only and
+// verifies with neither a replay nor a fork.
+func TestACollectorTakesARespelledResendAsADuplicate(t *testing.T) {
+	dir := filepath.Join(shortTempDir(t), "trail")
+	c := collectFor(t, dir)
+	lines := signedCheckpoints(t, "acme", "orders", 2)
+	respelled := bytes.Replace(lines[1], []byte(`{"payloadType":`), []byte(`{ "payloadType":`), 1)
+	for _, body := range [][]byte{otlpRecords(t, "checkpoint", lines...), otlpRecords(t, "checkpoint", respelled)} {
+		if status := c.post(t, body); status != http.StatusOK {
+			t.Fatalf("a request of checkpoints was answered %d: %s", status, c.stderr.String())
+		}
+	}
+	if got := collectedCheckpointLines(t, dir); !slices.EqualFunc(got, lines, bytes.Equal) {
+		t.Fatalf("the collector holds %d checkpoints after a respelled resend, want the 2 it took first", len(got))
+	}
+	if said := c.stderr.String(); !strings.Contains(said, "checkpoint_duplicates=1") || strings.Contains(said, "checkpoint_forks") {
+		t.Errorf("the respelled resend was not counted as a duplicate: %s", said)
+	}
+	status, said := verifyCollected(t, dir, t.TempDir(), planeKeyFile(t), func(b []byte) []byte { return b })
+	if status != exitOK || strings.Contains(said, "replay") || strings.Contains(said, "fork") {
+		t.Errorf("the collected checkpoints after a respelled resend: %d\n%s", status, said)
+	}
+	c.stop(t)
+}

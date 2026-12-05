@@ -26,7 +26,16 @@ const (
 	// now names, or one whose standing could not be asked: nothing is signed
 	// until it can be asked again and names none.
 	CauseTrust Cause = "key_trust_failed"
+	// CauseStalled is an export that could not read the checkpoint log, or
+	// whose collector took nothing, several times running, until it sends
+	// again or has nothing left to send.
+	CauseStalled Cause = "export_stalled"
 )
+
+// Causes is every cause, in the order metrics write them.
+func Causes() []Cause {
+	return []Cause{CauseKey, CauseFloor, CauseSign, CauseAppend, CauseCollector, CauseTrust, CauseStalled}
+}
 
 // The states Integrity reports.
 const (
