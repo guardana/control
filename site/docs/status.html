@@ -1031,7 +1031,7 @@ the wheel.</p>
 <p><code>guardana_control.trail</code> is a second verifier. Run
 <code>python -m guardana_control.trail verify --export &lt;file&gt;... --checkpoints &lt;file&gt; --plane &lt;id&gt;=&lt;public-key-file&gt;... --tenant &lt;id&gt; --project &lt;id&gt;</code>.
 It uses the standard library alone. Its output and exit statuses match
-<code>guardana-gateway trail verify</code> on all 44 shared cases on both pinned CPython
+<code>guardana-gateway trail verify</code> on every shared case on both pinned CPython
 versions. It checks only part of the event schema. It was written from <a href="/docs/spec/trail-verification">trail
 verification</a>.</p>
 <p>It cooperates: a plane reports its calls <code>decided, not enforced</code>. No <code>asyncio</code>
