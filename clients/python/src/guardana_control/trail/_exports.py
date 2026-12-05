@@ -255,7 +255,7 @@ def _checkpoint_header(raw: bytes) -> int:
         raise InputError(f"format: not {CHECKPOINT_FORMAT}")
     if not of_major(_members.as_string(m["version"], "version"), CHECKPOINT_MAJOR):
         raise InputError(f"version: not of major {CHECKPOINT_MAJOR}")
-    if len(_members.bytes_of(_members.as_string(m["log"], "log"))) > MAX_LOG_BYTES:
+    if _members.decoded_length(_members.as_string(m["log"], "log")) > MAX_LOG_BYTES:
         raise InputError(f"log: over {MAX_LOG_BYTES} bytes")
     return _members.count(m["pruned_before"], "pruned_before")
 

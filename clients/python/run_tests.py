@@ -101,6 +101,8 @@ PROMISED = (
     "tests.test_trail_ed25519.Vectors.test_each_rfc_8032_vector_verifies",
     "tests.test_trail_ed25519.GoRules.test_s_at_or_above_the_group_order_is_refused",
     "tests.test_trail_bounds.Defaults.test_the_defaults_are_the_constants",
+    "tests.test_trail_hostile.Signatures.test_only_the_pinned_keys_signature_under_its_own_id_holds",
+    "tests.test_trail_hostile.Nesting.test_a_deeply_nested_payload_is_malformed",
     "tests.test_imports.Imports.test_the_verifier_may_not_reach_the_network",
 )
 

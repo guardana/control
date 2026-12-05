@@ -146,7 +146,13 @@ class Checkpoints(unittest.TestCase):
     def test_every_payload_of_the_set_is_its_own_canonical_encoding(self) -> None:
         seen = 0
         for path in sorted(SET.glob("*/checkpoints.jsonl")):
-            for envelope in read_checkpoint_export(path.read_bytes(), 1000).envelopes:
+            try:
+                envelopes = read_checkpoint_export(path.read_bytes(), 1000).envelopes
+            except InputError:
+                case = json.loads((path.parent / "case.json").read_text())
+                self.assertEqual(case["exit"], 2, path.parent.name)
+                continue
+            for envelope in envelopes:
                 try:
                     decoded = _checkpoint.decode(envelope.payload)
                 except InputError:

@@ -582,8 +582,8 @@ It shares the report format and exit statuses (`0`, `1`, `3`, `2`) with
 Ed25519 verification follows RFC 8032 section 5.1.7 and the Go
 verifier's acceptance rules. Tests use the RFC 8032 vectors.
 
-Both verifiers print the same bytes and exit the same way on all 44
-cases in `testdata/trail-verify/`. `make check-python` runs them on both
+Both verifiers print the same bytes and exit the same way on every case
+in `testdata/trail-verify/`. `make check-python` runs them on both
 pinned CPython versions.
 
 The Python verifier checks event line bytes, identifiers, links and
@@ -623,6 +623,13 @@ differs.
   string, including `1.0`, `1e0` and `10e-1`. An enum accepts integral
   numbers in `int32` range. A timestamp offset accepts hours `00`
   through `24` and minutes `00` through `60`.
+- The envelope's `keyid` is at most 256 bytes. The checkpoint export
+  header's `log` is at most 4096 bytes. Both bounds count UTF-8 bytes
+  after Go's `encoding/json` decodes the string. Each lone surrogate
+  escape such as `\ud800` and each invalid UTF-8 byte becomes U+FFFD,
+  three bytes in UTF-8. A key id of 85 `\ud800` escapes fits at 255
+  bytes. With 86 escapes it is 258 bytes and the reader refuses the
+  export.
 
 ## Known limits
 

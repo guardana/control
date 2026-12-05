@@ -598,7 +598,7 @@ the wheel.
 `guardana_control.trail` is a second verifier. Run
 `python -m guardana_control.trail verify --export <file>... --checkpoints <file> --plane <id>=<public-key-file>... --tenant <id> --project <id>`.
 It uses the standard library alone. Its output and exit statuses match
-`guardana-gateway trail verify` on all 44 shared cases on both pinned CPython
+`guardana-gateway trail verify` on every shared case on both pinned CPython
 versions. It checks only part of the event schema. It was written from [trail
 verification](spec/trail-verification.md).
 

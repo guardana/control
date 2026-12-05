@@ -266,7 +266,7 @@ def parse_envelope(raw: bytes) -> Envelope:
         raise InputError("signatures: not one signature")
     one = _members.members(_one_signature(top["signatures"]), ("keyid", "sig"), ("keyid", "sig"))
     key = _members.as_string(one["keyid"], "keyid")
-    if key == "" or len(_members.bytes_of(key)) > MAX_KEY_ID_BYTES:
+    if key == "" or _members.decoded_length(key) > MAX_KEY_ID_BYTES:
         raise InputError("keyid: empty or over the bound")
     return Envelope(
         payload_type=_members.as_string(top["payloadType"], "payloadType"),

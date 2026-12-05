@@ -61,6 +61,24 @@ What `call` does for you:
 It cooperates and is not a security boundary. It runs inside the process it
 constrains, so a plane reports its calls as `decided, not enforced`.
 
+## Verify an evidence trail
+
+`guardana_control.trail` is a second verifier written from
+[Trail verification](https://control.guardana.dev/docs/spec/trail-verification/).
+It checks evidence exports against plane-signed checkpoints offline and
+decides nothing.
+
+```text
+python -m guardana_control.trail verify --export <file>... \
+  --checkpoints <file> --plane <id>=<public-key-file>... \
+  --tenant <id> --project <id>
+```
+
+Its report and exit statuses (`0`, `1`, `3`, `2`) match
+`guardana-gateway trail verify`. Like the client, it uses the standard
+library alone. It checks only part of the event schema and accepts
+unknown event members the Go verifier refuses.
+
 The guide is
 [Decide a tool of your own](https://control.guardana.dev/docs/guides/decide-a-tool-of-your-own/);
 the rules a client keeps are the cases in

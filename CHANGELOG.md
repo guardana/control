@@ -134,7 +134,7 @@ verify one.
 - A second trail verifier, `guardana_control.trail` in `clients/python/`. Run
   `python -m guardana_control.trail verify --export <file>... --checkpoints <file> --plane <id>=<public-key-file>... --tenant <id> --project <id>`.
   It uses the standard library alone. Its output and exit statuses match
-  `guardana-gateway trail verify` on all 44 shared cases. It checks only part
+  `guardana-gateway trail verify` on every shared case. It checks only part
   of the event schema and accepts unknown event members that the Go verifier
   rejects. See [trail verification](docs/spec/trail-verification.md).
 

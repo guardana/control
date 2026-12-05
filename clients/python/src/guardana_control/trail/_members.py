@@ -58,6 +58,17 @@ def bytes_of(text: str) -> bytes:
     return text.encode("utf-8", "surrogateescape")
 
 
+_SURROGATE: Final = re.compile("[\ud800-\udfff]")
+
+
+def decoded_length(value: str) -> int:
+    """The UTF-8 length of a decoded JSON string as Go's encoding/json holds it.
+
+    Go turns a lone surrogate escape, and each byte that is not UTF-8, into U+FFFD.
+    """
+    return len(_SURROGATE.sub("\ufffd", value).encode("utf-8"))
+
+
 def _skip(text: str, i: int) -> int:
     while i < len(text) and text[i] in _SPACE:
         i += 1
@@ -140,12 +151,15 @@ def loads(text: str, *, strict: bool = False, numbers: bool = False) -> object:
 
 
 def holds_null(value: object) -> bool:
-    if value is None:
-        return True
-    if isinstance(value, dict):
-        return any(holds_null(v) for v in value.values())
-    if isinstance(value, list):
-        return any(holds_null(v) for v in value)
+    stack = [value]
+    while stack:
+        v = stack.pop()
+        if v is None:
+            return True
+        if isinstance(v, dict):
+            stack.extend(v.values())
+        elif isinstance(v, list):
+            stack.extend(v)
     return False
 
 
