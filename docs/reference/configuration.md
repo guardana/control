@@ -166,6 +166,9 @@ Rendered from the field table in `internal/gatewayconfig`. Rebuild it with
 | `evidence.fsync` | `GUARDANA_CONTROL_EVIDENCE_FSYNC` | one of | `every_record` | yes | `every_record`, `interval` |
 | `evidence.fsync_interval` | `GUARDANA_CONTROL_EVIDENCE_FSYNC_INTERVAL` | duration | `0s` | no |  |
 | `evidence.on_unwritable` | `GUARDANA_CONTROL_EVIDENCE_ON_UNWRITABLE` | one of | `block` | yes | `block`, `allow_reads` |
+| `evidence.checkpoint_key` | `GUARDANA_CONTROL_EVIDENCE_CHECKPOINT_KEY` | string |  | no |  |
+| `evidence.checkpoint_interval` | `GUARDANA_CONTROL_EVIDENCE_CHECKPOINT_INTERVAL` | duration | `1m` | no |  |
+| `evidence.checkpoint_floor_dir` | `GUARDANA_CONTROL_EVIDENCE_CHECKPOINT_FLOOR_DIR` | string |  | no |  |
 | `export.endpoint` | `GUARDANA_CONTROL_EXPORT_ENDPOINT` | string |  | yes |  |
 | `export.allow_plaintext` | `GUARDANA_CONTROL_EXPORT_ALLOW_PLAINTEXT` | true or false | `false` | no |  |
 | `export.collector_uid` | `GUARDANA_CONTROL_EXPORT_COLLECTOR_UID` | a numeric user id |  | no |  |

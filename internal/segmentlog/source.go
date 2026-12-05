@@ -48,6 +48,8 @@ func (v *view) judgeSource() error {
 func (v *view) judgeName(root *os.Root, name string) error {
 	seq, sealed := segmentSeq(name)
 	switch {
+	case name == NestedDir:
+		return v.inDir(nestedDir(root))
 	case files.IsTemp(name):
 	case sealed && (seq <= v.dropped || seq > v.dropped+len(v.segs)):
 		return fmt.Errorf("%w: %s holds %s, which it does not name", ErrManifest, strconv.Quote(v.cfg.Dir), name)
@@ -58,8 +60,13 @@ func (v *view) judgeName(root *os.Root, name string) error {
 	if err == nil {
 		err = judge(info, false)
 	}
-	if err != nil {
-		return fmt.Errorf("%s: %w", strconv.Quote(v.cfg.Dir), err)
+	return v.inDir(err)
+}
+
+// inDir names the log's directory in err, nil when err is.
+func (v *view) inDir(err error) error {
+	if err == nil {
+		return nil
 	}
-	return nil
+	return fmt.Errorf("%s: %w", strconv.Quote(v.cfg.Dir), err)
 }

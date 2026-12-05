@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/guardana/control/adapters/otel"
+	"github.com/guardana/control/internal/checkpointlog"
 	"github.com/guardana/control/internal/files"
 	"github.com/guardana/control/internal/trailfile"
 )
@@ -151,7 +152,7 @@ func collect(ctx context.Context, listen string, cfg collectorConfig, stdout, st
 }
 
 // collector is a collect serving on a listener it was handed: the server,
-// the trail file it appends to, the URL a plane sends to, its path escaped as
+// the trail and the checkpoint log it appends to, the URL a plane sends to, its path escaped as
 // a plane's export.endpoint reads it, and what Serve returned once it stops.
 type collector struct {
 	srv   *http.Server
@@ -175,10 +176,15 @@ func startCollector(ln net.Listener, cfg collectorConfig, stderr io.Writer) (*co
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("%s: %w", strconv.Quote(logName(cfg.dir)), err), ln.Close())
 	}
-	log := slog.New(printableLog(slog.NewTextHandler(stderr, nil)))
-	receiver, err := otel.NewReceiver(w, log, cfg.cred)
+	cps, err := checkpointlog.Open(checkpointlog.Config{Dir: logName(cfg.dir),
+		Binding: checkpointlog.Binding{Tenant: cfg.tenant, Project: cfg.project}})
 	if err != nil {
-		return nil, errors.Join(err, w.Close(), ln.Close())
+		return nil, errors.Join(fmt.Errorf("%s: %w", strconv.Quote(checkpointlog.DirOf(logName(cfg.dir))), err), w.Close(), ln.Close())
+	}
+	log := slog.New(printableLog(slog.NewTextHandler(stderr, nil)))
+	receiver, err := otel.NewReceiver(w, log, cfg.cred, otel.WithCheckpoints(collectedCheckpoints{cps}))
+	if err != nil {
+		return nil, errors.Join(err, cps.Close(), w.Close(), ln.Close())
 	}
 	mux := http.NewServeMux()
 	mux.Handle(logsPath, receiver)
@@ -190,7 +196,7 @@ func startCollector(ln net.Listener, cfg collectorConfig, stderr io.Writer) (*co
 			IdleTimeout:       collectIdleTimeout,
 			ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 		},
-		trail:        w,
+		trail:        closers{w, cps},
 		url:          (&url.URL{Scheme: "unix", Path: ln.Addr().String()}).String(),
 		planeSetting: "export.collector_uid: " + strconv.Itoa(os.Geteuid()),
 		served:       make(chan error, 1),
@@ -236,4 +242,33 @@ func (c *collector) closeTrail(ctx context.Context, wait time.Duration) error {
 	case <-ctx.Done():
 		return fmt.Errorf("stopping: the trail was not closed within %s, as an append still waits on the disk", wait)
 	}
+}
+
+// closers closes each in turn and joins what they return.
+type closers []io.Closer
+
+func (cs closers) Close() error {
+	var errs []error
+	for _, c := range cs {
+		errs = append(errs, c.Close())
+	}
+	return errors.Join(errs...)
+}
+
+// collectedCheckpoints is the collector's checkpoint log as its receiver
+// appends to it: each line kept byte for byte, or refused for good when it
+// is no checkpoint of the collector's tenant and project.
+type collectedCheckpoints struct{ log *checkpointlog.Log }
+
+func (c collectedCheckpoints) AppendCheckpoints(ctx context.Context, lines [][]byte) error {
+	for _, line := range lines {
+		_, err := c.log.Append(ctx, line)
+		switch {
+		case errors.Is(err, checkpointlog.ErrLine) || errors.Is(err, checkpointlog.ErrBinding):
+			return fmt.Errorf("%w: %w", otel.ErrSinkRefused, err)
+		case err != nil:
+			return err
+		}
+	}
+	return nil
 }

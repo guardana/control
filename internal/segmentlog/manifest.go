@@ -23,6 +23,10 @@ const (
 	ManifestName = "segments.json"
 	LockName     = "segments.lock"
 	LiveName     = "live.jsonl"
+	// NestedDir is the one directory a log's directory may hold: another
+	// log's, the checkpoint log beside a trail, which this log neither reads
+	// nor writes, nor copies into a backup.
+	NestedDir = "checkpoints"
 )
 
 const (

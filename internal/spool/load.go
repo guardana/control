@@ -68,9 +68,9 @@ func (s *Spool) read() (fileSizes, error) {
 
 // listSegments names every segment in the spool's directory in log order: the
 // entries are sorted by name and the names are zero-padded. The quarantine and the lock file are
-// the spool's too; anything else there is refused. Each segment and the
-// quarantine keep the file their entry names, which every later open has to
-// find again.
+// the spool's too, and the directory NestedDir another log's; anything else
+// there is refused. Each segment and the quarantine keep the file their entry
+// names, which every later open has to find again.
 func (s *Spool) listSegments() error {
 	entries, err := s.readDir()
 	if err != nil {
@@ -80,6 +80,8 @@ func (s *Spool) listSegments() error {
 		name := entry.Name()
 		m := segmentName.FindStringSubmatch(name)
 		switch {
+		case name == NestedDir && entry.IsDir():
+			continue
 		case !entry.Type().IsRegular():
 			return fmt.Errorf("%w: %q", ErrForeignFile, name)
 		case name == quarantineName:
@@ -94,16 +96,24 @@ func (s *Spool) listSegments() error {
 		case m == nil:
 			return fmt.Errorf("%w: %q", ErrForeignFile, name)
 		}
-		seq, err := strconv.ParseUint(m[1], 10, 64)
-		if err != nil {
-			return fmt.Errorf("%w: %q", ErrForeignFile, name)
+		if err := s.addSegment(name, m[1]); err != nil {
+			return err
 		}
-		info, err := s.root.Lstat(name)
-		if err != nil {
-			return fmt.Errorf("spool: %w", err)
-		}
-		s.segments = append(s.segments, &segment{seq: seq, name: name, info: info})
 	}
+	return nil
+}
+
+// addSegment adds the segment of entry name, whose sequence number spells.
+func (s *Spool) addSegment(name, number string) error {
+	seq, err := strconv.ParseUint(number, 10, 64)
+	if err != nil {
+		return fmt.Errorf("%w: %q", ErrForeignFile, name)
+	}
+	info, err := s.root.Lstat(name)
+	if err != nil {
+		return fmt.Errorf("spool: %w", err)
+	}
+	s.segments = append(s.segments, &segment{seq: seq, name: name, info: info})
 	return nil
 }
 

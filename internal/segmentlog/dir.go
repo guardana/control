@@ -148,6 +148,19 @@ func judge(info fs.FileInfo, dir bool) error {
 	return nil
 }
 
+// nestedDir refuses a NestedDir in root that is not a directory of this
+// account the group and others cannot reach, a link to one included.
+func nestedDir(root *os.Root) error {
+	info, err := root.Lstat(NestedDir)
+	if err != nil {
+		return err
+	}
+	if err := judge(info, true); err != nil {
+		return fmt.Errorf("%s: %w", NestedDir, err)
+	}
+	return nil
+}
+
 // openJudged opens name in root with flag, and refuses a file judge refuses,
 // judged by its descriptor. A root follows a link that stays inside the
 // directory whatever the flags say, so a link is refused by its directory
