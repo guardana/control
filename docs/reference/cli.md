@@ -8,14 +8,15 @@ covers: [cmd/guardana-control/**, cmd/guardana-gateway/**, internal/policykey/**
 # Command line
 
 Build both binaries from the repository root with `go build ./cmd/<name>`.
-[status.md](../status.md) describes each. The test named in each marker diffs
-the fenced block against the binary's exact help on a usage error.
+[status.md](../status.md) describes each. Each marker's test diffs its fenced
+block against the binary's exact help.
 
 | Exit status | Means |
 | --- | --- |
 | 0 | The command did what it was asked. |
 | 1 | A case or a check failed, or input refused by a command 2 does not name: stderr says why, one line each; `policy test`, `procedure test`, a scenario, `coverage` and `supervise` print what failed. So do an export with a gap and a failed `notify` delivery. |
-| 2 | A usage error (stderr carries the help below or names the flag or argument), a scenario that could not run, an export refused or cut short, an incomplete `observe import`, or a refused `coverage`, `supervise`, `notify`, `procedure` or `policy compare` input. |
+| 2 | A usage error (stderr shows the help or names the flag or argument), a scenario that could not run, an export refused or cut short, an incomplete `observe import`, or a refused `coverage`, `supervise`, `notify`, `procedure` or `policy compare` input. |
+| 3 | `trail verify`: some events unsealed, nothing failed. |
 
 Without arguments either binary prints its version and one status line on
 stdout and exits 0.
@@ -311,7 +312,7 @@ trail
   -checkpoints file
     	trail verify: the checkpoint export file; given once
   -export file
-    	trail verify: an evidence export file; repeated in the order the exports chain, the first from the start, each next after the cursor the one before ended at, the last at the end
+    	trail verify: an evidence export file; repeated in chain order, the first from the start
   -kind kind
     	trail export: write the events of this kind, as the contract spells it; repeatable
   -limit int

@@ -26,6 +26,7 @@ version. [status.md](../status.md) is the inventory.
 | --- | --- | --- | --- | --- |
 | Wire messages (`guardana.control.v1`, `schema_version`) | `1.0` | `1.x` | `stable` | [contracts.md](../contracts.md#schema-versioning) |
 | Evidence export (`guardana.control.evidence-export`) | `1.1` | `1.x` | `experimental` | [contracts.md](../contracts.md#the-evidence-export) |
+| Checkpoint export (`guardana.control.checkpoint-export`) | `0.1` | `0.x` | `experimental` | [trail verification](../spec/trail-verification.md#the-checkpoint-export) |
 | Segment manifest (`guardana.control.segments`) | `0.1`, `0.2` | `0.1`, `0.2` | `experimental` | [ADR-0092](../adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project.md) |
 | Policy document (`apiVersion`) | — | `agent-policy/v1alpha1` | alpha | [policy-format.md](policy-format.md#the-document) |
 | Freshness statement (`kind`) | `agent-policy-freshness/v1alpha1` | `agent-policy-freshness/v1alpha1` | `experimental` | [ADR-0038](../adr/0038-a-signed-freshness-statement-and-a-serial-floor.md) |
@@ -53,7 +54,7 @@ version. [status.md](../status.md) is the inventory.
 | Coverage inventory (`schema_version`) | — | `0.1` | `experimental` | [coverage.md](coverage.md#the-inventory) |
 | Procedure (`schema_version`) | — | `0.1`, `0.2` | `experimental` | [supervision.md](supervision.md#the-procedure) |
 | Procedure test cases (`schema_version`) | — | `0.1` | `experimental` | [test a procedure](../guides/test-a-procedure.md#2-write-a-case) |
-| Finding records and log (`guardana.control.finding.v1alpha1`) | `0.1`, `0.2` | `0.1`, `0.2` | `experimental` | [findings.md](findings.md#the-finding-record-and-its-log) |
+| Finding records and log (`guardana.control.finding.v1alpha1`) | `0.1`, `0.2`, `0.3` | `0.1`, `0.2`, `0.3` | `experimental` | [findings.md](findings.md#the-finding-record-and-its-log) |
 | Findings export (`guardana.control.findings-export`) | `0.2` | — | `experimental` | [findings.md](findings.md#findings-export) |
 | Enforcement API (`guardana.control.enforce.v1alpha1`) | `v1alpha1` | `v1alpha1` | `experimental` | [contracts.md](../contracts.md#the-enforcement-api) |
 | Reaction route (`kind`) | — | `reaction-route/v1alpha2`, `reaction-route/v1alpha3`, `reaction-route/v1alpha4` | `experimental` | [contracts.md](../contracts.md#the-route) |
@@ -64,13 +65,12 @@ version. [status.md](../status.md) is the inventory.
 | Policy case labels (`kind`) | — | `policy-case-labels/v1alpha1` | `experimental` | [policy-compare.md](policy-compare.md#the-labels-file) |
 
 The gateway's configuration file and a `policy test` case carry no version.
-Each refuses a key it does not know, so a file that names a key a later
-release added is refused, not read in part. The signed envelopes around a
-policy bundle, a freshness statement, a route and a lift carry no version of
-their own, only the payload type each is signed under, and the evidence
-spool frames its segments with no version at all, so a spool another release
-wrote is not promised readable. `notify`'s `--state` list of delivered alerts,
-one quoted key per line, carries none either.
+Each refuses a key it does not know, so a file that names a key a later release
+added is refused, not read in part. Unversioned policy bundle, freshness
+statement, route and lift envelopes carry their signed payload type.
+Unversioned evidence spool segment frames have no cross-release readability
+guarantee. `notify`'s unversioned `--state` lists delivered alerts, one quoted
+key per line.
 
 Which version a plane reads depends on its authority. 0.17 refuses each
 format 0.18 writes under `signed`

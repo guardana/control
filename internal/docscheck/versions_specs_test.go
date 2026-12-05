@@ -21,6 +21,7 @@ import (
 	"github.com/guardana/control/internal/approvals"
 	"github.com/guardana/control/internal/attempts"
 	"github.com/guardana/control/internal/brand"
+	"github.com/guardana/control/internal/checkpointfile"
 	"github.com/guardana/control/internal/coverage"
 	"github.com/guardana/control/internal/evidence"
 	"github.com/guardana/control/internal/findinglog"
@@ -67,8 +68,17 @@ func versionSpecs() map[string]versionSpec {
 			cites: []versionCite{
 				{"internal/trailfile/export.go#ExportVersion", writes},
 				{"internal/coverage/export.go#exportMajor", readsMajor},
+				{"internal/checkpointfile/evidence.go#evidenceMajor", readsMajor},
 			},
 			refuses: evidenceExportRefuses,
+		},
+		"Checkpoint export": {
+			name: func() string { return checkpointfile.ExportFormat },
+			cites: []versionCite{
+				{"internal/checkpointfile/export.go#ExportVersion", writes},
+				{"internal/checkpointfile/export.go#exportMajor", readsMajor},
+			},
+			refuses: checkpointExportRefuses,
 		},
 		"Segment manifest": {
 			name: func() string { return segmentlog.ManifestFormat },
@@ -293,8 +303,10 @@ func versionSpecs() map[string]versionSpec {
 				{"internal/supervise/evaluate.go#RecordSchemaVersion", writes},
 				{"internal/supervise/record.go#recordSchema02", writes},
 				{"internal/supervise/report.go#reportSchema02", writes},
+				{"internal/supervise/egress.go#reportSchema03", writes},
 				{"internal/findinglog/check.go#SchemaVersion01", reads},
 				{"internal/findinglog/check.go#SchemaVersion02", writes | reads},
+				{"internal/findinglog/check.go#SchemaVersion03", reads},
 			},
 		},
 		"Health answer": {
@@ -371,6 +383,22 @@ func evidenceExportRefuses(v string) (bool, error) {
 }
 
 const versionsExportGolden = "testdata/export/records.jsonl"
+
+// checkpointExportRefuses reads a checkpoint export of no checkpoint whose
+// header names version v, the only member changed.
+func checkpointExportRefuses(v string) (bool, error) {
+	var buf bytes.Buffer
+	if err := checkpointfile.WriteExport(&buf, checkpointfile.ExportHeader{}, nil); err != nil {
+		return false, err
+	}
+	const written = `"version":"` + checkpointfile.ExportVersion + `"`
+	if bytes.Count(buf.Bytes(), []byte(written)) != 1 {
+		return false, errors.New("the checkpoint export's header does not name the written version once")
+	}
+	header := bytes.Replace(buf.Bytes(), []byte(written), []byte(`"version":`+strconv.Quote(v)), 1)
+	_, _, err := checkpointfile.ReadExport(bytes.NewReader(header), 1)
+	return err != nil, nil
+}
 
 // egressFormatRefuses reads the Envoy fixture's descriptor with its format
 // set to v. The format is the only member changed, so a refusal is the
