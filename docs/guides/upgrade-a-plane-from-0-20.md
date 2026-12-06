@@ -2,7 +2,7 @@
 title: Upgrade a plane from 0.20
 summary: Upgrade a plane, its collector and its operator commands from 0.20 to 0.21.
 type: how-to
-covers: [cmd/guardana-gateway/collect.go, internal/gatewayconfig/authorization.go, internal/gateway/admit.go, internal/holdjournal/entry.go, internal/ingest/proclog/descriptor.go, cmd/guardana-control/observe.go, internal/coverage/inventory.go, internal/supervise/evaluate.go, internal/findinglog/**, internal/observe/version.go, cmd/guardana-gateway/scenario.go]
+covers: [cmd/guardana-gateway/collect.go, internal/gatewayconfig/authorization.go, internal/gateway/admit.go, internal/holdjournal/entry.go, internal/ingest/proclog/descriptor.go, cmd/guardana-control/observe.go, internal/coverage/inventory.go, internal/supervise/evaluate.go, internal/findinglog/**, internal/observe/version.go, cmd/guardana-gateway/scenario.go, adapters/otel/receive.go, internal/evidence/line.go, internal/files/unswappable.go, cmd/guardana-control/coverage.go, internal/coverage/undeclared_process.go, internal/coverage/unseen.go, internal/coverage/refused.go, internal/coverage/coverage.go, internal/runs/tree.go, cmd/guardana-gateway/sibling.go, cmd/guardana-gateway/dev_page.go, cmd/guardana-gateway/export_credential.go, cmd/guardana-gateway/health_counters.go, cmd/guardana-gateway/checkpoints_run.go, internal/metrics/table.go, internal/gatewayconfig/fields.go, internal/segmentlog/segments.go, internal/spool/load.go]
 ---
 
 # Upgrade a plane from 0.20
@@ -16,8 +16,10 @@ the [CHANGELOG](../../CHANGELOG.md).
 
 ## Prerequisites
 
-- Stop the plane. Copy `gateway.yaml` and keep the 0.20 observation and
-  findings log directories for rollback.
+- Stop the plane and copy `gateway.yaml`. 0.21 appends to the same
+  observation and findings logs. For rollback, first copy each log with
+  the 0.20 binary's `guardana-gateway log backup`. See
+  [back up and restore a log](back-up-and-restore-a-log.md).
 - Upgrade every `guardana-gateway` and `guardana-control` binary together,
   including the collector. A 0.20 `react`, `notify` or `findings export`
   refuses a findings log with a 0.21 egress report as damaged. The 0.20
@@ -29,8 +31,8 @@ the [CHANGELOG](../../CHANGELOG.md).
 
 ### 1. Upgrade the collector first
 
-A 0.20 collector refuses checkpoint records. Use a 0.21 collector to sign
-the plane's trail.
+A 0.20 collector refuses checkpoint records. A plane that signs needs a 0.21
+collector to receive them.
 
 The 0.21 collector returns `400` if an evidence record contains an argument
 or result preview, a redaction profile, a JSON null, a carriage return or
@@ -62,7 +64,8 @@ directory writable by the group or others, such as a group-writable
 `/var/log`, must have the sticky bit set. Each entry in it must belong to
 root, the directory's owner or the importing account.
 
-The importer refuses an input file with a second name. It also refuses
+In a directory writable by the group or others, the importer refuses an
+input file with a second name. It also refuses
 an input name that is a symbolic link, ends in a separator or has a final
 `.` or `..` element. Mode-bit and owner checks ignore access control lists.
 On failure, standard error names the resolved directory and its mode, or
@@ -95,9 +98,10 @@ are in the log. Otherwise, `coverage` refuses the log. See
 
 ### 5. Split large run trees
 
-Under `inherit`, `supervise` reads at most 190 runs per tree, down from 400.
-Under `separate`, it reads at most 190 children. It refuses larger input
-with `the run tree holds N runs, bound 190`.
+Under `inherit`, `supervise` reads at most 190 runs per tree, including the
+root, down from 400. Under `separate`, it reads the run and at most 189
+children. `supervise` refuses larger trees and reports
+`runs: the tree holds more runs than its bound: more than 190`.
 
 ### 6. Move the collector credential into a file (optional)
 
@@ -146,8 +150,9 @@ and warnings omit the value.
 
 ### 8. Sign the plane's trail (optional)
 
-With `plane_id`, a checkpoint key and floor, and a 0.21 collector, the
-plane signs checkpoints over its trail. Use `guardana-gateway trail verify`
+With `plane_id`, a checkpoint key and a checkpoint floor, the plane signs
+checkpoints over its trail. A 0.21 collector receives them. Use
+`guardana-gateway trail verify`
 to check exports against the checkpoints. See
 [Sign a plane's trail](sign-a-planes-trail.md).
 
@@ -161,8 +166,8 @@ guardana-gateway run --config gateway.yaml
 ## Verify
 
 Check that `doctor` exits `0` and every check line reads `ok`. The health
-answer should show schema `3` and seal failure counts of `0`. With signing
-on, `checkpoints` should read `known`.
+answer should show schema `3` and seal failure counts of `0`. With signing on,
+`checkpoints.integrity` reads `known`.
 
 ## Roll back
 
@@ -171,14 +176,24 @@ Before stopping the plane, close every held request or let it expire.
 held in a `1.1` entry, the lost-hold close leaves it open at
 `APPROVAL_REQUESTED`. The request never runs.
 
-0.20 refuses a configuration with an unknown key. Remove
-`export.authorization_file` and every `evidence.checkpoint_*` key. Put the
-credential back in `export.headers` or its environment variable.
+0.20 refuses unknown configuration keys and variables. Remove
+`export.authorization_file` and every `evidence.checkpoint_*` key. Unset
+`GUARDANA_CONTROL_EXPORT_AUTHORIZATION_FILE` and every
+`GUARDANA_CONTROL_EVIDENCE_CHECKPOINT_*` variable. Put the credential back
+in `export.headers` or its environment variable.
 
-Rolling back the collector stops checkpoint delivery. A 0.20 collector
-refuses checkpoints, and the plane quarantines them and reports
-`collector_refused`. Rolling back the plane stops the links between events.
+The 0.21 collector makes a `checkpoints` directory in its log directory
+at every start. A 0.20 `collect` refuses a log directory with a name it
+does not write. Move `checkpoints` out before starting 0.20 `collect`.
+Keep it to verify the trail.
 
-Point 0.20 commands at the old observation and findings directories. A
-0.20 reader refuses an observation log with a process record and a
-findings log with an egress report as damaged.
+If the plane signed checkpoints, move `checkpoints` and `checkpoints.cursor`
+out of `evidence.dir`. The 0.20 spool refuses them.
+
+A 0.20 collector refuses checkpoints, and a 0.21 plane quarantines them and
+reports `collector_refused`.
+
+Restore the copies from the prerequisites with 0.20's `log restore` and
+point 0.20 commands at them. A 0.20 reader refuses an observation log as
+damaged if it contains a process record. It also refuses a findings log as
+damaged if it contains an egress report.

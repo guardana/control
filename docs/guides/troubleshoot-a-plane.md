@@ -2,7 +2,7 @@
 title: Troubleshoot a plane
 summary: Why a call was refused in OBSERVE, why an approval did not let a call run, why health says degraded with HTTP 200, and why a signed plane will not start.
 type: how-to
-covers: [cmd/guardana-gateway/health.go, cmd/guardana-gateway/health_stops.go, cmd/guardana-gateway/authority.go, cmd/guardana-gateway/doctor_authority.go, internal/gateway/admit.go, internal/gateway/mode.go, internal/gateway/resume.go, internal/gateway/approve.go, adapters/mcp/answer.go]
+covers: [cmd/guardana-gateway/health.go, cmd/guardana-gateway/health_stops.go, cmd/guardana-gateway/authority.go, cmd/guardana-gateway/doctor_authority.go, internal/gateway/admit.go, internal/gateway/mode.go, internal/gateway/resume.go, internal/gateway/approve.go, adapters/mcp/answer.go, internal/coverage/inventory.go, internal/files/unswappable.go, internal/gatewayconfig/authorization.go]
 ---
 
 # Troubleshoot a plane
@@ -117,8 +117,7 @@ open from its first event to its closing record.
 
 On an egress or process input path, a directory writable by its group or by
 others may lack the sticky bit or contain an entry owned by someone other
-than root, the directory owner or the importing account. The input file
-may have a second name.
+than root, the directory owner or the importing account. In a directory writable by the group or others, the input file may have a second name.
 
 A `process` path's `name` must be an absolute, clean path to an executable.
 Each source must repeat that name and omit `server_address`.

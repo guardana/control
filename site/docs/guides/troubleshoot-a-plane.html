@@ -229,8 +229,7 @@ refuse <code>export.authorization_file</code>.</p>
 open from its first event to its closing record.</p>
 <p>On an egress or process input path, a directory writable by its group or by
 others may lack the sticky bit or contain an entry owned by someone other
-than root, the directory owner or the importing account. The input file
-may have a second name.</p>
+than root, the directory owner or the importing account. In a directory writable by the group or others, the input file may have a second name.</p>
 <p>A <code>process</code> path's <code>name</code> must be an absolute, clean path to an executable.
 Each source must repeat that name and omit <code>server_address</code>.</p>
 <p>The authorization file may be a symbolic link, have more than one name,

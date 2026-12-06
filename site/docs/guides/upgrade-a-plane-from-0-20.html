@@ -147,8 +147,10 @@ with the 0.20 binaries. See <a href="/docs/reference/versions">format versions</
 the <a href="/docs/changelog">CHANGELOG</a>.</p>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
-<li>Stop the plane. Copy <code>gateway.yaml</code> and keep the 0.20 observation and
-findings log directories for rollback.</li>
+<li>Stop the plane and copy <code>gateway.yaml</code>. 0.21 appends to the same
+observation and findings logs. For rollback, first copy each log with
+the 0.20 binary's <code>guardana-gateway log backup</code>. See
+<a href="/docs/guides/back-up-and-restore-a-log">back up and restore a log</a>.</li>
 <li>Upgrade every <code>guardana-gateway</code> and <code>guardana-control</code> binary together,
 including the collector. A 0.20 <code>react</code>, <code>notify</code> or <code>findings export</code>
 refuses a findings log with a 0.21 egress report as damaged. The 0.20
@@ -158,8 +160,8 @@ as an unknown version.</li>
 </ul>
 <h2 id="every-plane">Every plane</h2>
 <h3 id="1-upgrade-the-collector-first">1. Upgrade the collector first</h3>
-<p>A 0.20 collector refuses checkpoint records. Use a 0.21 collector to sign
-the plane's trail.</p>
+<p>A 0.20 collector refuses checkpoint records. A plane that signs needs a 0.21
+collector to receive them.</p>
 <p>The 0.21 collector returns <code>400</code> if an evidence record contains an argument
 or result preview, a redaction profile, a JSON null, a carriage return or
 a raw character the encoder escapes. It also returns <code>400</code> if the bytes
@@ -183,7 +185,8 @@ paths from <code>/</code>. It follows symbolic links and checks each directory. 
 directory writable by the group or others, such as a group-writable
 <code>/var/log</code>, must have the sticky bit set. Each entry in it must belong to
 root, the directory's owner or the importing account.</p>
-<p>The importer refuses an input file with a second name. It also refuses
+<p>In a directory writable by the group or others, the importer refuses an
+input file with a second name. It also refuses
 an input name that is a symbolic link, ends in a separator or has a final
 <code>.</code> or <code>..</code> element. Mode-bit and owner checks ignore access control lists.
 On failure, standard error names the resolved directory and its mode, or
@@ -208,9 +211,10 @@ are in the log. Otherwise, <code>coverage</code> refuses the log. See
 or heard in the future.</li>
 </ul>
 <h3 id="5-split-large-run-trees">5. Split large run trees</h3>
-<p>Under <code>inherit</code>, <code>supervise</code> reads at most 190 runs per tree, down from 400.
-Under <code>separate</code>, it reads at most 190 children. It refuses larger input
-with <code>the run tree holds N runs, bound 190</code>.</p>
+<p>Under <code>inherit</code>, <code>supervise</code> reads at most 190 runs per tree, including the
+root, down from 400. Under <code>separate</code>, it reads the run and at most 189
+children. <code>supervise</code> refuses larger trees and reports
+<code>runs: the tree holds more runs than its bound: more than 190</code>.</p>
 <h3 id="6-move-the-collector-credential-into-a-file-optional">6. Move the collector credential into a file (optional)</h3>
 <p>Set <code>export.authorization_file</code> or <code>GUARDANA_CONTROL_EXPORT_AUTHORIZATION_FILE</code>
 to the path of a file containing the <code>Authorization</code> header value the plane
@@ -249,8 +253,9 @@ halts material calls.</li>
 <li>A <code>SuperviseReport</code> carrying <code>egress</code> is finding schema <code>0.3</code>.</li>
 </ul>
 <h3 id="8-sign-the-planes-trail-optional">8. Sign the plane's trail (optional)</h3>
-<p>With <code>plane_id</code>, a checkpoint key and floor, and a 0.21 collector, the
-plane signs checkpoints over its trail. Use <code>guardana-gateway trail verify</code>
+<p>With <code>plane_id</code>, a checkpoint key and a checkpoint floor, the plane signs
+checkpoints over its trail. A 0.21 collector receives them. Use
+<code>guardana-gateway trail verify</code>
 to check exports against the checkpoints. See
 <a href="/docs/guides/sign-a-planes-trail">Sign a plane's trail</a>.</p>
 <h3 id="9-start-the-plane">9. Start the plane</h3>
@@ -259,22 +264,30 @@ guardana-gateway run --config gateway.yaml
 </code></pre>
 <h2 id="verify">Verify</h2>
 <p>Check that <code>doctor</code> exits <code>0</code> and every check line reads <code>ok</code>. The health
-answer should show schema <code>3</code> and seal failure counts of <code>0</code>. With signing
-on, <code>checkpoints</code> should read <code>known</code>.</p>
+answer should show schema <code>3</code> and seal failure counts of <code>0</code>. With signing on,
+<code>checkpoints.integrity</code> reads <code>known</code>.</p>
 <h2 id="roll-back">Roll back</h2>
 <p>Before stopping the plane, close every held request or let it expire.
 0.21 writes hold journal <code>1.1</code>, which 0.20 refuses. If a request is still
 held in a <code>1.1</code> entry, the lost-hold close leaves it open at
 <code>APPROVAL_REQUESTED</code>. The request never runs.</p>
-<p>0.20 refuses a configuration with an unknown key. Remove
-<code>export.authorization_file</code> and every <code>evidence.checkpoint_*</code> key. Put the
-credential back in <code>export.headers</code> or its environment variable.</p>
-<p>Rolling back the collector stops checkpoint delivery. A 0.20 collector
-refuses checkpoints, and the plane quarantines them and reports
-<code>collector_refused</code>. Rolling back the plane stops the links between events.</p>
-<p>Point 0.20 commands at the old observation and findings directories. A
-0.20 reader refuses an observation log with a process record and a
-findings log with an egress report as damaged.</p>
+<p>0.20 refuses unknown configuration keys and variables. Remove
+<code>export.authorization_file</code> and every <code>evidence.checkpoint_*</code> key. Unset
+<code>GUARDANA_CONTROL_EXPORT_AUTHORIZATION_FILE</code> and every
+<code>GUARDANA_CONTROL_EVIDENCE_CHECKPOINT_*</code> variable. Put the credential back
+in <code>export.headers</code> or its environment variable.</p>
+<p>The 0.21 collector makes a <code>checkpoints</code> directory in its log directory
+at every start. A 0.20 <code>collect</code> refuses a log directory with a name it
+does not write. Move <code>checkpoints</code> out before starting 0.20 <code>collect</code>.
+Keep it to verify the trail.</p>
+<p>If the plane signed checkpoints, move <code>checkpoints</code> and <code>checkpoints.cursor</code>
+out of <code>evidence.dir</code>. The 0.20 spool refuses them.</p>
+<p>A 0.20 collector refuses checkpoints, and a 0.21 plane quarantines them and
+reports <code>collector_refused</code>.</p>
+<p>Restore the copies from the prerequisites with 0.20's <code>log restore</code> and
+point 0.20 commands at them. A 0.20 reader refuses an observation log as
+damaged if it contains a process record. It also refuses a findings log as
+damaged if it contains an egress report.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/guides/upgrade-a-plane-from-0-20.md">docs/guides/upgrade-a-plane-from-0-20.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.20.0, and <a href="https://github.com/guardana/control/tree/v0.20.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">

@@ -182,7 +182,7 @@
   <div class="lim">
     <div><i class="ln a"></i><b>Decided before it runs</b><p>MCP calls that go through the gateway.</p><small>It cannot see a call that goes around it.</small></div>
     <div><i class="ln b"></i><b>Decided, you enforce</b><p>Your own tools asking through the API.</p><small>It cannot prove the client obeyed.</small></div>
-    <div><i class="ln c"></i><b>Watched afterwards</b><p>Runtime traces and an outbound proxy's log.</p><small>A report, not proof of every action.</small></div>
+    <div><i class="ln c"></i><b>Watched afterwards</b><p>Runtime traces, outbound proxy logs and process starts on the agent's host.</p><small>A report, not proof of every action.</small></div>
     <div><i class="ln d"></i><b>Unknown</b><p>Anything nobody connected or logged.</p><small>Shown as unknown, never as safe.</small></div>
   </div>
   <div class="also"><span>Opt-in <code>token_file</code> identifies MCP HTTP callers by bearer token outside signed approvals. Otherwise, identity is configured. Enforcement API calls carry no principal.</span><span data-backlog="B29" title="Anchor the evidence trail's newest checkpoint outside the plane">The evidence trail shows tampering only for events a signed checkpoint seals; an outside anchor is <code>planned</code> (<a class="id" href="/docs/backlog">B29</a>).</span><span>A stop refuses later calls. It does not undo what already ran.</span></div>
