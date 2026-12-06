@@ -29,10 +29,13 @@ In short:
   the policy version that made it. An external AuthZEN decision point can veto
   configured calls without granting authority. A tool outside MCP can ask a
   plane serving the enforcement API before it acts and enforce the answer
-  itself. You can import runtime traces and an egress proxy's access log as
-  observations, inspect coverage, and check one opened run against its
-  procedure, draw it as a page, hand its findings to a program, and stop that
-  run, or its agent or principal, where a signed route allows it. You can
+  itself. You can import runtime traces, process starts from the agent's host, and an
+  egress proxy's access log as observations, with each egress connection
+  counted under its run when the proxy authenticates the caller. You can
+  inspect coverage and check one opened run against its procedure, draw it as
+  a page, hand its findings to a program, and stop that run, its agent, or its
+  principal where a signed route allows it. A plane can sign checkpoints over
+  its evidence trail, and `trail verify` checks them. You can
   compare a candidate policy with the current one over test cases and a plane's
   recorded requests, every result simulated, and run scripted attempts against
   the demo's victims, counted at the victims.
