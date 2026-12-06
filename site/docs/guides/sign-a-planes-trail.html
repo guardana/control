@@ -185,15 +185,18 @@ settings.</p>
 <h3 id="4-check-before-starting">4. Check before starting</h3>
 <pre><code class="language-sh">guardana-gateway doctor --config gateway.yaml
 </code></pre>
-<p>The read-only <code>checkpoints</code> check follows <code>evidence</code>. It prints the key ID,
-plane, interval, floor sequence and the log's highest sequence. For an
-absent log, <code>holds no checkpoint yet</code> is expected. It fails on unusable keys,
-keys or twins named by the policy or trust root, missing or unreadable
-floors, or logs <code>run</code> cannot open. Such logs may have another plane, tenant
-or project binding (as after a <code>plane_id</code> change), a damaged tail, a
-non-checkpoint line or an unreadable prune record. It reads without writing,
-locking or creating anything and checks the trust root as <code>run</code> does. Only
-the plane asks the roster, at start and before each checkpoint.</p>
+<p>The read-only <code>checkpoints</code> check follows <code>evidence</code>. It prints the key ID, plane, interval,
+floor sequence and the log's highest sequence. For absent logs, expect
+<code>holds no checkpoint yet</code>. It fails on unusable keys, keys or twins named by
+the policy or trust root, missing or unreadable floors, or logs <code>run</code> cannot
+open. Causes include another plane, tenant or project binding (as after a
+<code>plane_id</code> change), damaged tails, non-checkpoint lines and unreadable prune
+records. <code>run</code> refuses log directories that are symlinks, allow group or other
+access, belong to another account, or contain stray names or a second name for
+<code>side.json</code>. The check and the start refuse a log holding the floor's
+sequence with another digest. The check reads without writing, locking or creating anything and
+checks the trust root like <code>run</code>. Only the plane asks the roster, at start and
+before each checkpoint.</p>
 <h3 id="5-start-the-plane">5. Start the plane</h3>
 <pre><code class="language-sh">guardana-gateway run --config gateway.yaml
 </code></pre>

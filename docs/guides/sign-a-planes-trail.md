@@ -72,15 +72,18 @@ settings.
 guardana-gateway doctor --config gateway.yaml
 ```
 
-The read-only `checkpoints` check follows `evidence`. It prints the key ID,
-plane, interval, floor sequence and the log's highest sequence. For an
-absent log, `holds no checkpoint yet` is expected. It fails on unusable keys,
-keys or twins named by the policy or trust root, missing or unreadable
-floors, or logs `run` cannot open. Such logs may have another plane, tenant
-or project binding (as after a `plane_id` change), a damaged tail, a
-non-checkpoint line or an unreadable prune record. It reads without writing,
-locking or creating anything and checks the trust root as `run` does. Only
-the plane asks the roster, at start and before each checkpoint.
+The read-only `checkpoints` check follows `evidence`. It prints the key ID, plane, interval,
+floor sequence and the log's highest sequence. For absent logs, expect
+`holds no checkpoint yet`. It fails on unusable keys, keys or twins named by
+the policy or trust root, missing or unreadable floors, or logs `run` cannot
+open. Causes include another plane, tenant or project binding (as after a
+`plane_id` change), damaged tails, non-checkpoint lines and unreadable prune
+records. `run` refuses log directories that are symlinks, allow group or other
+access, belong to another account, or contain stray names or a second name for
+`side.json`. The check and the start refuse a log holding the floor's
+sequence with another digest. The check reads without writing, locking or creating anything and
+checks the trust root like `run`. Only the plane asks the roster, at start and
+before each checkpoint.
 
 ### 5. Start the plane
 
