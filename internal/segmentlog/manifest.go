@@ -29,8 +29,12 @@ const (
 	NestedDir = "checkpoints"
 	// SideFile is the one file a log's directory may hold besides its own:
 	// one the log's owner keeps beside the manifest, which this log neither
-	// reads nor writes, nor copies into a backup.
+	// reads nor writes. A backup and a restore of a log of CheckpointKind
+	// copy it; of any other kind they leave it.
 	SideFile = "side.json"
+	// CheckpointKind is the log kind of the checkpoint log, whose SideFile is
+	// its prune record.
+	CheckpointKind = "checkpoints"
 )
 
 const (

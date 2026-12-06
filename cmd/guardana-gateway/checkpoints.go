@@ -160,7 +160,8 @@ func (f checkpointFloor) Raise(ctx context.Context, sequence uint64, digest stri
 
 // resume reads the floor and returns the checkpoint the next one follows:
 // the higher of the floor's and the log's last, the floor raised to a log
-// ahead of it. The plane never makes a floor: one removed would otherwise
+// ahead of it, refusing a log whose line at the floor's sequence is another
+// checkpoint. The plane never makes a floor: one removed would otherwise
 // come back empty and let the sequence start over.
 func (f checkpointFloor) resume(ctx context.Context, log *checkpointlog.Log) (checkpointer.Mark, error) {
 	last, _ := log.Highest()
@@ -169,7 +170,9 @@ func (f checkpointFloor) resume(ctx context.Context, log *checkpointlog.Log) (ch
 		return checkpointer.Mark{}, fmt.Errorf("evidence.checkpoint_floor_dir: %w; %s", err, floorMadeBy)
 	}
 	from, raise, err := checkpointer.Resume(checkpointer.Mark{Sequence: uint64(floor.Serial), Digest: floor.Digest}, //nolint:gosec // G115: a floor's serial is never negative
-		checkpointer.Mark{Sequence: last.Sequence, Digest: last.Digest})
+		checkpointer.Mark{Sequence: last.Sequence, Digest: last.Digest}, func(sequence uint64) (string, bool) {
+			return log.DigestAt(f.scope.Plane, sequence)
+		})
 	if err != nil {
 		return checkpointer.Mark{}, err
 	}

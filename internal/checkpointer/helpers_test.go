@@ -38,12 +38,14 @@ func (c *clock) set(d time.Duration) {
 	c.at = t0.Add(d)
 }
 
-// memLog keeps lines in memory; fail refuses an append, and block, when
-// set, holds one until it is closed.
+// memLog keeps lines in memory; fail refuses an append, drop answers one
+// with nothing written and no error, and block, when set, holds one until it
+// is closed.
 type memLog struct {
 	mu    sync.Mutex
 	lines [][]byte
 	fail  error
+	drop  bool
 	block chan struct{}
 	// entered is closed when an append starts waiting on block.
 	entered chan struct{}
@@ -58,6 +60,9 @@ func (l *memLog) Append(_ context.Context, line []byte) (bool, error) {
 	defer l.mu.Unlock()
 	if l.fail != nil {
 		return false, l.fail
+	}
+	if l.drop {
+		return false, nil
 	}
 	l.lines = append(l.lines, append([]byte(nil), line...))
 	return true, nil

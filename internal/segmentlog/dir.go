@@ -170,14 +170,14 @@ func besideEntry(root *os.Root, name string) error {
 	return sideFile(root)
 }
 
-// sideFile refuses a SideFile in root that is not a regular file of this
-// account the group and others cannot write, a link to one included.
+// sideFile refuses a SideFile in root that judgeSide refuses, a link to one
+// included.
 func sideFile(root *os.Root) error {
 	info, err := root.Lstat(SideFile)
 	if err != nil {
 		return err
 	}
-	if err := judge(info, false); err != nil {
+	if err := judgeSide(info); err != nil {
 		return fmt.Errorf("%s: %w", SideFile, err)
 	}
 	return nil

@@ -20,6 +20,10 @@ import (
 	"github.com/guardana/control/internal/segmentlog"
 )
 
+// pruneRaised runs once PruneDir raised the prune record and before it
+// prunes; a test seals a segment there.
+var pruneRaised = func(string) {}
+
 // maxPruneRecordBytes bounds the prune record a log reads.
 const maxPruneRecordBytes = 1 << 20
 
@@ -57,6 +61,7 @@ func PruneDir(logDir string, through int, now func() time.Time) (segmentlog.Prun
 			return segmentlog.Pruned{}, err
 		}
 	}
+	pruneRaised(logDir)
 	p, err := segmentlog.Prune(logDir, through, evidence.MaxLineBytes, now)
 	if err != nil && len(read) > 0 {
 		err = errors.Join(err, writePruned(logDir, was))
@@ -96,13 +101,23 @@ func allRead(p segmentlog.Pruned, through int, read map[int]bool) error {
 
 // raiseMarks raises marks to the highest sequence of each plane s holds.
 func raiseMarks(r recordlog.Reader, s recordlog.Segment, marks map[string]uint64) error {
+	return eachLine(r, s, func(e Entry) error {
+		marks[e.Plane] = max(marks[e.Plane], e.Sequence)
+		return nil
+	})
+}
+
+// eachLine hands visit each whole line of s as Parse reads it, and stops at
+// the first line Parse refuses or visit returns an error for, naming its
+// number.
+func eachLine(r recordlog.Reader, s recordlog.Segment, visit func(Entry) error) error {
 	c, err := r.Open(s)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = c.Close() }()
 	in := bufio.NewReaderSize(io.NewSectionReader(c, 0, c.Size()), evidence.MaxLineBytes+1)
-	for {
+	for n := 1; ; n++ {
 		raw, err := in.ReadSlice('\n')
 		switch {
 		case errors.Is(err, io.EOF):
@@ -111,10 +126,12 @@ func raiseMarks(r recordlog.Reader, s recordlog.Segment, marks map[string]uint64
 			return err
 		}
 		e, err := Parse(raw[:len(raw)-1])
-		if err != nil {
-			return err
+		if err == nil {
+			err = visit(e)
 		}
-		marks[e.Plane] = max(marks[e.Plane], e.Sequence)
+		if err != nil {
+			return fmt.Errorf("line %d: %w", n, err)
+		}
 	}
 }
 

@@ -16,7 +16,7 @@ import (
 )
 
 // Log keeps a signed checkpoint's envelope line durably before Append
-// returns nil.
+// returns true and nil; false is a line it did not write.
 type Log interface {
 	Append(ctx context.Context, line []byte) (bool, error)
 }
@@ -40,8 +40,13 @@ var ErrForked = errors.New("checkpointer: the floor and the log name one checkpo
 // Resume is the checkpoint the next one follows: the higher of the floor's
 // and the log's last, so a log restored behind the floor goes on from the
 // floor. raise reports a log ahead of the floor, kept before a raise that
-// did not happen.
-func Resume(floor, log Mark) (from Mark, raise bool, err error) {
+// did not happen. at answers the digest of the line of a sequence the log
+// holds; one at the floor's sequence that is not the floor's is ErrForked,
+// as is a log whose last is the floor's sequence with another digest.
+func Resume(floor, log Mark, at func(sequence uint64) (string, bool)) (from Mark, raise bool, err error) {
+	if d, ok := at(floor.Sequence); ok && floor.Sequence > 0 && d != floor.Digest {
+		return Mark{}, false, fmt.Errorf("%w: checkpoint %d", ErrForked, floor.Sequence)
+	}
 	switch {
 	case floor.Sequence == log.Sequence && floor.Digest != log.Digest:
 		return Mark{}, false, ErrForked
@@ -178,7 +183,11 @@ func (s *Signer) keep(ctx context.Context, now time.Time, seals []Seal) error {
 		s.signFailures.Add(1)
 		return fmt.Errorf("signing checkpoint %d: %w", cp.GetSequence(), err)
 	}
-	if _, err := s.log.Append(ctx, line); err != nil {
+	wrote, err := s.log.Append(ctx, line)
+	if err == nil && !wrote {
+		err = errors.New("the log wrote nothing")
+	}
+	if err != nil {
 		s.state.Set(CauseAppend)
 		s.appendFailures.Add(1)
 		return fmt.Errorf("keeping checkpoint %d: %w", cp.GetSequence(), err)

@@ -13,9 +13,9 @@ import (
 
 // checkpoints says whether and how the plane signs checkpoints over its
 // trail: the key by its id, which no other authority of the configuration
-// may hold, the interval, the floor and the log, each read and none written.
-// Whether the trust roster names the key is asked at start, where the
-// roster is open.
+// may hold, the interval, the floor and the log as run binds it, each read
+// and none written, made or locked. Whether the trust roster names the key
+// is asked at start, where the roster is open.
 func (d *examination) checkpoints(context.Context) (string, string, string) {
 	const name = "checkpoints"
 	if !d.cfg.CheckpointsOn() {
@@ -39,8 +39,19 @@ func (d *examination) checkpoints(context.Context) (string, string, string) {
 	if floor.HasSerial() {
 		held = fmt.Sprintf("holds checkpoint %d", floor.Serial)
 	}
-	logDir := checkpointlog.DirOf(d.cfg.Resolve(d.cfg.Evidence.Dir))
-	return verdictOK, name, fmt.Sprintf("key %s signs as plane %s every %s, kept in %s; the floor in %s %s; "+
+	evidenceDir := d.cfg.Resolve(d.cfg.Evidence.Dir)
+	logDir := filepath.ToSlash(checkpointlog.DirOf(evidenceDir))
+	scope := checkpointScope(d.cfg)
+	last, kept, err := checkpointlog.Inspect(evidenceDir, checkpointlog.Binding{Plane: scope.Plane, Tenant: scope.Tenant, Project: scope.Project})
+	if err != nil {
+		return verdictFail, name, "the checkpoint log in " + logDir + ": " + err.Error() +
+			"; run would serve, sign no checkpoint and report the integrity unknown"
+	}
+	logHeld := "holds no checkpoint yet"
+	if kept {
+		logHeld = fmt.Sprintf("holds checkpoint %d", last.Sequence)
+	}
+	return verdictOK, name, fmt.Sprintf("key %s signs as plane %s every %s; the log in %s %s; the floor in %s %s; "+
 		"whether the trust roster names the key is asked at start", policykey.KeyID(pub), oneLine(d.cfg.PlaneID),
-		d.cfg.Evidence.CheckpointInterval, filepath.ToSlash(logDir), filepath.ToSlash(floorDir), held)
+		d.cfg.Evidence.CheckpointInterval, logDir, logHeld, filepath.ToSlash(floorDir), held)
 }

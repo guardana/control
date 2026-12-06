@@ -25,6 +25,11 @@ var ErrBinding = errors.New("checkpointlog: a checkpoint of another tenant, proj
 // holds with another envelope.
 var ErrOwnFork = errors.New("checkpointlog: a plane's own log holds this sequence with another envelope")
 
+// ErrOwnPruned is a checkpoint a plane's own log refuses: one of a sequence
+// at or below the highest a prune removed of the plane, which it holds no
+// longer.
+var ErrOwnPruned = errors.New("checkpointlog: a plane's own log pruned this sequence, so the plane signed it before")
+
 // Entry is what a log reads of one envelope line: whose checkpoint it is,
 // its sequence, and the digest the next checkpoint names as its previous one.
 // The signature is not checked.

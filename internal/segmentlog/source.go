@@ -50,10 +50,12 @@ func (v *view) judgeName(root *os.Root, name string) error {
 	switch {
 	case name == NestedDir:
 		return v.inDir(nestedDir(root))
+	case name == SideFile:
+		return v.inDir(sideFile(root))
 	case files.IsTemp(name):
 	case sealed && (seq <= v.dropped || seq > v.dropped+len(v.segs)):
 		return fmt.Errorf("%w: %s holds %s, which it does not name", ErrManifest, strconv.Quote(v.cfg.Dir), name)
-	case !sealed && name != LockName && name != ManifestName && name != LiveName && name != SideFile:
+	case !sealed && name != LockName && name != ManifestName && name != LiveName:
 		return fmt.Errorf("%w: %s: %q is no name a writer of this log leaves", ErrDirectory, strconv.Quote(v.cfg.Dir), name)
 	}
 	info, err := root.Lstat(name)

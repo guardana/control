@@ -3,6 +3,7 @@ package checkpointer
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -111,26 +112,36 @@ func TestSealsPastTheBoundTakeAnotherCheckpoint(t *testing.T) {
 }
 
 // TestASignerGoesOnFromTheHigherOfItsFloorAndItsLog: a log behind its floor
-// goes on from the floor, a log ahead from the log and raises the floor,
-// and one sequence named with two digests is refused.
+// goes on from the floor, a log ahead from the log and raises the floor, and
+// one sequence named with two digests is refused, at the log's highest or at
+// a line of the floor's sequence a log ahead of it holds.
 func TestASignerGoesOnFromTheHigherOfItsFloorAndItsLog(t *testing.T) {
 	d3, d5, other := link("cp", 3), link("cp", 5), link("other", 5)
+	other3 := link("other", 3)
 	cases := []struct {
 		name       string
 		floor, log Mark
+		held       map[uint64]string
 		from       Mark
 		raise      bool
 		err        error
 	}{
-		{"nothing kept", Mark{}, Mark{}, Mark{}, false, nil},
-		{"a log behind the floor", Mark{5, d5}, Mark{3, d3}, Mark{5, d5}, false, nil},
-		{"no log, a floor", Mark{5, d5}, Mark{}, Mark{5, d5}, false, nil},
-		{"a log ahead of the floor", Mark{3, d3}, Mark{5, d5}, Mark{5, d5}, true, nil},
-		{"both at one", Mark{5, d5}, Mark{5, d5}, Mark{5, d5}, false, nil},
-		{"a fork", Mark{5, d5}, Mark{5, other}, Mark{}, false, ErrForked},
+		{"nothing kept", Mark{}, Mark{}, nil, Mark{}, false, nil},
+		{"a log behind the floor", Mark{5, d5}, Mark{3, d3}, map[uint64]string{3: d3}, Mark{5, d5}, false, nil},
+		{"no log, a floor", Mark{5, d5}, Mark{}, nil, Mark{5, d5}, false, nil},
+		{"no floor, a log holding a sequence 0", Mark{}, Mark{5, d5}, map[uint64]string{0: d3, 5: d5}, Mark{5, d5}, true, nil},
+		{"a log ahead of the floor", Mark{3, d3}, Mark{5, d5}, map[uint64]string{3: d3, 5: d5}, Mark{5, d5}, true, nil},
+		{"a log ahead, the floor's line pruned", Mark{3, d3}, Mark{5, d5}, map[uint64]string{5: d5}, Mark{5, d5}, true, nil},
+		{"both at one", Mark{5, d5}, Mark{5, d5}, map[uint64]string{5: d5}, Mark{5, d5}, false, nil},
+		{"a fork", Mark{5, d5}, Mark{5, other}, map[uint64]string{5: other}, Mark{}, false, ErrForked},
+		{"a log ahead, a fork at the floor", Mark{3, d3}, Mark{5, d5}, map[uint64]string{3: other3, 5: d5}, Mark{}, false, ErrForked},
 	}
 	for _, c := range cases {
-		from, raise, err := Resume(c.floor, c.log)
+		at := func(sequence uint64) (string, bool) {
+			d, ok := c.held[sequence]
+			return d, ok
+		}
+		from, raise, err := Resume(c.floor, c.log, at)
 		if from != c.from || raise != c.raise || !errors.Is(err, c.err) {
 			t.Errorf("%s: Resume = %v %v %v, want %v %v %v", c.name, from, raise, err, c.from, c.raise, c.err)
 		}
@@ -244,5 +255,42 @@ func TestANotaryKeepsEachChainFurthestAlong(t *testing.T) {
 	}
 	if n.pending() {
 		t.Error("take left a seal")
+	}
+}
+
+// TestACheckpointTheLogDidNotWriteIsNotKept: an append that writes nothing
+// and returns no error is a checkpoint not kept: the integrity is unknown for
+// the append, nothing is counted kept, the floor stays, and the next
+// checkpoint is signed at the same sequence.
+func TestACheckpointTheLogDidNotWriteIsNotKept(t *testing.T) {
+	r := newRig(t, Mark{})
+	r.note("req-1", 1)
+	r.log.drop = true
+	if err := r.signer.Stop(t.Context()); err == nil || !strings.Contains(err.Error(), "checkpoint 1") {
+		t.Fatalf("Stop = %v; want an error naming checkpoint 1", err)
+	}
+	wantAppendFailed(t, r)
+	r.log.drop = false
+	if err := r.signer.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	cps := r.log.checkpoints(t)
+	if len(cps) != 1 || cps[0].GetSequence() != 1 || cps[0].GetPrevCheckpointDigest() != "" || len(cps[0].GetSeals()) != 1 {
+		t.Fatalf("checkpoints after the log wrote again = %v; want the first, with its seal", cps)
+	}
+}
+
+// wantAppendFailed holds r to one append failure, nothing kept, the
+// integrity unknown for the append alone and no floor raised.
+func wantAppendFailed(t *testing.T, r *rig) {
+	t.Helper()
+	if st := r.signer.Stats(); st != (Stats{AppendFailures: 1}) {
+		t.Errorf("stats = %+v; want one append failure and nothing kept", st)
+	}
+	if state, causes := r.state.State(); state != StateUnknown || len(causes) != 1 || causes[0] != CauseAppend {
+		t.Errorf("integrity %s %v; want unknown for the append", state, causes)
+	}
+	if len(r.floor.raised) != 0 {
+		t.Errorf("floor raised to %v", r.floor.raised)
 	}
 }

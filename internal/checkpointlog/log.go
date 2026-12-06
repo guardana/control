@@ -21,7 +21,7 @@ const NestedDir = segmentlog.NestedDir
 
 // LogKind names the records a checkpoint log holds in its manifest, so a
 // reader of another kind refuses one.
-const LogKind = "checkpoints"
+const LogKind = segmentlog.CheckpointKind
 
 // The log's byte bounds. Past MaxBytes an append is refused with
 // recordlog.ErrBudget until an operator prunes sealed segments.
@@ -51,9 +51,10 @@ type Log struct {
 	// held names the envelope of every line of the segments not pruned, so
 	// one sent again, in any spelling, is not written twice.
 	held map[envelopeID]struct{}
-	// sequences is every plane and sequence those lines are of, so a line of
-	// one with another envelope is told as a fork.
-	sequences map[place]struct{}
+	// sequences is every plane and sequence those lines are of, with the
+	// digest of the first line of each, so a line of one with another
+	// envelope is told as a fork.
+	sequences map[place]string
 	// pruned is the prune record: the highest sequence of each plane a prune
 	// removed.
 	pruned  map[string]uint64
@@ -86,7 +87,7 @@ func Open(cfg Config) (*Log, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &Log{bound: cfg.Binding, held: map[envelopeID]struct{}{}, sequences: map[place]struct{}{}}
+	l := &Log{bound: cfg.Binding, held: map[envelopeID]struct{}{}, sequences: map[place]string{}}
 	number := 0
 	rc := recordConfig(DirOf(cfg.Dir))
 	rc.Tenant, rc.Project, rc.LogID, rc.Now = cfg.Binding.Tenant, cfg.Binding.Project, id, now
@@ -131,7 +132,9 @@ func newLogID() (string, error) {
 
 func (l *Log) keep(id envelopeID, e Entry) {
 	l.held[id] = struct{}{}
-	l.sequences[place{e.Plane, e.Sequence}] = struct{}{}
+	if _, ok := l.sequences[place{e.Plane, e.Sequence}]; !ok {
+		l.sequences[place{e.Plane, e.Sequence}] = e.Digest
+	}
 	if !l.hasAny || e.Sequence > l.highest.Sequence {
 		l.highest, l.hasAny = e, true
 	}
@@ -162,9 +165,12 @@ func (l *Log) Append(ctx context.Context, line []byte) (wrote bool, err error) {
 
 // Keep writes line, an envelope without its line end, and returns once it
 // is durable. A line whose envelope the log holds is not written again. A
-// line Parse refuses is ErrLine, one of another binding ErrBinding, and a
-// fork in a plane's own log ErrOwnFork, which a plane signing again over a
-// sequence it holds would write; nothing is written for any of them.
+// line Parse refuses is ErrLine, one of another binding ErrBinding, a fork
+// in a plane's own log ErrOwnFork, which a plane signing again over a
+// sequence it holds would write, and a sequence a prune removed from a
+// plane's own log ErrOwnPruned, which a plane signing again over one it
+// pruned would write; nothing is written for any of them. A collector's log
+// answers that last line KeptPruned.
 func (l *Log) Keep(ctx context.Context, line []byte) (Kept, error) {
 	e, id, err := parse(line)
 	if err != nil {
@@ -181,14 +187,9 @@ func (l *Log) Keep(ctx context.Context, line []byte) (Kept, error) {
 	if _, ok := l.held[id]; ok {
 		return KeptDuplicate, nil
 	}
-	kept := KeptNew
-	if _, ok := l.sequences[place{e.Plane, e.Sequence}]; ok {
-		kept = KeptFork
-	} else if top, ok := l.pruned[e.Plane]; ok && e.Sequence <= top {
-		return KeptPruned, nil
-	}
-	if kept == KeptFork && l.bound.Plane != "" {
-		return 0, ErrOwnFork
+	kept, err := l.judge(e)
+	if err != nil || kept == KeptPruned {
+		return kept, err
 	}
 	buf := make([]byte, 0, len(line)+1)
 	buf = append(append(buf, line...), '\n')
@@ -199,6 +200,25 @@ func (l *Log) Keep(ctx context.Context, line []byte) (Kept, error) {
 	return kept, nil
 }
 
+// judge says whether e, whose envelope the log does not hold, is new, a
+// fork or pruned, refusing a fork and a pruned sequence in a plane's own log.
+func (l *Log) judge(e Entry) (Kept, error) {
+	own := l.bound.Plane != ""
+	if _, ok := l.sequences[place{e.Plane, e.Sequence}]; ok {
+		if own {
+			return 0, ErrOwnFork
+		}
+		return KeptFork, nil
+	}
+	if top, ok := l.pruned[e.Plane]; ok && e.Sequence <= top {
+		if own {
+			return 0, fmt.Errorf("%w: checkpoint %d, and the prune record holds %d", ErrOwnPruned, e.Sequence, top)
+		}
+		return KeptPruned, nil
+	}
+	return KeptNew, nil
+}
+
 // Highest is the checkpoint of the highest sequence the log holds, read at
 // open or appended since, the first of two that share it; false when it
 // holds none.
@@ -206,6 +226,16 @@ func (l *Log) Highest() (Entry, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.highest, l.hasAny
+}
+
+// DigestAt is the digest of plane's checkpoint sequence the log holds, read
+// at open or appended since, the first of two that share it; false when it
+// holds none.
+func (l *Log) DigestAt(plane string, sequence uint64) (string, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	d, ok := l.sequences[place{plane, sequence}]
+	return d, ok
 }
 
 // Manifest is the log as it is now.

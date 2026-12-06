@@ -2,8 +2,10 @@ package checkpointlog
 
 import (
 	"bytes"
+	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 
 	evidencev1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/evidence/v1alpha1"
 	"github.com/guardana/control/internal/checkpointfile"
+	"github.com/guardana/control/internal/recordlog"
 	"github.com/guardana/control/internal/segmentlog"
 )
 
@@ -166,5 +169,33 @@ func TestAForkOfAHeldSequenceUnderThePruneRecordIsKept(t *testing.T) {
 		if got, err := l.Keep(t.Context(), c.line); err != nil || got != c.want {
 			t.Errorf("%s: %v, %v; want %v", name, got, err, c.want)
 		}
+	}
+}
+
+// TestAPruneThatTookASegmentSealedAfterTheRaiseIsAnError: a segment a writer
+// seals between the raise of the prune record and the prune is pruned
+// unread, so PruneDir reports it, and the record names only the sequences of
+// the segments it read.
+func TestAPruneThatTookASegmentSealedAfterTheRaiseIsAnError(t *testing.T) {
+	dir, _, b := prunableLog(t)
+	was := pruneRaised
+	t.Cleanup(func() { pruneRaised = was })
+	pruneRaised = func(string) {
+		l := openAt(t, dir, collectorOf(planeA))
+		appendAll(t, l, [][]byte{b[1]})
+		if err := l.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := PruneDir(DirOf(dir), 4, func() time.Time { return t0 })
+	if err == nil || !strings.Contains(err.Error(), "segment 4 was sealed after the prune record was raised") {
+		t.Fatalf("PruneDir = %v; want segment 4 named as pruned unread", err)
+	}
+	if n := len(p.After.Segments); n != 4 || p.After.Segments[3].State != recordlog.StatePruned {
+		t.Errorf("the prune left %+v; want four segments, the fourth pruned", p.After.Segments)
+	}
+	marks, err := readPruned(DirOf(dir))
+	if err != nil || !maps.Equal(marks, map[string]uint64{planeA.Plane: 2, planeB.Plane: 1}) {
+		t.Errorf("the prune record = %v, %v; want plane-a 2 and plane-b 1, of the segments read", marks, err)
 	}
 }
