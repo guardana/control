@@ -186,17 +186,23 @@ settings.</p>
 <pre><code class="language-sh">guardana-gateway doctor --config gateway.yaml
 </code></pre>
 <p>The read-only <code>checkpoints</code> check follows <code>evidence</code>. It prints the key ID,
-plane, interval, log directory and floor sequence. It fails on an unusable
-key, a key or twin named by the policy or trust root, or a missing or
-unreadable floor. It checks the trust root as <code>run</code> does. Only the plane
-asks the roster, at start and before each checkpoint.</p>
+plane, interval, floor sequence and the log's highest sequence. For an
+absent log, <code>holds no checkpoint yet</code> is expected. It fails on unusable keys,
+keys or twins named by the policy or trust root, missing or unreadable
+floors, or logs <code>run</code> cannot open. Such logs may have another plane, tenant
+or project binding (as after a <code>plane_id</code> change), a damaged tail, a
+non-checkpoint line or an unreadable prune record. It reads without writing,
+locking or creating anything and checks the trust root as <code>run</code> does. Only
+the plane asks the roster, at start and before each checkpoint.</p>
 <h3 id="5-start-the-plane">5. Start the plane</h3>
 <pre><code class="language-sh">guardana-gateway run --config gateway.yaml
 </code></pre>
 <p>Signing runs off the decision path. A checkpoint is due at a clean stop
 or once an event has been written and the interval has passed. The plane
 appends it to <code>checkpoints</code> under <code>evidence.dir</code>, then raises its floor.
-After restart it resumes from the highest sequence its log holds.</p>
+After restart it resumes from the highest sequence its log holds.
+At start, if the checkpoint log holds the floor's sequence with another
+digest, the plane signs nothing and reports <code>floor_unreadable</code>.</p>
 <p>The exporter sends checkpoints as their own record type. It writes the
 whole cursor to <code>checkpoints.cursor.tmp</code> in the spool directory, then
 renames it to <code>checkpoints.cursor</code>. It refuses a hard-linked cursor.
@@ -211,10 +217,17 @@ signed two checkpoints at the same sequence. <code>trail verify</code> reports i
 The collector logs <code>checkpoint_duplicates=N</code> and warns with
 <code>checkpoint_forks=N</code>. Counts reset on collector restart.</p>
 <p>Before pruning the checkpoint log, <code>guardana-gateway prune</code> records each
-plane's highest sequence to remove in <code>side.json</code> beside <code>segments.json</code>.
-For a sequence at or below that mark that the log no longer holds, the
-collector accepts the resend without writing it, even for a fork. It
-warns with <code>checkpoint_pruned_resends=N</code>.</p>
+plane's highest removed sequence in <code>side.json</code> beside <code>segments.json</code>.
+For sequences it no longer holds, the collector accepts resends at or below
+the mark without writing them, even if they fork. It warns with
+<code>checkpoint_pruned_resends=N</code>. The plane's own checkpoint log refuses its
+sequences at or below the mark. The plane reports <code>append_failed</code>, keeps no
+checkpoint, leaves its floor unchanged and retries each interval. This
+happens only if pruning empties the log and the floor lags the mark.
+Recover with <code>state restore</code> from a backup whose <code>floor/checkpoint</code> is at or
+past the mark, or use a new <code>plane_id</code> and floor. Removing <code>side.json</code>
+makes the plane re-sign sequences the collector already holds. The
+collector reads them as forks.</p>
 <h3 id="6-export-and-verify">6. Export and verify</h3>
 <p>Run these commands on the collector host.</p>
 <pre><code class="language-sh">guardana-gateway trail export --tenant &lt;t&gt; --project &lt;p&gt; /srv/collector &gt; export-1.jsonl
@@ -268,7 +281,7 @@ While it is <code>unknown</code>, the plane reports <code>degraded</code> and ke
 </tr>
 <tr>
 <td><code>append_failed</code></td>
-<td>The plane could not append to its checkpoint log.</td>
+<td>The plane's checkpoint log refused the checkpoint or did not write it.</td>
 </tr>
 <tr>
 <td><code>collector_refused</code></td>
@@ -297,9 +310,9 @@ is known and <code>1</code> per cause with a <code>cause</code> label when it is
 A restore only raises the floor and refuses one from another plane, tenant
 or project. State backups and backups of the trail log omit the separate
 checkpoint logs. Keep an export from <code>trail checkpoints</code>.</p>
-<p>Backing up and restoring the collector's checkpoint log itself with
-<code>log backup</code> and <code>log restore</code> loses <code>side.json</code>. The collector then writes
-resends of pruned sequences, which read as out of order.</p>
+<p>For a checkpoint log, <code>log backup</code> and <code>log restore</code> copy its prune record
+<code>side.json</code> and check it byte for byte. A restored collector still accepts
+resends of pruned sequences without writing them.</p>
 <h2 id="what-verification-shows">What verification shows</h2>
 <p>Anyone with <code>checkpoint.pub</code> can detect alteration, deletion or reordering
 of an event a checkpoint seals. Verification cannot detect events the

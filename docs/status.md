@@ -104,6 +104,7 @@ Nothing here is a security boundary. Do not deploy it as one.
 | ID | Component | Status | What it does |
 | --- | --- | --- | --- |
 | evidence-chain | Evidence event chain, in memory | `implemented` | Builds each call's evidence events into a chain, validates its order and reads and writes it as JSON Lines, reading no clock and touching no file. [details](#evidence-chain) |
+| trail-checkpoints | Signed checkpoints and trail verification | `experimental` | The plane signs checkpoints over its evidence trail with its own key, and `guardana-gateway trail verify` and a Python verifier check exports against them. [details](#trail-checkpoints) |
 | evidence-spool | Evidence spool | `experimental` | The plane's evidence log on disk, checked per record, synced by policy and recovered after a crash, from which records are exported. [details](#evidence-spool) |
 | otel-export | OpenTelemetry export | `experimental` | Sends evidence as OpenTelemetry logs over HTTPS or a Unix socket, counting a batch delivered only on the collector's own answer and quarantining what it refuses. [details](#otel-export) |
 | trail-collector | Collector and trail segments | `experimental` | A collector of the project's own that takes exported evidence behind a credential and keeps it as bounded segments of one tenant and project, read back as trails. [details](#trail-collector) |
@@ -729,6 +730,16 @@ anchor, removal of the newest checkpoints together with the events after them
 ([ADR-0096](
 adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md)).
 
+### trail-checkpoints
+
+`internal/checkpointer/`, `internal/checkpointfile/`, `internal/checkpointlog/`,
+`internal/evidence/checkpoint/` and `clients/python/src/guardana_control/trail/`.
+Both verifiers run the adversarial cases in `testdata/trail-verify/`. The
+[evidence-chain](#evidence-chain) section gives the claim and its limits.
+See [sign a plane's trail](guides/sign-a-planes-trail.md),
+[trail verification](spec/trail-verification.md) and
+[ADR-0096](adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md).
+
 ### evidence-spool
 
 `internal/spool/` (segmented log with CRC32C per record, fsync policy, a budget
@@ -789,8 +800,8 @@ quarantines what a collector refuses, and drains one run at a time;
   copy a stopped trail, observation or findings segment log into a new
   directory and back, checking the copy byte for byte against what was read.
   Restore seals the live segment so a cursor taken after the backup is
-  refused, and renames without replacing; tamper at rest is not detected
-  (B29).
+  refused, and renames without replacing; only `trail verify` detects trail tampering at rest, and only for events a
+  signed checkpoint seals.
 - [guides/watch-a-plane-without-a-collector.md](guides/watch-a-plane-without-a-collector.md)
 - [ADR-0020](adr/0020-a-trail-and-counters-without-a-collector.md)
 - [ADR-0072](adr/0072-the-collector-keeps-bounded-segments-of-one-project-behind-a-credential.md)

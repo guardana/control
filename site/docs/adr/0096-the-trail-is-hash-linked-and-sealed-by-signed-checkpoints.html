@@ -255,9 +255,9 @@ collector restarts.</p>
 will remove for each plane in <code>side.json</code> beside the checkpoint log's
 <code>segments.json</code>. The collector accepts a resend at or below that mark
 that the log no longer holds without writing it, including a fork of a
-pruned sequence. It warns with <code>checkpoint_pruned_resends=N</code>. A log
-restored from <code>log backup</code> has no <code>side.json</code>, so a resend of a pruned
-sequence is written again and reads as out of order.</p>
+pruned sequence. It warns with <code>checkpoint_pruned_resends=N</code>. <code>log backup</code> and <code>log restore</code> copy a checkpoint log's <code>side.json</code>. A plane's own checkpoint
+log refuses to write its own sequences at or below the prune mark, and
+the plane reports <code>append_failed</code>.</p>
 <p>The checkpoint export uses <code>guardana.control.checkpoint-export</code> <code>0.1</code>.
 The header's <code>after</code> records the position set by <code>--after</code> and defaults to
 0. The export ends with

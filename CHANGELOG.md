@@ -197,9 +197,10 @@ verify one.
   highest sequence it will remove per plane in `side.json` beside
   `segments.json`. The collector accepts resends at or below that mark that
   the log no longer holds, including forks, without writing them and warns
-  with `checkpoint_pruned_resends=N`. A log restored from `log backup` has no
-  `side.json`, so a resend of a pruned sequence is written again and reads as
-  out of order.
+with `checkpoint_pruned_resends=N`. `log backup` and `log restore` copy a
+  checkpoint log's `side.json`. A plane's own checkpoint log refuses to write
+  its own sequences at or below the prune mark, and the plane reports
+  `append_failed`.
 
   `guardana-gateway trail checkpoints [--after <n>] [--limit <n>] <dir>`
   writes checkpoint export `0.1` from either log. If the plane never starts

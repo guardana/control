@@ -137,8 +137,8 @@ restoring to its name
 
 ## Limits
 
-- Tamper at rest goes undetected; tamper evidence is planned
-  ([B29](../backlog.md)). The check compares the copy with the source it read.
+- Only `trail verify` detects trail tampering at rest, and only for events a
+  signed checkpoint seals ([sign a plane's trail](sign-a-planes-trail.md)). The check compares the copy with the source it read.
   The manifest records each sealed segment's line and byte counts and first
   and last line digests, so a byte changed inside a sealed segment's middle
   line restores, and a line forged into a backup's live segment restores and

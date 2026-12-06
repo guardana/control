@@ -119,9 +119,10 @@ JSON encoder does not guarantee stable output across versions.
    will remove for each plane in `side.json` beside the checkpoint log's
    `segments.json`. The collector accepts a resend at or below that mark
    that the log no longer holds without writing it, including a fork of a
-   pruned sequence. It warns with `checkpoint_pruned_resends=N`. A log
-   restored from `log backup` has no `side.json`, so a resend of a pruned
-   sequence is written again and reads as out of order.
+   pruned sequence. It warns with `checkpoint_pruned_resends=N`. `log backup` and `log
+   restore` copy a checkpoint log's `side.json`. A plane's own checkpoint
+   log refuses to write its own sequences at or below the prune mark, and
+   the plane reports `append_failed`.
 
    The checkpoint export uses `guardana.control.checkpoint-export` `0.1`.
    The header's `after` records the position set by `--after` and defaults to

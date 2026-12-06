@@ -73,10 +73,14 @@ guardana-gateway doctor --config gateway.yaml
 ```
 
 The read-only `checkpoints` check follows `evidence`. It prints the key ID,
-plane, interval, log directory and floor sequence. It fails on an unusable
-key, a key or twin named by the policy or trust root, or a missing or
-unreadable floor. It checks the trust root as `run` does. Only the plane
-asks the roster, at start and before each checkpoint.
+plane, interval, floor sequence and the log's highest sequence. For an
+absent log, `holds no checkpoint yet` is expected. It fails on unusable keys,
+keys or twins named by the policy or trust root, missing or unreadable
+floors, or logs `run` cannot open. Such logs may have another plane, tenant
+or project binding (as after a `plane_id` change), a damaged tail, a
+non-checkpoint line or an unreadable prune record. It reads without writing,
+locking or creating anything and checks the trust root as `run` does. Only
+the plane asks the roster, at start and before each checkpoint.
 
 ### 5. Start the plane
 
@@ -88,6 +92,8 @@ Signing runs off the decision path. A checkpoint is due at a clean stop
 or once an event has been written and the interval has passed. The plane
 appends it to `checkpoints` under `evidence.dir`, then raises its floor.
 After restart it resumes from the highest sequence its log holds.
+At start, if the checkpoint log holds the floor's sequence with another
+digest, the plane signs nothing and reports `floor_unreadable`.
 
 The exporter sends checkpoints as their own record type. It writes the
 whole cursor to `checkpoints.cursor.tmp` in the spool directory, then
@@ -105,10 +111,17 @@ The collector logs `checkpoint_duplicates=N` and warns with
 `checkpoint_forks=N`. Counts reset on collector restart.
 
 Before pruning the checkpoint log, `guardana-gateway prune` records each
-plane's highest sequence to remove in `side.json` beside `segments.json`.
-For a sequence at or below that mark that the log no longer holds, the
-collector accepts the resend without writing it, even for a fork. It
-warns with `checkpoint_pruned_resends=N`.
+plane's highest removed sequence in `side.json` beside `segments.json`.
+For sequences it no longer holds, the collector accepts resends at or below
+the mark without writing them, even if they fork. It warns with
+`checkpoint_pruned_resends=N`. The plane's own checkpoint log refuses its
+sequences at or below the mark. The plane reports `append_failed`, keeps no
+checkpoint, leaves its floor unchanged and retries each interval. This
+happens only if pruning empties the log and the floor lags the mark.
+Recover with `state restore` from a backup whose `floor/checkpoint` is at or
+past the mark, or use a new `plane_id` and floor. Removing `side.json`
+makes the plane re-sign sequences the collector already holds. The
+collector reads them as forks.
 
 ### 6. Export and verify
 
@@ -154,7 +167,7 @@ While it is `unknown`, the plane reports `degraded` and keeps serving.
 | `key_trust_failed` | The key or twin is named, or the roster cannot answer. |
 | `floor_unreadable` | The floor is missing, unreadable or cannot be raised. |
 | `sign_failed` | Signing failed. |
-| `append_failed` | The plane could not append to its checkpoint log. |
+| `append_failed` | The plane's checkpoint log refused the checkpoint or did not write it. |
 | `collector_refused` | The collector refused a checkpoint three times. |
 | `export_stalled` | Repeated checkpoint log read or send failures. |
 
@@ -179,9 +192,9 @@ A restore only raises the floor and refuses one from another plane, tenant
 or project. State backups and backups of the trail log omit the separate
 checkpoint logs. Keep an export from `trail checkpoints`.
 
-Backing up and restoring the collector's checkpoint log itself with
-`log backup` and `log restore` loses `side.json`. The collector then writes
-resends of pruned sequences, which read as out of order.
+For a checkpoint log, `log backup` and `log restore` copy its prune record
+`side.json` and check it byte for byte. A restored collector still accepts
+resends of pruned sequences without writing them.
 
 ## What verification shows
 

@@ -243,8 +243,8 @@ restoring to its name
 (<a href="/docs/guides/watch-a-plane-without-a-collector">watch a plane without a collector</a>).</p>
 <h2 id="limits">Limits</h2>
 <ul>
-<li>Tamper at rest goes undetected; tamper evidence is planned
-(<a href="/docs/backlog">B29</a>). The check compares the copy with the source it read.
+<li>Only <code>trail verify</code> detects trail tampering at rest, and only for events a
+signed checkpoint seals (<a href="/docs/guides/sign-a-planes-trail">sign a plane's trail</a>). The check compares the copy with the source it read.
 The manifest records each sealed segment's line and byte counts and first
 and last line digests, so a byte changed inside a sealed segment's middle
 line restores, and a line forged into a backup's live segment restores and

@@ -410,6 +410,12 @@ already holds a package doc and a test holds nothing that decides.</li>
 <td>Builds each call's evidence events into a chain, validates its order and reads and writes it as JSON Lines, reading no clock and touching no file. <a href="#evidence-chain">details</a></td>
 </tr>
 <tr>
+<td>trail-checkpoints</td>
+<td>Signed checkpoints and trail verification</td>
+<td><code>experimental</code></td>
+<td>The plane signs checkpoints over its evidence trail with its own key, and <code>guardana-gateway trail verify</code> and a Python verifier check exports against them. <a href="#trail-checkpoints">details</a></td>
+</tr>
+<tr>
 <td>evidence-spool</td>
 <td>Evidence spool</td>
 <td><code>experimental</code></td>
@@ -1142,6 +1148,14 @@ wrote or wrote falsely, events after the newest checkpoint, tampering by
 whoever controls the plane host and its key, and, in the absence of an outside
 anchor, removal of the newest checkpoints together with the events after them
 (<a href="/docs/adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints">ADR-0096</a>).</p>
+<h3 id="trail-checkpoints">trail-checkpoints</h3>
+<p><code>internal/checkpointer/</code>, <code>internal/checkpointfile/</code>, <code>internal/checkpointlog/</code>,
+<code>internal/evidence/checkpoint/</code> and <code>clients/python/src/guardana_control/trail/</code>.
+Both verifiers run the adversarial cases in <code>testdata/trail-verify/</code>. The
+<a href="#evidence-chain">evidence-chain</a> section gives the claim and its limits.
+See <a href="/docs/guides/sign-a-planes-trail">sign a plane's trail</a>,
+<a href="/docs/spec/trail-verification">trail verification</a> and
+<a href="/docs/adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints">ADR-0096</a>.</p>
 <h3 id="evidence-spool">evidence-spool</h3>
 <p><code>internal/spool/</code> (segmented log with CRC32C per record, fsync policy, a budget
 with a reservation per open trail, a quarantine for what a collector refuses, an
@@ -1196,8 +1210,8 @@ prints the log's statistics; <code>guardana-gateway collect</code> (a unix socke
 copy a stopped trail, observation or findings segment log into a new
 directory and back, checking the copy byte for byte against what was read.
 Restore seals the live segment so a cursor taken after the backup is
-refused, and renames without replacing; tamper at rest is not detected
-(B29).</li>
+refused, and renames without replacing; only <code>trail verify</code> detects trail tampering at rest, and only for events a
+signed checkpoint seals.</li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">guides/watch-a-plane-without-a-collector.md</a></li>
 <li><a href="/docs/adr/0020-a-trail-and-counters-without-a-collector">ADR-0020</a></li>
 <li><a href="/docs/adr/0072-the-collector-keeps-bounded-segments-of-one-project-behind-a-credential">ADR-0072</a></li>

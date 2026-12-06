@@ -351,9 +351,10 @@ collector restarts. Before pruning, <code>guardana-gateway prune</code> records 
 highest sequence it will remove per plane in <code>side.json</code> beside
 <code>segments.json</code>. The collector accepts resends at or below that mark that
 the log no longer holds, including forks, without writing them and warns
-with <code>checkpoint_pruned_resends=N</code>. A log restored from <code>log backup</code> has no
-<code>side.json</code>, so a resend of a pruned sequence is written again and reads as
-out of order.</p>
+with <code>checkpoint_pruned_resends=N</code>. <code>log backup</code> and <code>log restore</code> copy a
+checkpoint log's <code>side.json</code>. A plane's own checkpoint log refuses to write
+its own sequences at or below the prune mark, and the plane reports
+<code>append_failed</code>.</p>
 <p><code>guardana-gateway trail checkpoints [--after &lt;n&gt;] [--limit &lt;n&gt;] &lt;dir&gt;</code>
 writes checkpoint export <code>0.1</code> from either log. If the plane never starts
 again, <code>trail checkpoints</code> can export the final checkpoint from the plane's

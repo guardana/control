@@ -672,7 +672,8 @@ reads where a producer left a value out, as ADR-0011 and the comments in
   unknown.
 - An empty `Event.prev_event_digest` makes no integrity claim. Each
   `ACTION_PROPOSED` starts a chain with an empty link. Hash links are
-  `implemented`. Signed checkpoints and the verifier are `planned` under B29.
+  `implemented`. Signed checkpoints and both verifiers are `experimental`
+  ([sign a plane's trail](guides/sign-a-planes-trail.md)).
 - An absent or malformed `schema_version` is refused, never read as the
   current version. `implemented`.
 
