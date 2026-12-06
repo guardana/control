@@ -9,6 +9,10 @@ import (
 	"os"
 )
 
+// sideCopying runs before copySide opens the SideFile of the log in the
+// directory it names; a test changes the file there.
+var sideCopying = func(string) {}
+
 // judgeSide refuses a SideFile that is not a regular file of this account
 // the group and others cannot write, with one name.
 func judgeSide(info fs.FileInfo) error {
@@ -28,6 +32,7 @@ func copySide(v *view, root *os.Root, img image, sums map[string]Digest) error {
 	if !img.side {
 		return nil
 	}
+	sideCopying(v.cfg.Dir)
 	src, err := v.openInspected()
 	if err != nil {
 		return err

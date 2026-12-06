@@ -125,3 +125,35 @@ func TestASideFileOfTwoNamesIsRefused(t *testing.T) {
 		t.Error("the log was backed up")
 	}
 }
+
+// TestASideFileChangedBeforeItIsCopiedIsRefused: a SideFile whose mode or
+// names change after the source was judged and before it is copied is
+// refused by its descriptor, and the copy removed.
+func TestASideFileChangedBeforeItIsCopiedIsRefused(t *testing.T) {
+	for name, change := range map[string]func(t *testing.T, path string){
+		"the group and others may write it": func(t *testing.T, path string) {
+			if err := os.Chmod(path, 0o666); err != nil { //nolint:gosec // G302: the mode under test
+				t.Fatal(err)
+			}
+		},
+		"it has a second name": func(t *testing.T, path string) {
+			if err := os.Link(path, filepath.Join(t.TempDir(), "other")); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := sideLog(t, CheckpointKind)
+			was := sideCopying
+			t.Cleanup(func() { sideCopying = was })
+			sideCopying = func(dir string) { change(t, filepath.Join(dir, SideFile)) }
+			bak := filepath.Join(t.TempDir(), "bak")
+			if _, err := Backup(src, bak, 1<<10); !errors.Is(err, ErrDirectory) {
+				t.Errorf("Backup = %v; want ErrDirectory", err)
+			}
+			if names := dirNames(t, filepath.Dir(bak)); len(names) != 0 {
+				t.Errorf("Backup left %v", names)
+			}
+		})
+	}
+}

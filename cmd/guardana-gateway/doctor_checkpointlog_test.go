@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +17,8 @@ import (
 	evidencev1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/evidence/v1alpha1"
 	"github.com/guardana/control/internal/checkpointfile"
 	"github.com/guardana/control/internal/checkpointlog"
+	"github.com/guardana/control/internal/evidence/checkpoint"
+	"github.com/guardana/control/internal/policystate"
 	"github.com/guardana/control/internal/segmentlog"
 )
 
@@ -140,4 +143,46 @@ func dirNamesOf(t *testing.T, dir string) []string {
 		out = append(out, e.Name())
 	}
 	return out
+}
+
+// TestDoctorFailsAFloorItsLogNamesWithAnotherDigest: a floor the start would
+// refuse against the log, at the log's highest or at a line the log holds
+// past it, fails the check; the floor's own digest passes.
+func TestDoctorFailsAFloorItsLogNamesWithAnotherDigest(t *testing.T) {
+	lines := signedCheckpoints(t, "acme", "orders", 3)
+	second, err := checkpointlog.Parse(lines[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := checkpoint.Digest([]byte("another checkpoint"))
+	for name, c := range map[string]struct {
+		serial int64
+		digest string
+		fails  bool
+	}{
+		"the floor's digest at 2":           {2, second.Digest, false},
+		"another digest at 2, the log at 3": {2, other, true},
+		"another digest at the log's 3":     {3, other, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			tr := newTree(t)
+			signCheckpoints(t, tr, testCheckpointKey)
+			keepPlaneLog(t, tr, lines...)
+			if _, err := policystate.RaiseCheckpoint(t.Context(), filepath.Join(tr.dir, "cpfloor"), treeScope, c.serial, c.digest); err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			_ = doctor(context.Background(), tr.config, &stdout, &stderr)
+			if !c.fails {
+				if line := lineStarting(stdout.String(), "ok      checkpoints "); line == "" {
+					t.Errorf("no ok checkpoints line in:\n%s", stdout.String())
+				}
+				return
+			}
+			line := lineStarting(stdout.String(), "fail    checkpoints ")
+			if !strings.Contains(line, "two digests") || !strings.Contains(line, fmt.Sprintf("checkpoint %d", c.serial)) {
+				t.Errorf("the checkpoints line %q does not name the fork at %d in:\n%s", line, c.serial, stdout.String())
+			}
+		})
+	}
 }

@@ -164,15 +164,11 @@ func (f checkpointFloor) Raise(ctx context.Context, sequence uint64, digest stri
 // checkpoint. The plane never makes a floor: one removed would otherwise
 // come back empty and let the sequence start over.
 func (f checkpointFloor) resume(ctx context.Context, log *checkpointlog.Log) (checkpointer.Mark, error) {
-	last, _ := log.Highest()
 	floor, err := policystate.ReadCheckpoint(f.dir, f.scope)
 	if err != nil {
 		return checkpointer.Mark{}, fmt.Errorf("evidence.checkpoint_floor_dir: %w; %s", err, floorMadeBy)
 	}
-	from, raise, err := checkpointer.Resume(checkpointer.Mark{Sequence: uint64(floor.Serial), Digest: floor.Digest}, //nolint:gosec // G115: a floor's serial is never negative
-		checkpointer.Mark{Sequence: last.Sequence, Digest: last.Digest}, func(sequence uint64) (string, bool) {
-			return log.DigestAt(f.scope.Plane, sequence)
-		})
+	from, raise, err := resumeOver(floor, log, f.scope.Plane)
 	if err != nil {
 		return checkpointer.Mark{}, err
 	}
@@ -182,6 +178,23 @@ func (f checkpointFloor) resume(ctx context.Context, log *checkpointlog.Log) (ch
 		}
 	}
 	return from, nil
+}
+
+// heldCheckpoints is a checkpoint log as the start and doctor read what it
+// holds.
+type heldCheckpoints interface {
+	Highest() (checkpointlog.Entry, bool)
+	DigestAt(plane string, sequence uint64) (string, bool)
+}
+
+// resumeOver is checkpointer.Resume of floor and the checkpoints of plane
+// log holds.
+func resumeOver(floor policystate.CheckpointFloor, log heldCheckpoints, plane string) (checkpointer.Mark, bool, error) {
+	last, _ := log.Highest()
+	return checkpointer.Resume(checkpointer.Mark{Sequence: uint64(floor.Serial), Digest: floor.Digest}, //nolint:gosec // G115: a floor's serial is never negative
+		checkpointer.Mark{Sequence: last.Sequence, Digest: last.Digest}, func(sequence uint64) (string, bool) {
+			return log.DigestAt(plane, sequence)
+		})
 }
 
 // keptLog is the plane's checkpoint log as the signer appends to it, waking

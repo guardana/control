@@ -14,8 +14,9 @@ import (
 // checkpoints says whether and how the plane signs checkpoints over its
 // trail: the key by its id, which no other authority of the configuration
 // may hold, the interval, the floor and the log as run binds it, each read
-// and none written, made or locked. Whether the trust roster names the key
-// is asked at start, where the roster is open.
+// and none written, made or locked, and the floor against the log as the
+// start compares them. Whether the trust roster names the key is asked at
+// start, where the roster is open.
 func (d *examination) checkpoints(context.Context) (string, string, string) {
 	const name = "checkpoints"
 	if !d.cfg.CheckpointsOn() {
@@ -42,13 +43,16 @@ func (d *examination) checkpoints(context.Context) (string, string, string) {
 	evidenceDir := d.cfg.Resolve(d.cfg.Evidence.Dir)
 	logDir := filepath.ToSlash(checkpointlog.DirOf(evidenceDir))
 	scope := checkpointScope(d.cfg)
-	last, kept, err := checkpointlog.Inspect(evidenceDir, checkpointlog.Binding{Plane: scope.Plane, Tenant: scope.Tenant, Project: scope.Project})
+	in, err := checkpointlog.Inspect(evidenceDir, checkpointlog.Binding{Plane: scope.Plane, Tenant: scope.Tenant, Project: scope.Project})
+	if err == nil {
+		_, _, err = resumeOver(floor, in, scope.Plane)
+	}
 	if err != nil {
 		return verdictFail, name, "the checkpoint log in " + logDir + ": " + err.Error() +
 			"; run would serve, sign no checkpoint and report the integrity unknown"
 	}
 	logHeld := "holds no checkpoint yet"
-	if kept {
+	if last, kept := in.Highest(); kept {
 		logHeld = fmt.Sprintf("holds checkpoint %d", last.Sequence)
 	}
 	return verdictOK, name, fmt.Sprintf("key %s signs as plane %s every %s; the log in %s %s; the floor in %s %s; "+
