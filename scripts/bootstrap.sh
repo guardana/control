@@ -23,7 +23,7 @@ GO_MOD="${ROOT}/go.mod"
 
 # Every tool below must reach one of these two counters, so an early `exit 0`
 # after a skipped comparison is impossible.
-readonly TOOL_COUNT=13
+readonly TOOL_COUNT=14
 checked=0
 failures=0
 
@@ -199,6 +199,7 @@ check_tool shellcheck shellcheck SHELLCHECK_VERSION 'version:'
 check_tool goreleaser goreleaser GORELEASER_VERSION 'GitVersion:'
 check_tool cosign cosign COSIGN_VERSION 'GitVersion:' version
 check_tool uv uv UV_VERSION
+check_tool node node@24 NODE_VERSION
 check_python CLIENT_PYTHON_FLOOR_VERSION
 check_python CLIENT_PYTHON_VERSION
 
