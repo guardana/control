@@ -11,6 +11,19 @@ verify one.
 
 ## [Unreleased]
 
+### Changed
+
+- The MCP gateway updates `github.com/modelcontextprotocol/go-sdk` from
+  `v1.8.0` to `v1.9.1`. On stdio, non-`ping` `2025-11-25` requests before
+  `initialize` return JSON-RPC `-32600` instead of `0`. Result hashes cover
+  library-encoded upstream answers. The library keeps numbers as written in
+  structured tool content and writes `"text":""` for empty text resources.
+  These answers hash differently than in `0.21`. Action digests, the arguments
+  hash and the approval binding stay unchanged. Upstreams that ask for input
+  through request state alone still get one call ending with `input_required`.
+  See
+  [ADR-0097](docs/adr/0097-a-stateless-listener-ignores-a-clients-session-id.md).
+
 ## [0.21.0] - 2026-12-06
 
 Upgrade every binary together, starting with the collector. A 0.20 collector

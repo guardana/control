@@ -223,7 +223,9 @@ on this listener is answered <code>-32022</code> with the versions served, by th
 library and before the pipeline is asked anything, so a client renegotiates
 instead of losing the connection. <code>initialize</code> itself is not the
 middleware's: it goes to the library's own handler, like every method the
-middleware does not answer. A session idle for <code>listener.session_idle</code>,
+middleware does not answer. Over stdio on protocol version <code>2025-11-25</code>,
+the library returns error <code>-32600</code> for requests that arrive before
+<code>initialize</code>, except <code>ping</code>. A session idle for <code>listener.session_idle</code>,
 30 minutes by default, ends, so sessions a client opens and abandons do not
 hold the plane's memory; the client initializes again. At most
 <code>listener.max_sessions</code>, 1024 by default, are live at once, and an open past
