@@ -182,5 +182,6 @@ export function requiredTests(): string[] {
   }
   for (const id of clientCases()) names.push(`case ${id}`);
   for (const v of vectors()) names.push(`vector ${v.id}`);
+  names.push("the fold table hashes to the value internal/canon pins");
   return names;
 }

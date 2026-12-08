@@ -25,15 +25,19 @@ async function scripted(t: import("node:test").TestContext, answers: Scripted[],
   return { r, client: new Client({ socket: r.socket, token: "tok", timeoutMs: 5000, now }) };
 }
 
-test("a configuration without a socket, a token or a positive timeout is refused", () => {
+test("a configuration without a socket, a header-safe token or a timeout a timer can hold is refused", () => {
   for (const cfg of [
     { socket: "", token: "t", timeoutMs: 1 }, { socket: "s", token: "", timeoutMs: 1 },
+    { socket: "s", token: "a\r\nX: y", timeoutMs: 1 }, { socket: "s", token: "a b", timeoutMs: 1 },
+    { socket: "s", token: "t\u00e9", timeoutMs: 1 },
     { socket: "s", token: "t", timeoutMs: 0 }, { socket: "s", token: "t", timeoutMs: -1 },
     { socket: "s", token: "t", timeoutMs: Number.NaN }, { socket: "s", token: "t", timeoutMs: Number.POSITIVE_INFINITY },
+    { socket: "s", token: "t", timeoutMs: 2147483648 },
   ]) {
     assert.throws(() => new Client(cfg), ConfigError, JSON.stringify(cfg));
   }
   assert.ok(new Client({ socket: "s", token: "t", timeoutMs: 1 }));
+  assert.ok(new Client({ socket: "s", token: "rt-AZaz09_~", timeoutMs: 2147483647 }));
 });
 
 test("an answer is read up to 262144 bytes and not one byte past", async (t) => {

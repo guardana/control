@@ -97,8 +97,10 @@ export class Client {
   constructor(config: ClientConfig) {
     if (!config.socket) throw new ConfigError("no socket path");
     if (!config.token) throw new ConfigError("no run token");
-    if (!(config.timeoutMs > 0) || !Number.isFinite(config.timeoutMs)) {
-      throw new ConfigError("the request timeout must be a positive number of milliseconds");
+    if (!/^[\x21-\x7e]+$/.test(config.token)) throw new ConfigError("the run token holds a byte a header value cannot carry");
+    // Node's timers fire at once for a delay above 2^31-1 ms.
+    if (!(config.timeoutMs > 0) || !(config.timeoutMs <= 2147483647)) {
+      throw new ConfigError("the request timeout must be from 1 to 2147483647 milliseconds");
     }
     this.#socket = config.socket;
     this.#token = config.token;

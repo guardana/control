@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { foldKey, foldTable } from "../src/casefold.ts";
 
@@ -10,6 +11,18 @@ test("the fold table is the 1512 mappings of Unicode 17.0.0's simple folding cla
     assert.equal(t.has(to), false, `U+${to.toString(16)} is not the least member of its class`);
     assert.ok(from < 0xd800 || from > 0xdfff, "a surrogate in the table");
   }
+});
+
+// The SHA-256 internal/canon's fold test pins over the same lines, so a change
+// to any one mapping fails here.
+const FOLD_TABLE_SHA256 = "4da06f25ff57a52f046149deb9ca7b27cc1ca6b625fdf557ba53fd175acabb2a";
+
+test("the fold table hashes to the value internal/canon pins", () => {
+  const h = createHash("sha256");
+  for (const [from, to] of [...foldTable()].sort((a, b) => a[0] - b[0])) {
+    h.update(`${from.toString(16)} ${to.toString(16)}\n`);
+  }
+  assert.equal(h.digest("hex"), FOLD_TABLE_SHA256);
 });
 
 // Read from CaseFolding.txt 17.0.0, statuses C and S, and written out.
