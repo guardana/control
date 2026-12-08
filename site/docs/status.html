@@ -237,7 +237,7 @@ already holds a package doc and a test holds nothing that decides.</li>
 <td>action-digest</td>
 <td>Canonical action digest</td>
 <td><code>implemented</code></td>
-<td>One digest over an action's canonical form, the value an approval binds to; parity with a second implementation is unproved. <a href="#action-digest">details</a></td>
+<td>An approval binds to one digest of an action's canonical form, and the TypeScript implementation matches the test vectors. <a href="#action-digest">details</a></td>
 </tr>
 <tr>
 <td>policy-cli</td>
@@ -687,8 +687,10 @@ hand-out reading.</p>
 <h3 id="action-digest">action-digest</h3>
 <p><code>internal/canon/</code>, goldens in <code>testdata/digest/</code>,
 <a href="/docs/adr/0005-canonical-action-digest">ADR-0005</a> and
-<a href="/docs/adr/0010-digest-domain-separation">ADR-0010</a>. Cross-language parity is
-unproved until a second implementation exists.</p>
+<a href="/docs/adr/0010-digest-domain-separation">ADR-0010</a>. The maintained <code>experimental</code>
+TypeScript client in <code>clients/typescript/</code> also implements <code>digest_v1</code>, the
+arguments hash and the approval binding. Parity is shown on the test vectors
+and remains unproved for all inputs.</p>
 <h3 id="policy-cli">policy-cli</h3>
 <p><code>cmd/guardana-control/</code>,
 <a href="/docs/guides/write-and-test-a-policy">guides/write-and-test-a-policy.md</a>,

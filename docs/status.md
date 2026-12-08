@@ -72,7 +72,7 @@ Nothing here is a security boundary. Do not deploy it as one.
 | effect-labels | Effect materiality and sensitivity floors | `implemented` | States how material an action's effect is, the sensitivity floor its data carries and the toxic-flow predicate, which the kernel and the matcher read. [details](#effect-labels) |
 | reason-codes | Reason-code registry | `implemented` | The registry of the reason codes a decision can carry, and the reference page generated from it. [details](#reason-codes) |
 | decision-kernel | Decision kernel | `implemented` | Decides each action in a fixed order, with a fail-closed table and a delegation check; it runs `ENFORCE` only, and the modes belong to the enforcement point. [details](#decision-kernel) |
-| action-digest | Canonical action digest | `implemented` | One digest over an action's canonical form, the value an approval binds to; parity with a second implementation is unproved. [details](#action-digest) |
+| action-digest | Canonical action digest | `implemented` | An approval binds to one digest of an action's canonical form, and the TypeScript implementation matches the test vectors. [details](#action-digest) |
 | policy-cli | Policy command line | `implemented` | Writes keys and lints, tests, explains, signs and renews policies with `policy lint`, `test`, `explain`, `keygen`, `sign`, `renew` and `state`. [details](#policy-cli) |
 | starter-packs | Starter policy packs | `experimental` | Two starter policies, read-only and approval-for-writes, each with allow, deny and unknown cases that the tests run. [details](#starter-packs) |
 | policy-keys | Policy keys and signed bundle files | `implemented` | The private key, public key and bundle files that `policy keygen` and `policy sign` write and the gateway reads, on Unix-like systems only. [details](#policy-keys) |
@@ -207,8 +207,10 @@ hand-out reading.
 
 `internal/canon/`, goldens in `testdata/digest/`,
 [ADR-0005](adr/0005-canonical-action-digest.md) and
-[ADR-0010](adr/0010-digest-domain-separation.md). Cross-language parity is
-unproved until a second implementation exists.
+[ADR-0010](adr/0010-digest-domain-separation.md). The maintained `experimental`
+TypeScript client in `clients/typescript/` also implements `digest_v1`, the
+arguments hash and the approval binding. Parity is shown on the test vectors
+and remains unproved for all inputs.
 
 ### policy-cli
 
