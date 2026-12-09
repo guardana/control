@@ -316,6 +316,9 @@ func checkSpan(o *observev1.Observation) error {
 	key := ObservationID(o.GetTenantId(), o.GetProjectId(), o.GetSource().GetSourceId(), c.GetTraceId(), c.GetSpanId())
 	kind := RecordKind(o.GetSource())
 	if kind == KindObservationRecords {
+		if err := checkRecordsSpan(o); err != nil {
+			return err
+		}
 		key = RecordsID(o)
 	}
 	if o.GetObservationId() != key {

@@ -23,7 +23,7 @@ const sensorSuite = "../../../testdata/ports/sensor/cases.json"
 // fails, so a rule added to the suite is never passed unread.
 var sensorRules = []string{
 	"valid-line", "trust-from-descriptor", "independent-refused", "supplied-id", "tenant-project", "arrival-time",
-	"capture-off", "unknown-member", "line-bound", "no-run", "text", "record", "first-reason", "batch-counts",
+	"no-content", "ended-span", "unknown-member", "line-bound", "no-run", "text", "record", "first-reason", "batch-counts",
 }
 
 type sensorWant struct {

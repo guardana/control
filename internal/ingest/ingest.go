@@ -110,7 +110,6 @@ var kinds = []Kind{
 		},
 		Labels: Labels{Read: obsrecords.ReadLabel, Counts: []Count{
 			{"refused", refused},
-			{"content_attributes_dropped", contentDropped},
 		}},
 	},
 }

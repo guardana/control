@@ -1,7 +1,6 @@
 package docscheck
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -19,11 +18,6 @@ const (
 	processCasesName  = "cases.json"
 	processCaseFormat = "0.1"
 )
-
-// runnerLanguages names the language a runner is written in by its file's
-// extension; a runner of any other extension is refused, since the gate
-// could not count its language.
-var runnerLanguages = map[string]string{".go": "Go", ".ts": "TypeScript", ".py": "Python"}
 
 type processPort struct {
 	at                           int
@@ -167,32 +161,6 @@ func processSuiteProblems(fsys fs.FS, p processPort) []string {
 	return problems
 }
 
-// runnerProblems refuses a runner that is absent, of a language the gate
-// does not know, or that does not name the port's conformance directory, and
-// a published port whose runners are not of two languages.
-func runnerProblems(fsys fs.FS, p processPort) []string {
-	var problems []string
-	languages := map[string]bool{}
-	for _, rel := range p.runners {
-		lang, known := runnerLanguages[path.Ext(rel)]
-		src, err := fs.ReadFile(fsys, rel)
-		switch {
-		case err != nil:
-			problems = append(problems, fmt.Sprintf("port %s: runner %s is absent: %v", p.name, rel, err))
-		case !known:
-			problems = append(problems, fmt.Sprintf("port %s: runner %s is of no language the gate knows", p.name, rel))
-		case !bytes.Contains(src, []byte(p.dir+"/")):
-			problems = append(problems, fmt.Sprintf("port %s: runner %s does not name its suite %s", p.name, rel, p.dir))
-		default:
-			languages[lang] = true
-		}
-	}
-	if p.published == "yes" && len(languages) < 2 {
-		problems = append(problems, fmt.Sprintf("port %s is published with runners in %d language(s), want two at least", p.name, len(languages)))
-	}
-	return problems
-}
-
 // versionFormats is every format docs/reference/versions.md names in a
 // table row's first cell, as "(`<format>`)".
 func versionFormats(fsys fs.FS) (map[string]bool, error) {
@@ -311,7 +279,7 @@ func TestProcessPortProblemsRefuseEachPlantedDefect(t *testing.T) {
 		}, "published with runners in 1 language(s)"},
 		"published with two runners of one language": {func(s fstest.MapFS) {
 			replaceIn(t, s, processPortsFile, sensorLine, published+" internal/other/sensor_test.go")
-			plantRunner(s, "internal/other/sensor_test.go", "\"../../testdata/ports/sensor/cases.json\"\n")
+			plantRunner(s, "internal/other/sensor_test.go", goRunnerNaming("../../testdata/ports/sensor/cases.json"))
 		}, "published with runners in 1 language(s)"},
 		"a second runner that does not name the suite": {func(s fstest.MapFS) {
 			replaceIn(t, s, processPortsFile, sensorLine, sensorLine+" "+tsRunner)
@@ -338,7 +306,7 @@ func TestProcessPortProblemsRefuseEachPlantedDefect(t *testing.T) {
 		"the directory is outside testdata/ports": {func(s fstest.MapFS) {
 			replaceIn(t, s, processPortsFile, sensorLine, strings.Replace(sensorLine, "testdata/ports/sensor", "testdata/sensor", 1))
 			s["testdata/sensor/cases.json"] = s[suite]
-			plantRunner(s, goRunner, "testdata/sensor/\n")
+			plantRunner(s, goRunner, goRunnerNaming("../../../testdata/sensor/cases.json"))
 		}, "directory testdata/sensor is not one of testdata/ports"},
 		"the directory is an authority port's": {func(s fstest.MapFS) {
 			addLine(s, "trust-roster internal/trust.Roster file testdata/ports/sensor trust")

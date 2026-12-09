@@ -133,7 +133,9 @@ message Observation {
   // host and every member of connection but caller_basis. A process's is too:
   // tenant, project, source, event time, pid, ppid, executable and user. One
   // from a source of kind observation-records is derived from tenant,
-  // project, source, trace and span under a domain of its own.
+  // project, source, trace and span under a domain of its own; such a source
+  // writes ended spans only, completed or failed, so a span is one record,
+  // and states no content_attributes_dropped.
   string observation_id = 2;
   string tenant_id = 3;
   string project_id = 4;

@@ -35,7 +35,7 @@ func sensorTree(t *testing.T, trust, input string) observeTree {
 func TestObserveImportOfAnOutsideSensorsLines(t *testing.T) {
 	tr := sensorTree(t, "TRUST_PLATFORM", sensorLine+"\n")
 	code, stdout, stderr := invoke(t, tr.importArgs()...)
-	const want = "lines_read: 1\nobserved: 1\nwritten: 1\nduplicate: 0\nconflict: 0\nrefused: 0\ncontent_attributes_dropped: 0\n"
+	const want = "lines_read: 1\nobserved: 1\nwritten: 1\nduplicate: 0\nconflict: 0\nrefused: 0\n"
 	if code != exitOK || stderr != "" || stdout != want {
 		t.Fatalf("exit %d, stderr %q, stdout\n%s\nwant 0 and\n%s", code, stderr, stdout, want)
 	}

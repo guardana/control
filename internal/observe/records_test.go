@@ -137,3 +137,27 @@ func TestDecodeRecordReadsStrictlyAndJudgesNoRecord(t *testing.T) {
 		}
 	}
 }
+
+// An outside sensor's span is one record: it ended, and it carries no count
+// of content only its sensor could have made.
+func TestAnOutsideSensorsSpanEndedAndCountsNoContent(t *testing.T) {
+	for name, c := range map[string]struct {
+		edit func(*observev1.Observation)
+		want string
+	}{
+		"proposed":           {func(o *observev1.Observation) { o.Stage = observev1.Stage_STAGE_PROPOSED }, "stage: STAGE_PROPOSED"},
+		"started":            {func(o *observev1.Observation) { o.Stage = observev1.Stage_STAGE_STARTED }, "stage: STAGE_STARTED"},
+		"unspecified":        {func(o *observev1.Observation) { o.Stage = observev1.Stage_STAGE_UNSPECIFIED }, "stage"},
+		"undeclared":         {func(o *observev1.Observation) { o.Stage = 9 }, "stage"},
+		"content dropped":    {func(o *observev1.Observation) { o.ContentAttributesDropped = 1 }, "content_attributes_dropped"},
+		"failed":             {func(o *observev1.Observation) { o.Stage = observev1.Stage_STAGE_FAILED }, ""},
+		"completed, nothing": {func(*observev1.Observation) {}, ""},
+	} {
+		o := fixtureRecordsObservation()
+		c.edit(o)
+		checkBothWays(t, name, obsRecord(o), c.want)
+	}
+	span := fixtureObservation()
+	span.Stage = observev1.Stage_STAGE_STARTED
+	checkBothWays(t, "a started span of a trace source", obsRecord(span), "")
+}

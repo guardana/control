@@ -728,7 +728,9 @@ type Observation struct {
 	// host and every member of connection but caller_basis. A process's is too:
 	// tenant, project, source, event time, pid, ppid, executable and user. One
 	// from a source of kind observation-records is derived from tenant,
-	// project, source, trace and span under a domain of its own.
+	// project, source, trace and span under a domain of its own; such a source
+	// writes ended spans only, completed or failed, so a span is one record,
+	// and states no content_attributes_dropped.
 	ObservationId string     `protobuf:"bytes,2,opt,name=observation_id,json=observationId,proto3" json:"observation_id,omitempty"`
 	TenantId      string     `protobuf:"bytes,3,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
 	ProjectId     string     `protobuf:"bytes,4,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`

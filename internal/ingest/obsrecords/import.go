@@ -30,6 +30,8 @@ const (
 	reasonProject    = "project"
 	reasonRun        = "run"
 	reasonText       = "text"
+	reasonContent    = "content_dropped"
+	reasonStage      = "stage"
 	reasonID         = "observation_id"
 	reasonIncomplete = "record"
 )
@@ -46,8 +48,8 @@ type Batch struct {
 // or the descriptor or arrival time cannot be served; bad input is counted
 // in the report, never an error. Every complete line is read and lands in
 // exactly one of observed and refused, and each refusal is counted under its
-// reason. The report's earliest event time against its arrival time is the
-// lag of the batch.
+// reason. The report holds the importer's counts alone. Its earliest event
+// time against its arrival time is the lag of the batch.
 func Import(r io.Reader, desc *observev1.SourceDescriptor, descriptorSHA256 string, received time.Time) (Batch, error) {
 	if r == nil {
 		return Batch{}, errors.New("obsrecords: no input")
@@ -109,7 +111,6 @@ func (im *importer) line(line []byte) {
 	}
 	im.observations = append(im.observations, o)
 	im.counts.Observed++
-	im.counts.ContentAttributesDropped += uint64(o.GetContentAttributesDropped())
 	if at := o.GetEventTime(); at != nil {
 		im.heard(at)
 	}
@@ -161,6 +162,10 @@ func (im *importer) claims(o *observev1.Observation) string {
 		return reasonRun
 	case !texts(o):
 		return reasonText
+	case o.GetContentAttributesDropped() != 0:
+		return reasonContent
+	case !observe.Ended(o.GetStage()):
+		return reasonStage
 	}
 	return ""
 }

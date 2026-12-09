@@ -24,6 +24,26 @@ func RecordsID(o *observev1.Observation) string {
 	return contentID(recordsIDDomain, o.GetTenantId(), o.GetProjectId(), o.GetSource().GetSourceId(), c.GetTraceId(), c.GetSpanId())
 }
 
+// Ended reports a stage read as completed or failed: a span that ended.
+func Ended(s observev1.Stage) bool {
+	s = StageOf(s)
+	return s == observev1.Stage_STAGE_COMPLETED || s == observev1.Stage_STAGE_FAILED
+}
+
+// checkRecordsSpan holds a span of kind observation-records to what its id
+// and its importer allow: it ended, since its id names the span and not a
+// stage of it, and it counts no content dropped, since only its sensor could
+// have counted that and nothing checked the number.
+func checkRecordsSpan(o *observev1.Observation) error {
+	switch {
+	case !Ended(o.GetStage()):
+		return fmt.Errorf("%w: stage: %s from a source of kind %q, which writes ended spans only", ErrLine, o.GetStage(), KindObservationRecords)
+	case o.GetContentAttributesDropped() != 0:
+		return fmt.Errorf("%w: content_attributes_dropped: set by a source of kind %q", ErrLine, KindObservationRecords)
+	}
+	return nil
+}
+
 // DecodeRecord reads one line as UnmarshalLine does, refusing what its
 // decoder refuses: a line over MaxLineBytes, a blank one, an unknown,
 // duplicate or null member and a member spelled at its default. It judges no

@@ -199,7 +199,7 @@ func TestTheLabelsAreEachKinds(t *testing.T) {
 			"content_unparsed run_ids_dropped strings_dropped skipped",
 		observe.KindEgressAccessLog:    "lines_read refused strings_dropped callers_dropped",
 		observe.KindHostProcessEvents:  "lines_read refused strings_dropped",
-		observe.KindObservationRecords: "lines_read refused content_attributes_dropped",
+		observe.KindObservationRecords: "lines_read refused",
 	}
 	c := &observev1.ImportCounts{
 		Read: 100, OtherResource: 1, Refused: 2, ContentAttributesDropped: 3, ReasoningPartsDropped: 4,

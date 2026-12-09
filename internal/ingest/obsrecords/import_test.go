@@ -155,3 +155,42 @@ func mustRead(t *testing.T, path string) []byte {
 	}
 	return b
 }
+
+// A sensor that writes a record per stage of one span would give the span
+// one id three times, and the log would count two as conflicts: only an
+// ended span is kept, so one span is one record.
+func TestOnlyAnEndedSpanIsKept(t *testing.T) {
+	stage := func(s string) string {
+		return strings.Replace(keptLine, `"stage":"STAGE_COMPLETED"`, `"stage":"`+s+`"`, 1)
+	}
+	b := importString(t, stage("STAGE_PROPOSED")+"\n"+stage("STAGE_STARTED")+"\n"+stage("STAGE_COMPLETED")+"\n")
+	if c := b.Report.GetCounts(); c.GetObserved() != 1 || c.GetRefusedBy()["stage"] != 2 {
+		t.Fatalf("counts %v, want the completed span kept and two stages refused", c)
+	}
+	if got := b.Observations[0].GetStage(); got != observev1.Stage_STAGE_COMPLETED {
+		t.Errorf("kept stage %s", got)
+	}
+	for _, s := range []string{"STAGE_FAILED", "STAGE_COMPLETED"} {
+		if c := importString(t, stage(s)+"\n").Report.GetCounts(); c.GetObserved() != 1 {
+			t.Errorf("%s: %v, want it kept", s, c)
+		}
+	}
+	for name, stageMember := range map[string]string{"indirect": `"stage":"STAGE_INDIRECT",`, "undeclared": `"stage":9,`, "absent": ""} {
+		line := strings.Replace(keptLine, `"stage":"STAGE_COMPLETED",`, stageMember, 1)
+		if c := importString(t, line+"\n").Report.GetCounts(); c.GetRefusedBy()["stage"] != 1 {
+			t.Errorf("%s stage: %v, want it refused for its stage", name, c)
+		}
+	}
+}
+
+// A count of content the sensor says it dropped is a number the importer
+// cannot check, so a line carrying one is refused and the report holds only
+// the importer's own counts.
+func TestASensorsContentCountIsRefused(t *testing.T) {
+	line := strings.Replace(keptLine, `"stage"`, `"contentAttributesDropped":4294967295,"stage"`, 1)
+	b := importString(t, line+"\n"+keptLine+"\n")
+	c := b.Report.GetCounts()
+	if c.GetRefusedBy()["content_dropped"] != 1 || c.GetObserved() != 1 || c.GetContentAttributesDropped() != 0 {
+		t.Errorf("counts %v, want the line refused, the other kept and no content count", c)
+	}
+}
