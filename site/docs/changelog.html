@@ -151,11 +151,17 @@ verify one.</p>
 <h2 id="unreleased"><a href="https://github.com/guardana/control/compare/v0.21.0...HEAD">Unreleased</a></h2>
 <h3 id="added">Added</h3>
 <ul>
-<li>Add the experimental <code>observation-records</code> source kind for JSON lines
-an outside sensor writes in the log's own form. Add the sensor suite
-and <code>scripts/process-ports.txt</code>, with a gate that checks suites and
-runners against the tree and requires two runner languages for
-publication. See <a href="/docs/reference/observation-records">observation records</a>.</li>
+<li>A TypeScript client in <code>clients/typescript/</code> implements <code>digest_v1</code>, the
+arguments hash, the approval binding and the enforcement API over the
+plane's Unix socket, on Node.js 24.19.0 with no dependency or build step;
+it is used from the repository. <code>make check-typescript</code>, in <code>make quality</code>,
+runs 342 tests over the shared digest and enforcement vectors. See
+<a href="/docs/adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency">ADR-0098</a>.</li>
+<li>The <code>observation-records</code> source kind (<code>experimental</code>) imports JSON lines
+an outside sensor writes in the log's own form. The sensor suite and
+<code>scripts/process-ports.txt</code> come with a gate that checks suites and
+runners against the tree and publishes a port only with runners in two
+languages. See <a href="/docs/reference/observation-records">observation records</a>.</li>
 </ul>
 <h2 id="0210---2026-12-06"><a href="https://github.com/guardana/control/releases/tag/v0.21.0">0.21.0</a> - 2026-12-06</h2>
 <p>Upgrade every binary together, starting with the collector. A 0.20 collector
