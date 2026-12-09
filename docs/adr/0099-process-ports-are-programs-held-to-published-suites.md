@@ -70,13 +70,18 @@ runner exists, every published port has runners in two languages, and
 every case directory under `testdata/ports` is listed in one of the two
 manifests.
 
-A Go runner must parse, define a top-level `func TestXxx(t *testing.T)`
-and name its suite directory in a string literal. TypeScript runners
-must be under `clients/typescript/test/` and Python runners under
-`clients/python/tests/`. Each must name its suite in a quoted string
-on a code line. The gate's tests refuse a runner made only of comments,
-a Go runner without a test function, a path named only in a comment and
-a runner outside its required tree.
+A runner counts only where `make quality` runs it. A Go runner is a
+`_test.go` file with no build constraint. It imports `testing` by that path and has a
+top-level test function with no receiver, no results, and one
+`*testing.T` parameter. The function names its suite directory in a
+string literal. A TypeScript runner is
+`clients/typescript/test/<name>.test.ts` beside the `run.ts` that runs
+it. A Python runner is `clients/python/tests/test<name>.py`. The gate
+drops comments and docstrings before checking for the suite path in a
+quoted string. Its tests include each rejected shape and a passing
+control for each language. The gate's comment says the static check
+cannot tell whether a test that names the suite actually reads it or
+whether the test skips.
 
 `TestTheImporterPassesTheSensorSuite` runs 41 cases over 15 rules, each
 with a negative control. `TestOnlyAnEndedSpanIsKept` checks the stage
