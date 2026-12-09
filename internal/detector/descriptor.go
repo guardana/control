@@ -187,13 +187,15 @@ func descriptorValues(o strictjson.Object) (Descriptor, bool) {
 
 // Trust is what a descriptor's signature is judged by: outside the signed
 // authority the route key, and on a signed layout an operator's
-// authentication of the descriptor's envelope for operators.ActDetector and
-// the authorization of that authentication for the descriptor's tenant and
-// project.
+// authentication of the descriptor's envelope for operators.ActDetector, the
+// authorization of that authentication for the descriptor's tenant and
+// project, and the roster's answer, from operators.LookupKey, on the
+// descriptor's detector key.
 type Trust struct {
-	RouteKey   ed25519.PublicKey
-	Operator   operators.Authentication
-	Permission operators.Permission
+	RouteKey    ed25519.PublicKey
+	Operator    operators.Authentication
+	Permission  operators.Permission
+	DetectorKey operators.KeyLookup
 }
 
 // Floor is the reader's floor: the highest serial it admitted and the digest
@@ -240,10 +242,13 @@ func refused(s State) Admission { return Admission{state: s} }
 // StateUnknown for an authority that did not answer); the body is a
 // descriptor (ReadDescriptor), with the signer members exactly when an
 // operator signed, whose key is not the one that signed it
-// (StateMalformed); the operator's authorization was given to the
-// authenticated key for the detector act and permits it at the admin level
-// over the descriptor's tenant and project (StateNotPermitted, or
-// StateUnknown for an authority that did not answer); the descriptor is of
+// (StateMalformed); on the operator path the roster names no key that is
+// the detector's (StateMalformed, or StateUnknown for no answer on that
+// key); the operator's authorization was given by the roster that
+// authenticated, at its serial, to the authenticated subject and key for the
+// detector act, and permits it at the admin level over the descriptor's
+// tenant and project (StateNotPermitted, or StateUnknown for an authority
+// that did not answer); the descriptor is of
 // the reader's tenant and project (StateWrongScope); its serial is at least
 // the floor's, and at the floor's its digest is the floor's
 // (StateBelowFloor, StateSerialReused); and the reader's time is from
@@ -263,13 +268,27 @@ func Verify(raw []byte, t Trust, r Reader) Admission {
 	if err != nil || !signedAsTrusted(d, t) {
 		return refused(StateMalformed)
 	}
-	if t.RouteKey == nil && !permitted(t.Operator, t.Permission, d) {
-		if t.Permission.State() == operators.PermUnavailable {
-			return refused(StateUnknown)
+	if t.RouteKey == nil {
+		if s := operatorState(d, t); s != StateAdmitted {
+			return refused(s)
 		}
-		return refused(StateNotPermitted)
 	}
 	return Admission{state: judge(d, r), d: d}
+}
+
+// operatorState holds a descriptor an operator signed to the roster's answer
+// on its detector key and to the operator's permission.
+func operatorState(d Descriptor, t Trust) State {
+	if s := unnamedKey(t.DetectorKey, d); s != StateAdmitted {
+		return s
+	}
+	if !permitted(t.Operator, t.Permission, d) {
+		if t.Permission.State() == operators.PermUnavailable {
+			return StateUnknown
+		}
+		return StateNotPermitted
+	}
+	return StateAdmitted
 }
 
 // signatureState is StateAdmitted when the envelope's one signature is the
@@ -313,12 +332,29 @@ func signedAsTrusted(d Descriptor, t Trust) bool {
 	return d.signed && d.signerID == t.Operator.KeyID() && policykey.KeyID(d.key) != t.Operator.KeyID()
 }
 
-// permitted holds the permission to the authentication beside it: given to
-// the key that signed, for the detector act, over the descriptor's tenant
-// and project at the admin level.
+// unnamedKey is StateAdmitted when the roster answered, for the detector's
+// own key, that it names no such key: a key the roster names speaks for an
+// operator, so it may not also speak for a detector.
+func unnamedKey(k operators.KeyLookup, d Descriptor) State {
+	switch {
+	case k.KeyID() != policykey.KeyID(d.key):
+		return StateUnknown
+	case k.State() == trust.StateUnknownKey:
+		return StateAdmitted
+	case k.State() == trust.StateKey:
+		return StateMalformed
+	}
+	return StateUnknown
+}
+
+// permitted holds the permission to the authentication beside it: given by
+// the roster that authenticated, at the serial it authenticated under, to
+// the subject and the key that signed, for the detector act, over the
+// descriptor's tenant and project at the admin level.
 func permitted(who operators.Authentication, p operators.Permission, d Descriptor) bool {
 	g := p.Grant()
-	return p.State() == operators.PermPermitted && p.KeyID() == who.KeyID() && p.Act() == operators.ActDetector &&
+	return p.State() == operators.PermPermitted && p.Issuer() == who.Issuer() && p.Subject() == who.Subject() &&
+		p.RosterSerial() == who.RosterSerial() && p.KeyID() == who.KeyID() && p.Act() == operators.ActDetector &&
 		g.Tenant == d.tenant && g.Project == d.project && g.Level >= trust.LevelAdmin
 }
 

@@ -19,14 +19,24 @@ import (
 // alice operates t1/A and carol and dave administer t1/A.
 func rosterOf(t *testing.T) trust.Roster {
 	t.Helper()
-	entry := func(name, level string) map[string]any {
-		return map[string]any{"keyId": idOf(name), "alg": "ed25519", "role": "operator", "subject": name,
-			"publicKey": formatPublic(name), "grants": []any{map[string]any{"tenant": "t1", "project": "A", "level": level}}}
-	}
+	return signedRoster(t, "roster-a", 1, rosterEntry("alice", "alice", "operate"), rosterEntry("carol", "carol", "admin"),
+		rosterEntry("dave", "dave", "admin"))
+}
+
+// rosterEntry is the operator entry of the key called key, for subject,
+// with one grant over t1/A at level.
+func rosterEntry(key, subject, level string) map[string]any {
+	return map[string]any{"keyId": idOf(key), "alg": "ed25519", "role": "operator", "subject": subject,
+		"publicKey": formatPublic(key), "grants": []any{map[string]any{"tenant": "t1", "project": "A", "level": level}}}
+}
+
+// signedRoster is a roster port, with a floor of its own, over the roster
+// id at serial that the key "root" signed, naming keys.
+func signedRoster(t *testing.T, id string, serial int64, keys ...any) trust.Roster {
+	t.Helper()
 	body, err := canon.Canonicalize(map[string]any{
-		"kind": trust.DocumentKind, "rosterId": "roster-a", "serial": int64(1),
-		"issuedAt": "2026-12-14T12:00:00Z", "expiresAt": "2026-12-15T12:00:00Z",
-		"keys": []any{entry("alice", "operate"), entry("carol", "admin"), entry("dave", "admin")},
+		"kind": trust.DocumentKind, "rosterId": id, "serial": serial,
+		"issuedAt": "2026-12-14T12:00:00Z", "expiresAt": "2026-12-15T12:00:00Z", "keys": keys,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -36,10 +46,10 @@ func rosterOf(t *testing.T) trust.Roster {
 	if err := os.WriteFile(path, envelope(t, trust.PayloadType, body, "root", idOf("root")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := policystate.InitAuthority(t.Context(), floor, "roster-a"); err != nil {
+	if err := policystate.InitAuthority(t.Context(), floor, id); err != nil {
 		t.Fatal(err)
 	}
-	r, err := trust.Open(t.Context(), trust.Config{Root: public("root"), RosterID: "roster-a", Path: path, FloorDir: floor,
+	r, err := trust.Open(t.Context(), trust.Config{Root: public("root"), RosterID: id, Path: path, FloorDir: floor,
 		Clock: func() time.Time { return midway }})
 	if err != nil {
 		t.Fatal(err)
@@ -60,8 +70,8 @@ func operatorSigned(t *testing.T, signer string, members map[string]any) ([]byte
 	return raw, env
 }
 
-// operatorTrust authenticates env for act and authorizes that answer for
-// the detector act over t1/A.
+// operatorTrust authenticates env for act, authorizes that answer for act
+// over t1/A, and asks r about the detector key env's body names.
 func operatorTrust(t *testing.T, r trust.Roster, act operators.Act, env operators.Envelope) detector.Trust {
 	t.Helper()
 	authn, err := operators.NewAuthenticator("", r, operators.Bounds{})
@@ -73,7 +83,19 @@ func operatorTrust(t *testing.T, r trust.Roster, act operators.Act, env operator
 		t.Fatal(err)
 	}
 	who := authn.Authenticate(t.Context(), act, env)
-	return detector.Trust{Operator: who, Permission: authz.Authorize(t.Context(), who, operators.Request{Act: act, Tenant: "t1", Project: "A"})}
+	return detector.Trust{Operator: who, Permission: authz.Authorize(t.Context(), who, operators.Request{Act: act, Tenant: "t1", Project: "A"}),
+		DetectorKey: detectorKeyOf(t, r, env.Payload)}
+}
+
+// detectorKeyOf is r's answer on the detector key body names, and the zero
+// answer for a body that is no descriptor.
+func detectorKeyOf(t *testing.T, r trust.Roster, body []byte) operators.KeyLookup {
+	t.Helper()
+	d, err := detector.ReadDescriptor(body)
+	if err != nil {
+		return operators.KeyLookup{}
+	}
+	return operators.LookupKey(t.Context(), r, d.PublicKey())
 }
 
 func TestAnAdministratorsDescriptorIsAdmittedOnASignedLayout(t *testing.T) {
@@ -160,7 +182,7 @@ func TestAPermissionIsTheAuthenticatedOperatorsForTheDetectorAct(t *testing.T) {
 		}
 	}
 	mix := func(who, perm detector.Trust) detector.Trust {
-		return detector.Trust{Operator: who.Operator, Permission: perm.Permission}
+		return detector.Trust{Operator: who.Operator, Permission: perm.Permission, DetectorKey: who.DetectorKey}
 	}
 	cases := []struct {
 		name  string

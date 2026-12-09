@@ -17,7 +17,8 @@ func wantAuth(t *testing.T, what string, got operators.Authentication, state ope
 	if got.State() != state || got.Cause() != cause {
 		t.Errorf("%s = state %d cause %q, want state %d cause %q", what, got.State(), got.Cause(), state, cause)
 	}
-	if state != operators.AuthAuthenticated && (got.Subject() != "" || got.Issuer() != "" || got.KeyID() != "" || got.Body() != nil) {
+	if state != operators.AuthAuthenticated && (got.Subject() != "" || got.Issuer() != "" || got.KeyID() != "" || got.RosterSerial() != 0 ||
+		got.Body() != nil) {
 		t.Errorf("%s names %q %q %q though not authenticated", what, got.Issuer(), got.Subject(), got.KeyID())
 	}
 }
@@ -27,8 +28,9 @@ func TestAnOperatorsSignedAnswerIsAuthenticated(t *testing.T) {
 	env := answer(t, "alice")
 	got := authenticator(t, w.roster, operators.Bounds{}).Authenticate(t.Context(), operators.ActApprove, env)
 	wantAuth(t, "alice's answer", got, operators.AuthAuthenticated, operators.CauseNone)
-	if got.Issuer() != "roster/roster-a" || got.Subject() != "alice" || got.KeyID() != idOf("alice") || got.Act() != operators.ActApprove {
-		t.Errorf("the authentication = %q %q %q %q", got.Issuer(), got.Subject(), got.KeyID(), got.Act())
+	if got.Issuer() != "roster/roster-a" || got.Subject() != "alice" || got.KeyID() != idOf("alice") || got.Act() != operators.ActApprove ||
+		got.RosterSerial() != 1 {
+		t.Errorf("the authentication = %q %q %q %q at serial %d", got.Issuer(), got.Subject(), got.KeyID(), got.Act(), got.RosterSerial())
 	}
 	if !bytes.Equal(got.Body(), env.Payload) {
 		t.Errorf("the body = %s, want %s", got.Body(), env.Payload)

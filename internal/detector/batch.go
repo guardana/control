@@ -34,8 +34,8 @@ type BatchState uint8
 
 // The batch states.
 const (
-	// BatchUnknown is no answer: no admitted descriptor, no findings checker
-	// or no last sequence to judge by.
+	// BatchUnknown is no answer: no admitted descriptor, no findings
+	// checker, no last sequence or no time to judge by.
 	BatchUnknown BatchState = iota
 	BatchAccepted
 	BatchMalformed

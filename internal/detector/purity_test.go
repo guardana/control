@@ -38,8 +38,9 @@ var allowedModule = []string{
 var onlyNames = map[string][]string{
 	brand.ModulePath + "/internal/policykey": {"FormatPublic", "KeyID", "ParseEnvelope", "ParsePublic", "SameKey"},
 	brand.ModulePath + "/internal/operators": {"ActDetector", "AuthAuthenticated", "AuthRefused", "AuthUnavailable",
-		"Authentication", "CauseUnknownKey", "DescriptorPayloadType", "Envelope", "PermPermitted", "PermUnavailable", "Permission"},
-	brand.ModulePath + "/internal/trust": {"LevelAdmin"},
+		"Authentication", "CauseUnknownKey", "DescriptorPayloadType", "Envelope", "KeyLookup", "PermPermitted", "PermUnavailable",
+		"Permission"},
+	brand.ModulePath + "/internal/trust": {"LevelAdmin", "StateKey", "StateUnknownKey"},
 }
 
 // impureNames read the clock, the zone database or standard input, start a
