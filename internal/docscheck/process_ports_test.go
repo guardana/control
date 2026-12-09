@@ -346,7 +346,13 @@ func TestUnlistedCaseDirsTakeBothLists(t *testing.T) {
 		t.Fatalf("a directory only %s lists is refused: %q", processPortsFile, problems)
 	}
 	stage := cloneStage(clean)
-	stage[processPortsFile] = &fstest.MapFile{Data: []byte("# no line\n")}
+	var kept []string
+	for _, line := range strings.Split(string(clean[processPortsFile].Data), "\n") {
+		if !strings.HasPrefix(line, "sensor ") {
+			kept = append(kept, line)
+		}
+	}
+	stage[processPortsFile] = &fstest.MapFile{Data: []byte(strings.Join(kept, "\n"))}
 	problems := portProblems(stage, stagedGoFiles(stage))
 	want := "testdata/ports/sensor holds conformance cases and no line of scripts/ports.txt or scripts/process-ports.txt lists it"
 	if len(problems) != 1 || problems[0] != want {
