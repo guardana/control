@@ -29,6 +29,11 @@ const ActLift Act = "lift"
 // which closes it.
 const ActRun Act = "run"
 
+// ActDetector signs a detector's descriptor, which admits a detector outside
+// the product to one project and caps the source of its findings. It is the
+// admin level's.
+const ActDetector Act = "detector"
+
 // AnswerPayloadType is the DSSE payload type an approval answer is signed
 // under.
 const AnswerPayloadType = "application/vnd.agent-approval-answer+json"
@@ -38,6 +43,10 @@ const PausePayloadType = "application/vnd.agent-pause+json"
 
 // RunPayloadType is the DSSE payload type a run record is signed under.
 const RunPayloadType = "application/vnd.agent-run-record+json"
+
+// DescriptorPayloadType is the DSSE payload type a detector's descriptor is
+// signed under, by an operator or with the route key.
+const DescriptorPayloadType = "application/vnd.agent-detector-descriptor.v1alpha1+json"
 
 // actRule is the payload type an act is signed under and the level a grant
 // needs to permit it.
@@ -54,12 +63,13 @@ const (
 )
 
 var acts = map[Act]actRule{
-	ActRoute:   {payloadType: RoutePayloadType, level: trust.LevelAdmin},
-	ActStops:   {payloadType: StopsHeaderPayloadType, level: trust.LevelOperate},
-	ActLift:    {payloadType: LiftPayloadType, level: trust.LevelOperate},
-	ActApprove: {payloadType: AnswerPayloadType, level: trust.LevelOperate},
-	ActPause:   {payloadType: PausePayloadType, level: trust.LevelOperate},
-	ActRun:     {payloadType: RunPayloadType, level: trust.LevelOperate},
+	ActRoute:    {payloadType: RoutePayloadType, level: trust.LevelAdmin},
+	ActStops:    {payloadType: StopsHeaderPayloadType, level: trust.LevelOperate},
+	ActLift:     {payloadType: LiftPayloadType, level: trust.LevelOperate},
+	ActApprove:  {payloadType: AnswerPayloadType, level: trust.LevelOperate},
+	ActPause:    {payloadType: PausePayloadType, level: trust.LevelOperate},
+	ActRun:      {payloadType: RunPayloadType, level: trust.LevelOperate},
+	ActDetector: {payloadType: DescriptorPayloadType, level: trust.LevelAdmin},
 }
 
 // Cause says why an answer is not a positive one. It is a closed set,
