@@ -73,6 +73,10 @@ func TestEachDefectIsMalformed(t *testing.T) {
 		"a window that closes first":    {"expires_at": notBefore.Add(-time.Second).Format(time.RFC3339)},
 		"a time with a fraction":        {"not_before": "2026-12-01T00:00:00.5Z"},
 		"a time in another zone":        {"not_before": "2026-12-01T01:00:00+01:00"},
+		"a time at a zero offset":       {"not_before": "2026-12-01T00:00:00+00:00"},
+		"a time with a lower-case z":    {"not_before": "2026-12-01T00:00:00z"},
+		"a time with a space":           {"not_before": "2026-12-01 00:00:00Z"},
+		"a time of a short year":        {"not_before": "226-12-01T00:00:00Z"},
 		"a key of 31 bytes":             {"public_key": policykey.FormatPublic(public("acme")[:31])},
 		"the route key as the detector": {"public_key": policykey.FormatPublic(public("route"))},
 		"a pack digest without sha256":  {"rule_pack": map[string]any{"pack_id": "p", "version": "1", "digest": strings.Repeat("1", 64)}},
@@ -86,6 +90,25 @@ func TestEachDefectIsMalformed(t *testing.T) {
 		a := detector.Verify(routeSigned(t, with(descriptorBody(), change)), routeTrust(), reader())
 		if a.State() != detector.StateMalformed {
 			t.Errorf("%s: %s, want malformed", name, a.State())
+		}
+	}
+}
+
+// TestADetectorIDHasOneSpelling: the built-in id in another case, with a
+// long s or a fullwidth s, and an id out of the lower-case ASCII form or past
+// 64 bytes are malformed; ids of that form up to the bound are admitted.
+func TestADetectorIDHasOneSpelling(t *testing.T) {
+	for _, id := range []string{"Supervise", "SUPERVISE", "\u017fupervise", "\uff53upervise", "acme-Scan", "-acme", ".acme", "_acme",
+		"acme scan", "acme/scan", "acme:scan", strings.Repeat("a", 65)} {
+		a := detector.Verify(routeSigned(t, with(descriptorBody(), map[string]any{"detector_id": id})), routeTrust(), reader())
+		if a.State() != detector.StateMalformed {
+			t.Errorf("detector id %q: %s, want malformed", id, a.State())
+		}
+	}
+	for _, id := range []string{"a", "7", "acme-scan.v2_x", "supervise2", "z9._-", strings.Repeat("a", 64)} {
+		a := detector.Verify(routeSigned(t, with(descriptorBody(), map[string]any{"detector_id": id})), routeTrust(), reader())
+		if a.State() != detector.StateAdmitted || a.Descriptor().DetectorID() != id {
+			t.Errorf("detector id %q: %s, want admitted", id, a.State())
 		}
 	}
 }

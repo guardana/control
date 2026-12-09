@@ -14,8 +14,8 @@ func wantPerm(t *testing.T, what string, got operators.Permission, state operato
 	if got.State() != state || got.Cause() != cause {
 		t.Errorf("%s = state %d cause %q, want state %d cause %q", what, got.State(), got.Cause(), state, cause)
 	}
-	if state != operators.PermPermitted && (got.Grant() != trust.Grant{} || got.RosterSerial() != 0) {
-		t.Errorf("%s carries grant %+v though not permitted", what, got.Grant())
+	if state != operators.PermPermitted && (got.Grant() != trust.Grant{} || got.RosterSerial() != 0 || got.KeyID() != "" || got.Act() != "") {
+		t.Errorf("%s carries grant %+v, key %q and act %q though not permitted", what, got.Grant(), got.KeyID(), got.Act())
 	}
 }
 
@@ -33,6 +33,9 @@ func TestTwoOperatorsEachActOnlyWhereTheirGrantsReach(t *testing.T) {
 	wantPerm(t, "alice on A", got, operators.PermPermitted, operators.CauseNone)
 	if got.Grant() != (trust.Grant{Tenant: "t1", Project: "A", Level: trust.LevelOperate}) || got.RosterSerial() != 1 {
 		t.Errorf("alice's permission = %+v at serial %d", got.Grant(), got.RosterSerial())
+	}
+	if got.KeyID() != alice.KeyID() || got.KeyID() == bob.KeyID() || got.Act() != operators.ActApprove {
+		t.Errorf("alice's permission is for key %q and act %q, want %q and %q", got.KeyID(), got.Act(), alice.KeyID(), operators.ActApprove)
 	}
 	wantPerm(t, "bob, who reads A, on A", z.Authorize(t.Context(), bob, approve("t1", "A")), operators.PermDenied, operators.CauseNoGrant)
 	wantPerm(t, "bob on B", z.Authorize(t.Context(), bob, approve("t1", "B")), operators.PermPermitted, operators.CauseNone)

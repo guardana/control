@@ -10,6 +10,31 @@ import (
 // descriptor may name it.
 const Builtin = "supervise"
 
+// BuiltinPack is the id of the rule pack of the built-in detector.
+const BuiltinPack = "supervise"
+
+// MaxOutsideIDBytes bounds the id of a detector outside the product.
+const MaxOutsideIDBytes = 64
+
+// OutsideID reports whether s may name a detector outside the product: 1 to
+// MaxOutsideIDBytes of lower-case ASCII letters, digits, '.', '_' and '-',
+// the first a letter or digit, and not Builtin. Each id has one spelling, so
+// none folds into another, the built-in one among them.
+func OutsideID(s string) bool {
+	if s == Builtin || len(s) == 0 || len(s) > MaxOutsideIDBytes {
+		return false
+	}
+	for i := range len(s) {
+		switch c := s[i]; {
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+		case i > 0 && (c == '.' || c == '_' || c == '-'):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // The domains of the two finding ids, apart from each other and from every
 // other SHA-256 the product takes.
 const (

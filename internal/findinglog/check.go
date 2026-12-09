@@ -49,7 +49,7 @@ func checkRecord(r *findingv1alpha1.Record) error {
 	case r.GetLogHeader() != nil:
 		return checkHeader(r.GetLogHeader())
 	case r.GetFindingRecord() != nil:
-		return checkFinding(r.GetFindingRecord())
+		return checkLogFinding(r.GetFindingRecord())
 	case r.GetSuperviseReport() != nil:
 		return checkReport(r.GetSuperviseReport())
 	}
@@ -333,8 +333,9 @@ func checkFindingValues(r *findingv1alpha1.FindingRecord) error {
 	return checkVerdictBasis(f, r.GetRefs())
 }
 
-// CheckFinding holds one finding record to what the log takes of it, as the
-// writer does.
+// CheckFinding holds one finding record to what a findings log takes of
+// it, the built-in detector's and any other's alike; the log supervision
+// writes refuses, besides, a finding of a detector outside the product.
 func CheckFinding(r *findingv1alpha1.FindingRecord) error {
 	if r == nil {
 		return fieldError("finding_record: required")

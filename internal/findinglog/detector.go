@@ -19,10 +19,18 @@ func sourceOf(r *findingv1alpha1.FindingRecord) bool {
 	return known(int32(s), controlv1.FindingSource_name)
 }
 
+// checkLogFinding holds a finding to the log supervision writes, which holds
+// the built-in detector's findings alone: a record of a detector outside the
+// product is refused there, whatever CheckFinding makes of it.
+func checkLogFinding(r *findingv1alpha1.FindingRecord) error {
+	if id := r.GetDetector().GetDetectorId(); id != "" && id != detector.Builtin {
+		return fieldError("detector.detector_id: not the built-in detector, whose findings alone this log holds")
+	}
+	return checkFinding(r)
+}
+
 // checkDetector holds a "0.4" record to its detector: named whole, the
-// built-in one with the run it supervised and no descriptor, any other with
-// its descriptor's digest and no supervised run, and the finding id the one
-// its domain takes over the record's members.
+// built-in one as checkBuiltin says and any other as checkOutside says.
 func checkDetector(r *findingv1alpha1.FindingRecord) error {
 	d := r.GetDetector()
 	pack := d.GetRulePack()
@@ -37,21 +45,39 @@ func checkDetector(r *findingv1alpha1.FindingRecord) error {
 		return fieldError(`detector.rule_pack: not an id, a version and "sha256:" and 64 lowercase hex digits`)
 	case d.GetDetectorId() == detector.Builtin:
 		return checkBuiltin(r)
+	}
+	return checkOutside(r)
+}
+
+// checkOutside holds a record of a detector outside the product: an id of
+// one spelling, its descriptor's digest, no supervised run and no procedure,
+// whose steps are the built-in detector's, and the finding id of its domain
+// over the record's members. Its rule ids are its own.
+func checkOutside(r *findingv1alpha1.FindingRecord) error {
+	d, f := r.GetDetector(), r.GetFinding()
+	switch {
+	case !detector.OutsideID(d.GetDetectorId()):
+		return fieldError("detector.detector_id: not 1 to 64 bytes of [a-z0-9._-] starting with a letter or digit")
 	case !canon.ValidDigest(d.GetDescriptorDigest()):
 		return fieldError(`detector.descriptor_digest: not "sha256:" and 64 lowercase hex digits`)
 	case r.GetSupervisedRunId() != "":
 		return fieldError("supervised_run_id: set on a finding of a detector outside the product")
-	}
-	f := r.GetFinding()
-	if f.GetFindingId() != detector.ID(d.GetDetectorId(), r.GetTenantId(), r.GetProjectId(), f.GetRunId(), f.GetRuleId(), f.GetRuleVersion(), r.GetAnchor()) {
+	case r.GetProcedure() != nil:
+		return fieldError("procedure: set on a finding of a detector outside the product")
+	case f.GetFindingId() != detector.ID(d.GetDetectorId(), r.GetTenantId(), r.GetProjectId(), f.GetRunId(), f.GetRuleId(), f.GetRuleVersion(), r.GetAnchor()):
 		return fieldError("finding.finding_id: not the id of its detector, tenant, project, run, rule and anchor")
 	}
 	return nil
 }
 
+// checkBuiltin holds a record of the built-in detector: its own rule pack at
+// the detector's version, no descriptor, the run it supervised, a procedure,
+// and the finding id over those.
 func checkBuiltin(r *findingv1alpha1.FindingRecord) error {
 	d, p, f := r.GetDetector(), r.GetProcedure(), r.GetFinding()
 	switch {
+	case d.GetRulePack().GetPackId() != detector.BuiltinPack:
+		return fieldError("detector.rule_pack.pack_id: not the built-in detector's rule pack")
 	case d.GetVersion() != d.GetRulePack().GetVersion():
 		return fieldError("detector.version: not the version of the built-in detector's rule pack")
 	case d.GetDescriptorDigest() != "":

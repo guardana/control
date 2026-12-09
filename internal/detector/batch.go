@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"slices"
+	"time"
 
 	findingv1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1"
 	"github.com/guardana/control/internal/policy/bundle"
@@ -48,10 +49,13 @@ const (
 	// BatchFindingRefused is a batch one of whose findings is refused, for
 	// the cause the verdict names.
 	BatchFindingRefused
+	// BatchOutsideWindow is a batch judged before the admitted descriptor's
+	// not_before or from its expires_at.
+	BatchOutsideWindow
 )
 
 var batchStateNames = [...]string{"unknown", "accepted", "malformed", "bad_signature", "wrong_scope",
-	"wrong_descriptor", "replay", "finding_refused"}
+	"wrong_descriptor", "replay", "finding_refused", "outside_window"}
 
 // String is the state's name, as a count names it.
 func (s BatchState) String() string {
@@ -78,9 +82,12 @@ const (
 	FindingIDMismatch
 	// FindingRefused is a finding the findings checker refuses.
 	FindingRefused
+	// FindingDuplicateID is a finding whose id an earlier finding of the
+	// batch carries.
+	FindingDuplicateID
 )
 
-var findingCauseNames = [...]string{"", "wrong_scope", "wrong_detector", "above_cap", "id_mismatch", "refused"}
+var findingCauseNames = [...]string{"", "wrong_scope", "wrong_detector", "above_cap", "id_mismatch", "refused", "duplicate_id"}
 
 // String is the cause's name, as a count names it.
 func (c FindingCause) String() string {
@@ -135,10 +142,12 @@ func (v BatchVerdict) Refused() (int, FindingCause) { return v.index, v.cause }
 func batchRefused(s BatchState) BatchVerdict { return BatchVerdict{state: s} }
 
 // VerifyBatch judges a batch's envelope against an admitted descriptor and
-// the last sequence accepted from it, zero before the first, the first
-// check that fails answering: the descriptor is admitted, a checker is given
-// and last is not negative (BatchUnknown); the envelope is one DSSE envelope
-// of at most MaxBatchFileBytes of the batch's payload type with one signature
+// the last sequence accepted from it, zero before the first, at now, the
+// first check that fails answering: the descriptor is admitted, a checker
+// and a time are given and last is not negative (BatchUnknown); now is from
+// the descriptor's not_before and before its expires_at
+// (BatchOutsideWindow); the envelope is one DSSE envelope of at most
+// MaxBatchFileBytes of the batch's payload type with one signature
 // (BatchMalformed); the signature is the descriptor's key's
 // (BatchBadSignature); the body holds exactly the batch's members, of its
 // kind, with a sequence from 1 to the largest serial and 1 to
@@ -148,13 +157,14 @@ func batchRefused(s BatchState) BatchVerdict { return BatchVerdict{state: s} }
 // last (BatchReplay); and each finding, in order, is of the batch's tenant
 // and project, names the descriptor's detector, digest and rule pack and a
 // version, claims a source within the descriptor's cap, carries the id ID
-// computes from its members, and is one the checker takes
-// (BatchFindingRefused). One refused finding refuses the whole batch.
-func VerifyBatch(raw []byte, a Admission, last int64, check Checker) BatchVerdict {
-	if a.State() != StateAdmitted || check == nil || last < 0 {
-		return batchRefused(BatchUnknown)
+// computes from its members, is one the checker takes, and carries an id no
+// earlier finding of the batch does (BatchFindingRefused). One refused
+// finding refuses the whole batch.
+func VerifyBatch(raw []byte, a Admission, last int64, now time.Time, check Checker) BatchVerdict {
+	d, state := judgeable(a, last, now, check)
+	if state != BatchAccepted {
+		return batchRefused(state)
 	}
-	d := a.Descriptor()
 	body, state := openBatch(raw, d)
 	if state != BatchAccepted {
 		return batchRefused(state)
@@ -170,12 +180,40 @@ func VerifyBatch(raw []byte, a Admission, last int64, check Checker) BatchVerdic
 	case b.sequence <= last:
 		return batchRefused(BatchReplay)
 	}
-	for i, f := range b.findings {
-		if cause := judgeFinding(f, d, check); cause != FindingNone {
-			return BatchVerdict{state: BatchFindingRefused, index: i, cause: cause}
-		}
+	if i, cause := judgeFindings(b.findings, d, check); cause != FindingNone {
+		return BatchVerdict{state: BatchFindingRefused, index: i, cause: cause}
 	}
 	return BatchVerdict{state: BatchAccepted, sequence: b.sequence, findings: b.findings}
+}
+
+// judgeable is the admitted descriptor and BatchAccepted when a batch can be
+// judged at now, or the state that answers instead.
+func judgeable(a Admission, last int64, now time.Time, check Checker) (Descriptor, BatchState) {
+	d := a.Descriptor()
+	switch {
+	case a.State() != StateAdmitted || check == nil || last < 0 || now.IsZero():
+		return Descriptor{}, BatchUnknown
+	case now.Before(d.notBefore) || !now.Before(d.expiresAt):
+		return Descriptor{}, BatchOutsideWindow
+	}
+	return d, BatchAccepted
+}
+
+// judgeFindings is the index of the first finding refused, and why, or
+// FindingNone.
+func judgeFindings(fs []*findingv1alpha1.FindingRecord, d Descriptor, check Checker) (int, FindingCause) {
+	seen := make(map[string]bool, len(fs))
+	for i, f := range fs {
+		cause := judgeFinding(f, d, check)
+		if id := f.GetFinding().GetFindingId(); cause == FindingNone && seen[id] {
+			cause = FindingDuplicateID
+		}
+		if cause != FindingNone {
+			return i, cause
+		}
+		seen[f.GetFinding().GetFindingId()] = true
+	}
+	return 0, FindingNone
 }
 
 // openBatch is the body of a batch envelope signed with d's key, and

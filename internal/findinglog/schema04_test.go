@@ -1,12 +1,15 @@
 package findinglog
 
 import (
+	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 
 	findingv1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1"
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/detector"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -34,6 +37,7 @@ func builtin04() *findingv1alpha1.FindingRecord {
 func outside04(source controlv1.FindingSource) *findingv1alpha1.FindingRecord {
 	f := finding("", suspected, "SECRET_IN_ARGS")
 	f.SchemaVersion = "0.4"
+	f.Procedure = nil
 	f.Detector = &findingv1alpha1.DetectorRef{DetectorId: "acme-scan", Version: "4.2", DescriptorDigest: descriptorDigest,
 		RulePack: &findingv1alpha1.RulePackRef{PackId: "acme-rules", Version: "7", Digest: packDigest}}
 	f.Anchor = []string{"req-1"}
@@ -48,15 +52,13 @@ func change04(f *findingv1alpha1.FindingRecord, edit func(*findingv1alpha1.Findi
 	return out
 }
 
-// TestARecordOf04ReadsAndKeepsItsMembers: a built-in record and an outside
-// detector's at each source but the unspecified one round-trip.
+// TestARecordOf04ReadsAndKeepsItsMembers: a built-in record round-trips
+// through the log, and the checker takes an outside detector's at each
+// source but the unspecified one.
 func TestARecordOf04ReadsAndKeepsItsMembers(t *testing.T) {
 	for name, f := range map[string]*findingv1alpha1.FindingRecord{
-		"built-in":      builtin04(),
-		"deterministic": outside04(controlv1.FindingSource_FINDING_SOURCE_DETERMINISTIC),
-		"heuristic":     outside04(controlv1.FindingSource_FINDING_SOURCE_HEURISTIC),
-		"model":         outside04(controlv1.FindingSource_FINDING_SOURCE_MODEL),
-		"no anchor":     change04(builtin04(), func(f *findingv1alpha1.FindingRecord) { f.Anchor = nil; f.Finding.FindingId = builtinIDOf(f) }),
+		"built-in":  builtin04(),
+		"no anchor": change04(builtin04(), func(f *findingv1alpha1.FindingRecord) { f.Anchor = nil; f.Finding.FindingId = builtinIDOf(f) }),
 	} {
 		line, err := Line(findingRecord(f))
 		if err != nil {
@@ -67,8 +69,72 @@ func TestARecordOf04ReadsAndKeepsItsMembers(t *testing.T) {
 		if err != nil || !proto.Equal(back.GetFindingRecord(), f) {
 			t.Errorf("%s: read back %v, %v", name, back, err)
 		}
+	}
+	for name, f := range map[string]*findingv1alpha1.FindingRecord{
+		"built-in":      builtin04(),
+		"deterministic": outside04(controlv1.FindingSource_FINDING_SOURCE_DETERMINISTIC),
+		"heuristic":     outside04(controlv1.FindingSource_FINDING_SOURCE_HEURISTIC),
+		"model":         outside04(controlv1.FindingSource_FINDING_SOURCE_MODEL),
+	} {
 		if err := CheckFinding(f); err != nil {
 			t.Errorf("%s: CheckFinding: %v", name, err)
+		}
+	}
+}
+
+// rawLine is r spelled as the writer spells a line, without the writer's
+// judgement of it.
+func rawLine(t testing.TB, r *findingv1alpha1.Record) string {
+	t.Helper()
+	raw, err := protojson.Marshal(r)
+	mustDo(t, err)
+	var compact, out bytes.Buffer
+	mustDo(t, json.Compact(&compact, raw))
+	escapeLine(&out, compact.Bytes())
+	return out.String() + "\n"
+}
+
+// TestTheLogHoldsTheBuiltinDetectorsFindingsAlone: a finding the checker
+// takes of a detector outside the product is refused by the log's writer
+// and by its reader; the built-in detector's, and one that names no
+// detector, are the controls.
+func TestTheLogHoldsTheBuiltinDetectorsFindingsAlone(t *testing.T) {
+	outside := outside04(controlv1.FindingSource_FINDING_SOURCE_DETERMINISTIC)
+	if err := CheckFinding(outside); err != nil {
+		t.Fatalf("the outside finding: %v", err)
+	}
+	if _, err := Line(findingRecord(outside)); err == nil || !strings.HasPrefix(err.Error(), "detector.detector_id") {
+		t.Errorf("the writer's line of an outside finding: %v", err)
+	}
+	if _, err := unmarshalLine([]byte(rawLine(t, findingRecord(outside)))); err == nil || !strings.HasPrefix(err.Error(), "detector.detector_id") {
+		t.Errorf("the reader of an outside finding's line: %v", err)
+	}
+	for name, f := range map[string]*findingv1alpha1.FindingRecord{"built-in": builtin04(), "no detector": finding(idA, confirmed, "R")} {
+		if _, err := unmarshalLine([]byte(rawLine(t, findingRecord(f)))); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestAnOutsideDetectorIDHasOneSpelling: the built-in id folded by case, a
+// long s or a fullwidth s, and an id out of form, each under its own id, are
+// refused; an id of the form is the control.
+func TestAnOutsideDetectorIDHasOneSpelling(t *testing.T) {
+	named := func(id string) *findingv1alpha1.FindingRecord {
+		return change04(outside04(controlv1.FindingSource_FINDING_SOURCE_MODEL), func(f *findingv1alpha1.FindingRecord) {
+			f.Detector.DetectorId = id
+			f.Finding.FindingId = detector.ID(id, f.GetTenantId(), f.GetProjectId(), f.GetFinding().GetRunId(),
+				f.GetFinding().GetRuleId(), f.GetFinding().GetRuleVersion(), f.GetAnchor())
+		})
+	}
+	for _, id := range []string{"Supervise", "SUPERVISE", "\u017fupervise", "\uff53upervise", "-acme", "acme scan", strings.Repeat("a", 65)} {
+		if err := CheckFinding(named(id)); err == nil || !strings.HasPrefix(err.Error(), "detector.detector_id") {
+			t.Errorf("detector id %q: %v", id, err)
+		}
+	}
+	for _, id := range []string{"acme-scan.v2_x", strings.Repeat("a", 64)} {
+		if err := CheckFinding(named(id)); err != nil {
+			t.Errorf("detector id %q: %v", id, err)
 		}
 	}
 }
@@ -105,7 +171,7 @@ func TestTheIDOfA04RecordIsItsMembers(t *testing.T) {
 		}},
 	}
 	for name, c := range edits {
-		err := checkRecord(findingRecord(change04(c.base, c.edit)))
+		err := CheckFinding(change04(c.base, c.edit))
 		if err == nil || !strings.Contains(err.Error(), "finding.finding_id") {
 			t.Errorf("%s: %v, want a refused finding_id", name, err)
 		}
@@ -128,7 +194,7 @@ func TestASourceIsJudgedByItsDetector(t *testing.T) {
 		"an unknown outside source":      outside04(controlv1.FindingSource(4)),
 	}
 	for name, f := range refused {
-		if err := checkRecord(findingRecord(f)); err == nil || !strings.Contains(err.Error(), "finding.source") {
+		if err := CheckFinding(f); err == nil || !strings.Contains(err.Error(), "finding.source") {
 			t.Errorf("%s: %v, want a refused source", name, err)
 		}
 	}
@@ -147,7 +213,7 @@ func TestAConfirmedFindingOnAnObservationIsRefusedOfEitherDetector(t *testing.T)
 		"built-in": observed(builtin04()),
 		"outside":  observed(outside04(controlv1.FindingSource_FINDING_SOURCE_DETERMINISTIC)),
 	} {
-		if err := checkRecord(findingRecord(f)); err == nil || !strings.Contains(err.Error(), "confirmed on an observation") {
+		if err := CheckFinding(f); err == nil || !strings.Contains(err.Error(), "confirmed on an observation") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -174,13 +240,15 @@ func TestA04RecordNamesItsDetectorWhole(t *testing.T) {
 		"a built-in without its run":        {change04(builtin04(), func(f *findingv1alpha1.FindingRecord) { f.SupervisedRunId = "" }), "supervised_run_id"},
 		"a built-in run out of form":        {change04(builtin04(), func(f *findingv1alpha1.FindingRecord) { f.SupervisedRunId = "run-1" }), "supervised_run_id"},
 		"a built-in without a procedure":    {change04(builtin04(), func(f *findingv1alpha1.FindingRecord) { f.Procedure = nil }), "procedure"},
+		"a built-in of another pack":        {change04(builtin04(), func(f *findingv1alpha1.FindingRecord) { f.Detector.RulePack.PackId = "acme-rules" }), "detector.rule_pack.pack_id"},
+		"an outside procedure":              {change04(outside04(controlv1.FindingSource_FINDING_SOURCE_MODEL), func(f *findingv1alpha1.FindingRecord) { f.Procedure = procedure() }), "procedure"},
 		"an outside supervised run":         {change04(outside04(controlv1.FindingSource_FINDING_SOURCE_MODEL), func(f *findingv1alpha1.FindingRecord) { f.SupervisedRunId = supervisedRun }), "supervised_run_id"},
 		"an outside descriptor digest out of form": {change04(outside04(controlv1.FindingSource_FINDING_SOURCE_MODEL), func(f *findingv1alpha1.FindingRecord) {
 			f.Detector.DescriptorDigest = ""
 		}), "detector.descriptor_digest"},
 	}
 	for name, c := range cases {
-		err := checkRecord(findingRecord(c.f))
+		err := CheckFinding(c.f)
 		if err == nil || !strings.HasPrefix(err.Error(), c.member) {
 			t.Errorf("%s: %v, want a refusal of %s", name, err, c.member)
 		}

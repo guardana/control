@@ -16,7 +16,7 @@ import (
 )
 
 // rosterOf is a roster port over a roster the key "root" signed in which
-// alice operates t1/A and carol administers t1/A.
+// alice operates t1/A and carol and dave administer t1/A.
 func rosterOf(t *testing.T) trust.Roster {
 	t.Helper()
 	entry := func(name, level string) map[string]any {
@@ -26,7 +26,7 @@ func rosterOf(t *testing.T) trust.Roster {
 	body, err := canon.Canonicalize(map[string]any{
 		"kind": trust.DocumentKind, "rosterId": "roster-a", "serial": int64(1),
 		"issuedAt": "2026-12-14T12:00:00Z", "expiresAt": "2026-12-15T12:00:00Z",
-		"keys": []any{entry("alice", "operate"), entry("carol", "admin")},
+		"keys": []any{entry("alice", "operate"), entry("carol", "admin"), entry("dave", "admin")},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -139,6 +139,82 @@ func TestASignedLayoutRefusesWhatTheOperatorPortsDoNotVouchFor(t *testing.T) {
 			t.Errorf("%s: %s, want %s", c.name, a.State(), c.want)
 		}
 	}
+}
+
+// TestAPermissionIsTheAuthenticatedOperatorsForTheDetectorAct: a
+// permission granted to another operator's key, in either direction and
+// between two administrators, or for another act at the admin level, does
+// not stand beside an authentication; each operator's own pair is admitted.
+func TestAPermissionIsTheAuthenticatedOperatorsForTheDetectorAct(t *testing.T) {
+	r := rosterOf(t)
+	rawAlice, envAlice := operatorSigned(t, "alice", descriptorBody())
+	rawCarol, envCarol := operatorSigned(t, "carol", descriptorBody())
+	rawDave, envDave := operatorSigned(t, "dave", descriptorBody())
+	alice := operatorTrust(t, r, operators.ActDetector, envAlice)
+	carol := operatorTrust(t, r, operators.ActDetector, envCarol)
+	dave := operatorTrust(t, r, operators.ActDetector, envDave)
+	carolRoutes := operatorTrust(t, r, operators.ActRoute, statementOf(t, "carol", operators.RoutePayloadType))
+	for name, p := range map[string]operators.Permission{"carol's": carol.Permission, "dave's": dave.Permission, "carol's route": carolRoutes.Permission} {
+		if p.State() != operators.PermPermitted || p.Grant().Level != trust.LevelAdmin {
+			t.Fatalf("%s permission is not an admin's: %d %q", name, p.State(), p.Cause())
+		}
+	}
+	mix := func(who, perm detector.Trust) detector.Trust {
+		return detector.Trust{Operator: who.Operator, Permission: perm.Permission}
+	}
+	cases := []struct {
+		name  string
+		raw   []byte
+		trust detector.Trust
+		want  detector.State
+	}{
+		{"alice's authentication, carol's permission", rawAlice, mix(alice, carol), detector.StateNotPermitted},
+		{"carol's authentication, alice's permission", rawCarol, mix(carol, alice), detector.StateNotPermitted},
+		{"carol's authentication, dave's permission", rawCarol, mix(carol, dave), detector.StateNotPermitted},
+		{"dave's authentication, carol's permission", rawDave, mix(dave, carol), detector.StateNotPermitted},
+		{"carol's permission for the route act", rawCarol, mix(carol, carolRoutes), detector.StateNotPermitted},
+		{"carol's own", rawCarol, carol, detector.StateAdmitted},
+		{"dave's own", rawDave, dave, detector.StateAdmitted},
+	}
+	for _, c := range cases {
+		if a := detector.Verify(c.raw, c.trust, reader()); a.State() != c.want {
+			t.Errorf("%s: %s, want %s", c.name, a.State(), c.want)
+		}
+	}
+}
+
+// TestTheEnvelopeAnOperatorSignedVerifiesUnderTheirKey: beside a valid
+// authentication of the same body, an envelope whose own signature is zero,
+// or another key's under the operator's id, is refused, so the bytes kept
+// verify by themselves.
+func TestTheEnvelopeAnOperatorSignedVerifiesUnderTheirKey(t *testing.T) {
+	r := rosterOf(t)
+	raw, env := operatorSigned(t, "carol", descriptorBody())
+	tr := operatorTrust(t, r, operators.ActDetector, env)
+	if a := detector.Verify(raw, tr, reader()); a.State() != detector.StateAdmitted {
+		t.Fatalf("carol's envelope: %s", a.State())
+	}
+	zero := marshal(t, policy.StatementEnvelope{PayloadType: detector.DescriptorPayloadType, Payload: env.Payload,
+		Signatures: []policy.StatementSignature{{KeyID: idOf("carol"), Signature: make([]byte, 64)}}})
+	for name, bogus := range map[string][]byte{
+		"a zero signature":               zero,
+		"dave's signature under carol's": envelope(t, detector.DescriptorPayloadType, env.Payload, "dave", idOf("carol")),
+	} {
+		if a := detector.Verify(bogus, tr, reader()); a.State() != detector.StateBadSignature {
+			t.Errorf("%s with carol's authentication: %s, want bad signature", name, a.State())
+		}
+	}
+}
+
+// statementOf is a statement of payloadType signed by signer, naming its key.
+func statementOf(t *testing.T, signer, payloadType string) operators.Envelope {
+	t.Helper()
+	body := canonicalBody(t, map[string]any{"alg": "ed25519", "keyId": idOf(signer), "kind": "statement"})
+	env, err := parseEnvelope(envelope(t, payloadType, body, signer, idOf(signer)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return env
 }
 
 func withRouteKey(tr detector.Trust) detector.Trust {

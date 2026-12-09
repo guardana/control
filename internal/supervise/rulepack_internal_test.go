@@ -8,12 +8,15 @@ import (
 	"testing"
 
 	"github.com/guardana/control/internal/canon"
+	"github.com/guardana/control/internal/detector"
 )
 
-// rulePackDigestGolden is the digest of the rule pack, taken apart from this
-// package's code. A change to the pack changes it, and needs a new pack
-// version beside it.
-const rulePackDigestGolden = "sha256:c94d925513cf923c3687ff5d0a411a90b268efd5ff4a19ef14d55420762d10ac"
+// rulePackDigests is the digest of every version of the rule pack, taken
+// apart from this package's code. A version keeps its digest for good, so a
+// changed pack needs a new version and a new entry here.
+var rulePackDigests = map[string]string{
+	"1": "sha256:c94d925513cf923c3687ff5d0a411a90b268efd5ff4a19ef14d55420762d10ac",
+}
 
 type packRule struct {
 	RuleID     string   `json:"rule_id"`
@@ -68,12 +71,21 @@ func TestTheRulePackIsCanonicalAndPinned(t *testing.T) {
 	switch {
 	case doc.Kind != RulePackKind || doc.PackID != rulePack.id || doc.Version != rulePack.version:
 		t.Errorf("the pack names %s %s %s, the code %s %s %s", doc.Kind, doc.PackID, doc.Version, RulePackKind, rulePack.id, rulePack.version)
-	case rulePack.digest != rulePackDigestGolden:
-		t.Errorf("the pack's digest is %s, the golden %s: a changed pack needs a new version and golden", rulePack.digest, rulePackDigestGolden)
+	case rulePack.digest != rulePackDigests[rulePack.version]:
+		t.Errorf("version %s of the pack has digest %s, pinned %q: a changed pack needs a new version and digest",
+			rulePack.version, rulePack.digest, rulePackDigests[rulePack.version])
 	}
+}
+
+// TestTheBuiltinDetectorNamesItsPack: the detector every record names is
+// the one the detector package reserves, at its pack's version and pinned
+// digest, under the pack id the findings log requires.
+func TestTheBuiltinDetectorNamesItsPack(t *testing.T) {
+	doc := readPack(t, RulePackDocument())
 	d := builtinDetector()
-	if d.GetDetectorId() != "supervise" || d.GetVersion() != doc.Version || d.GetDescriptorDigest() != "" ||
-		d.GetRulePack().GetDigest() != rulePackDigestGolden || d.GetRulePack().GetPackId() != doc.PackID {
+	if d.GetDetectorId() != detector.Builtin || d.GetVersion() != doc.Version || d.GetDescriptorDigest() != "" ||
+		d.GetRulePack().GetDigest() != rulePackDigests[doc.Version] || d.GetRulePack().GetPackId() != detector.BuiltinPack ||
+		doc.PackID != detector.BuiltinPack || BuiltinDetector != detector.Builtin {
 		t.Errorf("the built-in detector names %v", d)
 	}
 }

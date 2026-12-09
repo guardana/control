@@ -439,7 +439,8 @@ type FindingRecord struct {
 	// that sets it is "0.2".
 	RefsLeftOut uint64 `protobuf:"varint,8,opt,name=refs_left_out,json=refsLeftOut,proto3" json:"refs_left_out,omitempty"`
 	// The detector that made the finding. A record is "0.4" exactly when it
-	// sets detector or anchor, and a "0.4" record always sets detector.
+	// sets detector, anchor or supervised_run_id, and a "0.4" record always
+	// sets detector.
 	Detector *DetectorRef `protobuf:"bytes,9,opt,name=detector,proto3" json:"detector,omitempty"`
 	// What the finding is about within its run and rule, the strings its
 	// finding_id hashes after them; empty for a finding about the run as a whole.

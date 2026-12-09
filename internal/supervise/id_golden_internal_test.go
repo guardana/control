@@ -11,10 +11,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// idGoldens are the finding ids this package wrote for one supervision of
-// each rule, before records named their detector: a record of 0.4 keeps the
-// id a record of 0.1 had, so no alert is delivered again and no stop is
-// written again. The second id of a rule names a child run.
+// idGoldens pin the finding id of one supervision of each rule, the second
+// of a child run. A finding keeps its id across record schemas, so a record
+// of 0.4 is never a new finding to notify or react to.
 var idGoldens = map[string][2]string{
 	RuleRepeatedDenial:               {"fnd-13c0d3bcf4147b4508268f12a01888ef", "fnd-6a0413800b2cddd6c1ce51f73d135892"},
 	RuleStepOutsideProcedure:         {"fnd-3084dd9a543d6023392a0515eb3c48b0", "fnd-f24999e28cfc5b62e127a1f063967a83"},

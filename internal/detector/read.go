@@ -35,6 +35,12 @@ func identifier(raw json.RawMessage) (string, bool) {
 	return s, ok && policy.ValidID(s)
 }
 
+// outsideID reads raw as the id of a detector outside the product.
+func outsideID(raw json.RawMessage) (string, bool) {
+	s, ok := strictjson.String(raw)
+	return s, ok && OutsideID(s)
+}
+
 // serial reads raw as an integer literal from 1 to policy.MaxSerial.
 func serial(raw json.RawMessage) (int64, bool) {
 	n, err := strconv.ParseInt(string(raw), 10, 64)
@@ -42,14 +48,29 @@ func serial(raw json.RawMessage) (int64, bool) {
 }
 
 // instant reads raw as an RFC 3339 time in UTC to the second, in its one
-// spelling.
+// spelling. The form is checked before the time is parsed, so no offset
+// reaches time.Parse, which looks an offset up in the local zone.
 func instant(raw json.RawMessage) (time.Time, bool) {
 	s, ok := strictjson.String(raw)
-	if !ok {
+	if !ok || !utcSecondForm(s) {
 		return time.Time{}, false
 	}
 	t, err := time.Parse(time.RFC3339, s)
 	return t, err == nil && t.UTC().Format(time.RFC3339) == s
+}
+
+// utcSecondForm reports whether s is spelled as "2006-01-02T15:04:05Z".
+func utcSecondForm(s string) bool {
+	const form = "dddd-dd-ddTdd:dd:ddZ"
+	if len(s) != len(form) {
+		return false
+	}
+	for i := range len(form) {
+		if form[i] == 'd' && (s[i] < '0' || s[i] > '9') || form[i] != 'd' && s[i] != form[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // publicKey reads raw as the base64 of an Ed25519 public key in its one

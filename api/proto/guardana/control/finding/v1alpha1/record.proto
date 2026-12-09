@@ -87,7 +87,8 @@ message FindingRecord {
   // that sets it is "0.2".
   uint64 refs_left_out = 8;
   // The detector that made the finding. A record is "0.4" exactly when it
-  // sets detector or anchor, and a "0.4" record always sets detector.
+  // sets detector, anchor or supervised_run_id, and a "0.4" record always
+  // sets detector.
   DetectorRef detector = 9;
   // What the finding is about within its run and rule, the strings its
   // finding_id hashes after them; empty for a finding about the run as a whole.

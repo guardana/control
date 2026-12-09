@@ -156,6 +156,16 @@ func (a Authentication) KeyID() string { return a.key.ID() }
 // Body is the statement's verified body, the consumer's to read.
 func (a Authentication) Body() []byte { return bytes.Clone(a.body) }
 
+// Verify checks sig over payloadType and body under the key that signed, so
+// a consumer can hold the envelope it keeps to that key. The key of an
+// answer that is not authenticated verifies nothing.
+func (a Authentication) Verify(payloadType string, body, sig []byte) error {
+	if a.state != AuthAuthenticated {
+		return ErrNotAuthenticated
+	}
+	return a.key.Verify(payloadType, bytes.Clone(body), sig)
+}
+
 // PermState is what an authorization answered. The zero PermState is
 // PermUnavailable.
 type PermState uint8
@@ -174,6 +184,8 @@ type Permission struct {
 	cause        Cause
 	grant        trust.Grant
 	rosterSerial int64
+	keyID        string
+	act          Act
 }
 
 func permUnavailable(c Cause) Permission { return Permission{cause: c} }
@@ -191,6 +203,13 @@ func (p Permission) Grant() trust.Grant { return p.grant }
 
 // RosterSerial is the serial of the roster whose grant permitted the act.
 func (p Permission) RosterSerial() int64 { return p.rosterSerial }
+
+// KeyID is the id of the key whose authentication was permitted, so a
+// consumer can hold a permission to the authentication it was asked for.
+func (p Permission) KeyID() string { return p.keyID }
+
+// Act is the act that was permitted.
+func (p Permission) Act() Act { return p.act }
 
 // Request is what an operator asks to do: an act over one tenant's one
 // project.

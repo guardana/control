@@ -244,8 +244,8 @@ var errUnbuilt = errors.New("the stop could not be built under the lock")
 // facts and the route permits it.
 func (r *reactor) stopping(fr *findingv1alpha1.FindingRecord, run reaction.RunFacts, now time.Time) (reaction.StopClaim, bool) {
 	f := fr.GetFinding()
-	facts := reaction.FindingFacts{Source: f.GetSource(), Verdict: f.GetVerdict(), TenantID: fr.GetTenantId(),
-		ProjectID: fr.GetProjectId(), RunID: f.GetRunId()}
+	facts := reaction.FindingFacts{DetectorID: fr.GetDetector().GetDetectorId(), Source: f.GetSource(), Verdict: f.GetVerdict(),
+		TenantID: fr.GetTenantId(), ProjectID: fr.GetProjectId(), RunID: f.GetRunId()}
 	if reaction.Eligible(facts, run, now) != nil {
 		return reaction.StopClaim{}, false
 	}

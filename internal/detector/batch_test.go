@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	findingv1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1"
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
@@ -80,7 +81,7 @@ func acmeBatch(t *testing.T, d detector.Descriptor, seq int64, fs ...*findingv1a
 func TestABatchOfTheAdmittedDetectorIsAccepted(t *testing.T) {
 	a := admitted(t)
 	f1, f2 := acmeFinding(a.Descriptor(), heur, "q1"), acmeFinding(a.Descriptor(), controlv1.FindingSource_FINDING_SOURCE_MODEL, "q2")
-	v := detector.VerifyBatch(acmeBatch(t, a.Descriptor(), 1, f1, f2), a, 0, findinglog.CheckFinding)
+	v := detector.VerifyBatch(acmeBatch(t, a.Descriptor(), 1, f1, f2), a, 0, midway, findinglog.CheckFinding)
 	if v.State() != detector.BatchAccepted || v.Sequence() != 1 {
 		t.Fatalf("%s at sequence %d", v.State(), v.Sequence())
 	}
@@ -104,10 +105,10 @@ func TestTheZeroVerdictAcceptsNothing(t *testing.T) {
 	expired := detector.Verify(routeSigned(t, descriptorBody()), routeTrust(), late)
 	for name, v := range map[string]detector.BatchVerdict{
 		"zero":                   {},
-		"no admission":           detector.VerifyBatch(raw, detector.Admission{}, 0, findinglog.CheckFinding),
-		"an expired descriptor":  detector.VerifyBatch(raw, expired, 0, findinglog.CheckFinding),
-		"no checker":             detector.VerifyBatch(raw, a, 0, nil),
-		"a negative last number": detector.VerifyBatch(raw, a, -1, findinglog.CheckFinding),
+		"no admission":           detector.VerifyBatch(raw, detector.Admission{}, 0, midway, findinglog.CheckFinding),
+		"an expired descriptor":  detector.VerifyBatch(raw, expired, 0, midway, findinglog.CheckFinding),
+		"no checker":             detector.VerifyBatch(raw, a, 0, midway, nil),
+		"a negative last number": detector.VerifyBatch(raw, a, -1, midway, findinglog.CheckFinding),
 	} {
 		if v.State() != detector.BatchUnknown || v.Findings() != nil || v.Sequence() != 0 {
 			t.Errorf("%s: %s", name, v.State())
@@ -123,7 +124,7 @@ func TestASequenceAtOrBelowTheLastIsAReplay(t *testing.T) {
 		seq  int64
 		want detector.BatchState
 	}{{4, detector.BatchReplay}, {5, detector.BatchReplay}, {6, detector.BatchAccepted}} {
-		if v := detector.VerifyBatch(acmeBatch(t, a.Descriptor(), c.seq, f), a, 5, findinglog.CheckFinding); v.State() != c.want {
+		if v := detector.VerifyBatch(acmeBatch(t, a.Descriptor(), c.seq, f), a, 5, midway, findinglog.CheckFinding); v.State() != c.want {
 			t.Errorf("sequence %d after 5: %s, want %s", c.seq, v.State(), c.want)
 		}
 	}
@@ -146,7 +147,7 @@ func TestOnlyTheDescriptorsKeySignsABatch(t *testing.T) {
 		"the route key":                   signedBatch(t, members, "route", idOf("route")),
 		"a sequence raised after signing": marshal(t, env),
 	} {
-		if v := detector.VerifyBatch(raw, a, 0, findinglog.CheckFinding); v.State() != detector.BatchBadSignature {
+		if v := detector.VerifyBatch(raw, a, 0, midway, findinglog.CheckFinding); v.State() != detector.BatchBadSignature {
 			t.Errorf("%s: %s, want bad signature", name, v.State())
 		}
 	}
@@ -165,7 +166,7 @@ func TestABatchForAnotherProjectOrDescriptorIsRefused(t *testing.T) {
 	} {
 		m := batchMembers(t, a.Descriptor(), 1, f)
 		m[c.key] = c.value
-		if v := detector.VerifyBatch(signedBatch(t, m, "acme", idOf("acme")), a, 0, findinglog.CheckFinding); v.State() != c.want {
+		if v := detector.VerifyBatch(signedBatch(t, m, "acme", idOf("acme")), a, 0, midway, findinglog.CheckFinding); v.State() != c.want {
 			t.Errorf("%s: %s, want %s", name, v.State(), c.want)
 		}
 	}
@@ -184,7 +185,7 @@ func TestEveryCapPair(t *testing.T) {
 	for pair, ok := range accepted {
 		claim, highest := pair[0], pair[1]
 		a := detector.Verify(routeSigned(t, with(descriptorBody(), map[string]any{"highest_source": names[highest]})), routeTrust(), reader())
-		v := detector.VerifyBatch(acmeBatch(t, a.Descriptor(), 1, acmeFinding(a.Descriptor(), claim, "q1")), a, 0, findinglog.CheckFinding)
+		v := detector.VerifyBatch(acmeBatch(t, a.Descriptor(), 1, acmeFinding(a.Descriptor(), claim, "q1")), a, 0, midway, findinglog.CheckFinding)
 		want := detector.BatchFindingRefused
 		if ok {
 			want = detector.BatchAccepted
@@ -213,6 +214,9 @@ func TestAFindingIsRefusedForEachDefect(t *testing.T) {
 		"no detector version":           {func(f *findingv1alpha1.FindingRecord) { f.Detector.Version = "" }, detector.FindingWrongDetector},
 		"no detector":                   {func(f *findingv1alpha1.FindingRecord) { f.Detector = nil }, detector.FindingWrongDetector},
 		"a supervised run":              {func(f *findingv1alpha1.FindingRecord) { f.SupervisedRunId = batchRun }, detector.FindingRefused},
+		"a procedure": {func(f *findingv1alpha1.FindingRecord) {
+			f.Procedure = &findingv1alpha1.ProcedureRef{ProcedureId: "refund", Version: "1"}
+		}, detector.FindingRefused},
 		"confirmed on an observation": {func(f *findingv1alpha1.FindingRecord) {
 			f.Finding.Verdict = controlv1.FindingVerdict_FINDING_VERDICT_CONFIRMED
 			f.Refs = []*findingv1alpha1.Reference{{Ref: &findingv1alpha1.Reference_Observation{
@@ -222,10 +226,53 @@ func TestAFindingIsRefusedForEachDefect(t *testing.T) {
 	for name, c := range cases {
 		bad := acmeFinding(a.Descriptor(), heur, "q2")
 		c.edit(bad)
-		v := detector.VerifyBatch(acmeBatch(t, a.Descriptor(), 1, acmeFinding(a.Descriptor(), heur, "q1"), bad), a, 0, findinglog.CheckFinding)
+		v := detector.VerifyBatch(acmeBatch(t, a.Descriptor(), 1, acmeFinding(a.Descriptor(), heur, "q1"), bad), a, 0, midway, findinglog.CheckFinding)
 		i, cause := v.Refused()
 		if v.State() != detector.BatchFindingRefused || i != 1 || cause != c.want || v.Findings() != nil {
 			t.Errorf("%s: %s at %d for %s, want %s", name, v.State(), i, cause, c.want)
+		}
+	}
+}
+
+// TestABatchNamesAFindingOnce: a finding twice, and one id under two
+// verdicts, refuse the batch at the second; two ids are the control.
+func TestABatchNamesAFindingOnce(t *testing.T) {
+	a := admitted(t)
+	f := acmeFinding(a.Descriptor(), heur, "q1")
+	confirmed := proto.CloneOf(f)
+	confirmed.Finding.Verdict = controlv1.FindingVerdict_FINDING_VERDICT_CONFIRMED
+	for name, second := range map[string]*findingv1alpha1.FindingRecord{"the same finding": f, "the same id, confirmed": confirmed} {
+		v := detector.VerifyBatch(acmeBatch(t, a.Descriptor(), 1, f, second), a, 0, midway, findinglog.CheckFinding)
+		if i, cause := v.Refused(); v.State() != detector.BatchFindingRefused || i != 1 || cause != detector.FindingDuplicateID {
+			t.Errorf("%s: %s at %d for %s, want the second refused as a duplicate id", name, v.State(), i, cause)
+		}
+	}
+	other := acmeFinding(a.Descriptor(), heur, "q2")
+	if v := detector.VerifyBatch(acmeBatch(t, a.Descriptor(), 1, f, other), a, 0, midway, findinglog.CheckFinding); v.State() != detector.BatchAccepted {
+		t.Errorf("two ids: %s", v.State())
+	}
+}
+
+// TestABatchIsJudgedWithinItsDescriptorsWindow: an admission kept from
+// midway accepts from not_before up to expires_at, excluded, and nothing at
+// the zero time.
+func TestABatchIsJudgedWithinItsDescriptorsWindow(t *testing.T) {
+	a := admitted(t)
+	raw := acmeBatch(t, a.Descriptor(), 1, acmeFinding(a.Descriptor(), heur, "q1"))
+	for _, c := range []struct {
+		at   time.Time
+		want detector.BatchState
+	}{
+		{notBefore.Add(-time.Second), detector.BatchOutsideWindow},
+		{notBefore, detector.BatchAccepted},
+		{expiresAt.Add(-time.Second), detector.BatchAccepted},
+		{expiresAt, detector.BatchOutsideWindow},
+		{expiresAt.Add(time.Hour), detector.BatchOutsideWindow},
+		{time.Time{}, detector.BatchUnknown},
+	} {
+		v := detector.VerifyBatch(raw, a, 0, c.at, findinglog.CheckFinding)
+		if v.State() != c.want || (c.want != detector.BatchAccepted && v.Findings() != nil) {
+			t.Errorf("at %v: %s, want %s", c.at, v.State(), c.want)
 		}
 	}
 }
@@ -259,7 +306,7 @@ func TestABatchOutOfShapeIsMalformed(t *testing.T) {
 		"too many findings":            acmeBatch(t, a.Descriptor(), 1, many(a.Descriptor(), detector.MaxBatchFindings+1)...),
 	}
 	for name, raw := range cases {
-		if v := detector.VerifyBatch(raw, a, 0, findinglog.CheckFinding); v.State() != detector.BatchMalformed {
+		if v := detector.VerifyBatch(raw, a, 0, midway, findinglog.CheckFinding); v.State() != detector.BatchMalformed {
 			t.Errorf("%s: %s, want malformed", name, v.State())
 		}
 	}
@@ -267,7 +314,7 @@ func TestABatchOutOfShapeIsMalformed(t *testing.T) {
 		"an envelope at the bound": padded(t, good, detector.MaxBatchFileBytes),
 		"findings at the bound":    acmeBatch(t, a.Descriptor(), 1, many(a.Descriptor(), detector.MaxBatchFindings)...),
 	} {
-		if v := detector.VerifyBatch(raw, a, 0, findinglog.CheckFinding); v.State() != detector.BatchAccepted {
+		if v := detector.VerifyBatch(raw, a, 0, midway, findinglog.CheckFinding); v.State() != detector.BatchAccepted {
 			t.Errorf("%s: %s, want accepted", name, v.State())
 		}
 	}
@@ -284,7 +331,8 @@ func many(d detector.Descriptor, n int) []*findingv1alpha1.FindingRecord {
 func TestStatesAndCausesAreNamed(t *testing.T) {
 	if detector.BatchReplay.String() != "replay" || detector.BatchState(99).String() != "unknown" ||
 		detector.FindingAboveCap.String() != "above_cap" || detector.FindingCause(99).String() != "refused" ||
-		detector.StateSerialReused.String() != "serial_reused" {
+		detector.StateSerialReused.String() != "serial_reused" || detector.BatchOutsideWindow.String() != "outside_window" ||
+		detector.FindingDuplicateID.String() != "duplicate_id" {
 		t.Errorf("names: %s %s %s %s %s", detector.BatchReplay, detector.BatchState(99), detector.FindingAboveCap,
 			detector.FindingCause(99), detector.StateSerialReused)
 	}

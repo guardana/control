@@ -123,8 +123,8 @@ func (d Descriptor) Digest() string { return d.digest }
 // it the tenant and project an operator's signature is to be authorized for.
 // A body with the signer members is an operator's statement. It refuses a
 // body that is not its own canonical JSON, a member missing, unknown or of a
-// value it does not take, a descriptor naming the built-in detector, and one
-// that stops admitting before it starts.
+// value it does not take, a detector id OutsideID refuses, the built-in one
+// among them, and a descriptor that stops admitting before it starts.
 func ReadDescriptor(body []byte) (Descriptor, error) {
 	if !canonical(body) {
 		return Descriptor{}, errMalformed
@@ -134,7 +134,7 @@ func ReadDescriptor(body []byte) (Descriptor, error) {
 		return Descriptor{}, err
 	}
 	d, ok := descriptorValues(o)
-	if !ok || d.detectorID == Builtin || !d.notBefore.Before(d.expiresAt) {
+	if !ok || !d.notBefore.Before(d.expiresAt) {
 		return Descriptor{}, errMalformed
 	}
 	signer, err := signerOf(o)
@@ -170,7 +170,7 @@ func descriptorValues(o strictjson.Object) (Descriptor, bool) {
 	var kind string
 	kind, ok[0] = strictjson.String(o["kind"])
 	ok[0] = ok[0] && kind == DescriptorKind
-	d.detectorID, ok[1] = identifier(o["detector_id"])
+	d.detectorID, ok[1] = outsideID(o["detector_id"])
 	d.key, ok[2] = publicKey(o["public_key"])
 	d.highest, ok[3] = source(o["highest_source"])
 	d.pack, ok[4] = rulePack(o["rule_pack"])
@@ -234,17 +234,20 @@ func refused(s State) Admission { return Admission{state: s} }
 // Verify judges a descriptor's envelope, the first check that fails
 // answering: a trust and a time are given (StateUnknown); the envelope is
 // one DSSE envelope of at most MaxDescriptorFileBytes, of the descriptor's
-// payload type, with one signature (StateMalformed); the signature is
-// the trust's (StateUnknownKey, StateBadSignature, or StateUnknown for an
-// authority that did not answer); the body is a descriptor (ReadDescriptor),
-// with the signer members exactly when an operator signed, whose key is not
-// the one that signed it (StateMalformed); the operator's authorization
-// permits the detector act at the admin level over the descriptor's tenant
-// and project (StateNotPermitted); the descriptor is of the reader's tenant
-// and project (StateWrongScope); its serial is at least the floor's, and at
-// the floor's its digest is the floor's (StateBelowFloor,
-// StateSerialReused); and the reader's time is from not_before and before
-// expires_at (StateNotYetValid, StateExpired).
+// payload type, with one signature (StateMalformed); the signature is the
+// trust's, and on the operator path the envelope's own signature verifies
+// under the authenticated key (StateUnknownKey, StateBadSignature, or
+// StateUnknown for an authority that did not answer); the body is a
+// descriptor (ReadDescriptor), with the signer members exactly when an
+// operator signed, whose key is not the one that signed it
+// (StateMalformed); the operator's authorization was given to the
+// authenticated key for the detector act and permits it at the admin level
+// over the descriptor's tenant and project (StateNotPermitted, or
+// StateUnknown for an authority that did not answer); the descriptor is of
+// the reader's tenant and project (StateWrongScope); its serial is at least
+// the floor's, and at the floor's its digest is the floor's
+// (StateBelowFloor, StateSerialReused); and the reader's time is from
+// not_before and before expires_at (StateNotYetValid, StateExpired).
 func Verify(raw []byte, t Trust, r Reader) Admission {
 	if r.Now.IsZero() || (t.RouteKey != nil) == (t.Operator.State() != operators.AuthUnavailable) {
 		return refused(StateUnknown)
@@ -260,7 +263,7 @@ func Verify(raw []byte, t Trust, r Reader) Admission {
 	if err != nil || !signedAsTrusted(d, t) {
 		return refused(StateMalformed)
 	}
-	if t.RouteKey == nil && !permitted(t.Permission, d) {
+	if t.RouteKey == nil && !permitted(t.Operator, t.Permission, d) {
 		if t.Permission.State() == operators.PermUnavailable {
 			return refused(StateUnknown)
 		}
@@ -284,9 +287,10 @@ func signatureState(env operators.Envelope, t Trust) State {
 		}
 		return StateBadSignature
 	}
-	switch who := t.Operator; who.State() {
+	switch who, sig := t.Operator, env.Signatures[0]; who.State() {
 	case operators.AuthAuthenticated:
-		if who.Act() != operators.ActDetector || !bytes.Equal(who.Body(), env.Payload) || env.Signatures[0].KeyID != who.KeyID() {
+		if who.Act() != operators.ActDetector || !bytes.Equal(who.Body(), env.Payload) || sig.KeyID != who.KeyID() ||
+			who.Verify(DescriptorPayloadType, env.Payload, sig.Signature) != nil {
 			return StateBadSignature
 		}
 		return StateAdmitted
@@ -309,9 +313,13 @@ func signedAsTrusted(d Descriptor, t Trust) bool {
 	return d.signed && d.signerID == t.Operator.KeyID() && policykey.KeyID(d.key) != t.Operator.KeyID()
 }
 
-func permitted(p operators.Permission, d Descriptor) bool {
+// permitted holds the permission to the authentication beside it: given to
+// the key that signed, for the detector act, over the descriptor's tenant
+// and project at the admin level.
+func permitted(who operators.Authentication, p operators.Permission, d Descriptor) bool {
 	g := p.Grant()
-	return p.State() == operators.PermPermitted && g.Tenant == d.tenant && g.Project == d.project && g.Level >= trust.LevelAdmin
+	return p.State() == operators.PermPermitted && p.KeyID() == who.KeyID() && p.Act() == operators.ActDetector &&
+		g.Tenant == d.tenant && g.Project == d.project && g.Level >= trust.LevelAdmin
 }
 
 // judge holds an authenticated descriptor to the reader's project, floor and
