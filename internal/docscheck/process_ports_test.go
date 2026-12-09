@@ -162,7 +162,8 @@ func processSuiteProblems(fsys fs.FS, p processPort) []string {
 }
 
 // versionFormats is every format docs/reference/versions.md names in a
-// table row's first cell, as "(`<format>`)".
+// table row's first cell, as "(`<format>`)"; a row whose version is carried
+// by its `kind` member names each kind its version cells hold.
 func versionFormats(fsys fs.FS) (map[string]bool, error) {
 	data, err := fs.ReadFile(fsys, processVersions)
 	if err != nil {
@@ -175,8 +176,14 @@ func versionFormats(fsys fs.FS) (map[string]bool, error) {
 			continue
 		}
 		if _, rest, ok := strings.Cut(cells[1], "(`"); ok {
-			if format, _, ok := strings.Cut(rest, "`)"); ok {
+			if format, _, ok := strings.Cut(rest, "`)"); ok && format != "kind" {
 				formats[format] = true
+			} else if ok && len(cells) > 4 {
+				for _, kind := range strings.Split(cells[2]+","+cells[3], ",") {
+					if k := strings.Trim(strings.TrimSpace(kind), "`"); strings.Contains(k, "/") {
+						formats[k] = true
+					}
+				}
 			}
 		}
 	}
@@ -308,6 +315,12 @@ func TestProcessPortProblemsRefuseEachPlantedDefect(t *testing.T) {
 		"the format is not on the versions page": {func(s fstest.MapFS) {
 			replaceIn(t, s, processPortsFile, sensorLine, strings.Replace(sensorLine, "observe.v1alpha1", "observe.v1alpha9", 1))
 		}, ".observe.v1alpha9 is not a format"},
+		"the format is the member a row names, not a kind it holds": {func(s fstest.MapFS) {
+			replaceIn(t, s, processPortsFile, sensorLine, strings.Replace(sensorLine, "guardana.control.observe.v1alpha1", "kind", 1))
+		}, "format kind is not a format"},
+		"the format is a kind no row holds": {func(s fstest.MapFS) {
+			replaceIn(t, s, processPortsFile, sensorLine, strings.Replace(sensorLine, "guardana.control.observe.v1alpha1", "trust-roster/v1alpha9", 1))
+		}, "trust-roster/v1alpha9 is not a format"},
 		"the directory is outside testdata/ports": {func(s fstest.MapFS) {
 			replaceIn(t, s, processPortsFile, sensorLine, strings.Replace(sensorLine, "testdata/ports/sensor", "testdata/sensor", 1))
 			s["testdata/sensor/cases.json"] = s[suite]
@@ -352,7 +365,17 @@ func TestUnlistedCaseDirsTakeBothLists(t *testing.T) {
 		t.Fatalf("a directory only %s lists is refused: %q", processPortsFile, problems)
 	}
 	stage := cloneStage(clean)
-	stage[processPortsFile] = &fstest.MapFile{Data: []byte("# no line\n")}
+	lines := strings.SplitAfter(string(clean[processPortsFile].Data), "\n")
+	var kept []string
+	for _, line := range lines {
+		if !strings.HasPrefix(line, "sensor ") {
+			kept = append(kept, line)
+		}
+	}
+	if len(kept) == len(lines) {
+		t.Fatal("the manifest holds no sensor line to drop")
+	}
+	stage[processPortsFile] = &fstest.MapFile{Data: []byte(strings.Join(kept, ""))}
 	problems := portProblems(stage, stagedGoFiles(stage))
 	want := "testdata/ports/sensor holds conformance cases and no line of scripts/ports.txt or scripts/process-ports.txt lists it"
 	if len(problems) != 1 || problems[0] != want {

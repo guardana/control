@@ -58,7 +58,7 @@ version. [status.md](../status.md) is the inventory.
 | Rule pack (`kind`) | `rule-pack/v1alpha1` | — | `experimental` | [findings.md](findings.md#the-finding-record-and-its-log) |
 | Detector descriptor (`kind`) | — | `detector-descriptor/v1alpha1` | `experimental` | [findings.md](findings.md#the-finding-record-and-its-log) |
 | Detector batch (`kind`) | — | `detector-batch/v1alpha1` | `experimental` | [findings.md](findings.md#the-finding-record-and-its-log) |
-| Findings export (`guardana.control.findings-export`) | `0.2` | — | `experimental` | [findings.md](findings.md#findings-export) |
+| Findings export (`guardana.control.findings-export`) | `0.3` | — | `experimental` | [findings.md](findings.md#findings-export) |
 | Enforcement API (`guardana.control.enforce.v1alpha1`) | `v1alpha1` | `v1alpha1` | `experimental` | [contracts.md](../contracts.md#the-enforcement-api) |
 | Reaction route (`kind`) | — | `reaction-route/v1alpha2`, `reaction-route/v1alpha3`, `reaction-route/v1alpha4` | `experimental` | [contracts.md](../contracts.md#the-route) |
 | Stop list (`version`) | `3.0`, `4.0` | `2.0`, `3.0`, `4.0` | `experimental` | [contracts.md](../contracts.md#the-stop-list) |
