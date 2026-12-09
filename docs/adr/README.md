@@ -105,3 +105,4 @@ request with `Status: proposed`, and set it to `accepted` when it merges.
 | [0094](0094-an-egress-connection-names-its-run-through-the-proxys-authentication.md) | An egress connection names its run through the proxy's authentication |
 | [0095](0095-process-events-from-the-agents-host-are-a-second-independent-sensor.md) | Process events from the agent's host are a second independent sensor |
 | [0096](0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md) | The trail is hash-linked and sealed by signed checkpoints |
+| [0099](0099-process-ports-are-programs-held-to-published-suites.md) | Process ports are programs held to published suites |

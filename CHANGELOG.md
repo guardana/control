@@ -11,6 +11,14 @@ verify one.
 
 ## [Unreleased]
 
+### Added
+
+- Add the experimental `observation-records` source kind for JSON lines
+  an outside sensor writes in the log's own form. Add the sensor suite
+  and `scripts/process-ports.txt`, with a gate that checks suites and
+  runners against the tree and requires two runner languages for
+  publication. See [observation records](docs/reference/observation-records.md).
+
 ## [0.21.0] - 2026-12-06
 
 Upgrade every binary together, starting with the collector. A 0.20 collector
