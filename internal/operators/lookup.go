@@ -62,6 +62,9 @@ func NewLookup(roster trust.Roster, bounds Bounds) (*Lookup, error) {
 
 // Status is the lookup's kind and how often each cause was answered.
 func (l *Lookup) Status() Status {
+	if l == nil || l.caller == nil {
+		return Status{Kind: string(AuthorizerRoster)}
+	}
 	return Status{Kind: string(AuthorizerRoster), Counts: l.snapshot()}
 }
 
@@ -69,6 +72,9 @@ func (l *Lookup) Status() Status {
 // bounds and the caller's context. A roster names a key only under the
 // key's own id.
 func (l *Lookup) LookupKey(ctx context.Context, pub ed25519.PublicKey) KeyLookup {
+	if l == nil || l.caller == nil || l.roster == nil {
+		return KeyLookup{cause: CauseRosterUnavailable, keyID: policykey.KeyID(pub)}
+	}
 	out := l.lookupKey(ctx, policykey.KeyID(pub))
 	l.count(out.cause)
 	return out
