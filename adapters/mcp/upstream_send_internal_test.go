@@ -39,17 +39,30 @@ func TestOneAdmittedCallIsSentOnce(t *testing.T) {
 
 // TestTheAgentsCopyLeavesTheUpstreamsAnswerAlone: what reaches the agent is
 // stripped on a copy; the answer as decoded, which the library may hand to
-// another request, keeps every key, nested blocks included.
+// another request, keeps every key, nested blocks included, and a nil block
+// stays nil.
 func TestTheAgentsCopyLeavesTheUpstreamsAnswerAlone(t *testing.T) {
 	key := brandMeta + "requestId"
 	meta := func() mcp.Meta { return mcp.Meta{key: "forged", "upstream-key": "kept"} }
+	embedded := func(uri string) *mcp.EmbeddedResource {
+		return &mcp.EmbeddedResource{Meta: meta(), Resource: &mcp.ResourceContents{URI: uri, Text: "e", Meta: meta()}}
+	}
 	results := map[string]mcp.Result{
 		"a call": &mcp.CallToolResult{Meta: meta(), RequestState: "s", Content: []mcp.Content{
 			&mcp.TextContent{Text: "t", Meta: meta()},
-			&mcp.EmbeddedResource{Meta: meta(), Resource: &mcp.ResourceContents{URI: "file:///e", Text: "e", Meta: meta()}},
+			embedded("file:///e"),
+			//nolint:staticcheck // deprecated for sampling, yet the SDK decodes it in any result an upstream sends
+			&mcp.ToolResultContent{ToolUseID: "u", Meta: meta(), Content: []mcp.Content{
+				&mcp.TextContent{Text: "n", Meta: meta()},
+				embedded("file:///n"),
+			}},
+			nil,
 		}},
-		"a read":   &mcp.ReadResourceResult{Meta: meta(), Contents: []*mcp.ResourceContents{{URI: "file:///r", Text: "r", Meta: meta()}}},
-		"a prompt": &mcp.GetPromptResult{Meta: meta(), Messages: []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: "p", Meta: meta()}}}},
+		"a read": &mcp.ReadResourceResult{Meta: meta(), Contents: []*mcp.ResourceContents{{URI: "file:///r", Text: "r", Meta: meta()}}},
+		"a prompt": &mcp.GetPromptResult{Meta: meta(), Messages: []*mcp.PromptMessage{
+			{Role: "user", Content: &mcp.TextContent{Text: "p", Meta: meta()}},
+			{Role: "user", Content: embedded("file:///p")},
+		}},
 	}
 	for name, res := range results {
 		before := encoded(t, res)
@@ -60,6 +73,10 @@ func TestTheAgentsCopyLeavesTheUpstreamsAnswerAlone(t *testing.T) {
 		if bytes.Contains(out, []byte(key)) || !bytes.Contains(out, []byte("upstream-key")) {
 			t.Errorf("%s reaches the agent as %s", name, out)
 		}
+	}
+	call, ok := upstreamResult(results["a call"]).(*mcp.CallToolResult)
+	if !ok || len(call.Content) != 4 || call.Content[3] != nil {
+		t.Errorf("a call reaches the agent as %#v, want four blocks, the fourth nil", call)
 	}
 }
 

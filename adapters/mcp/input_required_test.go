@@ -247,7 +247,10 @@ func wantOneFailedExecution(t *testing.T, r *rig) {
 // that carries a request state and nothing else by sending the call again
 // with the state echoed. An upstream answering a call, a read or a prompt
 // that way receives one request, which echoes no state, and the agent is
-// told the call failed.
+// told the call failed. The resends this counts come from the upstream
+// client's multi-round-trip continuation, beneath the sending middleware's
+// once-flag, so this test and TestInputRequiredIsSentOnceAndFails are what
+// hold MultiRoundTripOptions.Disabled on that client.
 func TestARequestStateAloneIsNotSentAgain(t *testing.T) {
 	for _, m := range askingMethods {
 		t.Run(m.method, func(t *testing.T) {

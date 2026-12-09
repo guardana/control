@@ -10,9 +10,11 @@ import (
 // _meta keys under the gateway's namespace, which only the gateway speaks
 // for, on the result and on every block and resource it carries, and without
 // input requests or a request state, which would have the agent's client
-// answer the upstream and send the call again. It runs after the answer was
-// encoded for the record, so the hash stays the upstream's, and it strips a
-// copy, since the library may hand the answer it decoded to another request.
+// answer the upstream and send the call again. A read keeps the upstream's
+// cache lifetime under the private scope the adapter's lists carry, since it
+// was decided for one principal. It runs after the answer was encoded for the
+// record, so the hash stays the upstream's, and it strips a copy, since the
+// library may hand the answer it decoded to another request.
 func upstreamResult(res mcp.Result) mcp.Result {
 	switch r := res.(type) {
 	case *mcp.CallToolResult:
@@ -30,6 +32,7 @@ func upstreamResult(res mcp.Result) mcp.Result {
 		c := *r
 		c.Meta, c.InputRequests, c.RequestState = stripMeta(c.Meta), nil, ""
 		c.Contents = strippedResources(r.Contents)
+		c.CacheScope = cacheScopePrivate
 		return &c
 	case *mcp.GetPromptResult:
 		if r == nil {

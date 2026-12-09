@@ -83,14 +83,12 @@ func sendAdmitted(ctx context.Context, next mcp.MethodHandler, method string, re
 }
 
 // uncached is res with its cache lifetime cleared, so the library keeps
-// nothing of it it would serve: an admitted read reaches the upstream every
-// time, and a list the manifest scans is the one the upstream gives now.
+// nothing of it it would serve: an admitted read and an agent's forwarded
+// list reach the upstream every time.
 func uncached(res mcp.Result) mcp.Result {
 	switch r := res.(type) {
 	case *mcp.ReadResourceResult:
 		return withoutTTL(r, func(c *mcp.ReadResourceResult) *int { return &c.TTLMs })
-	case *mcp.ListToolsResult:
-		return withoutTTL(r, func(c *mcp.ListToolsResult) *int { return &c.TTLMs })
 	case *mcp.ListResourcesResult:
 		return withoutTTL(r, func(c *mcp.ListResourcesResult) *int { return &c.TTLMs })
 	case *mcp.ListResourceTemplatesResult:
