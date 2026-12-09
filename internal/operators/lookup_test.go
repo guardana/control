@@ -127,3 +127,19 @@ func TestTheLookupsConfigurationIsChecked(t *testing.T) {
 		t.Errorf("the bounds at their limits: %v", err)
 	}
 }
+
+// TestALookupNotBuiltByNewLookupAnswersUnavailable: the zero value and a nil
+// lookup answer that the roster is unavailable instead of panicking.
+func TestALookupNotBuiltByNewLookupAnswersUnavailable(t *testing.T) {
+	var zero operators.Lookup
+	var none *operators.Lookup
+	for name, l := range map[string]*operators.Lookup{"the zero value": &zero, "nil": none} {
+		got := l.LookupKey(t.Context(), make([]byte, 32))
+		if got.State() != trust.StateUnavailable || got.Cause() != operators.CauseRosterUnavailable {
+			t.Errorf("%s: state %v cause %q, want unavailable and %q", name, got.State(), got.Cause(), operators.CauseRosterUnavailable)
+		}
+		if st := l.Status(); len(st.Counts) != 0 {
+			t.Errorf("%s: status counts %v, want none", name, st.Counts)
+		}
+	}
+}
