@@ -101,7 +101,7 @@ Nothing here is a security boundary. Do not deploy it as one.
 | tool-definition-review | Tool-definition change review | `planned` | A report and review of changes to an upstream's tool definitions; classification is bound to fingerprints, but no review workflow is built. [details](#tool-definition-review) |
 | a2a-adapter | Agent-to-agent (A2A) adapter | `planned` | An adapter for the agent-to-agent protocol; it is not built. [details](#a2a-adapter) |
 | framework-clients | Framework SDKs and clients in more languages | `planned` | Clients of the enforcement API in more languages, and framework SDKs, for which no framework is chosen. [details](#framework-clients) |
-| more-channels | More notifiers and channels | `planned` | Notifiers beyond the local program, and channels beyond MCP, the enforcement API, its hook bridge and the trace, egress access-log and host process sensors. [details](#more-channels) |
+| more-channels | More notifiers and channels | `planned` | Chat and mail notifiers, and channels beyond MCP, the enforcement API, its hook bridge and the trace, egress access-log and host process sensors. [details](#more-channels) |
 
 ### Evidence
 
@@ -395,7 +395,8 @@ nothing runs twice: a test puts an older journal and ledger back with a call
 held, mid-resume and mid-close, replays it within its expiry and counts one run
 at the upstream in each; the page's printed token and the session it trades for are the only
 thing between it and another local account or a web page, and it cannot tell
-whether a plane reads its pause file; signed webhook callbacks are `planned`.
+whether a plane reads its pause file; `notify --held` announces a held call by notice or
+signed webhook ([notices.md](reference/notices.md)) and grants nothing.
 Two spenders that hit a give-up each hold anew, so approving both runs the
 action twice, once per approval. The plane trusts a ledger mark by its name,
 and planting one needs write access to the plane's own directory. A sweep
@@ -1066,7 +1067,9 @@ two events' times no event ties to one plane
 ([ADR-0088](adr/0088-a-verdict-that-compares-two-events-times-is-at-most-suspected.md)); a skipped step is never confirmed; the report
 names each source not read, never heard or silent. `notify` gives its program
 only `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `USER` and each variable
-`--env` names.
+`--env` names. With `--format notice` or `--webhook` it sends
+`notifier/v1alpha1` notices instead, over a conformance suite that runs in Go
+only, so the port is unpublished ([notices.md](reference/notices.md)).
 
 `supervise` reads up to four egress sources declaring
 `CALLER_BASIS_AUTHENTICATED` and `TRUST_INDEPENDENT` and mapping a status. It
