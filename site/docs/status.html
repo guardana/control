@@ -94,6 +94,7 @@
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
+<li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
 <li><a href="/docs/reference/policy-compare">Policy compare</a></li>
 <li><a href="/docs/reference/policy-explain">Policy explain</a></li>
@@ -237,7 +238,7 @@ already holds a package doc and a test holds nothing that decides.</li>
 <td>action-digest</td>
 <td>Canonical action digest</td>
 <td><code>implemented</code></td>
-<td>One digest over an action's canonical form, the value an approval binds to; parity with a second implementation is unproved. <a href="#action-digest">details</a></td>
+<td>An approval binds to one digest of an action's canonical form, and the TypeScript implementation matches the test vectors. <a href="#action-digest">details</a></td>
 </tr>
 <tr>
 <td>policy-cli</td>
@@ -345,6 +346,12 @@ already holds a package doc and a test holds nothing that decides.</li>
 <td>A Python package, <code>guardana-control</code>, that admits a tool call, runs the tool with the authorized bytes only and closes the call, and verifies evidence trails; it cooperates rather than enforces. <a href="#python-client">details</a></td>
 </tr>
 <tr>
+<td>typescript-client</td>
+<td>TypeScript client of the enforcement API and the digest</td>
+<td><code>experimental</code></td>
+<td>Computes <code>digest_v1</code>, the arguments hash and the approval binding, and admits, runs and closes one call over the plane's Unix socket, with no dependency. <a href="#typescript-client">details</a></td>
+</tr>
+<tr>
 <td>enforce-receiver</td>
 <td>Enforcement API receiver</td>
 <td><code>experimental</code></td>
@@ -447,7 +454,7 @@ already holds a package doc and a test holds nothing that decides.</li>
 <td>observations</td>
 <td>Observations from sensors</td>
 <td><code>experimental</code></td>
-<td>Imports OpenTelemetry GenAI traces, egress proxy access logs and process starts from the agent's host as observation records in a bounded log of segments, keeping no content. <a href="#observations">details</a></td>
+<td>Imports OpenTelemetry GenAI traces, egress proxy access logs, host process starts and records outside sensors write in the log's own form into a bounded segment log, keeping no content. <a href="#observations">details</a></td>
 </tr>
 <tr>
 <td>coverage-map</td>
@@ -681,8 +688,10 @@ hand-out reading.</p>
 <h3 id="action-digest">action-digest</h3>
 <p><code>internal/canon/</code>, goldens in <code>testdata/digest/</code>,
 <a href="/docs/adr/0005-canonical-action-digest">ADR-0005</a> and
-<a href="/docs/adr/0010-digest-domain-separation">ADR-0010</a>. Cross-language parity is
-unproved until a second implementation exists.</p>
+<a href="/docs/adr/0010-digest-domain-separation">ADR-0010</a>. The maintained <code>experimental</code>
+TypeScript client in <code>clients/typescript/</code> also implements <code>digest_v1</code>, the
+arguments hash and the approval binding. Parity is shown on the test vectors
+and remains unproved for all inputs.</p>
 <h3 id="policy-cli">policy-cli</h3>
 <p><code>cmd/guardana-control/</code>,
 <a href="/docs/guides/write-and-test-a-policy">guides/write-and-test-a-policy.md</a>,
@@ -1052,6 +1061,9 @@ verification</a>.</p>
 entry point. The release workflow uploads the wheel and source archive to PyPI
 by trusted publishing, and its dry run to TestPyPI;
 <code>pip install guardana-control</code> installs it.</p>
+<h3 id="typescript-client">typescript-client</h3>
+<p><code>clients/typescript/</code> (outside the Go module, beside <code>clients/python/</code>, no dependencies; computes <code>digest_v1</code>, the arguments hash and the approval binding; over the plane's Unix socket, one call admits, runs the tool on <code>EXECUTE</code> with only authorized bytes, and closes with one <code>complete</code> or <code>abort</code>). <a href="/docs/adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency">ADR-0098</a>.</p>
+<p><code>make check-typescript</code> runs every golden, number literal and refusal vector of <code>testdata/digest/</code>, every client case and answer vector of <code>testdata/enforce/</code>, and the fold-table pin on Node.js 24.19.0 (342 tests).</p>
 <h3 id="enforce-receiver">enforce-receiver</h3>
 <ul>
 <li><code>adapters/enforce/</code> (<code>admit</code>, <code>complete</code> and <code>abort</code> on a Unix socket created
@@ -1260,6 +1272,8 @@ neutral checks, the observation and connection ids and the line codec)</li>
 export)</li>
 <li><code>internal/ingest/otelgenai/</code> (OTLP/JSON trace lines under the GenAI
 conventions 1.41.0)</li>
+<li><code>internal/ingest/obsrecords/</code> (records an outside sensor writes in the
+log's own form, judged by the sensor suite in <code>testdata/ports/sensor/</code>)</li>
 <li><code>internal/ingest/egresslog/</code> (an egress proxy's JSON access log under the
 descriptor's mapping, a host or a CONNECT authority, with Envoy and Squid
 fixtures)</li>
@@ -1267,27 +1281,34 @@ fixtures)</li>
 <code>guardana-control observe import</code> and <code>observe export</code></li>
 <li><a href="/docs/reference/observations">reference/observations.md</a></li>
 <li><a href="/docs/reference/egress-access-log">reference/egress-access-log.md</a></li>
+<li><a href="/docs/reference/observation-records">reference/observation-records.md</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">guides/watch-an-egress-proxy.md</a></li>
 <li><a href="/docs/adr/0039-many-channels-into-one-core">ADR-0039</a></li>
 <li><a href="/docs/adr/0040-observations-a-record-a-log-and-one-importer">ADR-0040</a></li>
 <li><a href="/docs/adr/0058-a-copy-an-import-never-read-is-doubt-for-the-runs-it-claimed">ADR-0058</a></li>
 <li><a href="/docs/adr/0069-an-egress-proxys-access-log-is-an-independent-sensor-on-a-kind-neutral-descriptor">ADR-0069</a></li>
 <li><a href="/docs/adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project">ADR-0092</a></li>
+<li><a href="/docs/adr/0099-process-ports-are-programs-held-to-published-suites">ADR-0099</a></li>
 </ul>
 <p>The record is <code>guardana.control.observe.v1alpha1</code>, version <code>0.1</code>, <code>0.2</code> for an
 import report naming the runs its refused copies claimed, <code>0.3</code> for a
-connection, refusals by reason or a record naming its source's kind, or <code>0.4</code>
-for a process or a process source's report, and the descriptor <code>0.1</code>, <code>0.2</code>
-for an egress source or <code>0.3</code> for a process source, outside the v1 promise; an
-egress source may declare <code>TRUST_INDEPENDENT</code> on an unsigned descriptor, the
-operator's word that the agent cannot write the log, under which <code>observe import</code> follows symbolic links from <code>/</code>, requires group- or other-writable
-directories on the path to be sticky, takes from them only entries of root,
-the directory's owner or the importing account and an input file with one
-name, and refuses symbolic links at input names, trailing separators and final
-<code>.</code> or <code>..</code> elements; a connection stores no run, and <code>supervise</code> joins
-it to the run its authenticated caller names, refusing egress sources
-without <code>CALLER_BASIS_AUTHENTICATED</code>, <code>TRUST_INDEPENDENT</code> or a mapped status; <code>buf breaking</code> ignores that package and
-<code>scripts/proto-breaking-probe.sh</code> shows v1 still compared.</p>
+connection, refusals by reason or a record naming its source's kind, <code>0.4</code>
+for a process or a process source's report, or <code>0.5</code> for an observation or
+import report naming <code>observation-records</code>. The descriptor is <code>0.1</code>, <code>0.2</code>
+for an egress source or <code>0.3</code> for a process source. Both are outside the v1
+promise. An <code>observation-records</code> source may not declare
+<code>TRUST_INDEPENDENT</code>. An egress source may declare <code>TRUST_INDEPENDENT</code> on
+an unsigned descriptor, the operator's word that the agent cannot write
+the log. Under this trust, <code>observe import</code> follows symbolic links from
+<code>/</code>, requires group- or other-writable directories on the path to be
+sticky, takes from them only entries of root, the directory's owner or the
+importing account and an input file with one name, and refuses symbolic
+links at input names, trailing separators and final <code>.</code> or <code>..</code> elements.
+A connection stores no run, and <code>supervise</code> joins it to the run its
+authenticated caller names, refusing egress sources without
+<code>CALLER_BASIS_AUTHENTICATED</code>, <code>TRUST_INDEPENDENT</code> or a mapped status.
+<code>buf breaking</code> ignores that package and <code>scripts/proto-breaking-probe.sh</code>
+shows v1 still compared.</p>
 <p><code>observe import --log &lt;dir&gt;</code> writes a log of segments bound to the descriptor's
 tenant and project (another is refused, exit <code>2</code>), which <code>guardana-gateway prune --through &lt;n&gt; &lt;dir&gt;</code> prunes while no import holds it
 (<a href="/docs/adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project">ADR-0092</a>).</p>
@@ -1928,6 +1949,7 @@ never withheld from the open build, whatever its status above.</p>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
+<li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
 <li><a href="/docs/reference/policy-compare">Policy compare</a></li>
 <li><a href="/docs/reference/policy-explain">Policy explain</a></li>

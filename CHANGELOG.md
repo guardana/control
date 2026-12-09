@@ -11,6 +11,28 @@ verify one.
 
 ## [Unreleased]
 
+### Added
+
+- A TypeScript client in `clients/typescript/` implements `digest_v1`, the
+  arguments hash, the approval binding and the enforcement API over the
+  plane's Unix socket, on Node.js 24.19.0 with no dependency or build step;
+  it is used from the repository. `make check-typescript`, in `make quality`,
+  runs 342 tests over the shared digest and enforcement vectors. See
+  [ADR-0098](docs/adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency.md).
+- The `observation-records` source kind (`experimental`) imports JSON lines
+  an outside sensor writes in the log's own form. The sensor suite and
+  `scripts/process-ports.txt` come with a gate that checks suites and
+  runners against the tree and publishes a port only with runners in two
+  languages. See [observation records](docs/reference/observation-records.md).
+
+### Fixed
+
+- Clarified the `guardana-gateway doctor` and `run` refusal when `plane_id` is
+  set outside the `signed` authority and `evidence.checkpoint_key` is missing.
+  The message names both readers of `plane_id` (the signed authority and
+  checkpoint signing under any authority) so operators know to remove
+  `plane_id` when rolling back checkpoint signing.
+
 ## [0.21.0] - 2026-12-06
 
 Upgrade every binary together, starting with the collector. A 0.20 collector
