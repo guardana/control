@@ -11,8 +11,9 @@ import (
 
 // TestAPermissionIsOfTheRosterThatAuthenticated: alice's authentication
 // under one roster, beside an admin's detector permission for her key that
-// another roster, another subject or another serial of her roster minted,
-// is refused; one roster's own pair is admitted.
+// another roster or another subject minted, is not permitted, and beside one
+// her roster minted at another serial is unknown; one roster's own pair is
+// admitted.
 func TestAPermissionIsOfTheRosterThatAuthenticated(t *testing.T) {
 	aliceOperates := signedRoster(t, "roster-a", 2, rosterEntry("alice", "alice", "operate"))
 	malloryAdmin := signedRoster(t, "roster-b", 1, rosterEntry("alice", "mallory", "admin"))
@@ -48,7 +49,7 @@ func TestAPermissionIsOfTheRosterThatAuthenticated(t *testing.T) {
 		{"another roster's permission for the same subject", detector.Trust{Operator: who, Permission: perm["roster-b's alice"]}, detector.StateNotPermitted},
 		{"another roster's grant to this authentication", grantedToWho, detector.StateNotPermitted},
 		{"the same roster's permission for another subject", detector.Trust{Operator: who, Permission: perm["roster-a's mallory"]}, detector.StateNotPermitted},
-		{"a permission minted under an older serial", detector.Trust{Operator: who, Permission: perm["the older roster-a's alice"]}, detector.StateNotPermitted},
+		{"a permission minted under an older serial", detector.Trust{Operator: who, Permission: perm["the older roster-a's alice"]}, detector.StateUnknown},
 	}
 	for _, c := range cases {
 		c.trust.DetectorKey = detectorKeyOf(t, aliceOperates, env.Payload)
@@ -97,11 +98,14 @@ func TestADetectorKeyNeedsTheRostersAnswerOnIt(t *testing.T) {
 	}
 	ended, cancel := context.WithCancel(t.Context())
 	cancel()
+	l, err := operators.NewLookup(r, operators.Bounds{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	answers := map[string]operators.KeyLookup{
 		"no answer":                    {},
-		"a roster that did not answer": operators.LookupKey(ended, r, public("acme")),
-		"no roster":                    operators.LookupKey(t.Context(), nil, public("acme")),
-		"the answer on another key":    operators.LookupKey(t.Context(), r, public("zed")),
+		"a roster that did not answer": l.LookupKey(ended, public("acme")),
+		"the answer on another key":    l.LookupKey(t.Context(), public("zed")),
 	}
 	if answers["the answer on another key"].State() != trust.StateUnknownKey {
 		t.Fatalf("zed's key: %d", answers["the answer on another key"].State())
@@ -129,4 +133,104 @@ func authorizeAs(t *testing.T, r trust.Roster, who operators.Authentication) ope
 		t.Fatal(err)
 	}
 	return authz.Authorize(t.Context(), who, operators.Request{Act: operators.ActDetector, Tenant: "t1", Project: "A"})
+}
+
+// TestAKeyAnswerIsOfTheRosterThatAuthenticated: beside carol's authentication
+// and permission under roster-a at serial 2, the answer that the roster names
+// no such key, on the detector key that roster-a gives alice, is unknown when
+// it came from another roster, from roster-a at an older serial, or from
+// another roster-a document at serial 2; roster-a's own answer refuses the
+// key, and its own answer on a key it does not name admits.
+func TestAKeyAnswerIsOfTheRosterThatAuthenticated(t *testing.T) {
+	ra := signedRoster(t, "roster-a", 2, rosterEntry("carol", "carol", "admin"), rosterEntry("alice", "alice", "operate"))
+	others := map[string]trust.Roster{
+		"roster-b, which does not name alice":       signedRoster(t, "roster-b", 1, rosterEntry("dave", "dave", "admin")),
+		"roster-a at serial 1, which did not":       signedRoster(t, "roster-a", 1, rosterEntry("carol", "carol", "admin")),
+		"another roster-a at serial 2, which not":   signedRoster(t, "roster-a", 2, rosterEntry("carol", "carol", "admin")),
+		"roster-a at serial 3, alice removed again": signedRoster(t, "roster-a", 3, rosterEntry("carol", "carol", "admin")),
+	}
+	raw, env := operatorSigned(t, "carol", with(descriptorBody(), map[string]any{"public_key": formatPublic("alice")}))
+	tr := operatorTrust(t, ra, operators.ActDetector, env)
+	if a := detector.Verify(raw, tr, reader()); a.State() != detector.StateMalformed {
+		t.Fatalf("alice's key under roster-a's own answer: %s, want malformed", a.State())
+	}
+	for name, r := range others {
+		other := tr
+		other.DetectorKey = detectorKeyOf(t, r, env.Payload)
+		if other.DetectorKey.State() != trust.StateUnknownKey {
+			t.Fatalf("%s on alice's key: %d %q", name, other.DetectorKey.State(), other.DetectorKey.Cause())
+		}
+		if a := detector.Verify(raw, other, reader()); a.State() != detector.StateUnknown {
+			t.Errorf("%s: %s, want unknown", name, a.State())
+		}
+	}
+	raw, env = operatorSigned(t, "carol", descriptorBody())
+	if a := detector.Verify(raw, operatorTrust(t, ra, operators.ActDetector, env), reader()); a.State() != detector.StateAdmitted {
+		t.Errorf("acme's key under roster-a's own answers: %s, want admitted", a.State())
+	}
+}
+
+// TestAPermissionIsOfTheRosterDocumentThatAuthenticated: two roster-a
+// documents at one serial, one where alice operates and one where she
+// administers, do not combine; a permission from a document of the
+// authenticating roster with other content is unknown, so that the caller
+// asks again at one roster, while a permission for another subject stays not
+// permitted. Each document's own answers admit.
+func TestAPermissionIsOfTheRosterDocumentThatAuthenticated(t *testing.T) {
+	operates := signedRoster(t, "roster-a", 2, rosterEntry("alice", "alice", "operate"))
+	administers := signedRoster(t, "roster-a", 2, rosterEntry("alice", "alice", "admin"))
+	raw, env := operatorSigned(t, "alice", descriptorBody())
+	who := operatorTrust(t, operates, operators.ActDetector, env).Operator
+	mixed := detector.Trust{Operator: who, Permission: authorizeAs(t, administers, who), DetectorKey: detectorKeyOf(t, operates, env.Payload)}
+	if p := mixed.Permission; p.State() != operators.PermPermitted || p.Grant().Level != trust.LevelAdmin || p.RosterSerial() != who.RosterSerial() {
+		t.Fatalf("the admin document's permission: %d %q at serial %d", p.State(), p.Cause(), p.RosterSerial())
+	}
+	if a := detector.Verify(raw, mixed, reader()); a.State() != detector.StateUnknown {
+		t.Errorf("an operate authentication beside an admin permission at one id and serial: %s, want unknown", a.State())
+	}
+	if a := detector.Verify(raw, operatorTrust(t, administers, operators.ActDetector, env), reader()); a.State() != detector.StateAdmitted {
+		t.Errorf("the admin document's own answers: %s, want admitted", a.State())
+	}
+	same := detector.Trust{Operator: operatorTrust(t, administers, operators.ActDetector, env).Operator}
+	same.Permission, same.DetectorKey = mixed.Permission, mixed.DetectorKey
+	if a := detector.Verify(raw, same, reader()); a.State() != detector.StateUnknown {
+		t.Errorf("the admin document's authentication beside the other document's key answer: %s, want unknown", a.State())
+	}
+}
+
+// TestARefreshBetweenTheAnswersIsUnknown: a roster refreshed between carol's
+// authentication and her authorization, with nothing about her changed,
+// leaves the descriptor unknown, never not permitted; a permission the
+// refreshed roster gives her key under another subject stays not permitted,
+// and each roster's own answers admit.
+func TestARefreshBetweenTheAnswersIsUnknown(t *testing.T) {
+	before := signedRoster(t, "roster-a", 2, rosterEntry("carol", "carol", "admin"))
+	after := signedRoster(t, "roster-a", 3, rosterEntry("carol", "carol", "admin"))
+	renamed := signedRoster(t, "roster-a", 3, rosterEntry("carol", "mallory", "admin"))
+	raw, env := operatorSigned(t, "carol", descriptorBody())
+	for name, r := range map[string]trust.Roster{"before": before, "after": after, "renamed": renamed} {
+		if a := detector.Verify(raw, operatorTrust(t, r, operators.ActDetector, env), reader()); a.State() != detector.StateAdmitted {
+			t.Fatalf("the roster %s, its own answers: %s", name, a.State())
+		}
+	}
+	who := operatorTrust(t, before, operators.ActDetector, env).Operator
+	key := detectorKeyOf(t, before, env.Payload)
+	cases := []struct {
+		name  string
+		trust detector.Trust
+		want  detector.State
+	}{
+		{"a permission after the refresh", detector.Trust{Operator: who, Permission: authorizeAs(t, after, who), DetectorKey: key}, detector.StateUnknown},
+		{"a key answer after the refresh", detector.Trust{Operator: who, Permission: authorizeAs(t, before, who),
+			DetectorKey: detectorKeyOf(t, after, env.Payload)}, detector.StateUnknown},
+		{"a permission for another subject after the refresh", detector.Trust{Operator: who,
+			Permission: operatorTrust(t, renamed, operators.ActDetector, env).Permission, DetectorKey: key}, detector.StateNotPermitted},
+		{"the control, one roster throughout", detector.Trust{Operator: who, Permission: authorizeAs(t, before, who), DetectorKey: key},
+			detector.StateAdmitted},
+	}
+	for _, c := range cases {
+		if a := detector.Verify(raw, c.trust, reader()); a.State() != c.want {
+			t.Errorf("%s: %s, want %s", c.name, a.State(), c.want)
+		}
+	}
 }

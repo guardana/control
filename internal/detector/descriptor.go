@@ -189,8 +189,8 @@ func descriptorValues(o strictjson.Object) (Descriptor, bool) {
 // authority the route key, and on a signed layout an operator's
 // authentication of the descriptor's envelope for operators.ActDetector, the
 // authorization of that authentication for the descriptor's tenant and
-// project, and the roster's answer, from operators.LookupKey, on the
-// descriptor's detector key.
+// project, and the roster's answer, from an operators.Lookup, on the
+// descriptor's detector key, all three from one roster document.
 type Trust struct {
 	RouteKey    ed25519.PublicKey
 	Operator    operators.Authentication
@@ -243,10 +243,12 @@ func refused(s State) Admission { return Admission{state: s} }
 // descriptor (ReadDescriptor), with the signer members exactly when an
 // operator signed, whose key is not the one that signed it
 // (StateMalformed); on the operator path the roster names no key that is
-// the detector's (StateMalformed, or StateUnknown for no answer on that
-// key); the operator's authorization was given by the roster that
-// authenticated, at its serial, to the authenticated subject and key for the
-// detector act, and permits it at the admin level over the descriptor's
+// the detector's (StateMalformed, or StateUnknown for no answer on that key
+// or one from another roster or roster document than the authentication's);
+// the operator's authorization was given by the roster that authenticated to
+// the authenticated subject and key for the detector act (StateNotPermitted),
+// from the same roster document (StateUnknown, so the caller asks again at
+// one document), and permits it at the admin level over the descriptor's
 // tenant and project (StateNotPermitted, or StateUnknown for an authority
 // that did not answer); the descriptor is of
 // the reader's tenant and project (StateWrongScope); its serial is at least
@@ -279,16 +281,10 @@ func Verify(raw []byte, t Trust, r Reader) Admission {
 // operatorState holds a descriptor an operator signed to the roster's answer
 // on its detector key and to the operator's permission.
 func operatorState(d Descriptor, t Trust) State {
-	if s := unnamedKey(t.DetectorKey, d); s != StateAdmitted {
+	if s := unnamedKey(t.DetectorKey, t.Operator, d); s != StateAdmitted {
 		return s
 	}
-	if !permitted(t.Operator, t.Permission, d) {
-		if t.Permission.State() == operators.PermUnavailable {
-			return StateUnknown
-		}
-		return StateNotPermitted
-	}
-	return StateAdmitted
+	return permission(t.Operator, t.Permission, d)
 }
 
 // signatureState is StateAdmitted when the envelope's one signature is the
@@ -332,12 +328,13 @@ func signedAsTrusted(d Descriptor, t Trust) bool {
 	return d.signed && d.signerID == t.Operator.KeyID() && policykey.KeyID(d.key) != t.Operator.KeyID()
 }
 
-// unnamedKey is StateAdmitted when the roster answered, for the detector's
-// own key, that it names no such key: a key the roster names speaks for an
-// operator, so it may not also speak for a detector.
-func unnamedKey(k operators.KeyLookup, d Descriptor) State {
+// unnamedKey is StateAdmitted when the roster document that authenticated
+// answered, for the detector's own key, that it names no such key: a key the
+// roster names speaks for an operator, so it may not also speak for a
+// detector. Another document's answer says nothing of this one.
+func unnamedKey(k operators.KeyLookup, who operators.Authentication, d Descriptor) State {
 	switch {
-	case k.KeyID() != policykey.KeyID(d.key):
+	case k.KeyID() != policykey.KeyID(d.key) || k.Issuer() != who.Issuer() || k.RosterDigest() != who.RosterDigest():
 		return StateUnknown
 	case k.State() == trust.StateUnknownKey:
 		return StateAdmitted
@@ -347,15 +344,32 @@ func unnamedKey(k operators.KeyLookup, d Descriptor) State {
 	return StateUnknown
 }
 
-// permitted holds the permission to the authentication beside it: given by
-// the roster that authenticated, at the serial it authenticated under, to
-// the subject and the key that signed, for the detector act, over the
-// descriptor's tenant and project at the admin level.
-func permitted(who operators.Authentication, p operators.Permission, d Descriptor) bool {
+// permission holds the permission to the authentication beside it: given by
+// the roster that authenticated to the subject and the key that signed, for
+// the detector act, from the roster document it authenticated under, over
+// the descriptor's tenant and project at the admin level. A permission that
+// differs from the authentication only in its document is unknown: a roster
+// refreshed between the two answers says nothing yet of the operator.
+func permission(who operators.Authentication, p operators.Permission, d Descriptor) State {
 	g := p.Grant()
+	switch {
+	case p.State() == operators.PermUnavailable:
+		return StateUnknown
+	case !forOperator(who, p):
+		return StateNotPermitted
+	case p.RosterDigest() != who.RosterDigest():
+		return StateUnknown
+	case g.Tenant != d.tenant || g.Project != d.project || g.Level < trust.LevelAdmin:
+		return StateNotPermitted
+	}
+	return StateAdmitted
+}
+
+// forOperator is whether p permits the detector act to the key and subject
+// that who authenticated, by the roster that authenticated.
+func forOperator(who operators.Authentication, p operators.Permission) bool {
 	return p.State() == operators.PermPermitted && p.Issuer() == who.Issuer() && p.Subject() == who.Subject() &&
-		p.RosterSerial() == who.RosterSerial() && p.KeyID() == who.KeyID() && p.Act() == operators.ActDetector &&
-		g.Tenant == d.tenant && g.Project == d.project && g.Level >= trust.LevelAdmin
+		p.KeyID() == who.KeyID() && p.Act() == operators.ActDetector
 }
 
 // judge holds an authenticated descriptor to the reader's project, floor and

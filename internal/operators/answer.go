@@ -156,6 +156,9 @@ func (a Authentication) KeyID() string { return a.key.ID() }
 // RosterSerial is the serial of the roster that named the key that signed.
 func (a Authentication) RosterSerial() int64 { return a.key.RosterSerial() }
 
+// RosterDigest is the digest of the roster that named the key that signed.
+func (a Authentication) RosterDigest() string { return a.key.RosterDigest() }
+
 // Body is the statement's verified body, the consumer's to read.
 func (a Authentication) Body() []byte { return bytes.Clone(a.body) }
 
@@ -187,6 +190,7 @@ type Permission struct {
 	cause        Cause
 	grant        trust.Grant
 	rosterSerial int64
+	rosterDigest string
 	issuer       string
 	subject      string
 	keyID        string
@@ -209,6 +213,9 @@ func (p Permission) Grant() trust.Grant { return p.grant }
 // RosterSerial is the serial of the roster whose grant permitted the act.
 func (p Permission) RosterSerial() int64 { return p.rosterSerial }
 
+// RosterDigest is the digest of the roster whose grant permitted the act.
+func (p Permission) RosterDigest() string { return p.rosterDigest }
+
 // Issuer is the roster whose grant permitted the act, named as an
 // Authentication's Issuer names it.
 func (p Permission) Issuer() string { return p.issuer }
@@ -217,7 +224,7 @@ func (p Permission) Issuer() string { return p.issuer }
 func (p Permission) Subject() string { return p.subject }
 
 // KeyID is the id of the key whose authentication was permitted. With the
-// issuer, the subject and the roster serial it lets a consumer hold a
+// issuer, the subject and the roster digest it lets a consumer hold a
 // permission to the authentication it was asked for.
 func (p Permission) KeyID() string { return p.keyID }
 

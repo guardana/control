@@ -95,7 +95,11 @@ func detectorKeyOf(t *testing.T, r trust.Roster, body []byte) operators.KeyLooku
 	if err != nil {
 		return operators.KeyLookup{}
 	}
-	return operators.LookupKey(t.Context(), r, d.PublicKey())
+	l, err := operators.NewLookup(r, operators.Bounds{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l.LookupKey(t.Context(), d.PublicKey())
 }
 
 func TestAnAdministratorsDescriptorIsAdmittedOnASignedLayout(t *testing.T) {
