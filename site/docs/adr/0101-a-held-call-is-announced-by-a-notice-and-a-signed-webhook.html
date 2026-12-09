@@ -166,9 +166,12 @@ program. The URL must use <code>https</code>, or <code>http</code> only to a loo
 over <code>http</code>, every resolved address must be loopback. Each post uses a fresh
 connection, uses no proxy from the environment and does not follow redirects.
 The sender reads at most 4 KiB of the response body and never acts on it. Only
-a <code>2xx</code> status delivers. A <code>5xx</code> status or a connection failure is tried again
-after 500 ms, up to 3 attempts in one run. A <code>4xx</code> status or a certificate
-verification failure is final for that run. <code>--timeout</code> bounds each post.</p>
+a <code>2xx</code> status delivers. <code>notify</code> retries after 500 ms on a <code>5xx</code> status or an
+error with no response, including a timeout, up to 3 attempts per notice in
+one run. With at-least-once delivery, a receiver that accepted a request but
+replied too late can receive it again. A <code>4xx</code> status or a certificate
+verification failure is final for that run. <code>--timeout</code> bounds each attempt,
+so one notice can take three timeouts and two pauses.</p>
 <p><code>--auth-file &lt;file&gt;</code> sends the file's content as <code>Authorization</code>. <code>--hmac-file &lt;file&gt;</code> signs each post under a secret of at least 32 bytes:
 <code>X-Notice-Timestamp</code> is the sender's clock in decimal seconds, and
 <code>X-Notice-Signature</code> is <code>v1=</code> followed by the lowercase hex HMAC-SHA256 of

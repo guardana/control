@@ -178,10 +178,12 @@ address as it is dialled. Over <code>http</code>, every address the name resolve
 be loopback.</p>
 <p>Each post uses a fresh connection, uses no proxy from the environment and does
 not follow redirects. The sender reads at most 4 KiB of the response body and
-never acts on it. Only a <code>2xx</code> status delivers. A <code>5xx</code> status or a connection
-failure is tried again after 500 ms, up to 3 attempts in one run. A <code>4xx</code>
-status or a certificate verification failure is final for that run.
-<code>--timeout</code> bounds each post.</p>
+never acts on it. Only a <code>2xx</code> status delivers. <code>notify</code> retries after 500 ms
+on a <code>5xx</code> status or an error with no response, including a timeout, up to 3
+attempts per notice in one run. With at-least-once delivery, a receiver that
+accepted a request but replied too late can receive it again. A <code>4xx</code> status
+or a certificate verification failure is final for that run. <code>--timeout</code>
+bounds each attempt, so one notice can take three timeouts and two pauses.</p>
 <p><code>--auth-file &lt;file&gt;</code> sends the file's content as the <code>Authorization</code> header.
 <code>--hmac-file &lt;file&gt;</code> signs each post under the file's secret (at least 32
 bytes): <code>X-Notice-Timestamp</code> is the sender's clock in decimal seconds, and
@@ -201,9 +203,10 @@ apply can grant a write this check does not see.</p>
 <p>Each hold is judged again right before its notice: an answered or expired hold
 gets no notice, and a record gone since the listing counts as gone. <code>notify</code>
 checks whether a plane holds the directory when the listing is read, when held
-calls start and before each send. While no plane holds the directory, <code>notify</code>
-sends no held notices and exits <code>1</code> on every run with one line naming the
-directory, so a cron job can tell a stopped plane from a failed delivery.</p>
+calls start and before each send. When no plane holds the directory, <code>notify</code>
+sends no held notices and exits <code>1</code> on every run. Failed delivery also exits
+<code>1</code>. The line naming the directory and saying no plane holds it identifies a
+stopped plane.</p>
 <p>A held notice takes <code>tool_name</code> and <code>principal</code> from the hold's view, which is
 not bound to <code>action_digest</code>. The notice gives the receiver no authority:
 nothing in it approves or denies the call. See
@@ -224,6 +227,10 @@ runs the suite in Go. The port is listed as unpublished in
 webhook's retries, is still announced; receivers have <code>expires_at</code>.</p>
 <p>Under the <code>signed</code> authority, an answer waiting in the plane's inbox leaves
 the record pending, so the call may still be announced while the plane runs.</p>
+<p>A held notice still goes out if the plane stops between the last probe and the
+post. Each probe briefly takes the directory lock, with at most two more
+probes than held calls per run, so a plane that tries to start while a probe
+holds the lock fails with a lock error and can be started again.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/reference/notices.md">docs/reference/notices.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.21.0, and <a href="https://github.com/guardana/control/tree/v0.21.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">

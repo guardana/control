@@ -54,10 +54,12 @@ be loopback.
 
 Each post uses a fresh connection, uses no proxy from the environment and does
 not follow redirects. The sender reads at most 4 KiB of the response body and
-never acts on it. Only a `2xx` status delivers. A `5xx` status or a connection
-failure is tried again after 500 ms, up to 3 attempts in one run. A `4xx`
-status or a certificate verification failure is final for that run.
-`--timeout` bounds each post.
+never acts on it. Only a `2xx` status delivers. `notify` retries after 500 ms
+on a `5xx` status or an error with no response, including a timeout, up to 3
+attempts per notice in one run. With at-least-once delivery, a receiver that
+accepted a request but replied too late can receive it again. A `4xx` status
+or a certificate verification failure is final for that run. `--timeout`
+bounds each attempt, so one notice can take three timeouts and two pauses.
 
 `--auth-file <file>` sends the file's content as the `Authorization` header.
 `--hmac-file <file>` signs each post under the file's secret (at least 32
@@ -82,9 +84,10 @@ apply can grant a write this check does not see.
 Each hold is judged again right before its notice: an answered or expired hold
 gets no notice, and a record gone since the listing counts as gone. `notify`
 checks whether a plane holds the directory when the listing is read, when held
-calls start and before each send. While no plane holds the directory, `notify`
-sends no held notices and exits `1` on every run with one line naming the
-directory, so a cron job can tell a stopped plane from a failed delivery.
+calls start and before each send. When no plane holds the directory, `notify`
+sends no held notices and exits `1` on every run. Failed delivery also exits
+`1`. The line naming the directory and saying no plane holds it identifies a
+stopped plane.
 
 A held notice takes `tool_name` and `principal` from the hold's view, which is
 not bound to `action_digest`. The notice gives the receiver no authority:
@@ -112,3 +115,8 @@ webhook's retries, is still announced; receivers have `expires_at`.
 
 Under the `signed` authority, an answer waiting in the plane's inbox leaves
 the record pending, so the call may still be announced while the plane runs.
+
+A held notice still goes out if the plane stops between the last probe and the
+post. Each probe briefly takes the directory lock, with at most two more
+probes than held calls per run, so a plane that tries to start while a probe
+holds the lock fails with a lock error and can be started again.

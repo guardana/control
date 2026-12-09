@@ -103,10 +103,12 @@ default it passes only `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR` and `USER`;
 program's process group at the timeout (default 30 s) and on exit. `--format
 notice` hands notices instead of record lines, `--webhook` posts them, and
 `--held` adds held calls ([notices.md](notices.md)). With `--held`, a failing
-findings source does not stop the held source; both are reported and the run
-exits `1`. A stopped plane exits `1`; a refused `--held` account exits `2`. A
-held line prints `held: N answered, N expired, N gone, left alone`, or `held:
-not judged` when held calls were not judged.
+findings source does not stop the held calls, and the run exits `1`, except
+when a delivery mark did not reach disk or the run was interrupted. In either
+case, the held line says `held: not judged`. A stopped plane exits `1`; a
+refused `--held` account exits `2`. A held line prints `held: N answered, N
+expired, N gone, left alone`, or `held: not judged` when held calls were not
+judged.
 
 `notify` keys each delivery by finding id and verdict. It marks the delivery
 only after the program reads the whole line and exits `0`. It retries failed

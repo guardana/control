@@ -269,9 +269,11 @@ default it passes only <code>PATH</code>, <code>HOME</code>, <code>LANG</code>, 
 <code>--env</code> passes another variable and is refused if unset. It kills the
 program's process group at the timeout (default 30 s) and on exit. <code>--format notice</code> hands notices instead of record lines, <code>--webhook</code> posts them, and
 <code>--held</code> adds held calls (<a href="/docs/reference/notices">notices.md</a>). With <code>--held</code>, a failing
-findings source does not stop the held source; both are reported and the run
-exits <code>1</code>. A stopped plane exits <code>1</code>; a refused <code>--held</code> account exits <code>2</code>. A
-held line prints <code>held: N answered, N expired, N gone, left alone</code>, or <code>held: not judged</code> when held calls were not judged.</p>
+findings source does not stop the held calls, and the run exits <code>1</code>, except
+when a delivery mark did not reach disk or the run was interrupted. In either
+case, the held line says <code>held: not judged</code>. A stopped plane exits <code>1</code>; a
+refused <code>--held</code> account exits <code>2</code>. A held line prints <code>held: N answered, N expired, N gone, left alone</code>, or <code>held: not judged</code> when held calls were not
+judged.</p>
 <p><code>notify</code> keys each delivery by finding id and verdict. It marks the delivery
 only after the program reads the whole line and exits <code>0</code>. It retries failed
 deliveries and repeats a delivery if it crashed before marking it. Receivers

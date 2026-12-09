@@ -30,9 +30,12 @@ program. The URL must use `https`, or `http` only to a loopback address.
 over `http`, every resolved address must be loopback. Each post uses a fresh
 connection, uses no proxy from the environment and does not follow redirects.
 The sender reads at most 4 KiB of the response body and never acts on it. Only
-a `2xx` status delivers. A `5xx` status or a connection failure is tried again
-after 500 ms, up to 3 attempts in one run. A `4xx` status or a certificate
-verification failure is final for that run. `--timeout` bounds each post.
+a `2xx` status delivers. `notify` retries after 500 ms on a `5xx` status or an
+error with no response, including a timeout, up to 3 attempts per notice in
+one run. With at-least-once delivery, a receiver that accepted a request but
+replied too late can receive it again. A `4xx` status or a certificate
+verification failure is final for that run. `--timeout` bounds each attempt,
+so one notice can take three timeouts and two pauses.
 
 `--auth-file <file>` sends the file's content as `Authorization`. `--hmac-file
 <file>` signs each post under a secret of at least 32 bytes:
