@@ -37,6 +37,14 @@ verify one.
   agent with `cacheScope` `private`. The HTTP transport never resends an
   upstream `POST`. See [ADR-0097](docs/adr/0097-a-stateless-listener-ignores-a-clients-session-id.md).
 
+### Fixed
+
+- Clarified the `guardana-gateway doctor` and `run` refusal when `plane_id` is
+  set outside the `signed` authority and `evidence.checkpoint_key` is missing.
+  The message names both readers of `plane_id` (the signed authority and
+  checkpoint signing under any authority) so operators know to remove
+  `plane_id` when rolling back checkpoint signing.
+
 ## [0.21.0] - 2026-12-06
 
 Upgrade every binary together, starting with the collector. A 0.20 collector
