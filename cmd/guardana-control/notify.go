@@ -44,7 +44,9 @@ func notifyFlags(command string, out io.Writer) (*flag.FlagSet, *notifyArgs) {
 	flags.Var(&a.env, "env", "pass the variable `name` of this environment, which must be set, to the program; repeatable")
 	flags.StringVar(&a.format, "format", "", "what a program is handed: record, the finding record line (the default), or notice, a notifier/v1alpha1 notice")
 	flags.Var(&a.held, "held", "also deliver, as notices, the calls the approvals `dir` holds while a plane holds it; given once. "+
-		"Refused as root, as a set-id process, or when the mode bits or access(2) let this account write it; "+
+		"While no plane holds it, every run sends no further held notice and exits 1 with a failed line of its own naming the dir, "+
+		"which a cron job can tell from a failed delivery. "+
+		"Always refused as root, even when nothing else is refused; refused as a set-id process, or when the mode bits or access(2) let this account write it; "+
 		"a capability such as CAP_DAC_OVERRIDE, or an ACL access(2) does not apply, can grant a write this does not see. "+
 		"A held notice's tool_name and principal come from the hold's projection, which is not bound to its action digest")
 	flags.Var(&a.webhook, "webhook", "post each notice to `url`, https or http to a loopback address, in place of a program; given once")
@@ -61,7 +63,8 @@ func notifyFlagSet(command string, out io.Writer) *flag.FlagSet {
 // notifyCommand delivers each alert of the findings log the state has not
 // marked, and with --held each pending call, to the program or the webhook.
 // It exits 0 when no delivery failed, 1 when one did, a held call could not
-// be read, no plane held the approvals directory, the log ends in a write no
+// be read, no plane held the approvals directory when it was listed or holds
+// it any more, the log ends in a write no
 // report closed and no writer holds, a segment of the log was pruned past
 // the last one the state had read through, or the run stopped after a
 // delivery was tried or the held calls were judged, and 2, printing nothing,
@@ -87,7 +90,7 @@ func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	}
 	lines := notifyLines(sum)
 	if o.HeldDir != "" {
-		lines = append(lines, fmt.Sprintf("held: %d answered, %d expired, left alone", sum.Answered, sum.Expired))
+		lines = append(lines, heldLine(sum))
 	}
 	if _, werr := io.WriteString(stdout, strings.Join(lines, "\n")+"\n"); werr != nil {
 		return fail(stderr, notifyName, fmt.Errorf("writing to standard output: %w", werr))
@@ -224,6 +227,16 @@ func distinctCredentials(a *notifyArgs) error {
 // interrupted both follow a program's start without counting it.
 func notifyStarted(sum notify.Summary, err error) bool {
 	return sum.Delivered+sum.Failed > 0 || sum.HeldRead || errors.Is(err, notify.ErrMark) || errors.Is(err, context.Canceled)
+}
+
+// heldLine counts the held calls left alone, or says they were never
+// judged, so a run that stopped before them never reads as one that found
+// nothing due.
+func heldLine(sum notify.Summary) string {
+	if !sum.HeldRead {
+		return "held: not judged"
+	}
+	return fmt.Sprintf("held: %d answered, %d expired, %d gone, left alone", sum.Answered, sum.Expired, sum.Gone)
 }
 
 // notifyLines names each failed delivery by its key and why, never by what

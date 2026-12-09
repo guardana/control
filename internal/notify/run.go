@@ -69,9 +69,10 @@ type Options struct {
 // caller exits 1 when Failed, Unclosed or PrunedUnread is not zero.
 type Summary struct {
 	Delivered, AlreadyDelivered, Failed, Inform int
-	// Answered and Expired count the held calls left alone: an approver
-	// answered them, or they expired, so no notice is due.
-	Answered, Expired int
+	// Answered, Expired and Gone count the held calls left alone: an
+	// approver answered them, they expired, or their record left the
+	// directory between the listing and the read before the notice.
+	Answered, Expired, Gone int
 	// HeldRead is whether the held calls were judged, so a caller reports
 	// them even when the findings source stopped with an error.
 	HeldRead bool
@@ -117,8 +118,10 @@ var osOps = fileOps{write: (*os.File).Write, sync: (*os.File).Sync, readLog: fin
 // a Failure. With HeldDir set, each pending, unexpired held call the held
 // list has not marked is then delivered as a notice the same way, once its
 // record, read again right before, is still pending and unexpired; a record
-// that cannot be read, a held call no notice can carry, and a directory no
-// plane held when it was listed (ErrPlaneStopped) are each a Failure.
+// that cannot be read and a held call no notice can carry are each a
+// Failure. A directory no plane held when it was listed, or holds when the
+// held calls start or before a notice is sent, is one Failure
+// (ErrPlaneStopped), after which no held call is announced.
 //
 // An error stops the run where it stands: a state or a log refused, a log
 // that is not the one the state recorded (ErrOtherLog), a state that read

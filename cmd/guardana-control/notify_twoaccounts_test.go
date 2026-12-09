@@ -80,8 +80,10 @@ func TestNotifyReadsHeldCallsOnlyFromAnAccountThatCannotApprove(t *testing.T) {
 	if err := p.Close(); err != nil {
 		t.Fatal(err)
 	}
-	stdout, stderr, code = operator.as(t, "cli", args(asOperator, false))
-	if code != exitFail || !strings.Contains(stdout, "failed "+dir+": notify: no plane holds the approvals directory") {
-		t.Errorf("a stopped plane answered %d: %q %q; want exit 1 naming the directory", code, stdout, stderr)
+	for run := range 2 {
+		stdout, stderr, code = operator.as(t, "cli", args(asOperator, false))
+		if code != exitFail || !strings.Contains(stdout, "failed "+dir+": notify: no plane holds the approvals directory") {
+			t.Errorf("run %d over a stopped plane answered %d: %q %q; want exit 1 naming the directory", run+1, code, stdout, stderr)
+		}
 	}
 }
