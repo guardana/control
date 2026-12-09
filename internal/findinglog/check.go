@@ -42,16 +42,25 @@ type fieldError string
 
 func (e fieldError) Error() string { return string(e) }
 
-// checkRecord holds a record to ADR-0045 and ADR-0047: exactly one member,
-// of the schema its members call for, whose and which run it is.
-func checkRecord(r *findingv1alpha1.Record) error {
+// checkRecord is checkRecordIn for the log supervision writes.
+func checkRecord(r *findingv1alpha1.Record) error { return checkRecordIn(kindFindings, r) }
+
+// checkRecordIn holds a record to ADR-0045 and ADR-0047 and to a log of kind
+// k: exactly one member, one that kind of log holds, of the schema its
+// members call for, whose and which run it is.
+func checkRecordIn(k logKind, r *findingv1alpha1.Record) error {
+	if err := k.admits(r); err != nil {
+		return err
+	}
 	switch {
 	case r.GetLogHeader() != nil:
 		return checkHeader(r.GetLogHeader())
 	case r.GetFindingRecord() != nil:
-		return checkLogFinding(r.GetFindingRecord())
+		return checkFinding(r.GetFindingRecord())
 	case r.GetSuperviseReport() != nil:
 		return checkReport(r.GetSuperviseReport())
+	case r.GetImportReport() != nil:
+		return checkImportReport(r.GetImportReport())
 	}
 	return fieldError("no record set")
 }

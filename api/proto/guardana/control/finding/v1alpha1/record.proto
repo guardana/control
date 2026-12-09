@@ -1,11 +1,13 @@
 // Unstable finding contract; a finding record's schema_version is "0.1",
-// "0.2" or "0.4", and a report's is one report.proto names. See report.proto
+// "0.2" or "0.4", a supervise report's is one report.proto names, and an
+// import report's is "0.4". See report.proto
 // for the version and enum rules, ADR-0045 and ADR-0047.
 
 syntax = "proto3";
 
 package guardana.control.finding.v1alpha1;
 
+import "google/protobuf/timestamp.proto";
 import "guardana/control/finding/v1alpha1/report.proto";
 import "guardana/control/v1/finding.proto";
 
@@ -111,11 +113,41 @@ message LogHeader {
   string log_id = 2;
 }
 
-// One line of a findings log: exactly one of its members.
+// The close of one import of a batch a detector outside the product signed
+// into a detector findings log: whose batch it was, the descriptor that
+// admitted the detector, and how many findings it appended.
+message ImportReport {
+  // Always "0.4".
+  string schema_version = 1;
+  string tenant_id = 2;
+  string project_id = 3;
+  // The detector the batch is of, never the built-in one.
+  string detector_id = 4;
+  // "sha256:" and 64 lowercase hex digits of SHA-256 over the canonical body
+  // of the descriptor that admitted the detector.
+  string descriptor_digest = 5;
+  // The descriptor's serial.
+  int64 descriptor_serial = 6;
+  // The batch's sequence, above every earlier batch of the detector.
+  int64 batch_sequence = 7;
+  // "sha256:" and 64 lowercase hex digits of SHA-256 over the batch's
+  // envelope as read.
+  string batch_digest = 8;
+  // Finding records the import appended: every finding of the batch.
+  uint64 findings_written = 9;
+  // When the import read the batch, by the importer's clock.
+  google.protobuf.Timestamp imported_at = 10;
+}
+
+// One line of a findings log: exactly one of its members. A log supervision
+// writes holds finding records of the built-in detector and supervise
+// reports; a detector findings log holds finding records of detectors
+// outside the product and import reports.
 message Record {
   oneof record {
     FindingRecord finding_record = 1;
     SuperviseReport supervise_report = 2;
     LogHeader log_header = 3;
+    ImportReport import_report = 4;
   }
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/guardana/control/internal/detector"
 	"github.com/guardana/control/internal/gatewayconfig"
 	"github.com/guardana/control/internal/policy"
 	"github.com/guardana/control/internal/policystate"
@@ -17,7 +18,7 @@ import (
 const (
 	stateInitName  = "policy state init"
 	stateResetName = "policy state reset"
-	stateInitForm  = "--kind plane|signer|route|checkpoint\n      (--bundle-id <id> | --route-id <id> | --plane-id <id> --tenant <id> --project <id>) <dir>"
+	stateInitForm  = "--kind plane|signer|route|checkpoint|detector\n      (--bundle-id <id> | --route-id <id> | --plane-id <id> --tenant <id> --project <id>\n      | --detector-id <id> --tenant <id> --project <id>) <dir>"
 	stateResetForm = "--kind plane|signer --bundle-id <id> --reason <text>\n" +
 		"      (--empty | --serial <n> --digest <d> --issued-at <t>) <dir>"
 )
@@ -31,6 +32,7 @@ const floorAuthority = "Write access to a floor directory is the authority to lo
 type stateFlagValues struct {
 	kind, bundleID, routeID  string
 	planeID, tenant, project string
+	detectorID               string
 	empty                    bool
 	serial                   int64
 	digest, issuedAt, reason string
@@ -47,11 +49,12 @@ func stateFlags(command string, out io.Writer, kinds string) (*flag.FlagSet, *st
 }
 
 func stateInitFlags(command string, out io.Writer) (*flag.FlagSet, *stateFlagValues) {
-	flags, v := stateFlags(command, out, "plane, signer, route or checkpoint")
+	flags, v := stateFlags(command, out, "plane, signer, route, checkpoint or detector")
 	flags.StringVar(&v.routeID, "route-id", "", "the route id whose floor this is, with --kind route")
 	flags.StringVar(&v.planeID, "plane-id", "", "the plane_id whose checkpoints the floor counts, with --kind checkpoint")
-	flags.StringVar(&v.tenant, "tenant", "", "the tenant the plane's checkpoints are of, with --kind checkpoint")
-	flags.StringVar(&v.project, "project", "", "the project the plane's checkpoints are of, with --kind checkpoint")
+	flags.StringVar(&v.detectorID, "detector-id", "", "the detector whose descriptor and batches the floor counts, with --kind detector")
+	flags.StringVar(&v.tenant, "tenant", "", "the tenant of the plane's checkpoints or the detector's findings, with --kind checkpoint or detector")
+	flags.StringVar(&v.project, "project", "", "the project of the plane's checkpoints or the detector's findings, with --kind checkpoint or detector")
 	return flags, v
 }
 
@@ -108,8 +111,12 @@ func stateInitCommand(args []string, stdout, stderr io.Writer) int {
 		return stateInitRoute(flags.Arg(0), v.routeID, given, stdout, stderr)
 	case policystate.KindCheckpoint:
 		return stateInitCheckpoint(flags.Arg(0), v, given, stdout, stderr)
+	case policystate.KindDetector:
+		return stateInitDetector(flags.Arg(0), v, given, stdout, stderr)
 	}
 	switch {
+	case given["detector-id"]:
+		return usageError(stderr, stateInitName, "--detector-id names a detector's floor, with --kind detector")
 	case given["plane-id"] || given["tenant"] || given["project"]:
 		return usageError(stderr, stateInitName, "--plane-id, --tenant and --project name a checkpoint floor, with --kind checkpoint")
 	case given["route-id"]:
@@ -132,6 +139,8 @@ func stateInitRoute(dir, routeID string, given map[string]bool, stdout, stderr i
 	switch {
 	case given["bundle-id"]:
 		return usageError(stderr, stateInitName, "--bundle-id names a plane's or a signer's floor, not a route's")
+	case given["detector-id"]:
+		return usageError(stderr, stateInitName, "--detector-id names a detector's floor, not a route's")
 	case given["plane-id"] || given["tenant"] || given["project"]:
 		return usageError(stderr, stateInitName, "--plane-id, --tenant and --project name a checkpoint floor, not a route's")
 	case !given["route-id"]:
@@ -151,8 +160,8 @@ func stateInitRoute(dir, routeID string, given map[string]bool, stdout, stderr i
 // one. The plane only reads and raises it.
 func stateInitCheckpoint(dir string, v *stateFlagValues, given map[string]bool, stdout, stderr io.Writer) int {
 	switch {
-	case given["bundle-id"] || given["route-id"]:
-		return usageError(stderr, stateInitName, "--bundle-id and --route-id name other floors, not a checkpoint floor")
+	case given["bundle-id"] || given["route-id"] || given["detector-id"]:
+		return usageError(stderr, stateInitName, "--bundle-id, --route-id and --detector-id name other floors, not a checkpoint floor")
 	case !given["plane-id"] || !given["tenant"] || !given["project"]:
 		return usageError(stderr, stateInitName, "--kind checkpoint takes --plane-id, --tenant and --project")
 	}
@@ -167,6 +176,30 @@ func stateInitCheckpoint(dir string, v *stateFlagValues, given map[string]bool, 
 	}
 	return writeFloorLines(stdout, stderr, stateInitName, "plane_id: "+oneLine(v.planeID)+"\ntenant: "+oneLine(v.tenant)+
 		"\nproject: "+oneLine(v.project)+"\nfloor: no checkpoint\n", "the floor file was made as asked")
+}
+
+// stateInitDetector makes the floor of a detector outside the product for
+// its tenant and project, holding no descriptor serial and no batch
+// sequence yet, and never replaces one. findings import alone reads and
+// raises it.
+func stateInitDetector(dir string, v *stateFlagValues, given map[string]bool, stdout, stderr io.Writer) int {
+	switch {
+	case given["bundle-id"] || given["route-id"] || given["plane-id"]:
+		return usageError(stderr, stateInitName, "--bundle-id, --route-id and --plane-id name other floors, not a detector's")
+	case !given["detector-id"] || !given["tenant"] || !given["project"]:
+		return usageError(stderr, stateInitName, "--kind detector takes --detector-id, --tenant and --project")
+	case !detector.OutsideID(v.detectorID):
+		return usageError(stderr, stateInitName, "--detector-id names no detector a descriptor may admit: 1 to 64 bytes of [a-z0-9._-], "+
+			"starting with a letter or digit, and not "+detector.Builtin)
+	}
+	scope := policystate.DetectorScope{Detector: v.detectorID, Tenant: v.tenant, Project: v.project}
+	ctx, cancel := context.WithTimeout(context.Background(), floorLockWait)
+	defer cancel()
+	if err := policystate.InitDetector(ctx, dir, scope); err != nil {
+		return fail(stderr, stateInitName, err)
+	}
+	return writeFloorLines(stdout, stderr, stateInitName, "detector_id: "+oneLine(v.detectorID)+"\ntenant: "+oneLine(v.tenant)+
+		"\nproject: "+oneLine(v.project)+"\nfloor: no descriptor serial, no batch sequence\n", "the floor file was made as asked")
 }
 
 // stateResetCommand sets a floor to the value named, lower or not, and prints

@@ -157,8 +157,9 @@ usage:
   guardana-control policy keygen [--checkpoint] --out <dir>
   guardana-control policy sign --key <file> --out <file> <document>
   guardana-control policy renew --key --bundle --bundle-public-key --floor --out
-  guardana-control policy state init --kind plane|signer|route|checkpoint
-      (--bundle-id <id> | --route-id <id> | --plane-id <id> --tenant <id> --project <id>) <dir>
+  guardana-control policy state init --kind plane|signer|route|checkpoint|detector
+      (--bundle-id <id> | --route-id <id> | --plane-id <id> --tenant <id> --project <id>
+      | --detector-id <id> --tenant <id> --project <id>) <dir>
   guardana-control policy state reset --kind plane|signer --bundle-id <id> --reason <text>
       (--empty | --serial <n> --digest <d> --issued-at <t>) <dir>
   guardana-control state backup <config> <dir>
@@ -199,6 +200,10 @@ usage:
       [--env <name>]... -- <program> [<arg>]...
   guardana-control findings export --findings <dir> [--after <cursor>] [--limit <n>]
       [--max-bytes <n>]
+  guardana-control findings import --batch <file> --descriptor <file> --findings <dir> --state <dir>
+      (--public-key <f> | --roster <f> --root-key <f> --roster-floor <dir>)
+  guardana-control detector sign --key <file> --out <file> [--roster <f> --root-key <f>]
+      <descriptor.json>
   guardana-control route sign --key <file> --out <file> <route.json>
   guardana-control operators roster sign --key <file> --out <file>
       [--valid-for <duration>] <roster.json>

@@ -19,16 +19,6 @@ func sourceOf(r *findingv1alpha1.FindingRecord) bool {
 	return known(int32(s), controlv1.FindingSource_name)
 }
 
-// checkLogFinding holds a finding to the log supervision writes, which holds
-// the built-in detector's findings alone: a record of a detector outside the
-// product is refused there, whatever CheckFinding makes of it.
-func checkLogFinding(r *findingv1alpha1.FindingRecord) error {
-	if id := r.GetDetector().GetDetectorId(); id != "" && id != detector.Builtin {
-		return fieldError("detector.detector_id: not the built-in detector, whose findings alone this log holds")
-	}
-	return checkFinding(r)
-}
-
 // checkDetector holds a "0.4" record to its detector: named whole, the
 // built-in one as checkBuiltin says and any other as checkOutside says.
 func checkDetector(r *findingv1alpha1.FindingRecord) error {

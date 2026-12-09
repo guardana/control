@@ -103,7 +103,7 @@ func TestTheLogHoldsTheBuiltinDetectorsFindingsAlone(t *testing.T) {
 	if err := CheckFinding(outside); err != nil {
 		t.Fatalf("the outside finding: %v", err)
 	}
-	if _, err := Line(findingRecord(outside)); err == nil || !strings.HasPrefix(err.Error(), "detector.detector_id") {
+	if _, err := marshalLine(findingRecord(outside)); err == nil || !strings.HasPrefix(err.Error(), "detector.detector_id") {
 		t.Errorf("the writer's line of an outside finding: %v", err)
 	}
 	if _, err := unmarshalLine([]byte(rawLine(t, findingRecord(outside)))); err == nil || !strings.HasPrefix(err.Error(), "detector.detector_id") {
