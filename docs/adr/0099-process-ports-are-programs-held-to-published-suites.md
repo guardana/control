@@ -55,11 +55,12 @@ because readers refuse versions they do not read.
 
 ## Consequences
 
-The sensor port is unpublished with one Go runner. A TypeScript sensor
-is planned for this release as the second consumer of the suite.
+The sensor and notifier ports are published with runners in Go and TypeScript.
+Each suite is a compatibility promise held by both languages.
 
 ```
-sensor guardana.control.observe.v1alpha1 testdata/ports/sensor no internal/ingest/obsrecords/conformance_test.go
+sensor guardana.control.observe.v1alpha1 testdata/ports/sensor yes internal/ingest/obsrecords/conformance_test.go clients/typescript/test/sensor.test.ts
+notifier notifier/v1alpha1 testdata/ports/notifier yes internal/notify/conformance_test.go clients/typescript/test/notifier.test.ts
 ```
 
 ## Validation

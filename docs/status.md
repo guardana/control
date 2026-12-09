@@ -93,7 +93,7 @@ Nothing here is a security boundary. Do not deploy it as one.
 | credential-echo | Withholding an answer that quotes a credential | `experimental` | Withholds an upstream answer that quotes a credential the plane sends, raw, escaped or in base64; it catches an echo, not an upstream set on leaking. [details](#credential-echo) |
 | enforce-client | Enforcement API reference client and conformance cases | `experimental` | A Go client that admits, completes and aborts a tool call over the enforcement API, and the cases and answer vectors a client must pass. [details](#enforce-client) |
 | python-client | Python client of the enforcement API | `experimental` | A Python package, `guardana-control`, that admits a tool call, runs the tool with the authorized bytes only and closes the call, and verifies evidence trails; it cooperates rather than enforces. [details](#python-client) |
-| typescript-client | TypeScript client of the enforcement API and the digest | `experimental` | Computes `digest_v1`, the arguments hash and the approval binding, and admits, runs and closes one call over the plane's Unix socket, with no dependency. [details](#typescript-client) |
+| typescript-client | TypeScript client of the enforcement API and the digest | `experimental` | Computes `digest_v1`, argument hashes and approval bindings, admits, runs and closes one socket call, reads notices, checks signed webhook posts and builds sensor lines, without dependencies. [details](#typescript-client) |
 | enforce-receiver | Enforcement API receiver | `experimental` | Lets a tool outside MCP ask the plane over a Unix socket before it acts; the client enforces the answer, so nothing proves it obeyed. [details](#enforce-receiver) |
 | hook-bridge | Coding-agent hook integration | `experimental` | Admits a coding agent's tool calls through the enforcement API from the runtime's own hooks, with one built-in runtime profile qualified on two of its releases. [details](#hook-bridge) |
 | connect-filesystem | Connect an existing MCP setup | `experimental` | A guide and a profile that put the reference filesystem server's tools behind the gateway under the approval-for-writes pack, which an external client runs on every pull request. [details](#connect-filesystem) |
@@ -619,9 +619,9 @@ by trusted publishing, and its dry run to TestPyPI;
 
 ### typescript-client
 
-`clients/typescript/` (outside the Go module, beside `clients/python/`, no dependencies; computes `digest_v1`, the arguments hash and the approval binding; over the plane's Unix socket, one call admits, runs the tool on `EXECUTE` with only authorized bytes, and closes with one `complete` or `abort`). [ADR-0098](adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency.md).
+`clients/typescript/` (outside the Go module, beside `clients/python/`, no dependencies; computes `digest_v1`, the arguments hash and the approval binding; over the plane's Unix socket, one call admits, runs the tool on `EXECUTE` with only authorized bytes, and closes with one `complete` or `abort`). It also reads `notifier/v1alpha1` notice lines, refusing an unknown kind or source by name; checks one signed webhook post as a receiver that keeps no state (a secret of at least 32 bytes, the 300 s window, the `v1=` HMAC-SHA256 compared in constant time, then the notice); and builds `observation-records` lines from ended spans with the importer's id and refusal reasons. [ADR-0098](adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency.md).
 
-`make check-typescript` runs every golden, number literal and refusal vector of `testdata/digest/`, every client case and answer vector of `testdata/enforce/`, and the fold-table pin on Node.js 24.19.0 (342 tests).
+`make check-typescript` runs every golden, number literal and refusal vector of `testdata/digest/`, every client case and answer vector of `testdata/enforce/`, every case of the notifier (50) and sensor (41) suites through the TypeScript runners, the fold-table pin and three Unicode 17.0.0 code point sets pinned from Go, on Node.js 24.19.0 (462 tests). The sensor and notifier ports are published with Go and TypeScript runners ([ADR-0099](adr/0099-process-ports-are-programs-held-to-published-suites.md)).
 
 ### enforce-receiver
 
@@ -1068,8 +1068,8 @@ two events' times no event ties to one plane
 names each source not read, never heard or silent. `notify` gives its program
 only `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `USER` and each variable
 `--env` names. With `--format notice` or `--webhook` it sends
-`notifier/v1alpha1` notices instead, over a conformance suite that runs in Go
-only, so the port is unpublished ([notices.md](reference/notices.md)).
+`notifier/v1alpha1` notices instead; the port is published with conformance
+runners in Go and TypeScript ([notices.md](reference/notices.md)).
 
 `supervise` reads up to four egress sources declaring
 `CALLER_BASIS_AUTHENTICATED` and `TRUST_INDEPENDENT` and mapping a status. It
