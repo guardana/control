@@ -200,8 +200,8 @@ func TestProcessPortsListEveryPortWhole(t *testing.T) {
 }
 
 // stageProcessPorts copies from the repository what processPortProblems
-// reads: both lists, every conformance file, every runner and the versions
-// page.
+// reads: both lists, every conformance file, every runner with the driver of
+// its language, and the versions page.
 func stageProcessPorts(t *testing.T) fstest.MapFS {
 	t.Helper()
 	repo := repoFS(t)
@@ -228,6 +228,9 @@ func stageProcessPorts(t *testing.T) fstest.MapFS {
 	for _, p := range readProcessPorts(stage[processPortsFile].Data) {
 		for _, rel := range p.runners {
 			add(rel)
+			if driver := runnerLanguages[path.Ext(rel)].driver; driver != "" {
+				add(driver)
+			}
 		}
 	}
 	return stage
@@ -246,6 +249,7 @@ func TestProcessPortProblemsRefuseEachPlantedDefect(t *testing.T) {
 		goRunner = "internal/ingest/obsrecords/conformance_test.go"
 		suite    = "testdata/ports/sensor/cases.json"
 		tsRunner = "clients/typescript/test/sensor.test.ts"
+		tsDriver = "clients/typescript/test/run.ts"
 	)
 	clean := stageProcessPorts(t)
 	if problems := processPortProblems(clean); len(problems) != 0 {
@@ -284,6 +288,7 @@ func TestProcessPortProblemsRefuseEachPlantedDefect(t *testing.T) {
 		"a second runner that does not name the suite": {func(s fstest.MapFS) {
 			replaceIn(t, s, processPortsFile, sensorLine, sensorLine+" "+tsRunner)
 			plantRunner(s, tsRunner, "const cases = 'testdata/ports/other/cases.json';\n")
+			plantRunner(s, tsDriver, "// runs every *.test.ts beside it\n")
 		}, "runner clients/typescript/test/sensor.test.ts does not name its suite"},
 		"a rule has no negative control": {func(s fstest.MapFS) {
 			dropControls(t, s, suite)
@@ -328,6 +333,7 @@ func TestProcessPortProblemsRefuseEachPlantedDefect(t *testing.T) {
 		stage := cloneStage(clean)
 		replaceIn(t, stage, processPortsFile, sensorLine, published+" "+tsRunner)
 		plantRunner(stage, tsRunner, "const cases = '../../../testdata/ports/sensor/cases.json';\n")
+		plantRunner(stage, tsDriver, "// runs every *.test.ts beside it\n")
 		if problems := processPortProblems(stage); len(problems) != 0 {
 			t.Errorf("problems %q, want none", problems)
 		}
