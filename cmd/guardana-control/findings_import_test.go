@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"github.com/guardana/control/internal/policykey"
 	"github.com/guardana/control/internal/policystate"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // floorOf is the detector floor in the tree's state directory.
@@ -85,15 +87,15 @@ func (tr importTree) wantReport(t *testing.T, rep *findingv1alpha1.ImportReport,
 
 // refusedImport runs the import of batch and fails unless it exits 1 with
 // one line naming stage and cause, beside the note of the roster a signed
-// layout judged with, leaving the findings and state directories as they
-// were.
+// layout judged with and the note of a floor behind the log, leaving the
+// findings and state directories as they were.
 func refusedImport(t *testing.T, tr importTree, name string, args []string, want string) {
 	t.Helper()
 	before := tr.snapshot(t)
 	code, _, stderr := invoke(t, args...)
 	var lines []string
 	for line := range strings.Lines(stderr) {
-		if !strings.Contains(line, ": judged with roster ") {
+		if !strings.Contains(line, ": judged with roster ") && !strings.Contains(line, ": the floor is behind the log: ") {
 			lines = append(lines, line)
 		}
 	}
@@ -142,8 +144,8 @@ func TestAnImportIsRefusedWholeForEachCause(t *testing.T) {
 	}
 }
 
-// TestADescriptorIsRefusedForEachState: an expired descriptor, one not yet
-// valid, one of another project, one of another detector than the floor
+// TestADescriptorIsRefusedForEachState: an expired descriptor, signed while
+// it was valid, one not yet valid, one of another project, one of another detector than the floor
 // counts, one signed by a key other than the route key, one whose
 // signature does not verify and one below the floor's serial each refuse
 // the import naming the descriptor's state.
@@ -165,8 +167,13 @@ func TestADescriptorIsRefusedForEachState(t *testing.T) {
 			raiseFloor(t, tr, 4)
 		}
 		tr.writeDoc(t, c.changes)
-		if code, _, stderr := invoke(t, "detector", "sign", "--key", tr.routeKey, "--out", tr.descriptor, tr.doc); code != exitOK {
-			t.Fatalf("%s: detector sign: %d %q", name, code, stderr)
+		signedAt := now
+		if name == "expired" {
+			signedAt = now.Add(-90 * time.Minute)
+		}
+		var stdout, stderr strings.Builder
+		if code := detectorSign(detectorSignArgs{key: tr.routeKey, out: tr.descriptor}, tr.doc, signedAt, &stdout, &stderr); code != exitOK {
+			t.Fatalf("%s: detector sign: %d %q", name, code, stderr.String())
 		}
 		tr.descriptorDigest = digestOfDescriptor(t, tr.descriptor)
 		refusedImport(t, tr, name, tr.importArgs(tr.batch(t, 1, tr.heuristic("R1"))), c.want)
@@ -199,6 +206,7 @@ func TestADescriptorIsRefusedForEachState(t *testing.T) {
 	writeFixture(t, tr.descriptor, string(bytes.Replace(good, payloadOf(t, good), payloadOf(t, other9), 1)))
 	refusedImport(t, tr, "a signature over another body", tr.importArgs(tr.batch(t, 1, tr.heuristic("R1"))), "descriptor bad_signature")
 	writeFixture(t, tr.descriptor, string(good))
+	tr.descriptorDigest = digestOfDescriptor(t, tr.descriptor)
 	if code, _, stderr := tr.importBatch(t, tr.batch(t, 1, tr.heuristic("R1"))); code != exitOK {
 		t.Errorf("the descriptor as signed, the control: %d %q", code, stderr)
 	}
@@ -231,7 +239,8 @@ func payloadOf(t *testing.T, raw []byte) []byte {
 // TestAnImportHoldsABatchToItsBounds: an envelope of the bound's bytes is
 // judged and one byte more is refused as over the bound; a batch of the
 // most findings is imported and one more refused; a finding whose line is
-// of the log's line bound is imported and one byte more refused.
+// of the log's line bound, every string of it within its own bound, is
+// imported and one byte more refused.
 func TestAnImportHoldsABatchToItsBounds(t *testing.T) {
 	tr := newImportTree(t, nil)
 	atBound := tr.batchFile(t, "at-bound", bytes.Repeat([]byte{' '}, importMaxBatchBytes))
@@ -256,13 +265,8 @@ func TestAnImportHoldsABatchToItsBounds(t *testing.T) {
 	}
 
 	long := func(extra int, seq int64, rule string) string {
-		f := tr.heuristic(rule)
-		event := f.GetRefs()[0].GetEvent()
-		short, err := lineOf(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		event.EventId += strings.Repeat("e", importMaxLineBytes-len(short)+extra)
+		f := padLineTo(t, tr.heuristic(rule), importMaxLineBytes)
+		f.GetRefs()[0].GetEvent().RequestId += strings.Repeat("q", extra)
 		line, err := lineOf(f)
 		switch {
 		case extra == 0 && (err != nil || len(line) != importMaxLineBytes):
@@ -278,34 +282,49 @@ func TestAnImportHoldsABatchToItsBounds(t *testing.T) {
 	}
 }
 
+// padLineTo adds to f references to events, each id within its bound, until its
+// log line is want bytes, closing the last gap with the first reference's
+// request id, and returns f.
+func padLineTo(t *testing.T, f *findingv1alpha1.FindingRecord, want int) *findingv1alpha1.FindingRecord {
+	t.Helper()
+	size := func() int {
+		line, err := lineOf(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(line)
+	}
+	add := func(n int) {
+		f.Refs = append(f.Refs, &findingv1alpha1.Reference{Ref: &findingv1alpha1.Reference_Event{
+			Event: &findingv1alpha1.EventRef{EventId: strings.Repeat("e", n), RunId: importRun}}})
+	}
+	before := size()
+	add(1)
+	perRef := size() - before - 1
+	for want-size() > perRef+128 {
+		add(128)
+	}
+	if gap := want - size(); gap > perRef {
+		add(gap - perRef)
+	}
+	f.GetRefs()[0].GetEvent().RequestId += strings.Repeat("q", want-size())
+	if got := size(); got != want {
+		t.Fatalf("padded to %d bytes, want %d", got, want)
+	}
+	return f
+}
+
 // lineOf is the log line of f, its newline left out, or the error of a
 // finding no log line holds.
 func lineOf(f *findingv1alpha1.FindingRecord) ([]byte, error) {
 	return findinglog.Line(&findingv1alpha1.Record{Record: &findingv1alpha1.Record_FindingRecord{FindingRecord: f}})
 }
 
-// wantStopped fails unless an import stopped before its raise exited 1
-// saying the batch is in the log, and left the floor where it was once the
-// floor directory is writable again.
-func (tr importTree) wantStopped(t *testing.T, code int, stderr string) {
+// stoppedBeforeRaise imports batch with the floor directory made unwritable
+// once the batch is in the log, so its raise fails, and makes the directory
+// writable again. It returns the import's exit status and standard error.
+func (tr importTree) stoppedBeforeRaise(t *testing.T, batch string) (int, string) {
 	t.Helper()
-	if code != exitFail || !strings.Contains(stderr, "the batch is in the log") {
-		t.Fatalf("the stopped import: %d %q", code, stderr)
-	}
-	if err := os.Chmod(tr.state, 0o700); err != nil { //nolint:gosec // G302: the owner-only floor directory, back as it was made
-		t.Fatal(err)
-	}
-	if f := tr.floorOf(t); f.Sequence != 0 {
-		t.Fatalf("the floor after the stopped import = %+v", f)
-	}
-}
-
-// TestAnImportStoppedBeforeItsRaiseIsCaughtUp: an import whose floor raise
-// fails leaves the batch in the log and exits 1 saying so; the same batch
-// again is a replay, not a second append; the next batch raises the floor
-// to the log's first, says so, and is imported.
-func TestAnImportStoppedBeforeItsRaiseIsCaughtUp(t *testing.T) {
-	tr := newImportTree(t, nil)
 	saved := beforeFloorRaised
 	t.Cleanup(func() { beforeFloorRaised = saved })
 	beforeFloorRaised = func() {
@@ -313,22 +332,273 @@ func TestAnImportStoppedBeforeItsRaiseIsCaughtUp(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	first := tr.batch(t, 1, tr.heuristic("R1"))
-	code, _, stderr := tr.importBatch(t, first)
+	code, _, stderr := tr.importBatch(t, batch)
 	beforeFloorRaised = saved
-	tr.wantStopped(t, code, stderr)
-	code, _, stderr = tr.importBatch(t, first)
-	if code != exitFail || !strings.Contains(stderr, "floor was behind the log: batch 1") || !strings.Contains(stderr, "refused batch replay") {
-		t.Errorf("the batch again: %d %q", code, stderr)
+	if err := os.Chmod(tr.state, 0o700); err != nil { //nolint:gosec // G302: the owner-only floor directory, back as it was made
+		t.Fatal(err)
 	}
+	return code, stderr
+}
+
+// wantStopped stops the import of batch 1 before its raise and fails unless
+// it exits 1 naming the batch, the log, the floor and the reset that raises
+// it, leaving the floor where it was.
+func (tr importTree) wantStopped(t *testing.T, first string) {
+	t.Helper()
+	code, stderr := tr.stoppedBeforeRaise(t, first)
+	for _, want := range []string{"batch 1 of detector acme-scan is in the log " + tr.findings, "the floor " + tr.state + " still holds batch 0",
+		"policy state reset --kind detector --detector-id acme-scan --tenant acme --project orders --serial 3 --digest " + tr.descriptorDigest + " --sequence 1"} {
+		if code != exitFail || !strings.Contains(stderr, want) {
+			t.Errorf("the stopped import: %d %q, want 1 and %q", code, stderr, want)
+		}
+	}
+	if f := tr.floorOf(t); f.Sequence != 0 {
+		t.Fatalf("the floor after the stopped import = %+v", f)
+	}
+}
+
+// TestAnImportStoppedBeforeItsRaiseNamesWhatHolds: an import whose floor
+// raise fails leaves the batch in the log, exits 1 naming the batch, the log,
+// the floor and the reset that raises it; the same batch again is a replay
+// judged against the log, leaving the floor as it was; the next batch is
+// imported and raises the floor.
+func TestAnImportStoppedBeforeItsRaiseNamesWhatHolds(t *testing.T) {
+	tr := newImportTree(t, nil)
+	first := tr.batch(t, 1, tr.heuristic("R1"))
+	tr.wantStopped(t, first)
+	refusedImport(t, tr, "the batch again", tr.importArgs(first), "batch replay")
 	c, err := findinglog.ReadDetectorLog(tr.findings)
 	if err != nil || len(c.Records) != 2 {
 		t.Fatalf("the log after the batch again: %d records, %v", len(c.Records), err)
 	}
-	if f := tr.floorOf(t); f.Sequence != 1 || f.Serial != 3 {
-		t.Errorf("the floor after the catch-up = %+v", f)
-	}
-	if code, _, stderr := tr.importBatch(t, tr.batch(t, 2, tr.heuristic("R2"))); code != exitOK || strings.Contains(stderr, "behind") {
+	if code, _, stderr := tr.importBatch(t, tr.batch(t, 2, tr.heuristic("R2"))); code != exitOK || !strings.Contains(stderr, "the floor is behind the log") {
 		t.Errorf("the next batch: %d %q", code, stderr)
+	}
+	if f := tr.floorOf(t); f.Sequence != 2 || f.Serial != 3 {
+		t.Errorf("the floor after the next batch = %+v", f)
+	}
+	if code, _, stderr := tr.importBatch(t, tr.batch(t, 3, tr.heuristic("R3"))); code != exitOK || stderr != "" {
+		t.Errorf("the batch after it: %d %q", code, stderr)
+	}
+}
+
+// duringRaise runs fn once, the first time an import holds its batch in its
+// log and has not raised its floor, with an import waiting a moment at most
+// for the floor while fn runs.
+func duringRaise(t *testing.T, fn func()) {
+	t.Helper()
+	saved, wait := beforeFloorRaised, importWait
+	t.Cleanup(func() { beforeFloorRaised, importWait = saved, wait })
+	ran := false
+	beforeFloorRaised = func() {
+		if ran {
+			return
+		}
+		ran = true
+		importWait = 300 * time.Millisecond
+		fn()
+		importWait = wait
+	}
+}
+
+// secondLog is the tree with a findings log of its own under the same floor.
+func (tr importTree) secondLog() importTree {
+	other := tr
+	other.findings = filepath.Join(tr.dir, "findings-b")
+	return other
+}
+
+// TestTwoLogsUnderOneFloorTakeABatchOnce: while an import holds a batch in
+// its log and has not raised the floor, the same batch into a second log
+// under that floor waits for the floor and writes nothing; once the first
+// import is done the batch is a replay there.
+func TestTwoLogsUnderOneFloorTakeABatchOnce(t *testing.T) {
+	tr := newImportTree(t, nil)
+	other := tr.secondLog()
+	first := tr.batch(t, 1, tr.heuristic("R1"))
+	var code int
+	var stderr string
+	duringRaise(t, func() { code, _, stderr = other.importBatch(t, first) })
+	if a, _, aErr := tr.importBatch(t, first); a != exitOK {
+		t.Errorf("the import into the first log: %d %q", a, aErr)
+	}
+	if code != exitFail || !strings.Contains(stderr, "--state "+tr.state) {
+		t.Errorf("the batch into the second log while the first import held the floor: %d %q, want 1 waiting on --state", code, stderr)
+	}
+	refusedImport(t, other, "the batch into the second log after the first import", other.importArgs(first), "batch replay")
+	if _, err := os.Lstat(other.findings); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the second log was made: %v", err)
+	}
+	if f := tr.floorOf(t); f.Sequence != 1 {
+		t.Errorf("the floor = %+v, want batch 1", f)
+	}
+}
+
+// TestTwoLogsUnderOneFloorTakeBatchesInTurn: while an import holds batch 1 in
+// its log, batch 2 into a second log under the same floor waits and writes
+// nothing, so batch 1's raise holds; batch 2 then goes into the second log
+// and raises the floor past it.
+func TestTwoLogsUnderOneFloorTakeBatchesInTurn(t *testing.T) {
+	tr := newImportTree(t, nil)
+	other := tr.secondLog()
+	first, second := tr.batch(t, 1, tr.heuristic("R1")), tr.batch(t, 2, tr.heuristic("R2"))
+	var code int
+	var stderr string
+	duringRaise(t, func() { code, _, stderr = other.importBatch(t, second) })
+	if a, _, aErr := tr.importBatch(t, first); a != exitOK {
+		t.Errorf("batch 1 into the first log: %d %q", a, aErr)
+	}
+	if code != exitFail || !strings.Contains(stderr, "--state "+tr.state) {
+		t.Errorf("batch 2 into the second log while the first import held the floor: %d %q, want 1 waiting on --state", code, stderr)
+	}
+	if code, _, stderr := other.importBatch(t, second); code != exitOK {
+		t.Errorf("batch 2 into the second log after the first import: %d %q", code, stderr)
+	}
+	if f := tr.floorOf(t); f.Sequence != 2 {
+		t.Errorf("the floor = %+v, want batch 2", f)
+	}
+	for log, want := range map[string]int64{tr.findings: 1, other.findings: 2} {
+		c, err := findinglog.ReadDetectorLog(log)
+		if err != nil || len(c.Records) != 2 || c.Records[1].GetImportReport().GetBatchSequence() != want {
+			t.Errorf("%s holds %v, %v; want batch %d alone", log, c.Records, err, want)
+		}
+	}
+}
+
+// forgeReport appends to the tree's log, as whoever writes the findings
+// directory can, one finding of rule closed by an import report naming the
+// descriptor serial and the batch sequence given.
+func (tr importTree) forgeReport(t *testing.T, serial, sequence int64, rule string) {
+	t.Helper()
+	l, err := findinglog.OpenDetector(findinglog.Config{Dir: tr.findings, Tenant: "acme", Project: "orders"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := &findingv1alpha1.ImportReport{SchemaVersion: findinglog.SchemaVersion04, TenantId: "acme", ProjectId: "orders",
+		DetectorId: "acme-scan", DescriptorDigest: tr.descriptorDigest, DescriptorSerial: serial, BatchSequence: sequence,
+		BatchDigest: importPackDigest, ImportedAt: timestamppb.New(time.Now().Truncate(time.Second))}
+	if _, err := l.Import(t.Context(), []*findingv1alpha1.FindingRecord{tr.heuristic(rule)}, report); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAReportInTheLogRaisesNoFloor: a report another writer of the findings
+// directory appended raises no floor and refuses no descriptor: its batch
+// sequence counts as a batch the log holds, a replay of it is refused leaving
+// both directories as they were, and the next batch is admitted under the
+// descriptor and raises the floor to that descriptor's serial, whether the
+// forged serial is far above it or below it.
+func TestAReportInTheLogRaisesNoFloor(t *testing.T) {
+	for name, forged := range map[string]struct{ serial, sequence int64 }{
+		"a serial far above": {999999, 2},
+		"a lower serial":     {2, 5},
+	} {
+		tr := newImportTree(t, nil)
+		if code, _, stderr := tr.importBatch(t, tr.batch(t, 1, tr.heuristic("R1"))); code != exitOK {
+			t.Fatalf("%s: the first batch: %d %q", name, code, stderr)
+		}
+		tr.forgeReport(t, forged.serial, forged.sequence, "FORGED")
+		before := tr.floorOf(t)
+		refusedImport(t, tr, name+": the forged sequence", tr.importArgs(tr.batch(t, forged.sequence, tr.heuristic("R2"))), "batch replay")
+		stranger := signedBatch(t, tr.batchBody(t, forged.sequence+1, []*findingv1alpha1.FindingRecord{tr.heuristic("R2")}, nil), seeded(0x73))
+		refusedImport(t, tr, name+": another key's batch", tr.importArgs(tr.batchFile(t, "stranger", stranger)), "batch bad_signature")
+		if f := tr.floorOf(t); f != before {
+			t.Errorf("%s: the floor after the refusals = %+v, want %+v", name, f, before)
+		}
+		next := forged.sequence + 1
+		if code, _, stderr := tr.importBatch(t, tr.batch(t, next, tr.heuristic("R3"))); code != exitOK {
+			t.Errorf("%s: the batch after the forged one: %d %q", name, code, stderr)
+		}
+		if f := tr.floorOf(t); f.Serial != 3 || f.Digest != tr.descriptorDigest || f.Sequence != next {
+			t.Errorf("%s: the floor = %+v, want serial 3 and batch %d", name, f, next)
+		}
+	}
+}
+
+// TestTheResetAStoppedImportNamesRaisesTheFloor: the reset an import
+// stopped before its raise prints, run as printed with a reason, raises the
+// floor to the batch, so the batch into a second log under that floor is a
+// replay.
+func TestTheResetAStoppedImportNamesRaisesTheFloor(t *testing.T) {
+	tr := newImportTree(t, nil)
+	first := tr.batch(t, 1, tr.heuristic("R1"))
+	_, stderr := tr.stoppedBeforeRaise(t, first)
+	i := strings.Index(stderr, "policy state reset ")
+	if i < 0 {
+		t.Fatalf("the stopped import names no reset: %q", stderr)
+	}
+	words := strings.Fields(stderr[i:])
+	for j, w := range words {
+		if w == "<why>" {
+			words[j] = "the raise after batch 1 failed"
+		}
+	}
+	if code, stdout, errOut := invoke(t, words...); code != exitOK || !strings.Contains(stdout, "from: no descriptor serial, batch sequence 0\nto: serial 3 digest "+tr.descriptorDigest+", batch sequence 1\n") {
+		t.Fatalf("the reset as printed: %d %q %q", code, stdout, errOut)
+	}
+	if f := tr.floorOf(t); f.Serial != 3 || f.Digest != tr.descriptorDigest || f.Sequence != 1 {
+		t.Errorf("the floor after the reset = %+v", f)
+	}
+	other := tr.secondLog()
+	refusedImport(t, other, "the batch into a second log after the reset", other.importArgs(first), "batch replay")
+}
+
+// TestAResetOfADetectorFloorNamesItWhole: a detector floor is reset to
+// nothing with --empty and its reason recorded, after which the batch it
+// counted is imported again into a new log; each reset that names the floor
+// in part, names another kind's flags, gives no reason or names another scope
+// is refused, leaving the floor as it was.
+func TestAResetOfADetectorFloorNamesItWhole(t *testing.T) {
+	tr := newImportTree(t, nil)
+	first := tr.batch(t, 1, tr.heuristic("R1"))
+	if code, _, stderr := tr.importBatch(t, first); code != exitOK {
+		t.Fatalf("the first batch: %d %q", code, stderr)
+	}
+	reset := func(flags ...string) []string {
+		return append(append([]string{"policy", "state", "reset", "--kind", "detector"}, flags...), tr.state)
+	}
+	scope := []string{"--detector-id", "acme-scan", "--tenant", "acme", "--project", "orders"}
+	with := func(flags ...string) []string { return reset(append(append([]string{}, scope...), flags...)...) }
+	whole := []string{"--serial", "3", "--digest", tr.descriptorDigest, "--sequence", "1"}
+	floor := tr.snapshot(t)
+	for name, c := range map[string]struct {
+		code int
+		want string
+		args []string
+	}{
+		"no reason":          {exitUsage, "--reason is missing", with("--empty")},
+		"a bundle id":        {exitUsage, "--bundle-id and --issued-at", with(append([]string{"--bundle-id", "b", "--reason", "r"}, whole...)...)},
+		"an issuedAt":        {exitUsage, "--bundle-id and --issued-at", with(append([]string{"--issued-at", "2026-10-01T12:00:00Z", "--reason", "r"}, whole...)...)},
+		"no project":         {exitUsage, "takes --detector-id, --tenant and --project", reset(append([]string{"--detector-id", "acme-scan", "--tenant", "acme", "--reason", "r"}, whole...)...)},
+		"no sequence":        {exitUsage, "--empty, or --serial, --digest and --sequence", with("--serial", "3", "--digest", tr.descriptorDigest, "--reason", "r")},
+		"empty and a value":  {exitUsage, "--empty, or --serial, --digest and --sequence", with("--empty", "--sequence", "1", "--reason", "r")},
+		"empty set false":    {exitUsage, "--empty, or --serial, --digest and --sequence", with("--empty=false", "--reason", "r")},
+		"neither":            {exitUsage, "--empty, or --serial, --digest and --sequence", with("--reason", "r")},
+		"another project":    {exitFail, string(policystate.ErrDetectorScope), reset("--detector-id", "acme-scan", "--tenant", "acme", "--project", "billing", "--empty", "--reason", "r")},
+		"an empty reason":    {exitFail, string(policystate.ErrReason), with("--empty", "--reason", "")},
+		"a sequence with -1": {exitFail, string(policystate.ErrDetectorInvalid), with("--serial", "3", "--digest", tr.descriptorDigest, "--sequence", "-1", "--reason", "r")},
+	} {
+		code, _, stderr := invoke(t, c.args...)
+		if code != c.code || !strings.Contains(stderr, c.want) {
+			t.Errorf("%s: exit %d, %q; want %d and %q", name, code, stderr, c.code, c.want)
+		}
+		if after := tr.snapshot(t); !maps.Equal(after, floor) {
+			t.Errorf("%s: the refused reset changed the floor or the log", name)
+		}
+	}
+	code, stdout, stderr := invoke(t, with("--empty", "--reason", "the log was lost")...)
+	if want := "detector_id: acme-scan\ntenant: acme\nproject: orders\nfrom: serial 3 digest " + tr.descriptorDigest +
+		", batch sequence 1\nto: no descriptor serial, batch sequence 0\n"; code != exitOK || stdout != want {
+		t.Fatalf("the reset: %d %q %q, want %q", code, stdout, stderr, want)
+	}
+	raw, err := os.ReadFile(filepath.Join(tr.state, "detector.floor.json"))
+	if err != nil || !strings.Contains(string(raw), `"reset_reason":"the log was lost"`) {
+		t.Errorf("the floor file after the reset = %q, %v", raw, err)
+	}
+	if code, _, stderr := tr.secondLog().importBatch(t, first); code != exitOK {
+		t.Errorf("the batch into a new log after the reset: %d %q", code, stderr)
 	}
 }

@@ -18,7 +18,7 @@ import (
 // keeps for its tenant and project: the highest serial of the descriptor it
 // admitted the detector under with that descriptor's digest, and the last
 // batch sequence it accepted. Its directory holds that one floor, and only
-// InitDetector, ReadDetector and RaiseDetector open it.
+// the functions of this kind open it.
 const KindDetector Kind = "detector"
 
 // The vocabulary of a detector floor.
@@ -26,15 +26,19 @@ const (
 	// ErrDetectorInvalid is a detector, tenant, project, serial, digest or
 	// sequence no detector floor holds.
 	ErrDetectorInvalid Error = "policystate: not a detector, tenant, project, serial, digest or sequence a detector floor holds"
-	// ErrDetectorBelowFloor is a descriptor serial or a batch sequence
-	// below the floor's.
-	ErrDetectorBelowFloor Error = "policystate: the descriptor serial or the batch sequence is below the floor's"
+	// ErrDetectorBelowFloor is a descriptor serial below the floor's, or a
+	// batch sequence not above it.
+	ErrDetectorBelowFloor Error = "policystate: the descriptor serial is below the floor's or the batch sequence is not above it"
 	// ErrDetectorForked is the floor's descriptor serial with another
 	// digest: two descriptors under one serial.
 	ErrDetectorForked Error = "policystate: the descriptor serial is the floor's but its digest is another"
 	// ErrDetectorScope is a detector floor kept for another detector,
 	// tenant or project than the one asked for.
 	ErrDetectorScope Error = "policystate: the detector floor is another detector's, tenant's or project's"
+	// ErrDetectorMoved is a held detector floor whose file no longer holds
+	// the floor read under the lock, which only a writer that does not take
+	// the lock changes.
+	ErrDetectorMoved Error = "policystate: the detector floor changed while it was held"
 )
 
 const (
@@ -44,7 +48,8 @@ const (
 
 var (
 	detectorMarkerMembers = []string{"schema_version", "kind", "detector", "tenant", "project"}
-	detectorFileMembers   = []string{"schema_version", "detector", "tenant", "project", "serial", "digest", "sequence"}
+	detectorFileMembers   = []string{"schema_version", "detector", "tenant", "project", "serial", "digest", "sequence", "reset_reason", "reset_from"}
+	detectorValueMembers  = []string{"serial", "digest", "sequence"}
 )
 
 // DetectorScope is whose findings a detector floor counts.
@@ -69,7 +74,7 @@ type DetectorFloor struct {
 // directory with ErrWrongKind, and anything a crash does not leave with
 // ErrForeignFile.
 func InitDetector(ctx context.Context, dir string, scope DetectorScope) (err error) {
-	body, err := encodeDetectorFile(DetectorFloor{DetectorScope: scope})
+	body, err := encodeDetectorFile(DetectorFloor{DetectorScope: scope}, nil)
 	if err != nil {
 		return err
 	}
@@ -127,7 +132,8 @@ func ReadDetector(ctx context.Context, dir string, scope DetectorScope) (_ Detec
 		return DetectorFloor{}, err
 	}
 	defer func() { err = errors.Join(err, unlock()) }()
-	return d.readDetectorFloor(scope)
+	f, _, err := d.readDetectorFloor(scope)
+	return f, err
 }
 
 // ReadDetectorOf is ReadDetector of the scope the directory's marker names,
@@ -151,95 +157,69 @@ func ReadDetectorOf(ctx context.Context, dir string) (_ DetectorFloor, err error
 	if err != nil {
 		return DetectorFloor{}, err
 	}
-	return d.readDetectorFloor(scope)
+	f, _, err := d.readDetectorFloor(scope)
+	return f, err
 }
 
 // RaiseDetector holds the directory's exclusive lock while it reads the
-// floor of next's scope and raises it to next: a descriptor serial below
-// the floor's, or a batch sequence below it, is ErrDetectorBelowFloor, and
-// the floor's serial with another digest ErrDetectorForked, each leaving
-// the file as it was. A next equal to the floor leaves it as it was; any
-// other replaces the file whole. It never creates a directory, a marker or
-// a floor file, and waits for the lock until ctx ends. It returns the floor
-// it leaves.
+// floor of next's scope and raises it to next, as DetectorHold.Raise does,
+// waiting for the lock until ctx ends. It returns the floor it leaves.
 func RaiseDetector(ctx context.Context, dir string, next DetectorFloor) (_ DetectorFloor, err error) {
-	if err := next.check(); err != nil {
+	if err := next.checkRaise(); err != nil {
 		return DetectorFloor{}, err
 	}
-	if next.Serial == 0 || next.Sequence == 0 {
-		return DetectorFloor{}, fmt.Errorf("%w: a raise names a descriptor serial and a batch sequence", ErrDetectorInvalid)
-	}
-	d, err := openDir(dir)
+	h, err := HoldDetector(ctx, dir)
 	if err != nil {
 		return DetectorFloor{}, err
 	}
-	defer func() { err = errors.Join(err, d.close()) }()
-	unlock, err := d.lockToWrite(ctx)
-	if err != nil {
-		return DetectorFloor{}, err
-	}
-	defer func() { err = errors.Join(err, unlock()) }()
-	stored, err := d.readDetectorFloor(next.DetectorScope)
-	if err != nil {
-		return DetectorFloor{}, err
-	}
-	if err := raises(stored, next); err != nil {
-		return DetectorFloor{}, err
-	}
-	if next == stored {
-		return stored, nil
-	}
-	body, err := encodeDetectorFile(next)
-	if err != nil {
-		return DetectorFloor{}, err
-	}
-	if err := replaceIn(d.root, detectorFloorFile, body, 0o600); err != nil {
-		return DetectorFloor{}, err
-	}
-	return next, nil
+	defer func() { err = errors.Join(err, h.Close()) }()
+	return h.Raise(next)
 }
 
-// raises refuses next as a raise of stored: a lower serial or sequence, or
-// the stored serial with another digest.
+// raises refuses next as a raise of stored: a lower serial, the stored
+// serial with another digest, or a sequence not above the stored one, since
+// every raise is of a batch accepted after the floor's.
 func raises(stored, next DetectorFloor) error {
 	switch {
 	case next.Serial < stored.Serial:
 		return fmt.Errorf("%w: serial %d, the floor's %d", ErrDetectorBelowFloor, next.Serial, stored.Serial)
 	case next.Serial == stored.Serial && next.Digest != stored.Digest:
 		return fmt.Errorf("%w: serial %d", ErrDetectorForked, next.Serial)
-	case next.Sequence < stored.Sequence:
+	case next.Sequence <= stored.Sequence:
 		return fmt.Errorf("%w: sequence %d, the floor's %d", ErrDetectorBelowFloor, next.Sequence, stored.Sequence)
 	}
 	return nil
 }
 
-func (d *dir) readDetectorFloor(scope DetectorScope) (DetectorFloor, error) {
+// readDetectorFloor reads the floor of scope and the last reset of it, nil
+// when it was never reset.
+func (d *dir) readDetectorFloor(scope DetectorScope) (DetectorFloor, *DetectorReset, error) {
 	entries, err := d.readDir()
 	if err != nil {
-		return DetectorFloor{}, fmt.Errorf("%w: %w", ErrNotStateDir, err)
+		return DetectorFloor{}, nil, fmt.Errorf("%w: %w", ErrNotStateDir, err)
 	}
 	marked, err := d.judgeDetectorContents(entries)
 	if err != nil {
-		return DetectorFloor{}, err
+		return DetectorFloor{}, nil, err
 	}
 	if marked != scope {
-		return DetectorFloor{}, ErrDetectorScope
+		return DetectorFloor{}, nil, ErrDetectorScope
 	}
 	raw, err := d.readFile(detectorFloorFile, maxFileBytes)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return DetectorFloor{}, fmt.Errorf("%w: %s", ErrNoFloor, detectorFloorFile)
+		return DetectorFloor{}, nil, fmt.Errorf("%w: %s", ErrNoFloor, detectorFloorFile)
 	case err != nil:
-		return DetectorFloor{}, err
+		return DetectorFloor{}, nil, err
 	}
-	f, err := decodeDetectorFile(raw)
+	f, note, err := decodeDetectorFile(raw)
 	switch {
 	case err != nil:
-		return DetectorFloor{}, fmt.Errorf("%s: %w", detectorFloorFile, err)
+		return DetectorFloor{}, nil, fmt.Errorf("%s: %w", detectorFloorFile, err)
 	case f.DetectorScope != scope:
-		return DetectorFloor{}, fmt.Errorf("%w: %s", ErrNameMismatch, detectorFloorFile)
+		return DetectorFloor{}, nil, fmt.Errorf("%w: %s", ErrNameMismatch, detectorFloorFile)
 	}
-	return f, nil
+	return f, note, nil
 }
 
 // judgeDetectorContents refuses a directory holding another kind's marker,
@@ -275,6 +255,18 @@ func checkDetectorScope(s DetectorScope) error {
 	return nil
 }
 
+// checkRaise holds a floor to what a raise names: a descriptor serial and a
+// batch sequence.
+func (f DetectorFloor) checkRaise() error {
+	if err := f.check(); err != nil {
+		return err
+	}
+	if f.Serial == 0 || f.Sequence == 0 {
+		return fmt.Errorf("%w: a raise names a descriptor serial and a batch sequence", ErrDetectorInvalid)
+	}
+	return nil
+}
+
 func (f DetectorFloor) check() error {
 	if err := checkDetectorScope(f.DetectorScope); err != nil {
 		return err
@@ -300,14 +292,31 @@ type detectorMarkerBody struct {
 	Project       string `json:"project"`
 }
 
+// detectorValue is a detector floor's values as a file holds them, serial
+// and digest null while it holds none.
+type detectorValue struct {
+	Serial   *int64  `json:"serial"`
+	Digest   *string `json:"digest"`
+	Sequence int64   `json:"sequence"`
+}
+
 type detectorFileBody struct {
-	SchemaVersion string  `json:"schema_version"`
-	Detector      string  `json:"detector"`
-	Tenant        string  `json:"tenant"`
-	Project       string  `json:"project"`
-	Serial        *int64  `json:"serial"`
-	Digest        *string `json:"digest"`
-	Sequence      int64   `json:"sequence"`
+	SchemaVersion string `json:"schema_version"`
+	Detector      string `json:"detector"`
+	Tenant        string `json:"tenant"`
+	Project       string `json:"project"`
+	detectorValue
+	ResetReason *string        `json:"reset_reason"`
+	ResetFrom   *detectorValue `json:"reset_from"`
+}
+
+func detectorValueOf(f DetectorFloor) detectorValue {
+	v := detectorValue{Sequence: f.Sequence}
+	if f.Serial != 0 {
+		serial, digest := f.Serial, f.Digest
+		v.Serial, v.Digest = &serial, &digest
+	}
+	return v
 }
 
 func encodeDetectorMarker(s DetectorScope) ([]byte, error) {
@@ -355,42 +364,82 @@ func readDetectorScope(members strictjson.Object) (DetectorScope, error) {
 	return s, nil
 }
 
-func encodeDetectorFile(f DetectorFloor) ([]byte, error) {
+// encodeDetectorFile writes f with the reset note, nil when the floor was
+// never reset, and reads the line back before it returns it.
+func encodeDetectorFile(f DetectorFloor, note *DetectorReset) ([]byte, error) {
 	if err := f.check(); err != nil {
 		return nil, err
 	}
-	out := detectorFileBody{SchemaVersion: SchemaVersion, Detector: f.Detector, Tenant: f.Tenant, Project: f.Project, Sequence: f.Sequence}
-	if f.Serial != 0 {
-		out.Serial, out.Digest = &f.Serial, &f.Digest
+	out := detectorFileBody{SchemaVersion: SchemaVersion, Detector: f.Detector, Tenant: f.Tenant, Project: f.Project, detectorValue: detectorValueOf(f)}
+	var err error
+	if out.ResetReason, out.ResetFrom, err = resetMembers(f.DetectorScope, note); err != nil {
+		return nil, err
 	}
 	body, err := encode(out)
 	if err != nil {
 		return nil, err
 	}
-	if back, err := decodeDetectorFile(body); err != nil || back != f {
+	back, backNote, err := decodeDetectorFile(body)
+	if err != nil || back != f || (note == nil) != (backNote == nil) || (note != nil && *note != *backNote) {
 		return nil, errors.Join(ErrUnwritable, err)
 	}
 	return body, nil
 }
 
-// decodeDetectorFile reads one detector floor file: serial and digest both
-// null, or a serial and digest check takes, and a sequence from 0.
-func decodeDetectorFile(raw []byte) (DetectorFloor, error) {
+// resetMembers is the reset note of a floor of scope as its file holds it:
+// both nil for no note, and reset_from nil for a reset that found no file.
+func resetMembers(scope DetectorScope, note *DetectorReset) (*string, *detectorValue, error) {
+	if note == nil {
+		return nil, nil, nil
+	}
+	if err := checkReason(note.Reason); err != nil {
+		return nil, nil, err
+	}
+	if err := note.From.check(); err != nil || note.From.DetectorScope != scope {
+		return nil, nil, errors.Join(ErrDetectorScope, err)
+	}
+	reason, from := note.Reason, detectorValueOf(note.From)
+	if note.FileMissing {
+		return &reason, nil, nil
+	}
+	return &reason, &from, nil
+}
+
+// decodeDetectorFile reads one detector floor file: its scope, its values as
+// readDetectorValue reads them, and its reset note, both members null while
+// it was never reset and reset_from null for a reset that found no file.
+func decodeDetectorFile(raw []byte) (DetectorFloor, *DetectorReset, error) {
 	members, err := readObject(raw, detectorFileMembers)
 	if err != nil {
-		return DetectorFloor{}, err
+		return DetectorFloor{}, nil, err
 	}
 	if _, err := canon.CanonicalizeJSON(raw); err != nil {
-		return DetectorFloor{}, fmt.Errorf("%w: not canonical JSON", ErrMalformed)
+		return DetectorFloor{}, nil, fmt.Errorf("%w: not canonical JSON", ErrMalformed)
 	}
 	if err := checkSchemaVersion(members["schema_version"]); err != nil {
-		return DetectorFloor{}, err
+		return DetectorFloor{}, nil, err
 	}
 	scope, err := readDetectorScope(members)
 	if err != nil {
-		return DetectorFloor{}, err
+		return DetectorFloor{}, nil, err
 	}
+	f, err := readDetectorValue(scope, members)
+	if err != nil {
+		return DetectorFloor{}, nil, err
+	}
+	note, err := readDetectorReset(scope, members["reset_reason"], members["reset_from"])
+	if err != nil {
+		return DetectorFloor{}, nil, err
+	}
+	return f, note, nil
+}
+
+// readDetectorValue reads a floor of scope from its serial, digest and
+// sequence: serial and digest both null, or a serial and digest check takes,
+// and a sequence from 0.
+func readDetectorValue(scope DetectorScope, members strictjson.Object) (DetectorFloor, error) {
 	f := DetectorFloor{DetectorScope: scope}
+	var err error
 	if f.Sequence, err = strconv.ParseInt(string(members["sequence"]), 10, 64); err != nil {
 		return DetectorFloor{}, fmt.Errorf("%w: sequence is not a sequence", ErrMalformed)
 	}

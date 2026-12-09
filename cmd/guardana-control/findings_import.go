@@ -51,8 +51,11 @@ func findingsImportFlags(command string, out io.Writer) (*flag.FlagSet, *finding
 		"each finding's log line at most %d bytes", importMaxBatchBytes, importMaxFindings, importMaxLineBytes))
 	flags.StringVar(&a.descriptor, "descriptor", "", fmt.Sprintf("the signed descriptor `file` that admits the detector, at most %d bytes",
 		detector.MaxDescriptorFileBytes))
-	flags.StringVar(&a.findings, "findings", "", "the detector findings log `dir` of the state's tenant and project, made on the first import")
-	flags.StringVar(&a.state, "state", "", "the detector floor `dir` policy state init --kind detector made, naming the detector, tenant and project")
+	flags.StringVar(&a.findings, "findings", "", "the detector findings log `dir` of the state's tenant and project, made on the first import; "+
+		"a batch at or below the last one it holds of the detector is a replay, so it is trusted as far as whoever may write it, "+
+		"and never raises the floor")
+	flags.StringVar(&a.state, "state", "", "the detector floor `dir` policy state init --kind detector made, naming the detector, tenant and project, "+
+		"held locked from its read to its raise")
 	flags.StringVar(&a.publicKey, "public-key", "", "the public key file of the route key, which signs descriptors outside approvals.authority signed")
 	flags.StringVar(&a.roster, "roster", "", "the plane's trust.roster, naming the operator who signed the descriptor")
 	flags.StringVar(&a.rootKey, "root-key", "", "the plane's trust.root_public_key, which the roster has to verify under")
@@ -109,17 +112,27 @@ func refuse(stage, cause, detail string) error {
 	return &refusal{stage: stage, cause: cause, detail: detail}
 }
 
-// findingsImport judges the batch against the descriptor and the floors,
-// then appends every finding and the import report closing them, then
-// raises the floors. A floor behind the log, which an import stopped
-// between its append and its raise leaves, is raised to the log's last
-// batch before anything is judged, and said. A log not made yet is made
-// only for a batch that was accepted.
+// findingsImport holds the floor locked from its read to its raise, so two
+// imports under one floor, into one log or two, judge in turn. It judges the
+// batch against the descriptor, the floor and the log's last batch of the
+// detector, then appends every finding and the import report closing them,
+// then raises the floor to the descriptor just admitted and the batch.
+// Nothing is written before the batch is accepted, and a log not made yet
+// is made only for a batch that was.
 func findingsImport(ctx context.Context, a findingsImportArgs, clock func() time.Time, stdout, stderr io.Writer) int {
-	floor, err := policystate.ReadDetectorOf(ctx, a.state)
+	hold, err := policystate.HoldDetector(ctx, a.state)
 	if err != nil {
 		return fail(stderr, findingsImportName, fmt.Errorf("--state %s: %w", a.state, err))
 	}
+	status := holding(ctx, a, hold, clock, stdout, stderr)
+	if err := hold.Close(); err != nil && status == exitOK {
+		return fail(stderr, findingsImportName, fmt.Errorf("--state %s: %w; the batch was imported", a.state, err))
+	}
+	return status
+}
+
+// holding is the import while it holds the floor.
+func holding(ctx context.Context, a findingsImportArgs, hold *policystate.DetectorHold, clock func() time.Time, stdout, stderr io.Writer) int {
 	descRaw, err := readImportInput("--descriptor", a.descriptor, detector.MaxDescriptorFileBytes)
 	if err != nil {
 		return fail(stderr, findingsImportName, err)
@@ -131,7 +144,7 @@ func findingsImport(ctx context.Context, a findingsImportArgs, clock func() time
 	if err := countFindings(batchRaw); err != nil {
 		return fail(stderr, findingsImportName, err)
 	}
-	imp := &importer{a: a, floor: floor, clock: clock, stdout: stdout, stderr: stderr}
+	imp := &importer{a: a, hold: hold, floor: hold.Floor(), clock: clock, stdout: stdout, stderr: stderr}
 	status := imp.run(ctx, descRaw, batchRaw)
 	if imp.log != nil {
 		if err := imp.log.Close(); err != nil && status == exitOK {
@@ -172,10 +185,11 @@ func countFindings(raw []byte) error {
 }
 
 // importer is one import into a detector findings log, which it holds
-// from the first time it opens it.
+// from the first time it opens it, under the floor it holds throughout.
 type importer struct {
 	a              findingsImportArgs
 	log            *findinglog.Log
+	hold           *policystate.DetectorHold
 	floor          policystate.DetectorFloor
 	clock          func() time.Time
 	stdout, stderr io.Writer
@@ -213,14 +227,11 @@ func (imp *importer) run(ctx context.Context, descRaw, batchRaw []byte) int {
 	if err == nil && made {
 		err = imp.open()
 	}
-	if err == nil && made {
-		err = imp.catchUp(ctx)
-	}
 	if err != nil {
 		return fail(imp.stderr, findingsImportName, err)
 	}
 	now := imp.clock().UTC()
-	d, verdict, err := imp.judge(ctx, descRaw, batchRaw, now)
+	d, verdict, err := imp.judge(ctx, descRaw, batchRaw, imp.judgedSequence(), now)
 	if err == nil && imp.log == nil {
 		err = imp.open()
 	}
@@ -230,14 +241,15 @@ func (imp *importer) run(ctx context.Context, descRaw, batchRaw []byte) int {
 	return imp.commit(ctx, d, verdict, batchRaw, now)
 }
 
-// judge admits the descriptor and judges the batch under it and the floor,
-// refusing a finding whose log line would be past its bound.
-func (imp *importer) judge(ctx context.Context, descRaw, batchRaw []byte, now time.Time) (detector.Descriptor, detector.BatchVerdict, error) {
+// judge admits the descriptor under the floor and judges the batch under it
+// and the sequence, refusing a finding whose log line would be past its
+// bound.
+func (imp *importer) judge(ctx context.Context, descRaw, batchRaw []byte, sequence int64, now time.Time) (detector.Descriptor, detector.BatchVerdict, error) {
 	adm, err := imp.admit(ctx, descRaw, now)
 	if err != nil {
 		return detector.Descriptor{}, detector.BatchVerdict{}, err
 	}
-	verdict := detector.VerifyBatch(batchRaw, adm, imp.floor.Sequence, now, findinglog.CheckFinding)
+	verdict := detector.VerifyBatch(batchRaw, adm, sequence, now, findinglog.CheckFinding)
 	if err := batchRefusal(verdict); err != nil {
 		return detector.Descriptor{}, detector.BatchVerdict{}, err
 	}
@@ -264,8 +276,8 @@ func (imp *importer) commit(ctx context.Context, d detector.Descriptor, verdict 
 	}
 	beforeFloorRaised()
 	next := policystate.DetectorFloor{DetectorScope: imp.floor.DetectorScope, Serial: d.Serial(), Digest: d.Digest(), Sequence: verdict.Sequence()}
-	if _, err := policystate.RaiseDetector(ctx, imp.a.state, next); err != nil {
-		return fail(imp.stderr, findingsImportName, fmt.Errorf("--state %s: %w; the batch is in the log, and the next import raises the floor to it", imp.a.state, err))
+	if _, err := imp.hold.Raise(next); err != nil {
+		return fail(imp.stderr, findingsImportName, imp.notRaised(next, err))
 	}
 	lines := []string{
 		fmt.Sprintf("imported batch %d of detector %s: %d finding(s) appended", verdict.Sequence(), d.DetectorID(), got.Written),
@@ -283,27 +295,35 @@ func (imp *importer) commit(ctx context.Context, d detector.Descriptor, verdict 
 // raised. A test stops an import there.
 var beforeFloorRaised = func() {}
 
-// catchUp raises a floor that is behind the log's last batch of the
-// detector, as an import stopped between its append and its raise leaves
-// it, and says so. A floor at or past it is left as it is: a prune can
-// take the log's last report of a detector away, never the floor.
-func (imp *importer) catchUp(ctx context.Context) error {
+// notRaised is the failure of a raise after the batch went into the log:
+// what the log and the floor hold, and the reset that raises the floor
+// before an import into another log under it would take the batch again.
+func (imp *importer) notRaised(next policystate.DetectorFloor, err error) error {
+	return fmt.Errorf("--state %s: raising the floor failed: %w; batch %d of detector %s is in the log %s and the floor %s still holds batch %d; "+
+		"an import into that log judges against the batch, one into another log under this floor does not, so raise the floor first with "+
+		"%s policy state reset --kind detector --detector-id %s --tenant %s --project %s --serial %d --digest %s --sequence %d --reason <why> %s",
+		imp.a.state, err, next.Sequence, next.Detector, logName(imp.a.findings), imp.a.state, imp.floor.Sequence,
+		brand.CLI, next.Detector, next.Tenant, next.Project, next.Serial, next.Digest, next.Sequence, imp.a.state)
+}
+
+// judgedSequence is the batch sequence a batch has to be above: the floor's,
+// or the log's last batch of the detector when that is higher, as an import
+// stopped between its append and its raise leaves it, which it says. A
+// report in the log is trusted as far as whoever may write the findings
+// directory: it counts as a batch the log holds and never raises the floor.
+func (imp *importer) judgedSequence() int64 {
+	if imp.log == nil {
+		return imp.floor.Sequence
+	}
 	last, ok := imp.log.LastImport(imp.floor.Detector)
 	if !ok || last.GetBatchSequence() <= imp.floor.Sequence {
-		return nil
+		return imp.floor.Sequence
 	}
-	next := policystate.DetectorFloor{DetectorScope: imp.floor.DetectorScope, Serial: last.GetDescriptorSerial(),
-		Digest: last.GetDescriptorDigest(), Sequence: last.GetBatchSequence()}
-	raised, err := policystate.RaiseDetector(ctx, imp.a.state, next)
-	if err != nil {
-		return fmt.Errorf("--state %s: the log holds batch %d of detector %s and the floor %d, and raising the floor failed: %w",
-			imp.a.state, last.GetBatchSequence(), imp.floor.Detector, imp.floor.Sequence, err)
-	}
-	writeLine(imp.stderr, fmt.Sprintf("%s: %s: the floor was behind the log: batch %d of detector %s is in the log and the floor held %d, "+
-		"as an import stopped before its raise leaves it; the floor is raised to it", brand.CLI, findingsImportName,
-		last.GetBatchSequence(), imp.floor.Detector, imp.floor.Sequence))
-	imp.floor = raised
-	return nil
+	writeLine(imp.stderr, fmt.Sprintf("%s: %s: the floor is behind the log: the log holds batch %d of detector %s and the floor %d, "+
+		"as an import stopped before its raise, or another writer of the findings directory, leaves it; "+
+		"the batch is judged against the log's, and only a batch accepted raises the floor",
+		brand.CLI, findingsImportName, last.GetBatchSequence(), imp.floor.Detector, imp.floor.Sequence))
+	return last.GetBatchSequence()
 }
 
 // batchRefusal is the refusal a batch verdict other than accepted names.

@@ -1,10 +1,22 @@
 package findinglog
 
 import (
+	"strconv"
+
 	findingv1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1"
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/canon"
 	"github.com/guardana/control/internal/detector"
+	"github.com/guardana/control/pkg/contract"
+)
+
+// The bounds of the strings a record of a detector outside the product
+// carries beside its ids and digests. Each is held to the contract's
+// identifier rule too, so prompt or tool content fits in none of them whole.
+const (
+	maxOutsideIDBytes   = 128
+	maxAnchorFields     = 8
+	maxAnchorFieldBytes = 256
 )
 
 // sourceOf reports whether the record's source is one its detector may
@@ -41,10 +53,14 @@ func checkDetector(r *findingv1alpha1.FindingRecord) error {
 
 // checkOutside holds a record of a detector outside the product: an id of
 // one spelling, its descriptor's digest, no supervised run and no procedure,
-// whose steps are the built-in detector's, and the finding id of its domain
-// over the record's members. Its rule ids are its own.
+// whose steps are the built-in detector's, its strings as checkOutsideStrings
+// holds them, and the finding id of its domain over the record's members. Its
+// rule ids are its own.
 func checkOutside(r *findingv1alpha1.FindingRecord) error {
 	d, f := r.GetDetector(), r.GetFinding()
+	if err := checkOutsideStrings(r); err != nil {
+		return err
+	}
 	switch {
 	case !detector.OutsideID(d.GetDetectorId()):
 		return fieldError("detector.detector_id: not 1 to 64 bytes of [a-z0-9._-] starting with a letter or digit")
@@ -58,6 +74,48 @@ func checkOutside(r *findingv1alpha1.FindingRecord) error {
 		return fieldError("finding.finding_id: not the id of its detector, tenant, project, run, rule and anchor")
 	}
 	return nil
+}
+
+// checkOutsideStrings holds each string an outside record carries beside its
+// ids and digests to the identifier rule: at most maxOutsideIDBytes for each
+// reference's ids, the rule's id and version, the run and the detector's
+// version and rule pack, and at most maxAnchorFields anchor fields of
+// maxAnchorFieldBytes each.
+func checkOutsideStrings(r *findingv1alpha1.FindingRecord) error {
+	d, f := r.GetDetector(), r.GetFinding()
+	ids := [][2]string{
+		{"finding.rule_id", f.GetRuleId()}, {"finding.rule_version", f.GetRuleVersion()}, {"finding.run_id", f.GetRunId()},
+		{"detector.version", d.GetVersion()}, {"detector.rule_pack.pack_id", d.GetRulePack().GetPackId()},
+		{"detector.rule_pack.version", d.GetRulePack().GetVersion()},
+	}
+	for _, ref := range r.GetRefs() {
+		if e := ref.GetEvent(); e != nil {
+			ids = append(ids, [2]string{"refs.event.event_id", e.GetEventId()}, [2]string{"refs.event.request_id", e.GetRequestId()})
+		}
+		if o := ref.GetObservation(); o != nil {
+			ids = append(ids, [2]string{"refs.observation.source_id", o.GetSourceId()}, [2]string{"refs.observation.observation_id", o.GetObservationId()})
+		}
+	}
+	for _, id := range ids {
+		if !boundIdentifier(id[1], maxOutsideIDBytes) {
+			return fieldError(id[0] + ": not an identifier of at most " + strconv.Itoa(maxOutsideIDBytes) + " bytes")
+		}
+	}
+	if len(r.GetAnchor()) > maxAnchorFields {
+		return fieldError("anchor: more than " + strconv.Itoa(maxAnchorFields) + " fields")
+	}
+	for _, a := range r.GetAnchor() {
+		if !boundIdentifier(a, maxAnchorFieldBytes) {
+			return fieldError("anchor: a field not an identifier of at most " + strconv.Itoa(maxAnchorFieldBytes) + " bytes")
+		}
+	}
+	return nil
+}
+
+// boundIdentifier reports whether s is at most limit bytes that the
+// contract's identifier rule takes.
+func boundIdentifier(s string, limit int) bool {
+	return len(s) <= limit && contract.CheckIdentifier(s) == nil
 }
 
 // checkBuiltin holds a record of the built-in detector: its own rule pack at

@@ -160,8 +160,10 @@ usage:
   guardana-control policy state init --kind plane|signer|route|checkpoint|detector
       (--bundle-id <id> | --route-id <id> | --plane-id <id> --tenant <id> --project <id>
       | --detector-id <id> --tenant <id> --project <id>) <dir>
-  guardana-control policy state reset --kind plane|signer --bundle-id <id> --reason <text>
-      (--empty | --serial <n> --digest <d> --issued-at <t>) <dir>
+  guardana-control policy state reset --kind plane|signer|detector --reason <text>
+      (--bundle-id <id> (--empty | --serial <n> --digest <d> --issued-at <t>)
+      | --detector-id <id> --tenant <id> --project <id>
+        (--empty | --serial <n> --digest <d> --sequence <n>)) <dir>
   guardana-control state backup <config> <dir>
   guardana-control state restore <config> <dir>
   guardana-control approvals list <dir>

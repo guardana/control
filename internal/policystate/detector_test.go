@@ -11,8 +11,8 @@ import (
 
 const (
 	detectorMarkerAcme = `{"schema_version":"1.0","kind":"detector","detector":"acme-scan","tenant":"t1","project":"A"}` + "\n"
-	detectorEmptyAcme  = `{"schema_version":"1.0","detector":"acme-scan","tenant":"t1","project":"A","serial":null,"digest":null,"sequence":0}` + "\n"
-	detectorAt5Acme    = `{"schema_version":"1.0","detector":"acme-scan","tenant":"t1","project":"A","serial":5,"digest":"` + d5 + `","sequence":7}` + "\n"
+	detectorEmptyAcme  = `{"schema_version":"1.0","detector":"acme-scan","tenant":"t1","project":"A","serial":null,"digest":null,"sequence":0,"reset_reason":null,"reset_from":null}` + "\n"
+	detectorAt5Acme    = `{"schema_version":"1.0","detector":"acme-scan","tenant":"t1","project":"A","serial":5,"digest":"` + d5 + `","sequence":7,"reset_reason":null,"reset_from":null}` + "\n"
 )
 
 var scopeAcme = policystate.DetectorScope{Detector: "acme-scan", Tenant: "t1", Project: "A"}
@@ -58,10 +58,10 @@ func TestInitDetectorMakesAFloorWithNothingAndNeverAgain(t *testing.T) {
 	}
 }
 
-// TestRaiseDetectorOnlyRaises: a higher serial or sequence is taken, the
-// floor itself leaves it as it was, and a lower serial, a lower sequence or
-// the floor's serial with another digest is refused, leaving the file as it
-// was.
+// TestRaiseDetectorOnlyRaises: a higher sequence is taken, at the floor's
+// serial or a higher one, and the floor itself, a lower serial, a lower
+// sequence or the floor's serial with another digest is refused, leaving the
+// file as it was.
 func TestRaiseDetectorOnlyRaises(t *testing.T) {
 	dir := detectorDir(t)
 	if f, err := policystate.RaiseDetector(t.Context(), dir, detectorAt(5, d5, 7)); err != nil || f != detectorAt(5, d5, 7) {
@@ -70,16 +70,13 @@ func TestRaiseDetectorOnlyRaises(t *testing.T) {
 	if got := readFile(t, filepath.Join(dir, "detector.floor.json")); got != detectorAt5Acme {
 		t.Errorf("the floor file = %q, want %q", got, detectorAt5Acme)
 	}
-	if f, err := policystate.RaiseDetector(t.Context(), dir, detectorAt(5, d5, 7)); err != nil || f != detectorAt(5, d5, 7) {
-		t.Errorf("RaiseDetector at the floor = %+v, %v", f, err)
-	}
 	refusedRaises(t, dir)
-	for _, next := range []policystate.DetectorFloor{detectorAt(5, d5, 8), detectorAt(6, d6, 8)} {
+	for _, next := range []policystate.DetectorFloor{detectorAt(5, d5, 8), detectorAt(6, d6, 9)} {
 		if f, err := policystate.RaiseDetector(t.Context(), dir, next); err != nil || f != next {
 			t.Errorf("RaiseDetector to %+v = %+v, %v", next, f, err)
 		}
 	}
-	if f, err := policystate.ReadDetector(t.Context(), dir, scopeAcme); err != nil || f != detectorAt(6, d6, 8) {
+	if f, err := policystate.ReadDetector(t.Context(), dir, scopeAcme); err != nil || f != detectorAt(6, d6, 9) {
 		t.Errorf("ReadDetector = %+v, %v", f, err)
 	}
 }
@@ -94,6 +91,8 @@ func refusedRaises(t *testing.T, dir string) {
 	}{
 		"a lower serial":             {detectorAt(4, d6, 8), policystate.ErrDetectorBelowFloor},
 		"a lower sequence":           {detectorAt(5, d5, 6), policystate.ErrDetectorBelowFloor},
+		"the floor itself":           {detectorAt(5, d5, 7), policystate.ErrDetectorBelowFloor},
+		"the sequence, a new serial": {detectorAt(6, d6, 7), policystate.ErrDetectorBelowFloor},
 		"the serial, another digest": {detectorAt(5, d6, 8), policystate.ErrDetectorForked},
 		"no sequence":                {detectorAt(6, d6, 0), policystate.ErrDetectorInvalid},
 		"no serial":                  {detectorAt(0, "", 8), policystate.ErrDetectorInvalid},

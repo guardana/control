@@ -97,6 +97,43 @@ func TestDetectorSignRefusesWhatVerifyWouldRefuse(t *testing.T) {
 	}
 }
 
+// TestDetectorSignRefusesADescriptorPastItsWindow: at now, a descriptor
+// expiring at now is refused and one expiring a second later signed; one
+// whose not_before is its expires_at is refused and one valid for a second
+// signed. A refusal writes nothing.
+func TestDetectorSignRefusesADescriptorPastItsWindow(t *testing.T) {
+	tr := newImportTree(t, nil)
+	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) string { return now.Add(d).Format(time.RFC3339) }
+	for _, c := range []struct {
+		name, notBefore, expiresAt string
+		want                       string
+	}{
+		{"expiring at now", at(-time.Hour), at(0), "has expired"},
+		{"expiring a second after now", at(-time.Hour), at(time.Second), ""},
+		{"valid for no time", at(time.Hour), at(time.Hour), "not a detector descriptor"},
+		{"valid for a second", at(time.Hour - time.Second), at(time.Hour), ""},
+	} {
+		tr.writeDoc(t, map[string]any{"not_before": c.notBefore, "expires_at": c.expiresAt})
+		before, err := os.ReadFile(tr.descriptor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var stdout, stderr strings.Builder
+		code := detectorSign(detectorSignArgs{key: tr.routeKey, out: tr.descriptor}, tr.doc, now, &stdout, &stderr)
+		after, err := os.ReadFile(tr.descriptor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case c.want == "" && (code != exitOK || !strings.Contains(stdout.String(), "expires_at: "+c.expiresAt)):
+			t.Errorf("%s: %d %q %q, want it signed", c.name, code, stdout.String(), stderr.String())
+		case c.want != "" && (code != exitFail || !strings.Contains(stderr.String(), c.want) || string(after) != string(before)):
+			t.Errorf("%s: %d %q, want 1 naming %q and nothing written", c.name, code, stderr.String(), c.want)
+		}
+	}
+}
+
 // TestStateInitStartsADetectorFloor: the floor names the detector, tenant
 // and project and holds no serial and no sequence; a detector id out of
 // form, the built-in detector and a missing tenant are refused, and the

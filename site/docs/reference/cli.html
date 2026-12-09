@@ -293,8 +293,10 @@ profile's statuses, <a href="/docs/extending/runtime-profiles">extending/runtime
   guardana-control policy state init --kind plane|signer|route|checkpoint|detector
       (--bundle-id &lt;id&gt; | --route-id &lt;id&gt; | --plane-id &lt;id&gt; --tenant &lt;id&gt; --project &lt;id&gt;
       | --detector-id &lt;id&gt; --tenant &lt;id&gt; --project &lt;id&gt;) &lt;dir&gt;
-  guardana-control policy state reset --kind plane|signer --bundle-id &lt;id&gt; --reason &lt;text&gt;
-      (--empty | --serial &lt;n&gt; --digest &lt;d&gt; --issued-at &lt;t&gt;) &lt;dir&gt;
+  guardana-control policy state reset --kind plane|signer|detector --reason &lt;text&gt;
+      (--bundle-id &lt;id&gt; (--empty | --serial &lt;n&gt; --digest &lt;d&gt; --issued-at &lt;t&gt;)
+      | --detector-id &lt;id&gt; --tenant &lt;id&gt; --project &lt;id&gt;
+        (--empty | --serial &lt;n&gt; --digest &lt;d&gt; --sequence &lt;n&gt;)) &lt;dir&gt;
   guardana-control state backup &lt;config&gt; &lt;dir&gt;
   guardana-control state restore &lt;config&gt; &lt;dir&gt;
   guardana-control approvals list &lt;dir&gt;
