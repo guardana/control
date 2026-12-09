@@ -323,6 +323,9 @@ func versionSpecs() map[string]versionSpec {
 		"Detector batch": {
 			cites: []versionCite{{"internal/detector/batch.go#BatchKind", reads}},
 		},
+		"Finding review": {
+			cites: []versionCite{{"internal/reviewlog/review/review.go#Kind", writes | reads}},
+		},
 		"Health answer": {
 			cites: []versionCite{{"cmd/" + brand.Gateway + "/health.go#healthSchema", writes}},
 		},

@@ -1,0 +1,208 @@
+package review_test
+
+import (
+	"bytes"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/guardana/control/internal/reviewlog/review"
+)
+
+var reviewedAt = time.Date(2026, 11, 2, 9, 30, 0, 0, time.UTC)
+
+func findingReview() review.Review {
+	return review.Review{Tenant: "acme", Project: "orders", Author: "alice", Revision: 1, ReviewedAt: reviewedAt,
+		State:  review.StateInReview,
+		Target: review.Target{FindingID: "fnd-a", Verdict: "FINDING_VERDICT_SUSPECTED"}}
+}
+
+func groupReview() review.Review {
+	r := findingReview()
+	key := []string{"supervise", "repeated_denial", "1"}
+	r.Target = review.Target{Group: review.Group{ID: review.GroupID(review.ByRule, "acme", "orders", key), By: review.ByRule, Key: key,
+		Members: []review.Member{{FindingID: "fnd-a", Verdict: "FINDING_VERDICT_CONFIRMED"}, {FindingID: "fnd-b", Verdict: "FINDING_VERDICT_SUSPECTED"}},
+		Digest:  review.MembersDigest([]string{"fnd-a", "fnd-b"})}}
+	return r
+}
+
+func TestABodyReadsBackAsTheReviewWritten(t *testing.T) {
+	for name, r := range map[string]review.Review{"a finding": findingReview(), "a group": groupReview()} {
+		r.State, r.Disposition, r.Note = review.StateClosed, review.DispositionFalsePositive, "the refund was approved by phone"
+		body, err := r.Body()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got, err := review.ParseBody(body)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		again, err := got.Body()
+		if err != nil || !bytes.Equal(again, body) {
+			t.Errorf("%s: the body read back writes %s, %v; want %s", name, again, err, body)
+		}
+		if got.Target.ID() != r.Target.ID() || got.Revision != 1 || !got.ReviewedAt.Equal(reviewedAt) {
+			t.Errorf("%s: read back %+v", name, got)
+		}
+	}
+	if !strings.Contains(mustBody(t, findingReview()), `"kind":"finding-review/v1alpha1"`) {
+		t.Error("the body does not name its format")
+	}
+}
+
+func mustBody(t *testing.T, r review.Review) string {
+	t.Helper()
+	b, err := r.Body()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// TestCheckRefusesAReviewOutOfForm: each case changes one member of a
+// review Check takes; the bounds are tried at their edge, the last value
+// taken beside the first refused.
+func TestCheckRefusesAReviewOutOfForm(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		change func(*review.Review)
+		ok     bool
+	}{
+		{"a note at its bound", func(r *review.Review) { r.Note = strings.Repeat("n", review.MaxNoteBytes) }, true},
+		{"a note past its bound", func(r *review.Review) { r.Note = strings.Repeat("n", review.MaxNoteBytes+1) }, false},
+		{"a note of two lines", func(r *review.Review) { r.Note = "one\ntwo" }, false},
+		{"a note with a line separator", func(r *review.Review) { r.Note = "one two" }, false},
+		{"a note of invalid UTF-8", func(r *review.Review) { r.Note = "\xff" }, false},
+		{"an author at its bound", func(r *review.Review) { r.Author = strings.Repeat("a", review.MaxIDBytes) }, true},
+		{"an author past its bound", func(r *review.Review) { r.Author = strings.Repeat("a", review.MaxIDBytes+1) }, false},
+		{"no author", func(r *review.Review) { r.Author = "" }, false},
+		{"a closed review with its disposition", func(r *review.Review) { r.State, r.Disposition = review.StateClosed, review.DispositionAcceptedRisk }, true},
+		{"a closed review without one", func(r *review.Review) { r.State = review.StateClosed }, false},
+		{"an open review with one", func(r *review.Review) { r.State, r.Disposition = review.StateOpen, review.DispositionFalsePositive }, false},
+		{"a state that is none", func(r *review.Review) { r.State = "dismissed" }, false},
+		{"revision 0", func(r *review.Review) { r.Revision = 0 }, false},
+		{"a time between seconds", func(r *review.Review) { r.ReviewedAt = reviewedAt.Add(time.Millisecond) }, false},
+		{"an unspecified verdict", func(r *review.Review) { r.Target.Verdict = "FINDING_VERDICT_UNSPECIFIED" }, false},
+		{"one signer member", func(r *review.Review) { r.KeyID = "key-1" }, false},
+		{"both signer members", func(r *review.Review) { r.Alg, r.KeyID = "ed25519", "key-1" }, true},
+	} {
+		r := findingReview()
+		c.change(&r)
+		if err := r.Check(); (err == nil) != c.ok {
+			t.Errorf("%s: Check = %v, want ok %t", c.name, err, c.ok)
+		}
+	}
+}
+
+// TestAGroupReviewBindsItsMembers: a group review whose digest is not that
+// of its members, which names a member the digest was not taken over, whose
+// members are out of order or repeated, or whose id is not its key's, is
+// refused.
+func TestAGroupReviewBindsItsMembers(t *testing.T) {
+	if err := groupReview().Check(); err != nil {
+		t.Fatalf("the control: %v", err)
+	}
+	for _, c := range []struct {
+		name   string
+		change func(*review.Group)
+	}{
+		{"the digest of fewer members", func(g *review.Group) { g.Digest = review.MembersDigest([]string{"fnd-a"}) }},
+		{"a member past the digest", func(g *review.Group) {
+			g.Members = append(g.Members, review.Member{FindingID: "fnd-c", Verdict: "FINDING_VERDICT_SUSPECTED"})
+		}},
+		{"members out of order", func(g *review.Group) { g.Members[0], g.Members[1] = g.Members[1], g.Members[0] }},
+		{"a member named twice", func(g *review.Group) {
+			g.Members[1].FindingID = "fnd-a"
+			g.Digest = review.MembersDigest([]string{"fnd-a"})
+		}},
+		{"an id of another key", func(g *review.Group) { g.Key = []string{"supervise", "skipped_step", "1"} }},
+		{"an id of another project", func(g *review.Group) { g.ID = review.GroupID(review.ByRule, "acme", "billing", g.Key) }},
+		{"a key of the wrong length", func(g *review.Group) {
+			g.Key = []string{"supervise", "repeated_denial"}
+			g.ID = review.GroupID(review.ByRule, "acme", "orders", g.Key)
+		}},
+		{"no members", func(g *review.Group) { g.Members, g.Digest = nil, review.MembersDigest(nil) }},
+	} {
+		r := groupReview()
+		c.change(&r.Target.Group)
+		if err := r.Check(); !errors.Is(err, review.ErrMalformed) {
+			t.Errorf("%s: Check = %v, want ErrMalformed", c.name, err)
+		}
+	}
+}
+
+func TestAGroupHoldsAtMostItsBoundOfMembers(t *testing.T) {
+	for n, ok := range map[int]bool{review.MaxGroupMembers: true, review.MaxGroupMembers + 1: false} {
+		r := groupReview()
+		g := &r.Target.Group
+		g.Members = nil
+		var ids []string
+		for i := range n {
+			id := "fnd-" + strings.Repeat("0", 4) + string(rune('a'+i/26/26%26)) + string(rune('a'+i/26%26)) + string(rune('a'+i%26))
+			g.Members = append(g.Members, review.Member{FindingID: id, Verdict: "FINDING_VERDICT_SUSPECTED"})
+			ids = append(ids, id)
+		}
+		g.Digest = review.MembersDigest(ids)
+		if err := r.Check(); (err == nil) != ok {
+			t.Errorf("%d members: Check = %v, want ok %t", n, err, ok)
+		}
+	}
+}
+
+func TestParseBodyRefusesAnotherSpellingOrMember(t *testing.T) {
+	body := mustBody(t, findingReview())
+	for name, raw := range map[string]string{
+		"white space":       strings.Replace(body, `{"author"`, `{ "author"`, 1),
+		"an unknown member": strings.Replace(body, `{"author":"alice"`, `{"author":"alice","extra":"x"`, 1),
+		"another format":    strings.Replace(body, review.Kind, "finding-review/v1alpha2", 1),
+		"an empty note":     strings.Replace(body, `"kind"`, `"note":"","kind"`, 1),
+		"another time form": strings.Replace(body, "2026-11-02T09:30:00Z", "2026-11-02T10:30:00+01:00", 1),
+	} {
+		if _, err := review.ParseBody([]byte(raw)); err == nil {
+			t.Errorf("%s: read %s", name, raw)
+		}
+	}
+}
+
+func TestALineCarriesTheAuthorityThatVouched(t *testing.T) {
+	body := []byte(mustBody(t, findingReview()))
+	line, err := review.MarshalLine(body, review.Authority{Kind: review.AuthorityClaim})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := review.ParseLine(line[:len(line)-1])
+	if err != nil || got.Authority.Kind != review.AuthorityClaim || !bytes.Equal(got.Body, body) {
+		t.Fatalf("the claim's line read back as %+v, %v", got, err)
+	}
+	signed := findingReview()
+	signed.Alg, signed.KeyID = "ed25519", "key-alice"
+	signedBody := []byte(mustBody(t, signed))
+	roster := review.Authority{Kind: review.AuthorityRoster, Issuer: "roster/roster-a", Subject: "alice", KeyID: "key-alice", RosterSerial: 3,
+		RosterDigest: "sha256:" + strings.Repeat("ab", 32), Signature: bytes.Repeat([]byte{7}, 64)}
+	line, err = review.MarshalLine(signedBody, roster)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := review.ParseLine(line[:len(line)-1]); err != nil || got.Authority.Subject != "alice" || got.Authority.RosterSerial != 3 {
+		t.Fatalf("the roster's line read back as %+v, %v", got, err)
+	}
+	if _, err := review.ParseLine(bytes.Replace(line[:len(line)-1], []byte(`{"authority"`), []byte(`{ "authority"`), 1)); err == nil {
+		t.Error("a line in another spelling was read")
+	}
+	for name, c := range map[string]struct {
+		body []byte
+		a    review.Authority
+	}{
+		"a claim over a signed body":          {signedBody, review.Authority{Kind: review.AuthorityClaim}},
+		"a roster's over an unsigned body":    {body, roster},
+		"a roster's naming another subject":   {signedBody, func() review.Authority { a := roster; a.Subject = "bob"; return a }()},
+		"a roster's naming another key":       {signedBody, func() review.Authority { a := roster; a.KeyID = "key-bob"; return a }()},
+		"a roster's with no signature":        {signedBody, func() review.Authority { a := roster; a.Signature = nil; return a }()},
+		"an authority of a kind that is none": {body, review.Authority{Kind: "operator"}},
+	} {
+		if _, err := review.MarshalLine(c.body, c.a); !errors.Is(err, review.ErrMalformed) {
+			t.Errorf("%s: %v, want ErrMalformed", name, err)
+		}
+	}
+}

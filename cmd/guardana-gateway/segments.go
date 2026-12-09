@@ -110,12 +110,12 @@ func logName(dir string) string {
 // numbered through, as an operator decides: each one's tombstone, keeping
 // its lines, bytes and the digests of its first and last line, is written
 // before its file is unlinked. A trail is held as a collector holds it, every
-// line read; a log a log id names, an observation, a findings or a detector
-// findings log, as its writer holds it, each sealed segment checked against
-// its manifest; a checkpoint log's prune record is raised first, so a
-// checkpoint of a pruned segment sent again is not written again. A writer
-// holding the log is refused, so it is stopped first. dir is inspected, held
-// and named as segmentlog.DirOf names it.
+// line read; a log a log id names, an observation, a findings, a detector
+// findings or a reviews log, as its writer holds it, each sealed segment
+// checked against its manifest; a checkpoint log's prune record is raised
+// first, so a checkpoint of a pruned segment sent again is not written
+// again. A writer holding the log is refused, so it is stopped first. dir is
+// inspected, held and named as segmentlog.DirOf names it.
 func prune(dir string, through int, stdout, stderr io.Writer) int {
 	dir, err := segmentlog.DirOf(dir)
 	if err != nil {
@@ -158,12 +158,13 @@ func pruneTrail(dir string, through int, m recordlog.Manifest) (int64, int64, er
 }
 
 // namedLineBound is the line bound a log a log id names is pruned under. The
-// plane links neither the observation nor the findings packages, so it takes
-// the trail's, which is past either log's own.
+// plane links none of the observation, findings and reviews packages, so it
+// takes the trail's, which is past each of those logs' own.
 const namedLineBound = evidence.MaxLineBytes
 
-// pruneNamed prunes a log a log id names, an observation, a findings or a
-// detector findings log, as its writer holds it, each sealed segment checked against the manifest.
+// pruneNamed prunes a log a log id names, an observation, a findings, a
+// detector findings or a reviews log, as its writer holds it, each sealed
+// segment checked against the manifest.
 // A live segment a crash left ending in part of a line is refused, naming
 // the step that cuts it: only the log's own writer knows its lines.
 func pruneNamed(dir string, through int, _ recordlog.Manifest) (int64, int64, error) {
