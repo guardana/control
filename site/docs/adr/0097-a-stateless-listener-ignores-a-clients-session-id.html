@@ -162,8 +162,7 @@ reaches the trail.</p>
 <h2 id="alternatives-considered">Alternatives considered</h2>
 <ul>
 <li>Stay on 1.8.0. This keeps the exit criterion runnable but forgoes the
-1.9 fixes for same-origin redirects, frame and line caps, OAuth checks
-and multiple round trips.</li>
+1.9 fixes for frame and line caps, OAuth checks and multiple round trips.</li>
 <li>Add a test-only hook that feeds a client-chosen id to the plane. This
 adds a code path for a case the product cannot reach.</li>
 </ul>
@@ -173,16 +172,40 @@ adds a code path for a case the product cannot reach.</li>
 sent before <code>initialize</code>, except <code>ping</code>. It returns JSON-RPC code
 <code>-32600</code> for those refusals. It used code <code>0</code>.
 <code>TestStdioRefusesACallBeforeInitialize</code> pins the new code.</li>
-<li><code>result_hash</code> covers the decoded upstream result after re-encoding.
-Numbers in a tool's structured content keep their upstream spelling,
-including <code>1e2</code> and <code>3.0</code>. Large integers stay exact. An empty text
-resource is written with <code>&quot;text&quot;:&quot;&quot;</code>. The same upstream answer can hash
-differently than under 0.21. <code>digest_v1</code>, the arguments hash and
-the approval binding are unchanged. They cover action arguments.</li>
-<li>If the upstream returns only a request state, the adapter sends the
-request once. The call ends <code>input_required</code> with the gateway's
-<code>-32603</code> text. The adapter keeps the library's automatic retry off
-for these answers to avoid repeating non-idempotent effects.</li>
+<li><code>result_hash</code> covers the decoded upstream result after the library
+re-encodes it, so the same upstream answer can hash differently than
+under 0.21. For example, a zero <code>priority</code> in annotations and an
+explicit <code>&quot;structuredContent&quot;:null</code> are kept (1.8.0 dropped both), a
+number such as <code>1e2</code> in structured content keeps its spelling (1.8.0
+wrote <code>100</code>), and an empty text resource is written with <code>&quot;text&quot;:&quot;&quot;</code>.
+<code>digest_v1</code>, the arguments hash and the approval binding are unchanged.</li>
+<li>Errors of the adapter's own without a JSON-RPC code, such as when the
+gateway is draining or not yet started, now reach the agent as <code>-32603</code>
+instead of <code>0</code>.</li>
+<li>Version 1.9.1 has two paths that could send an admitted call twice.
+If the upstream returns only a request state, the library's automatic
+retry stays off; the call is sent once and ends <code>input_required</code> with
+the gateway's <code>-32603</code> text. If the upstream answers <code>tools/call</code> with
+<code>-32020</code> (header mismatch), the library would list the upstream's tools
+again and resend the call. The gateway hides that code from the library,
+so the call is sent once, recorded as a failure with <code>jsonrpc:-32020</code>,
+and returned to the agent with the upstream's code and message. A guard
+on each admitted call refuses a second <code>tools/call</code>, <code>resources/read</code> or
+<code>prompts/get</code> before any byte leaves. Non-idempotent effects are never
+repeated.</li>
+<li>The library's response cache never serves an admitted read or a
+forwarded list: the library gets a copy with <code>ttlMs</code> set to <code>0</code>, so
+every admitted <code>resources/read</code> and every <code>resources/list</code>,
+<code>resources/templates/list</code> and <code>prompts/list</code> an agent sends reaches the
+upstream, and the plane records the upstream's own answer. The agent's
+copy of an admitted read keeps the upstream's <code>ttlMs</code> but always carries
+<code>cacheScope</code> <code>private</code>, as the plane's own lists do, so a cache on the agent's side that honours
+the scope does not serve it to another principal.</li>
+<li>A <code>POST</code> to an HTTP upstream has a body that Go's transport cannot
+rewind, so the transport never resends it after an HTTP/2 refused stream
+or <code>GOAWAY</code>, or after a reused keep-alive connection fails before the
+request is written. Such a failure reaches the plane as an upstream
+error instead of a second send, trading availability for invariant 11.</li>
 </ul>
 <h2 id="validation">Validation</h2>
 <p><code>TestAClientsSessionHeaderSplitsNoRun</code> in <code>internal/gateway/e2e</code> still
