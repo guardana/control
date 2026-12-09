@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,12 +14,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guardana/control/internal/canon"
 	"github.com/guardana/control/internal/policy/bundle"
 	"github.com/guardana/control/internal/policykey"
 	"github.com/guardana/control/internal/policystate"
 	"github.com/guardana/control/internal/reaction"
 	"github.com/guardana/control/internal/reaction/signedstops"
 	"github.com/guardana/control/internal/reaction/stoplist"
+	"github.com/guardana/control/internal/trust"
 )
 
 const reactionSuite = "../../testdata/ports/reaction/cases.json"
@@ -34,8 +35,9 @@ var reactionRules = []string{
 	"line-order", "covered", "version", "line-form", "torn-line", "carried-list",
 }
 
-// suiteRefusals is every refusal a want may name. A verdict holds exactly
-// the refusals its want names: one more or one fewer fails the case.
+// suiteRefusals is every refusal a want may name. A verdict holds the
+// refusal its want requires, may hold those its want also lists, and holds
+// no other of these.
 var suiteRefusals = map[string]error{
 	"route_key": reaction.ErrRouteKey, "route_signature": reaction.ErrRouteSignature,
 	"route_payload_type": reaction.ErrRoutePayloadType, "route_signatures": reaction.ErrRouteSignatures,
@@ -60,9 +62,9 @@ var suiteRefusals = map[string]error{
 	"list_below_floor": stoplist.ErrBelowFloor, "list_forked": stoplist.ErrForked, "list_chain": stoplist.ErrChain,
 }
 
-// suiteLevels orders an operator's levels; an act needs its level or one
-// above it.
-var suiteLevels = map[string]int{"read": 1, "operate": 2, "admin": 3}
+// suiteRosterSeed is the byte whose repetition is the seed of the trust
+// root this runner signs the operators table's roster under.
+const suiteRosterSeed = 0x72
 
 type suiteKey struct {
 	Seed      string `json:"seed"`
@@ -111,8 +113,9 @@ type suiteStop struct {
 }
 
 type suiteWant struct {
-	Refused   []string     `json:"refused,omitempty"`
-	Line      int64        `json:"line,omitempty"`
+	Refusal   string       `json:"refusal,omitempty"`
+	MayAlso   []string     `json:"may_also,omitempty"`
+	Line      *int64       `json:"line,omitempty"`
 	Member    string       `json:"member,omitempty"`
 	Stops     *[]suiteStop `json:"stops,omitempty"`
 	Permitted bool         `json:"permitted,omitempty"`
@@ -175,6 +178,7 @@ func TestTheJudgePassesTheReactionSuite(t *testing.T) {
 	doc := readReactionSuite(t)
 	checkSuiteKeys(t, doc)
 	checkSuiteRefusals(t, doc)
+	roster := suiteRoster(t, doc)
 	used := map[string]bool{}
 	ran := map[string]bool{}
 	for _, c := range doc.Cases {
@@ -187,7 +191,7 @@ func TestTheJudgePassesTheReactionSuite(t *testing.T) {
 			t.Errorf("%s: two cases share this id", id)
 		}
 		used[c.Route] = true
-		t.Run(id, func(t *testing.T) { runSuiteCase(t, doc, c) })
+		t.Run(id, func(t *testing.T) { runSuiteCase(t, doc, roster, c) })
 		ran[id] = true
 	}
 	for _, c := range doc.Cases {
@@ -246,20 +250,28 @@ func checkSuiteKeys(t *testing.T, doc suiteFile) {
 func checkSuiteWant(t *testing.T, c suiteCase) {
 	t.Helper()
 	w := c.Want
-	if w == nil || (len(w.Refused) > 0) == (w.Stops != nil || w.Permitted) || (w.Stops != nil && w.Permitted) {
+	if w == nil || (w.Refusal != "") == (w.Stops != nil || w.Permitted) || (w.Stops != nil && w.Permitted) {
 		t.Fatal("the case states no want, or more than one")
 	}
-	if (c.Claim != nil) != w.Permitted && len(w.Refused) == 0 {
+	if (w.Refusal != "") != (w.Line != nil) || (w.Refusal == "" && (len(w.MayAlso) > 0 || w.Member != "")) {
+		t.Fatal("a refusal names its line, and only a refusal names a line, a member or other refusals")
+	}
+	if (c.Claim != nil) != w.Permitted && w.Refusal == "" {
 		t.Fatal("only a claim is permitted, and a claim is permitted or refused")
 	}
 }
 
-func runSuiteCase(t *testing.T, doc suiteFile, c suiteCase) {
+func runSuiteCase(t *testing.T, doc suiteFile, roster trust.Document, c suiteCase) {
 	t.Helper()
 	checkSuiteWant(t, c)
 	w := c.Want
 	now := suiteTime(t, c.Now)
-	route, parsed, err := suiteRoute(t, doc, c)
+	if c.Layout == "signed" {
+		if err := roster.UsableAt(now); err != nil {
+			t.Fatalf("the operators table's roster is not usable at the case's clock: %v", err)
+		}
+	}
+	route, parsed, err := suiteRoute(t, doc, roster, c)
 	if err == nil && c.RouteFloor != nil {
 		err = suiteRouteFloor(t, route, *c.RouteFloor)
 	}
@@ -281,7 +293,7 @@ func runSuiteCase(t *testing.T, doc suiteFile, c suiteCase) {
 		return
 	}
 	if w.Stops == nil {
-		t.Fatalf("the list is accepted, want %v", w.Refused)
+		t.Fatalf("the list is accepted, want %s", w.Refusal)
 	}
 	if got := suiteActive(l, now); !slices.Equal(got, *w.Stops) {
 		t.Errorf("active stops %+v, want %+v", got, *w.Stops)
@@ -296,7 +308,7 @@ func suitePermits(t *testing.T, w *suiteWant, claim reaction.StopClaim, routes .
 		if err := r.Permits(claim); err != nil {
 			suiteRefused(t, w, err)
 		} else if !w.Permitted {
-			t.Errorf("Permits = nil, want %v", w.Refused)
+			t.Errorf("Permits = nil, want %s", w.Refusal)
 		}
 	}
 }
@@ -315,7 +327,7 @@ func suiteActive(l reaction.List, now time.Time) []suiteStop {
 
 // suiteRoute verifies the case's route file as its layout and judge read
 // it, and reads its body again with ParseRoute, which must agree.
-func suiteRoute(t *testing.T, doc suiteFile, c suiteCase) (reaction.Route, reaction.Route, error) {
+func suiteRoute(t *testing.T, doc suiteFile, roster trust.Document, c suiteCase) (reaction.Route, reaction.Route, error) {
 	t.Helper()
 	raw, ok := doc.Routes[c.Route]
 	if !ok {
@@ -325,7 +337,7 @@ func suiteRoute(t *testing.T, doc suiteFile, c suiteCase) (reaction.Route, react
 	if err != nil {
 		t.Fatalf("ParseRouteFile: %v", err)
 	}
-	route, err := suiteVerify(t, doc, c, env)
+	route, err := suiteVerify(t, doc, roster, c, env)
 	if err != nil {
 		return reaction.Route{}, reaction.Route{}, err
 	}
@@ -341,9 +353,10 @@ func suiteRoute(t *testing.T, doc suiteFile, c suiteCase) (reaction.Route, react
 }
 
 // suiteVerify verifies env under the route key for layout route-key, and
-// through the operators table for layout signed; a lift's judge reads it as
-// the route a list is carried from.
-func suiteVerify(t *testing.T, doc suiteFile, c suiteCase, env reaction.Envelope) (reaction.Route, error) {
+// for layout signed through the product's voucher over the operators
+// table's roster; a lift's judge reads it as the route a list is carried
+// from.
+func suiteVerify(t *testing.T, doc suiteFile, roster trust.Document, c suiteCase, env reaction.Envelope) (reaction.Route, error) {
 	t.Helper()
 	lift := c.Judge == "lift"
 	if !lift && c.Judge != "plane" {
@@ -364,10 +377,16 @@ func suiteVerify(t *testing.T, doc suiteFile, c suiteCase, env reaction.Envelope
 		}
 		return reaction.VerifyRoute(env, pub)
 	case "signed":
-		if lift {
-			return reaction.VerifySignedCarrySource(env, newSuiteVoucher(t, doc))
+		p := doc.Plane
+		v, err := signedstops.NewRoster(roster, reaction.Plane{ID: p.PlaneID, Tenant: p.TenantID, Project: p.ProjectID,
+			RouteFile: p.RouteFile, ListFile: p.ListFile})
+		if err != nil {
+			t.Fatal(err)
 		}
-		return reaction.VerifySignedRoute(env, newSuiteVoucher(t, doc))
+		if lift {
+			return reaction.VerifySignedCarrySource(env, v)
+		}
+		return reaction.VerifySignedRoute(env, v)
 	}
 	t.Fatalf("layout %q is not one this runner knows", c.Layout)
 	return reaction.Route{}, nil
@@ -425,27 +444,26 @@ func suiteJudge(t *testing.T, route reaction.Route, c suiteCase, now time.Time) 
 	return l, err
 }
 
-// suiteRefused holds err to a want that names its refusals, its line and
-// its member.
+// suiteRefused holds err to a want: it holds the refusal the want requires,
+// no refusal the want does not list, the want's line and its member.
 func suiteRefused(t *testing.T, w *suiteWant, err error) {
 	t.Helper()
-	if len(w.Refused) == 0 {
+	if w.Refusal == "" {
 		t.Fatalf("refused with %v, want it taken", err)
 	}
+	allowed := suiteAllowed(t, w)
+	if s, ok := suiteRefusals[w.Refusal]; ok && !errors.Is(err, s) {
+		t.Errorf("the verdict does not hold refusal %s: %v", w.Refusal, err)
+	}
 	for name, sentinel := range suiteRefusals {
-		if named := slices.Contains(w.Refused, name); named != errors.Is(err, sentinel) {
-			t.Errorf("refusal %s named %v, held %v, by %v", name, named, !named, err)
+		if errors.Is(err, sentinel) && !slices.Contains(allowed, name) {
+			t.Errorf("the verdict holds refusal %s, which the case does not list: %v", name, err)
 		}
 	}
-	for _, name := range w.Refused {
-		if _, ok := suiteRefusals[name]; !ok {
-			t.Errorf("refusal %s is not one this runner knows", name)
-		}
+	if got := suiteLine(err); got != *w.Line {
+		t.Errorf("refused at line %d, want %d: %v", got, *w.Line, err)
 	}
-	if got := suiteLine(err); got != w.Line {
-		t.Errorf("refused at line %d, want %d: %v", got, w.Line, err)
-	}
-	if w.Member != "" && !slices.ContainsFunc(w.Refused, func(name string) bool {
+	if w.Member != "" && !slices.ContainsFunc(allowed, func(name string) bool {
 		s, ok := suiteRefusals[name]
 		return ok && strings.Contains(err.Error(), s.Error()+": "+w.Member)
 	}) {
@@ -453,8 +471,26 @@ func suiteRefused(t *testing.T, w *suiteWant, err error) {
 	}
 }
 
+// suiteAllowed is the refusal w requires and those it also lists, each a
+// refusal this runner knows and none listed twice.
+func suiteAllowed(t *testing.T, w *suiteWant) []string {
+	t.Helper()
+	allowed := append([]string{w.Refusal}, w.MayAlso...)
+	for i, name := range allowed {
+		if _, ok := suiteRefusals[name]; !ok {
+			t.Errorf("refusal %s is not one this runner knows", name)
+		}
+		if slices.Contains(allowed[:i], name) {
+			t.Errorf("refusal %s is listed twice", name)
+		}
+	}
+	return allowed
+}
+
 // suiteLine is the line a refusal names: a LineError's, or the line a
 // judge from an accepted list names before its refusal, and 0 for none.
+// JudgeFrom names that line only in its text, so reading it there is this
+// runner's own and no part of the suite.
 func suiteLine(err error) int64 {
 	if le := (*reaction.LineError)(nil); errors.As(err, &le) {
 		return le.Line
@@ -493,60 +529,40 @@ func suiteStopClaim(t *testing.T, c suiteClaim) reaction.StopClaim {
 		CreatedAt: suiteTime(t, c.CreatedAt), ExpiresAt: suiteTime(t, c.ExpiresAt)}
 }
 
-// suiteVoucher takes an operator's signature as the suite's operators
-// table grants it: one signature of the act's payload type, under a key the
-// table names, at the act's level or above.
-type suiteVoucher struct {
-	plane reaction.Plane
-	keys  map[string]ed25519.PublicKey
-	ops   map[string]suiteOperator
-}
-
-func newSuiteVoucher(t *testing.T, doc suiteFile) suiteVoucher {
+// suiteRoster is a trust roster naming each operator of the operators table
+// with a grant over the plane's tenant and project at its level, signed under
+// the root suiteRosterSeed makes and verified as a plane verifies it.
+func suiteRoster(t *testing.T, doc suiteFile) trust.Document {
 	t.Helper()
-	p := doc.Plane
-	v := suiteVoucher{
-		plane: reaction.Plane{ID: p.PlaneID, Tenant: p.TenantID, Project: p.ProjectID, RouteFile: p.RouteFile, ListFile: p.ListFile},
-		keys:  map[string]ed25519.PublicKey{}, ops: map[string]suiteOperator{},
-	}
+	keys := make([]any, 0, len(doc.Operators))
 	for _, op := range doc.Operators {
 		k, ok := doc.Keys[op.Key]
-		if !ok || suiteLevels[op.Level] == 0 {
-			t.Fatalf("operator %s names key %q at level %q", op.Subject, op.Key, op.Level)
+		if !ok {
+			t.Fatalf("operator %s names no key of the suite: %q", op.Subject, op.Key)
 		}
-		pub, err := policykey.ParsePublic(k.PublicKey)
-		if err != nil {
-			t.Fatal(err)
-		}
-		v.keys[k.KeyID], v.ops[k.KeyID] = pub, op
+		keys = append(keys, map[string]any{"keyId": k.KeyID, "alg": "ed25519", "role": "operator", "subject": op.Subject,
+			"publicKey": k.PublicKey,
+			"grants":    []any{map[string]any{"tenant": doc.Plane.TenantID, "project": doc.Plane.ProjectID, "level": op.Level}}})
 	}
-	return v
-}
-
-func (v suiteVoucher) Plane() reaction.Plane { return v.plane }
-
-func (v suiteVoucher) Vouch(kind reaction.SignedKind, env reaction.Envelope) (reaction.Signer, error) {
-	acts := map[reaction.SignedKind]struct {
-		payloadType, level string
-	}{
-		reaction.VouchRoute:  {reaction.SignedRoutePayloadType, "admin"},
-		reaction.VouchHeader: {reaction.SignedHeaderPayloadType, "operate"},
-		reaction.VouchLift:   {reaction.SignedLiftPayloadType, "operate"},
+	body, err := canon.Canonicalize(map[string]any{"kind": trust.DocumentKind, "rosterId": "reaction-suite", "serial": int64(1),
+		"issuedAt": "2026-12-08T00:00:00Z", "expiresAt": "2026-12-09T00:00:00Z", "keys": keys})
+	if err != nil {
+		t.Fatal(err)
 	}
-	act, ok := acts[kind]
-	if !ok || len(env.Signatures) != 1 || env.PayloadType != act.payloadType {
-		return reaction.Signer{}, errors.New("not one signature of the act's payload type")
+	root := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{suiteRosterSeed}, ed25519.SeedSize))
+	sig, err := bundle.SignBytesAs(trust.PayloadType, body, root)
+	if err != nil {
+		t.Fatal(err)
 	}
-	sig := env.Signatures[0]
-	op, ok := v.ops[sig.KeyID]
-	if !ok {
-		return reaction.Signer{}, fmt.Errorf("no operator holds key %s", sig.KeyID)
+	pub := root.Public().(ed25519.PublicKey)
+	env := trust.Envelope{PayloadType: trust.PayloadType, Payload: body,
+		Signatures: []trust.Signature{{KeyID: policykey.KeyID(pub), Signature: sig}}}
+	roster, err := trust.VerifyDocument(env, pub)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := bundle.VerifyBytesAs(act.payloadType, env.Payload, sig.Signature, sig.KeyID, bundle.Keyring{sig.KeyID: v.keys[sig.KeyID]}); err != nil {
-		return reaction.Signer{}, err
+	if len(roster.Keys()) != len(doc.Operators) || len(doc.Operators) == 0 {
+		t.Fatalf("the roster names %d key(s) for %d operator(s)", len(roster.Keys()), len(doc.Operators))
 	}
-	if suiteLevels[op.Level] < suiteLevels[act.level] {
-		return reaction.Signer{}, fmt.Errorf("operator %s may %s, and the act needs %s", op.Subject, op.Level, act.level)
-	}
-	return reaction.Signer{Subject: op.Subject, KeyID: sig.KeyID}, nil
+	return roster
 }
