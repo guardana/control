@@ -256,10 +256,11 @@ rule's state ([run-view.md](../reference/run-view.md)).
 guardana-control findings export --findings findings > findings.export.jsonl
 ```
 
-The `guardana.control.findings-export` `0.2` header gives `pruned_before`
-(segments pruned before the first exported segment) and `file` (the starting
-segment). The `finding_record` and `supervise_report` entries carry their line
-and cursor, and the trailer gives `next_cursor`.
+`findings.export.jsonl` begins with a `guardana.control.findings-export` `0.2`
+`header` entry that gives `pruned_before` (findings-log segments pruned before
+`file`) and `file` (the first exported findings-log segment). Each
+`finding_record` or `supervise_report` entry carries its segment `line` and
+`cursor`, and the `trailer` entry gives `next_cursor`.
 
 ### 10. Stop the run
 
@@ -355,13 +356,16 @@ map have their own pages: [observations.md](../reference/observations.md) and
 `0.1` run; `notify` is in [findings.md](../reference/findings.md#notify) and
 child runs are in [supervision.md](../reference/supervision.md).
 
-A `v1alpha4` route outside `signed` or a `v1alpha3` route under `signed` may
-stop the run's agent or principal in place of the run, for `REPEATED_DENIAL` `2`
-alone, for the rule's lifetime. An agent stop, or a principal stop without a
-listener authenticator, refuses every call of the plane. Under
+A `v1alpha4` route (outside `approvals.authority: signed`) or a `v1alpha3`
+route (under `approvals.authority: signed`) may stop the run's agent or
+principal in place of the run. This applies only to `REPEATED_DENIAL` version
+`2` and lasts for the route rule's lifetime. An agent stop, or a principal
+stop on a plane without a listener authenticator, refuses every call to the
+plane. Under
 `listener.authenticator.kind: token_file`
 ([authenticate the callers](authenticate-mcp-callers.md)), a principal stop
-refuses only the calls whose bearer token names that principal. Matching calls
-in opened runs, later runs or no run are refused `AGENT_OR_PRINCIPAL_STOPPED`;
-`stops lift --agent` or `--principal` ends the stop, and a lift of the run does
-not ([signed reaction](../reference/reaction-signed.md#a-stop-of-an-agent-or-a-principal)).
+refuses only the calls whose bearer token names that principal. In either
+case, calls covered by the stop are refused with `AGENT_OR_PRINCIPAL_STOPPED`
+in open runs, in runs opened later and outside a run. `stops lift --agent` or
+`stops lift --principal` ends the stop. `stops lift --run` leaves it in place
+([signed reaction](../reference/reaction-signed.md#a-stop-of-an-agent-or-a-principal)).
