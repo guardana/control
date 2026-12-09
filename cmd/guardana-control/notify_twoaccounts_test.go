@@ -12,18 +12,16 @@ import (
 
 // TestNotifyReadsHeldCallsOnlyFromAnAccountThatCannotApprove: the approvals
 // directory is the plane's, 2750 in the operator's group, holding a call
-// the plane held under the signed authority. notify --held run as the
-// operator, who may read it and write nothing in it, hands the program the
-// alert's notice and the held call's; run as the plane's account, which may
-// write it, it is refused naming the directory and hands nothing. A record
-// the operator cannot decode is then a failure, exit 1.
+// the running plane held under the signed authority. notify --held run as
+// the operator, who may read it and write nothing in it, hands the program
+// the alert's notice and the held call's; run as the plane's account, which
+// may write it, it is refused naming the directory and hands nothing. A
+// record the operator cannot decode is then a failure, exit 1, and so is a
+// directory no plane holds any more.
 func TestNotifyReadsHeldCallsOnlyFromAnAccountThatCannotApprove(t *testing.T) {
 	plane, operator := twoAccounts(t)
 	dir, p := signedStore(t)
 	hold(t, p, waitingID, clockNow().Add(time.Hour))
-	if err := p.Close(); err != nil {
-		t.Fatal(err)
-	}
 	giveTree(t, dir, account{uid: plane.uid, gid: operator.gid})
 	openToEveryAccount(t, filepath.Dir(dir))
 	if err := os.Chmod(dir, 0o750|os.ModeSetgid); err != nil {
@@ -77,5 +75,13 @@ func TestNotifyReadsHeldCallsOnlyFromAnAccountThatCannotApprove(t *testing.T) {
 	stdout, stderr, code = operator.as(t, "cli", args(asOperator, false))
 	if code != exitFail || !strings.Contains(stdout, "failed BROKEN.0-held.rec") {
 		t.Errorf("an unreadable record answered %d: %q %q; want exit 1 naming it", code, stdout, stderr)
+	}
+
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, code = operator.as(t, "cli", args(asOperator, false))
+	if code != exitFail || !strings.Contains(stdout, "failed "+dir+": notify: no plane holds the approvals directory") {
+		t.Errorf("a stopped plane answered %d: %q %q; want exit 1 naming the directory", code, stdout, stderr)
 	}
 }

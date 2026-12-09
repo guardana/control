@@ -43,7 +43,10 @@ func notifyFlags(command string, out io.Writer) (*flag.FlagSet, *notifyArgs) {
 	flags.DurationVar(&a.timeout, "timeout", defaultNotifyTimeout, "how long one delivery may run before its process group is killed")
 	flags.Var(&a.env, "env", "pass the variable `name` of this environment, which must be set, to the program; repeatable")
 	flags.StringVar(&a.format, "format", "", "what a program is handed: record, the finding record line (the default), or notice, a notifier/v1alpha1 notice")
-	flags.Var(&a.held, "held", "also deliver the calls the approvals `dir` holds, as notices; refused when this account may write it; given once")
+	flags.Var(&a.held, "held", "also deliver, as notices, the calls the approvals `dir` holds while a plane holds it; given once. "+
+		"Refused as root, as a set-id process, or when the mode bits or access(2) let this account write it; "+
+		"a capability such as CAP_DAC_OVERRIDE, or an ACL access(2) does not apply, can grant a write this does not see. "+
+		"A held notice's tool_name and principal come from the hold's projection, which is not bound to its action digest")
 	flags.Var(&a.webhook, "webhook", "post each notice to `url`, https or http to a loopback address, in place of a program; given once")
 	flags.Var(&a.authFile, "auth-file", "the Authorization header's value for --webhook, read from an owner-only `file`; given once")
 	flags.Var(&a.hmacFile, "hmac-file", "sign each --webhook post with the secret in an owner-only `file`; given once")
@@ -58,11 +61,12 @@ func notifyFlagSet(command string, out io.Writer) *flag.FlagSet {
 // notifyCommand delivers each alert of the findings log the state has not
 // marked, and with --held each pending call, to the program or the webhook.
 // It exits 0 when no delivery failed, 1 when one did, a held call could not
-// be read, the log ends in a write no report closed and no writer holds, a
-// segment of the log was pruned past the last one the state had read
-// through, or the run stopped after a delivery was tried, and 2, printing
-// nothing, on a usage error or a refusal before any delivery was tried,
-// such as an approvals directory this account may write.
+// be read, no plane held the approvals directory, the log ends in a write no
+// report closed and no writer holds, a segment of the log was pruned past
+// the last one the state had read through, or the run stopped after a
+// delivery was tried or the held calls were judged, and 2, printing nothing,
+// on a usage error or a refusal before any delivery was tried, such as an
+// approvals directory this account may write.
 func notifyCommand(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -177,6 +181,9 @@ func webhookOptions(o notify.Options, a *notifyArgs, program bool) (notify.Optio
 	case a.format == "record":
 		return notify.Options{}, errors.New("--webhook posts notices, not record lines")
 	}
+	if err := distinctCredentials(a); err != nil {
+		return notify.Options{}, err
+	}
 	w := notify.Webhook{URL: a.webhook[0]}
 	if len(a.authFile) == 1 {
 		raw, err := notify.ReadCredential(a.authFile[0])
@@ -196,12 +203,27 @@ func webhookOptions(o notify.Options, a *notifyArgs, program bool) (notify.Optio
 	return o, nil
 }
 
-// notifyStarted reports whether a run that ended in err had run a program:
-// then what it delivered is printed, and the status is not the one that says
-// nothing happened. A mark that failed and a run interrupted both follow a
-// program's start without counting it.
+// distinctCredentials refuses an --auth-file and an --hmac-file that name
+// one file, so the Authorization value a receiver sees is never the signing
+// secret.
+func distinctCredentials(a *notifyArgs) error {
+	if len(a.authFile) != 1 || len(a.hmacFile) != 1 {
+		return nil
+	}
+	auth, aerr := os.Lstat(a.authFile[0])
+	hmac, herr := os.Lstat(a.hmacFile[0])
+	if aerr == nil && herr == nil && os.SameFile(auth, hmac) {
+		return fmt.Errorf("--auth-file and --hmac-file name one file, %s; the signing secret is never the Authorization value", a.hmacFile[0])
+	}
+	return nil
+}
+
+// notifyStarted reports whether a run that ended in err had run a program or
+// judged the held calls: then what it did is printed, and the status is not
+// the one that says nothing happened. A mark that failed and a run
+// interrupted both follow a program's start without counting it.
 func notifyStarted(sum notify.Summary, err error) bool {
-	return sum.Delivered+sum.Failed > 0 || errors.Is(err, notify.ErrMark) || errors.Is(err, context.Canceled)
+	return sum.Delivered+sum.Failed > 0 || sum.HeldRead || errors.Is(err, notify.ErrMark) || errors.Is(err, context.Canceled)
 }
 
 // notifyLines names each failed delivery by its key and why, never by what

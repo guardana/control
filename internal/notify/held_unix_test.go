@@ -26,8 +26,18 @@ var (
 
 const heldBundle approval.BundleDigest = "sha256:2222222222222222222222222222222222222222222222222222222222222222"
 
-// heldDir is an approvals directory holding a pending call for each id.
+// heldDir is an approvals directory a running plane holds, with a pending
+// call for each id.
 func heldDir(t *testing.T, ids ...string) string {
+	t.Helper()
+	dir, p := heldPlane(t, ids...)
+	t.Cleanup(func() { mustDo(t, p.Close()) })
+	return dir
+}
+
+// heldPlane is an approvals directory holding a pending call for each id,
+// and the plane that holds it.
+func heldPlane(t *testing.T, ids ...string) (string, *approvals.Plane) {
 	t.Helper()
 	dir := ownerDir(t)
 	p, err := approvals.OpenPlane(dir)
@@ -54,8 +64,7 @@ func heldDir(t *testing.T, ids ...string) string {
 				Verdict: controlv1.Verdict_VERDICT_REQUIRE_APPROVAL},
 		}, heldAt))
 	}
-	mustDo(t, p.Close())
-	return dir
+	return dir, p
 }
 
 // asAnotherAccount stands in for an account that may write nothing under
@@ -107,7 +116,7 @@ func TestAHeldCallIsDeliveredOnceAsANotice(t *testing.T) {
 func wantWaitingNotice(t *testing.T, got string) {
 	t.Helper()
 	n, err := ReadNotice([]byte(got))
-	want := Notice{Kind: NoticeKind, NoticeID: "ntc-d5774cb8d57185cdf3d79faee4f49f1c", Source: SourceHeld,
+	want := Notice{Kind: NoticeKind, NoticeID: "ntc-a279c523cc6dfb79a0a58a2f962ba8e8", Source: SourceHeld,
 		TenantID: "tenant-1", ProjectID: "proj-1", ApprovalID: "WAITING", ActionDigest: n.ActionDigest,
 		ToolName: "refund", Principal: "user-1", ExpiresAt: "2026-12-09T10:00:00Z"}
 	if err != nil || n != want || !strings.HasPrefix(n.ActionDigest, "sha256:") {

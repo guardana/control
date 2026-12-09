@@ -74,4 +74,8 @@ const (
 	ErrHeldWritable Error = "notify: this account may write the approvals directory"
 	// ErrHeld is a held call that could not be read or made into a notice.
 	ErrHeld Error = "notify: a held call could not be read"
+	// ErrPlaneStopped is an approvals directory no plane held when it was
+	// listed: no held call of it is announced, since an answer may wait in
+	// the plane's inbox and a stopped plane resumes none of its calls.
+	ErrPlaneStopped Error = "notify: no plane holds the approvals directory, so no held call was announced"
 )

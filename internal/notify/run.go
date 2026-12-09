@@ -72,6 +72,9 @@ type Summary struct {
 	// Answered and Expired count the held calls left alone: an approver
 	// answered them, or they expired, so no notice is due.
 	Answered, Expired int
+	// HeldRead is whether the held calls were judged, so a caller reports
+	// them even when the findings source stopped with an error.
+	HeldRead bool
 	// Unclosed counts the bytes past the log's last write a report closed
 	// when no writer held the log: a write that will never be closed.
 	Unclosed int64
@@ -112,15 +115,19 @@ var osOps = fileOps{write: (*os.File).Write, sync: (*os.File).Sync, readLog: fin
 // counted and left alone. Under FormatNotice the program, or the webhook,
 // is handed the alert's notice instead, and a finding no notice can carry is
 // a Failure. With HeldDir set, each pending, unexpired held call the held
-// list has not marked is then delivered as a notice the same way; a record
-// that cannot be read, or a held call no notice can carry, is a Failure.
+// list has not marked is then delivered as a notice the same way, once its
+// record, read again right before, is still pending and unexpired; a record
+// that cannot be read, a held call no notice can carry, and a directory no
+// plane held when it was listed (ErrPlaneStopped) are each a Failure.
 //
 // An error stops the run where it stands: a state or a log refused, a log
 // that is not the one the state recorded (ErrOtherLog), a state that read
 // past the log's last sealed segment (ErrState), a log line that is not the
 // record read for it (ErrChanged), a state another run holds (ErrLocked),
 // ctx done, or a mark that did not reach the disk (ErrMark), whose record
-// the next run delivers again.
+// the next run delivers again. Only ctx done and ErrMark stop the held calls
+// too: after any other error of the findings source they are still judged,
+// and the error is returned joined with whatever they end in.
 //
 // A run with no error and no Failure records in the state the last sealed
 // segment of a log of segments it read through, so a later run counts as
@@ -140,17 +147,17 @@ func run(ctx context.Context, o Options, ops fileOps) (Summary, error) {
 	}
 	s, err := openStates(o.StateDir, o.Init, o.HeldDir != "", ops)
 	if err != nil {
-		return Summary{}, err
+		return Summary{}, errors.Join(err, d.closeReader())
 	}
 	d.s = s
 	err = d.all(ctx)
 	if err == nil && d.sum.Failed == 0 {
 		err = s.readThrough(d.through)
 	}
-	if err == nil && o.HeldDir != "" {
-		err = d.heldCalls(ctx, held)
+	if o.HeldDir != "" && (err == nil || (ctx.Err() == nil && !errors.Is(err, ErrMark))) {
+		err = errors.Join(err, d.heldCalls(ctx, held))
 	}
-	return d.sum, errors.Join(err, s.close())
+	return d.sum, errors.Join(err, s.close(), d.closeReader())
 }
 
 // prepare builds what a run delivers through and reads the held calls,
@@ -166,8 +173,17 @@ func prepare(ctx context.Context, o Options) (*deliveries, approvals.Listing, er
 	if o.HeldDir == "" {
 		return d, approvals.Listing{}, nil
 	}
-	held, err := readHeld(ctx, o.HeldDir)
+	var held approvals.Listing
+	var err error
+	d.reader, held, err = readHeld(ctx, o.HeldDir)
 	return d, held, err
+}
+
+func (d *deliveries) closeReader() error {
+	if d.reader == nil {
+		return nil
+	}
+	return d.reader.Close()
 }
 
 func (o Options) check() error {
@@ -234,6 +250,7 @@ type deliveries struct {
 	o       Options
 	s       *state
 	web     *poster
+	reader  *approvals.Reader
 	sum     Summary
 	through int
 }

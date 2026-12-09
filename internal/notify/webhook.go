@@ -221,8 +221,9 @@ func judgeDialled(plain bool, dialled string) error {
 }
 
 // post sends body, trying again after retryBackoff, up to maxAttempts in
-// all, only when no connection was made or the answer was 5xx. Only a 2xx
-// answer delivers it.
+// all, only when no connection was made or the answer was 5xx; a refused
+// address, a redirect and a certificate that does not verify are final.
+// Only a 2xx answer delivers it.
 func (p *poster) post(ctx context.Context, body []byte) error {
 	var err error
 	for attempt := 1; ; attempt++ {
@@ -241,6 +242,23 @@ func (p *poster) post(ctx context.Context, body []byte) error {
 		case <-t.C:
 		}
 	}
+}
+
+// retryable reports whether a post that made no answer may be tried again:
+// not after a refused address, a redirect, a certificate that does not
+// verify, or ctx done.
+func retryable(ctx context.Context, err error) bool {
+	return !errors.Is(err, ErrRedirect) && !errors.Is(err, ErrNotLoopback) && !unverified(err) && ctx.Err() == nil
+}
+
+// unverified reports a certificate the handshake did not verify, which no
+// later attempt within a run would verify either.
+func unverified(err error) bool {
+	var verify *tls.CertificateVerificationError
+	var authority x509.UnknownAuthorityError
+	var host x509.HostnameError
+	var invalid x509.CertificateInvalidError
+	return errors.As(err, &verify) || errors.As(err, &authority) || errors.As(err, &host) || errors.As(err, &invalid)
 }
 
 // once posts body one time and reports whether a failure may be tried
@@ -266,8 +284,7 @@ func (p *poster) once(ctx context.Context, body []byte) (bool, error) {
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		again := !errors.Is(err, ErrRedirect) && !errors.Is(err, ErrNotLoopback) && ctx.Err() == nil
-		return again, fmt.Errorf("posting the notice: %w", err)
+		return retryable(ctx, err), fmt.Errorf("posting the notice: %w", err)
 	}
 	_, rerr := io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
 	err = errors.Join(rerr, resp.Body.Close())

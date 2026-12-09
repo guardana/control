@@ -6,14 +6,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -105,26 +109,42 @@ func noCredentialIn(t *testing.T, s Summary) {
 	}
 }
 
-// TestAProxyInTheEnvironmentIsNotUsed: with every proxy variable naming a
-// proxy that would answer 200, the notice goes to the receiver itself.
-// ProxyFromEnvironment reads the environment once per process, so this test
-// comes before any other post of this package.
+// proxyChildURL, when set, makes TestAProxyInTheEnvironmentIsNotUsed the
+// child that posts one notice to the webhook it names.
+const proxyChildURL = "NOTIFY_TEST_PROXY_CHILD_URL"
+
+// TestAProxyInTheEnvironmentIsNotUsed: the sender's transport takes no
+// proxy, and a fresh process with every proxy variable naming a proxy that
+// would answer 200 posts the notice to the receiver itself. The standard
+// library reads those variables once per process, so the post runs in a
+// child no earlier post of this package has reached.
 func TestAProxyInTheEnvironmentIsNotUsed(t *testing.T) {
-	proxy := &receiver{}
-	proxyPort := serve(t, proxy)
-	for _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
-		t.Setenv(name, "http://127.0.0.1:"+proxyPort)
+	if hook := os.Getenv(proxyChildURL); hook != "" {
+		resolveAs(t, map[string][]string{"receiver.test": {"127.0.0.1"}})
+		r := newRig(t)
+		r.write(t, finding(idA, confirmed, alert))
+		wantSummary(t, r.run(t, r.webhookOptions(true, Webhook{URL: hook, Authorization: testCredential})), 1, 0, 0, 0)
+		return
 	}
-	t.Setenv("NO_PROXY", "")
-	t.Setenv("no_proxy", "")
-	rc := &receiver{}
-	resolveAs(t, map[string][]string{"receiver.test": {"127.0.0.1"}})
-	r := newRig(t)
-	r.write(t, finding(idA, confirmed, alert))
-	s := r.run(t, r.webhookOptions(true, Webhook{URL: "http://receiver.test:" + serve(t, rc) + "/hook", Authorization: testCredential}))
-	wantSummary(t, s, 1, 0, 0, 0)
+	p, err := newPoster(Webhook{URL: "https://receiver.test/"}, time.Second, func() time.Time { return fixedNow })
+	mustDo(t, err)
+	if tr, ok := p.client.Transport.(*http.Transport); !ok || tr.Proxy != nil {
+		t.Errorf("the sender's transport is %T and takes a proxy", p.client.Transport)
+	}
+
+	proxy, rc := &receiver{}, &receiver{}
+	proxyURL := "http://127.0.0.1:" + serve(t, proxy)
+	child := exec.Command(os.Args[0], "-test.run=^TestAProxyInTheEnvironmentIsNotUsed$", "-test.count=1") //nolint:gosec // G204: this test binary and its own flags
+	child.Env = append(os.Environ(), proxyChildURL+"=http://receiver.test:"+serve(t, rc)+"/hook", "NO_PROXY=", "no_proxy=")
+	for _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
+		child.Env = append(child.Env, name+"="+proxyURL)
+	}
+	out, err := child.CombinedOutput()
+	if err != nil {
+		t.Fatalf("the child: %v\n%s", err, out)
+	}
 	if proxy.hits() != 0 || rc.hits() != 1 {
-		t.Errorf("the proxy had %d request(s) and the receiver %d; want 0 and 1", proxy.hits(), rc.hits())
+		t.Errorf("the proxy had %d request(s) and the receiver %d; want 0 and 1\n%s", proxy.hits(), rc.hits(), out)
 	}
 }
 
@@ -299,14 +319,61 @@ func TestAnAnswersBodyIsReadOnlyToItsBound(t *testing.T) {
 	}
 }
 
-// TestAPostCarriesTheSignatureTheReceiverChecks: over https to a name, the
-// body is the notice line, the timestamp the run's clock, and the signature
-// the one the receiver computes; it does not verify over another body or
-// timestamp.
-func TestAPostCarriesTheSignatureTheReceiverChecks(t *testing.T) {
-	fastRetries(t)
-	rc := &receiver{}
-	srv := httptest.NewTLSServer(rc)
+// countingBody is an answer's body of size bytes that counts what is read
+// of it.
+type countingBody struct {
+	left, read int
+}
+
+func (b *countingBody) Read(p []byte) (int, error) {
+	if b.left == 0 {
+		return 0, io.EOF
+	}
+	n := min(len(p), b.left)
+	b.left -= n
+	b.read += n
+	return n, nil
+}
+
+func (b *countingBody) Close() error { return nil }
+
+type answerOf func(*http.Request) (*http.Response, error)
+
+func (f answerOf) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestAnAnswersBodyIsReadTo4096BytesExactly: of a 1 MiB answer exactly 4096
+// bytes are read, and all of an answer of 100 bytes.
+func TestAnAnswersBodyIsReadTo4096BytesExactly(t *testing.T) {
+	for size, want := range map[int]int{1 << 20: 4096, 4097: 4096, 100: 100} {
+		p, err := newPoster(Webhook{URL: "https://receiver.test/"}, time.Second, func() time.Time { return fixedNow })
+		mustDo(t, err)
+		body := &countingBody{left: size}
+		p.client.Transport = answerOf(func(r *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusOK, Body: body, Header: http.Header{}, Request: r}, nil
+		})
+		if err := p.post(t.Context(), []byte(findingLineA+"\n")); err != nil {
+			t.Errorf("a %d-byte answer: %v", size, err)
+		}
+		if body.read != want {
+			t.Errorf("of a %d-byte answer %d bytes were read, want %d", size, body.read, want)
+		}
+	}
+}
+
+// tlsReceiver is rc served over TLS on a loopback port, as example.com, whose
+// certificate the webhook's roots hold; it returns the port and a count of
+// the connections the server took.
+func tlsReceiver(t *testing.T, rc *receiver) (string, *atomic.Int64) {
+	t.Helper()
+	conns := &atomic.Int64{}
+	srv := httptest.NewUnstartedServer(rc)
+	srv.Config.ConnState = func(_ net.Conn, st http.ConnState) {
+		if st == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	srv.Config.ErrorLog = log.New(io.Discard, "", 0)
+	srv.StartTLS()
 	t.Cleanup(srv.Close)
 	pool := x509.NewCertPool()
 	pool.AddCert(srv.Certificate())
@@ -316,10 +383,20 @@ func TestAPostCarriesTheSignatureTheReceiverChecks(t *testing.T) {
 	u, err := url.Parse(srv.URL)
 	mustDo(t, err)
 	resolveAs(t, map[string][]string{"example.com": {"127.0.0.1"}})
+	return u.Port(), conns
+}
+
+// TestAPostCarriesTheSignatureTheReceiverChecks: over https to a name, the
+// body is the notice line, the timestamp the run's clock, and the signature
+// the one the receiver computes; it does not verify over another body or
+// timestamp.
+func TestAPostCarriesTheSignatureTheReceiverChecks(t *testing.T) {
+	rc := &receiver{}
+	port, _ := tlsReceiver(t, rc)
 	key := []byte(strings.Repeat("s", MinHMACKeyBytes))
 	r := newRig(t)
 	r.write(t, finding(idA, confirmed, alert))
-	wantSummary(t, r.run(t, r.webhookOptions(true, Webhook{URL: "https://example.com:" + u.Port() + "/", HMACKey: key})), 1, 0, 0, 0)
+	wantSummary(t, r.run(t, r.webhookOptions(true, Webhook{URL: "https://example.com:" + port + "/", HMACKey: key})), 1, 0, 0, 0)
 	if rc.hits() != 1 {
 		t.Fatalf("the receiver had %d request(s)", rc.hits())
 	}
@@ -340,13 +417,25 @@ func TestAPostCarriesTheSignatureTheReceiverChecks(t *testing.T) {
 	if err := VerifySignature(key, ts, sig, []byte(strings.Replace(body, "project-a", "project-b", 1)), fixedNow); !errors.Is(err, ErrSignature) {
 		t.Errorf("another body: %v", err)
 	}
+}
 
+// TestACertificateThatDoesNotVerifyIsFinal: with roots that do not hold the
+// receiver's certificate nothing is posted, and the one connection is never
+// tried again within the run.
+func TestACertificateThatDoesNotVerifyIsFinal(t *testing.T) {
+	fastRetries(t)
+	rc := &receiver{}
+	port, conns := tlsReceiver(t, rc)
 	webhookRoots = x509.NewCertPool()
-	r.write(t, finding(idB, confirmed, alert))
-	s := r.run(t, r.webhookOptions(false, Webhook{URL: "https://example.com:" + u.Port() + "/", HMACKey: key}))
-	wantSummary(t, s, 0, 1, 1, 0)
-	if rc.hits() != 1 {
+	r := newRig(t)
+	r.write(t, finding(idA, confirmed, alert))
+	s := r.run(t, r.webhookOptions(true, Webhook{URL: "https://example.com:" + port + "/"}))
+	wantSummary(t, s, 0, 0, 1, 0)
+	if rc.hits() != 0 {
 		t.Errorf("a certificate the roots do not hold was posted to")
+	}
+	if n := conns.Load(); n != 1 || len(s.Failures) != 1 || !strings.Contains(s.Failures[0].Err.Error(), "attempt 1 of 3") {
+		t.Errorf("a certificate that does not verify took %d connection(s) and failed with %+v; want one attempt, never tried again", n, s.Failures)
 	}
 }
 

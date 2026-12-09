@@ -19,7 +19,7 @@ import (
 
 // ntNotice is the alert's notifier/v1alpha1 notice, spelled out; its notice
 // id was computed apart from the code under test.
-const ntNotice = `{"kind":"notifier/v1alpha1","notice_id":"ntc-90c7a6902289e4014c5b0e15a7be3923","source":"finding",` +
+const ntNotice = `{"kind":"notifier/v1alpha1","notice_id":"ntc-501e5ce6fce7f9435ca58caa35a4ed3b","source":"finding",` +
 	`"tenant_id":"tenant-a","project_id":"project-a","finding_id":"` + ntAlertID + `","verdict":"FINDING_VERDICT_CONFIRMED",` +
 	`"rule_id":"repeated_denial","rule_version":"1","run_id":"` + ntRunID + `","procedure_id":"refund","procedure_version":"1"}` + "\n"
 
@@ -66,6 +66,10 @@ func TestNotifyRefusesAWebhookItCannotSendBeforeAnyPost(t *testing.T) {
 	t.Cleanup(srv.Close)
 	r := newNotifyRig(t)
 	auth := ntCredentialFile(t, 0o600)
+	linked := filepath.Join(t.TempDir(), "hmac")
+	if err := os.Link(auth, linked); err != nil {
+		t.Fatal(err)
+	}
 	base := []string{"notify", "--findings", r.findings, "--state", r.state, "--init"}
 	for name, args := range map[string][]string{
 		"a webhook and a program":     {"--webhook", srv.URL, "--", "/bin/true"},
@@ -77,6 +81,8 @@ func TestNotifyRefusesAWebhookItCannotSendBeforeAnyPost(t *testing.T) {
 		"held calls as record lines":  {"--held", r.findings, "--", "/bin/true"},
 		"a group-readable auth file":  {"--webhook", srv.URL, "--auth-file", ntCredentialFile(t, 0o640)},
 		"a webhook over ftp":          {"--webhook", "ftp://127.0.0.1/", "--auth-file", auth},
+		"one file for both":           {"--webhook", srv.URL, "--auth-file", auth, "--hmac-file", auth},
+		"a link of one file for both": {"--webhook", srv.URL, "--auth-file", auth, "--hmac-file", linked},
 	} {
 		var stdout, stderr bytes.Buffer
 		status := run(append(append([]string(nil), base...), args...), &stdout, &stderr)

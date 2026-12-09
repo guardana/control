@@ -13,10 +13,10 @@ import (
 // The notices these tests read, spelled out. Their notice ids were computed
 // apart from this package, as the suite's about member states.
 const (
-	findingLineA = `{"kind":"notifier/v1alpha1","notice_id":"ntc-90c7a6902289e4014c5b0e15a7be3923","source":"finding",` +
+	findingLineA = `{"kind":"notifier/v1alpha1","notice_id":"ntc-501e5ce6fce7f9435ca58caa35a4ed3b","source":"finding",` +
 		`"tenant_id":"tenant-a","project_id":"project-a","finding_id":"` + idA + `","verdict":"FINDING_VERDICT_CONFIRMED",` +
 		`"rule_id":"repeated_denial","rule_version":"1","run_id":"` + runID + `","procedure_id":"refund","procedure_version":"1"}`
-	heldLineWaiting = `{"kind":"notifier/v1alpha1","notice_id":"ntc-d5774cb8d57185cdf3d79faee4f49f1c","source":"held",` +
+	heldLineWaiting = `{"kind":"notifier/v1alpha1","notice_id":"ntc-a279c523cc6dfb79a0a58a2f962ba8e8","source":"held",` +
 		`"tenant_id":"tenant-1","project_id":"proj-1","approval_id":"WAITING",` +
 		`"action_digest":"sha256:` + digestHex + `","tool_name":"refund","principal":"user-1","expires_at":"2026-12-09T10:00:00Z"}`
 	digestHex = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -38,10 +38,10 @@ func TestReadNoticeTakesTheCanonicalLinesOfBothSources(t *testing.T) {
 		line string
 		want Notice
 	}{
-		{findingLineA + "\n", Notice{Kind: "notifier/v1alpha1", NoticeID: "ntc-90c7a6902289e4014c5b0e15a7be3923", Source: "finding",
+		{findingLineA + "\n", Notice{Kind: "notifier/v1alpha1", NoticeID: "ntc-501e5ce6fce7f9435ca58caa35a4ed3b", Source: "finding",
 			TenantID: "tenant-a", ProjectID: "project-a", FindingID: idA, Verdict: "FINDING_VERDICT_CONFIRMED",
 			RuleID: "repeated_denial", RuleVersion: "1", RunID: runID, ProcedureID: "refund", ProcedureVersion: "1"}},
-		{heldLineWaiting, Notice{Kind: "notifier/v1alpha1", NoticeID: "ntc-d5774cb8d57185cdf3d79faee4f49f1c", Source: "held",
+		{heldLineWaiting, Notice{Kind: "notifier/v1alpha1", NoticeID: "ntc-a279c523cc6dfb79a0a58a2f962ba8e8", Source: "held",
 			TenantID: "tenant-1", ProjectID: "proj-1", ApprovalID: "WAITING", ActionDigest: "sha256:" + digestHex,
 			ToolName: "refund", Principal: "user-1", ExpiresAt: "2026-12-09T10:00:00Z"}},
 	} {
@@ -63,7 +63,7 @@ func TestReadNoticeRefusesWhatItDoesNotRead(t *testing.T) {
 		{"arguments beside the members", strings.Replace(findingLineA, `"procedure_version":"1"}`, `"procedure_version":"1","arguments":"x"}`, 1), "arguments"},
 		{"a held member in a finding notice", strings.Replace(findingLineA, `"procedure_version":"1"}`, `"procedure_version":"1","approval_id":"A1"}`, 1), "approval_id"},
 		{"a held notice without its approval id", strings.Replace(heldLineWaiting, `"approval_id":"WAITING",`, "", 1), "approval_id"},
-		{"a notice id of another key", strings.Replace(findingLineA, "ntc-90c7a6902289e4014c5b0e15a7be3923", "ntc-1a92a750c2969a70b52abe6aecf64e52", 1), "notice_id"},
+		{"a notice id of another key", strings.Replace(findingLineA, "ntc-501e5ce6fce7f9435ca58caa35a4ed3b", "ntc-1a92a750c2969a70b52abe6aecf64e52", 1), "notice_id"},
 		{"an unset verdict", strings.Replace(findingLineA, "FINDING_VERDICT_CONFIRMED", "FINDING_VERDICT_UNSPECIFIED", 1), "verdict"},
 		{"a digest of another shape", strings.Replace(heldLineWaiting, "sha256:"+digestHex, "sha256:"+digestHex[1:], 1), "action_digest"},
 		{"an expiry with a fraction", strings.Replace(heldLineWaiting, "10:00:00Z", "10:00:00.5Z", 1), "expires_at"},
@@ -78,18 +78,70 @@ func TestReadNoticeRefusesWhatItDoesNotRead(t *testing.T) {
 	}
 }
 
-// TestAValueIsBoundedAt256Bytes: a tool name of 256 bytes is a notice; one
-// of 257 is refused.
-func TestAValueIsBoundedAt256Bytes(t *testing.T) {
-	n := Notice{Source: SourceHeld, TenantID: "tenant-1", ProjectID: "proj-1", ApprovalID: "WAITING",
-		ActionDigest: "sha256:" + digestHex, ToolName: strings.Repeat("t", 256), Principal: "user-1", ExpiresAt: "2026-12-09T10:00:00Z"}
-	if _, err := MarshalNotice(n); err != nil {
-		t.Fatalf("a 256-byte tool name: %v", err)
+// TestAValueIsAnyIdentifierUpTo1024Bytes: a value of 1024 bytes is a
+// notice and one of 1025 is refused over its member, whichever it is; a
+// letter beyond ASCII, a quote and a backslash are carried, the last two
+// escaped; a control or format character and leading white space are
+// refused.
+func TestAValueIsAnyIdentifierUpTo1024Bytes(t *testing.T) {
+	waiting := Notice{Source: SourceHeld, TenantID: "tenant-1", ProjectID: "proj-1", ApprovalID: "WAITING",
+		ActionDigest: "sha256:" + digestHex, ToolName: "refund", Principal: "user-1", ExpiresAt: "2026-12-09T10:00:00Z"}
+	for _, member := range []string{"tenant_id", "project_id", "tool_name", "principal"} {
+		boundedAt1024(t, waiting, member)
 	}
-	n.ToolName += "t"
+	n := waiting
+	n.Principal = `ops"lead\eu`
+	line, err := MarshalNotice(n)
+	if err != nil || !strings.Contains(string(line), `"principal":"ops\"lead\\eu"`) {
+		t.Errorf("a quote and a backslash: %q, %v", line, err)
+	}
+	for name, principal := range map[string]string{
+		"a bell": "user-1\a", "a zero-width space": "user-1\u200b", "a leading space": " user-1", "a no-break space": "user\u00a01",
+	} {
+		n.Principal = principal
+		var r *NoticeRefusal
+		if _, err := MarshalNotice(n); !errors.As(err, &r) || r.Member != "principal" {
+			t.Errorf("%s in the principal: %v, want refused over principal", name, err)
+		}
+	}
+}
+
+// boundedAt1024 holds member of n to 1024 bytes taken and 1025 refused over
+// that member.
+func boundedAt1024(t *testing.T, n Notice, member string) {
+	t.Helper()
+	field := map[string]*string{"tenant_id": &n.TenantID, "project_id": &n.ProjectID, "tool_name": &n.ToolName, "principal": &n.Principal}[member]
+	*field = strings.Repeat("v", 1024)
+	if _, err := MarshalNotice(n); err != nil {
+		t.Errorf("a %s of 1024 bytes: %v", member, err)
+	}
+	*field += "v"
 	var r *NoticeRefusal
-	if _, err := MarshalNotice(n); !errors.As(err, &r) || r.Member != "tool_name" {
-		t.Errorf("a 257-byte tool name: %v, want refused over tool_name", err)
+	if _, err := MarshalNotice(n); !errors.As(err, &r) || r.Member != member {
+		t.Errorf("a %s of 1025 bytes: %v, want refused over %s", member, err, member)
+	}
+}
+
+// TestAFindingNoticeCarriesUnicodeAndLongIdentifiers: a procedure id beyond
+// ASCII is written as itself, a tenant id of 300 bytes is carried and names
+// the notice id, and a rule id of 1025 bytes is refused over rule_id.
+func TestAFindingNoticeCarriesUnicodeAndLongIdentifiers(t *testing.T) {
+	n := Notice{Source: SourceFinding, TenantID: "tenant-a", ProjectID: "project-a", FindingID: idA,
+		Verdict: "FINDING_VERDICT_CONFIRMED", RuleID: "repeated_denial", RuleVersion: "1", RunID: runID,
+		ProcedureID: "zwrot-p\u0142atno\u015bci", ProcedureVersion: "1"}
+	line, err := MarshalNotice(n)
+	if want := strings.Replace(findingLineA, `"procedure_id":"refund"`, `"procedure_id":"zwrot-płatności"`, 1) + "\n"; err != nil || string(line) != want {
+		t.Errorf("MarshalNotice = %q, %v\nwant %q", line, err, want)
+	}
+	n.ProcedureID, n.TenantID = "refund", strings.Repeat("t", 300)
+	got, err := MarshalNotice(n)
+	if r, rerr := ReadNotice(got); err != nil || rerr != nil || r.NoticeID != "ntc-9a255a581545f15b7794cb7da2e205c1" {
+		t.Errorf("a 300-byte tenant: %q, %v, %v", got, err, rerr)
+	}
+	n.TenantID, n.RuleID = "tenant-a", strings.Repeat("r", 1025)
+	var r *NoticeRefusal
+	if _, err := MarshalNotice(n); !errors.As(err, &r) || r.Member != "rule_id" {
+		t.Errorf("a 1025-byte rule id: %v, want refused over rule_id", err)
 	}
 }
 
@@ -121,11 +173,19 @@ func TestHeldKeysNeverMeetFindingKeys(t *testing.T) {
 	case heldKeys.valid(findingKey):
 		t.Errorf("the held list takes the finding key %q", findingKey)
 	}
-	if got := NoticeID(SourceHeld, heldKey); got != "ntc-90ff4b805d73c370f630136b62013eb9" {
+	if got := NoticeID("tenant-1", "proj-1", SourceHeld, heldKey); got != "ntc-dddfb1992cd4f5b50eae067a48bcb3a5" {
 		t.Errorf("NoticeID(held, %s) = %s", heldKey, got)
 	}
-	if NoticeID(SourceFinding, heldKey) == NoticeID(SourceHeld, heldKey) {
-		t.Error("the source does not reach the notice id")
+	held := NoticeID("tenant-1", "proj-1", SourceHeld, heldKey)
+	for name, other := range map[string]string{
+		"source":  NoticeID("tenant-1", "proj-1", SourceFinding, heldKey),
+		"tenant":  NoticeID("tenant-2", "proj-1", SourceHeld, heldKey),
+		"project": NoticeID("tenant-1", "proj-2", SourceHeld, heldKey),
+		"length":  NoticeID("tenant-1p", "roj-1", SourceHeld, heldKey),
+	} {
+		if other == held {
+			t.Errorf("the %s does not reach the notice id", name)
+		}
 	}
 }
 

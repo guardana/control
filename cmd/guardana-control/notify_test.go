@@ -108,6 +108,7 @@ func TestNotifyStartedTellsARefusalFromAStoppedRun(t *testing.T) {
 		{"an interrupt during the first delivery", notify.Summary{}, context.Canceled, true},
 		{"a change after a delivery", notify.Summary{Delivered: 1}, notify.ErrChanged, true},
 		{"a change after a failure", notify.Summary{Failed: 1}, notify.ErrChanged, true},
+		{"another log beside held calls judged with nothing due", notify.Summary{HeldRead: true}, notify.ErrOtherLog, true},
 	} {
 		if got := notifyStarted(c.sum, c.err); got != c.want {
 			t.Errorf("%s: notifyStarted = %v, want %v", c.name, got, c.want)

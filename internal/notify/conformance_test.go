@@ -121,7 +121,7 @@ func noticeCase(t *testing.T, line string, want notifierWant) {
 		t.Fatalf("ReadNotice = %v", err)
 	case want.Key == "" || want.NoticeID == "":
 		t.Fatal("a notice the reader takes states no key or notice id")
-	case n.Key() != want.Key || n.NoticeID != want.NoticeID || NoticeID(n.Source, want.Key) != want.NoticeID:
+	case n.Key() != want.Key || n.NoticeID != want.NoticeID || NoticeID(n.TenantID, n.ProjectID, n.Source, want.Key) != want.NoticeID:
 		t.Fatalf("key %q notice id %q, want %q and %q", n.Key(), n.NoticeID, want.Key, want.NoticeID)
 	}
 }

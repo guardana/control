@@ -16,6 +16,7 @@ import (
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/approvals"
 	"github.com/guardana/control/internal/policy/strictjson"
+	"github.com/guardana/control/pkg/contract"
 )
 
 // NoticeKind is the kind every notice names; a reader refuses any other.
@@ -26,9 +27,6 @@ const (
 	SourceFinding = "finding"
 	SourceHeld    = "held"
 )
-
-// maxValueBytes bounds every member value of a notice.
-const maxValueBytes = 256
 
 // ReceiverWindow is how far a signature's timestamp may stand from the
 // receiver's clock, either way, before the receiver refuses it.
@@ -106,13 +104,14 @@ func (r *NoticeRefusal) Unwrap() error { return ErrNotice }
 
 func refused(member, why string) error { return &NoticeRefusal{Member: member, Why: why} }
 
-// NoticeID is the notice id of one delivery key from source: "ntc-" and the
-// first 32 lowercase hex digits of SHA-256 over notice-id:1, the source and
-// the key, each preceded by its length as eight big-endian bytes. A receiver
-// drops a notice id it has seen.
-func NoticeID(source, key string) string {
+// NoticeID is the notice id of one delivery key from source in one tenant
+// and project: "ntc-" and the first 32 lowercase hex digits of SHA-256 over
+// notice-id:1, the tenant, the project, the source and the key, each preceded
+// by its length as eight big-endian bytes. A receiver drops a notice id it
+// has seen.
+func NoticeID(tenant, project, source, key string) string {
 	h := sha256.New()
-	for _, part := range []string{"notice-id:1", source, key} {
+	for _, part := range []string{"notice-id:1", tenant, project, source, key} {
 		var n [8]byte
 		binary.BigEndian.PutUint64(n[:], uint64(len(part)))
 		h.Write(n[:])
@@ -137,7 +136,7 @@ func (n Notice) Key() string {
 // line, newline included, after holding it to ReadNotice: a notice this
 // package would refuse to read is never written.
 func MarshalNotice(n Notice) ([]byte, error) {
-	n.Kind, n.NoticeID = NoticeKind, NoticeID(n.Source, n.Key())
+	n.Kind, n.NoticeID = NoticeKind, n.ownID()
 	line, err := canonical(n)
 	if err != nil {
 		return nil, err
@@ -148,9 +147,13 @@ func MarshalNotice(n Notice) ([]byte, error) {
 	return line, nil
 }
 
+// ownID is the notice id of n's own tenant, project, source and key.
+func (n Notice) ownID() string { return NoticeID(n.TenantID, n.ProjectID, n.Source, n.Key()) }
+
 // canonical is the notice's one spelling: its source's members in order, no
-// white space, then a newline. Every value is printable ASCII with no quote
-// or backslash, so no character is escaped.
+// white space, then a newline. No value holds a control character or a line
+// or paragraph separator, so the only characters escaped are a quote and a
+// backslash, as \" and \\; every other character is written as itself.
 func canonical(n Notice) ([]byte, error) {
 	var v any
 	switch n.Source {
@@ -249,8 +252,11 @@ func member(o strictjson.Object, name string) (string, error) {
 		return "", refused(name, "missing")
 	}
 	s, ok := strictjson.String(raw)
-	if !ok || !value(s) {
-		return "", refused(name, "")
+	if !ok {
+		return "", refused(name, "not a string")
+	}
+	if err := value(s); err != nil {
+		return "", refused(name, err.Error())
 	}
 	return s, nil
 }
@@ -270,19 +276,10 @@ func onlyMembers(o strictjson.Object, names []string, source string) error {
 	return refused(unknown[0], "not a member of a "+source+" notice")
 }
 
-// value reports a member value: 1 to maxValueBytes bytes of printable ASCII
-// holding no quote and no backslash.
-func value(s string) bool {
-	if s == "" || len(s) > maxValueBytes {
-		return false
-	}
-	for _, c := range []byte(s) {
-		if c < 0x20 || c > 0x7e || c == '"' || c == '\\' {
-			return false
-		}
-	}
-	return true
-}
+// value refuses a member value the contract's identifier rule refuses: one
+// that is empty, past contract.MaxStringBytes, not UTF-8, or holds a control
+// or format character, so every identifier a finding or a hold carries fits.
+func value(s string) error { return contract.CheckID(s) }
 
 func (n Notice) checkValues() error {
 	if !strings.HasPrefix(n.NoticeID, "ntc-") || !lowerHex(n.NoticeID[4:], 32) {
@@ -295,7 +292,7 @@ func (n Notice) checkValues() error {
 	if err := check(); err != nil {
 		return err
 	}
-	if n.NoticeID != NoticeID(n.Source, n.Key()) {
+	if n.NoticeID != n.ownID() {
 		return refused("notice_id", "")
 	}
 	return nil

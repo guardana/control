@@ -10,7 +10,8 @@ refuses a post.
 
 `notify --format notice` hands a program these lines, and `notify
 --webhook` posts them. Delivery is at least once: a receiver drops a notice
-id it has seen.
+id it has seen. A held notice's `tool_name` and `principal` are read from
+the hold's projection, which is not bound to its action digest.
 
 To run it in another language, read every case, read each notice line with
 your reader or check each signed post with your receiver, compare with
