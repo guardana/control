@@ -198,9 +198,9 @@ A <code>0.1</code> manifest names no plane, so a signed restore says <code>plane
 <code>floor/checkpoint</code>, plus <code>trust.floor_dir</code>, <code>pause.floor_dir</code> and
 <code>reaction.stops_floor_dir</code> under <code>signed</code>. Excluded: spool, hold journal,
 ledger, approvals store, inbox, signer's floors, bundle, statement, roster,
-route, listener's token file, keys and logs, including checkpoints.
-<a href="/docs/guides/back-up-and-restore-a-log"><code>log backup</code></a> copies trail, observation and
-findings logs.</p>
+route, listener's token file, <code>export.authorization_file</code>, keys and every
+log. <a href="/docs/guides/back-up-and-restore-a-log"><code>log backup</code></a> copies trail, observation,
+findings and checkpoint logs.</p>
 <p>The manifest is unsigned: its hashes catch corruption, not a backup
 rewritten with it, so keep the backup where only the plane's account and
 the operator write. A restore reads only its own copy of the
