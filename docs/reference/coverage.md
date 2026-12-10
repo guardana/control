@@ -30,6 +30,7 @@ guardana-control coverage --inventory <file> [--plane <config> [--evidence <expo
 | `--source`, `--log` | a source descriptor and its log directory, paired in order. The log is `observations.jsonl` or segments ([observations](observations.md)) |
 | `--evidence` | at most one `guardana-gateway trail export` for the preceding `--plane` ([contracts](../contracts.md#the-evidence-export)), refused if group-writable or writable by another account |
 | `--runs` | runs directory for counting each run's egress connections ([coverage of runs](coverage-runs.md)) |
+| `--format` | `text` (default) or `jsonl`. JSON lines use `coverage-lines/v1alpha1` with the same rows and exit status as text. [coverage lines](incident.md#coverage-lines) |
 
 An absent descriptor gives its source's paths no coverage. Coverage refuses
 a log holding an egress or process source's records unless that source's
