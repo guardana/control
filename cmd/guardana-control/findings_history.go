@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -14,12 +15,13 @@ import (
 
 const (
 	findingsHistoryName = "findings history"
-	findingsHistoryForm = "--reviews <dir> --findings <dir>"
+	findingsHistoryForm = "--reviews <dir> --findings <dir> [--roster <f> --root-key <f>]"
 )
 
 type findingsHistoryArgs struct {
-	reviews  string
-	findings valueList
+	reviews         string
+	findings        valueList
+	roster, rootKey string
 }
 
 func findingsHistoryFlags(command string, out io.Writer) (*flag.FlagSet, *findingsHistoryArgs) {
@@ -28,6 +30,9 @@ func findingsHistoryFlags(command string, out io.Writer) (*flag.FlagSet, *findin
 	flags.StringVar(&a.reviews, "reviews", "", "the reviews log `dir` to read, as it is now; nothing is written")
 	flags.Var(&a.findings, "findings", "a findings log `dir` of the log's tenant and project, supervise's or a detector's, "+
 		"each review judged against the findings it holds now; given once or twice")
+	flags.StringVar(&a.roster, "roster", "", "the plane's trust.roster `f`, which every signed review's signature is verified against now; "+
+		"without it a signature is shown signed and not verified")
+	flags.StringVar(&a.rootKey, "root-key", "", "the plane's trust.root_public_key `f`, which the roster has to verify under")
 	return flags, a
 }
 
@@ -39,12 +44,18 @@ func findingsHistoryFlagSet(command string, out io.Writer) *flag.FlagSet {
 // findingsHistoryCommand prints every review the reviews log holds, in log
 // order, each against the findings as they are now: a verdict changed since
 // the review, a group whose members changed, and a target the findings logs
-// no longer hold. It exits 0 when every review was judged, 1 when one could
-// not be, and 2 when the logs were refused or nothing was printed.
+// no longer hold; with a roster, each signed review's signature is verified
+// against it. It exits 0 when every review was judged, 1 when one could not
+// be or its signature was not verified, and 2 when the logs or the roster
+// were refused or nothing was printed.
 func findingsHistoryCommand(args []string, stdout, stderr io.Writer) int {
 	flags, a := findingsHistoryFlags(findingsHistoryName, io.Discard)
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || a.reviews == "" || len(a.findings) < 1 || len(a.findings) > 2 {
-		return usageError(stderr, findingsHistoryName, "takes --reviews and --findings once or twice, and no argument")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !a.usable() {
+		return usageError(stderr, findingsHistoryName, "takes --reviews and --findings once or twice, --roster and --root-key both or neither, and no argument")
+	}
+	check, err := a.signatureCheck(stderr)
+	if err != nil {
+		return usageError(stderr, findingsHistoryName, err.Error())
 	}
 	c, err := reviewlog.Read(a.reviews)
 	if err != nil {
@@ -57,14 +68,47 @@ func findingsHistoryCommand(args []string, stdout, stderr io.Writer) int {
 	if err := ofProject(findings, c.Tenant, c.Project); err != nil {
 		return usageError(stderr, findingsHistoryName, err.Error())
 	}
-	lines, unjudged := historyText(a.reviews, c, findings)
+	lines, unjudged, unverified := historyText(a.reviews, c, findings, check)
 	if _, err := io.WriteString(stdout, lines); err != nil {
 		return usageError(stderr, findingsHistoryName, fmt.Sprintf("writing to standard output: %v", err))
 	}
-	if unjudged > 0 {
-		return fail(stderr, findingsHistoryName, fmt.Errorf("%d review(s) name a target the findings logs given do not hold", unjudged))
+	if err := historyProblems(unjudged, unverified); err != nil {
+		return fail(stderr, findingsHistoryName, err)
 	}
 	return exitOK
+}
+
+// usable reports whether the flags name the logs to read, and a roster with
+// its root key or neither.
+func (a findingsHistoryArgs) usable() bool {
+	return a.reviews != "" && len(a.findings) >= 1 && len(a.findings) <= 2 && (a.roster == "") == (a.rootKey == "")
+}
+
+// signatureCheck is the roster the flags name, verified under the root key
+// and usable now, or none when they name none.
+func (a findingsHistoryArgs) signatureCheck(stderr io.Writer) (signatureCheck, error) {
+	if a.roster == "" {
+		return signatureCheck{}, nil
+	}
+	doc, err := readRoster(a.roster, a.rootKey, &rosterNote{w: stderr, command: findingsHistoryName})
+	if err != nil {
+		return signatureCheck{}, err
+	}
+	return signatureCheck{roster: &doc}, nil
+}
+
+// historyProblems is the failure of a history that printed unjudged reviews
+// it could not judge and unverified signatures it did not verify, and nil
+// when there are none.
+func historyProblems(unjudged, unverified int) error {
+	var problems []error
+	if unjudged > 0 {
+		problems = append(problems, fmt.Errorf("%d review(s) name a target the findings logs given do not hold", unjudged))
+	}
+	if unverified > 0 {
+		problems = append(problems, fmt.Errorf("%d review(s) whose signature was not verified against the roster given", unverified))
+	}
+	return errors.Join(problems...)
 }
 
 // ofProject refuses findings holding one of another tenant or project.
@@ -78,15 +122,13 @@ func ofProject(findings []*findingv1alpha1.FindingRecord, tenant, project string
 	return nil
 }
 
-// historyText is the reviews of c as findings judge them now, and how many
-// name a target findings do not hold.
-func historyText(dir string, c reviewlog.Committed, findings []*findingv1alpha1.FindingRecord) (string, int) {
+// historyText is the reviews of c as findings judge them now and check
+// verifies their authors, how many name a target findings do not hold, and
+// how many signatures check did not verify.
+func historyText(dir string, c reviewlog.Committed, findings []*findingv1alpha1.FindingRecord, check signatureCheck) (string, int, int) {
 	var b strings.Builder
-	b.WriteString("reviews log " + oneLine(logName(dir)) + ": tenant " + oneLine(c.Tenant) + " project " + oneLine(c.Project) + ", " +
-		strconv.Itoa(len(c.Lines)) + " review(s)")
-	if c.Pruned > 0 {
-		b.WriteString(", " + strconv.Itoa(c.Pruned) + " segment(s) pruned: the reviews they held are gone")
-	}
+	b.WriteString("reviews log " + oneLine(logName(dir)) + ", log " + oneLine(c.LogID) + ": tenant " + oneLine(c.Tenant) + " project " +
+		oneLine(c.Project) + ", " + strconv.Itoa(len(c.Lines)) + " review(s), each revision counted within this log")
 	if c.Tail > 0 {
 		b.WriteString(", " + strconv.FormatInt(c.Tail, 10) + " byte(s) after the last whole line not read")
 	}
@@ -96,7 +138,7 @@ func historyText(dir string, c reviewlog.Committed, findings []*findingv1alpha1.
 		heads[l.Review.Target.ID()] = l.Review.Revision
 	}
 	j := judge{findings: findings, groups: map[review.By]map[string]review.Group{}}
-	unjudged := 0
+	unjudged, unverified := 0, 0
 	for _, l := range c.Lines {
 		r := l.Review
 		latest := ""
@@ -104,7 +146,11 @@ func historyText(dir string, c reviewlog.Committed, findings []*findingv1alpha1.
 			latest = " (latest)"
 		}
 		b.WriteString("review of " + targetText(r.Target) + " revision " + strconv.FormatInt(r.Revision, 10) + latest + ": " + stateText(r) + "\n")
-		b.WriteString("  author   " + authorText(l) + "\n")
+		author, verified := check.verdict(l)
+		if !verified {
+			unverified++
+		}
+		b.WriteString("  author   " + author + "\n")
 		b.WriteString("  at       " + r.ReviewedAt.UTC().Format("2006-01-02T15:04:05Z") + "\n")
 		if r.Note != "" {
 			b.WriteString("  note     " + strconv.Quote(r.Note) + "\n")
@@ -115,7 +161,7 @@ func historyText(dir string, c reviewlog.Committed, findings []*findingv1alpha1.
 		}
 		b.WriteString("  " + now + "\n")
 	}
-	return b.String(), unjudged
+	return b.String(), unjudged, unverified
 }
 
 // judge holds the findings reviews are judged against, and their groups

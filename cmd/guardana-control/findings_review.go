@@ -227,39 +227,27 @@ func appendReview(dir string, r review.Review, line []byte) (review.Line, error)
 		return review.Line{}, fmt.Errorf("--reviews %s: %w", logName(dir), err)
 	}
 	written, err := l.Append(context.Background(), line)
-	if cerr := l.Close(); err == nil && cerr != nil {
-		return review.Line{}, fmt.Errorf("--reviews %s: %w; the review was written", logName(dir), cerr)
-	}
+	head, held := l.Head(r.Target.ID())
+	cerr := l.Close()
 	switch {
+	case err == nil && cerr != nil:
+		return review.Line{}, fmt.Errorf("--reviews %s: %w; the review was written", logName(dir), cerr)
 	case errors.Is(err, reviewlog.ErrConflict), errors.Is(err, reviewlog.ErrUnknownBase):
-		head, held := "no review", ""
-		if rev, ok := headOf(dir, r); ok {
-			head = "revision " + strconv.FormatInt(rev, 10)
+		holds := "no review"
+		if held {
+			holds = "revision " + strconv.FormatInt(head, 10)
 		}
-		if l.Pruned() {
-			held = ", and segments of the log were pruned"
-		}
-		return review.Line{}, fmt.Errorf("refused, nothing written: %w; --base %d, and the log holds %s of %s%s",
-			err, r.Revision-1, head, r.Target.ID(), held)
+		return review.Line{}, fmt.Errorf("refused, nothing written: %w; --base %d, and the log holds %s of %s",
+			errors.Join(err, cerr), r.Revision-1, holds, r.Target.ID())
+	case errors.Is(err, reviewlog.ErrSigned):
+		return review.Line{}, fmt.Errorf("refused, nothing written: %w; sign the review with --key, --roster, --root-key and --roster-floor "+
+			"of the log's roster", errors.Join(err, cerr))
+	case errors.Is(err, reviewlog.ErrClaimed):
+		return review.Line{}, fmt.Errorf("refused, nothing written: %w; write a signed review to a reviews log of its own", errors.Join(err, cerr))
 	case err != nil:
-		return review.Line{}, fmt.Errorf("--reviews %s: %w", logName(dir), err)
+		return review.Line{}, fmt.Errorf("--reviews %s: %w", logName(dir), errors.Join(err, cerr))
 	}
 	return written, nil
-}
-
-// headOf is the latest revision of r's target the reviews log in dir holds.
-func headOf(dir string, r review.Review) (int64, bool) {
-	c, err := reviewlog.Read(dir)
-	if err != nil {
-		return 0, false
-	}
-	var rev int64
-	for _, l := range c.Lines {
-		if l.Review.Target.ID() == r.Target.ID() {
-			rev = l.Review.Revision
-		}
-	}
-	return rev, rev > 0
 }
 
 // reviewWritten is what a written review says on standard output.

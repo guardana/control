@@ -42,11 +42,13 @@ func ParseBy(s string) (By, bool) {
 	return "", false
 }
 
-// The domains of a group's id and of its members' digest, apart from each
-// other and from every other SHA-256 the product takes.
+// The domains of a group's id, of its members' digest and of the digest a
+// statement takes over its members as seen, apart from each other and from
+// every other SHA-256 the product takes.
 const (
 	groupDomain   = "finding-group:1"
 	membersDomain = "finding-group-members:1"
+	seenDomain    = "finding-group-members-seen:1"
 )
 
 // BuiltinDetector is the id of the detector the product carries, which a

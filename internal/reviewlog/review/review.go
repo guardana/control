@@ -1,6 +1,7 @@
 package review
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"strconv"
@@ -130,7 +131,33 @@ func (r Review) Body() ([]byte, error) {
 	if err := r.Check(); err != nil {
 		return nil, err
 	}
-	m := map[string]any{"kind": Kind, "tenant_id": r.Tenant, "project_id": r.Project, "target": r.Target.members(),
+	return r.canonical(r.Target.members())
+}
+
+// Statement is what an operator signs of the review: its body, except that a
+// group's members are replaced by members_seen_digest, a digest over them as
+// the body spells them, so a group of MaxGroupMembers members is signed
+// within the statement bound an authenticator holds. A statement of a group
+// review is no body ParseBody reads; one of a finding review is its body.
+func (r Review) Statement() ([]byte, error) {
+	if err := r.Check(); err != nil {
+		return nil, err
+	}
+	target := r.Target.members()
+	if r.Target.Group.ID != "" {
+		seen, err := canon.Canonicalize(target["members"])
+		if err != nil {
+			return nil, ErrMalformed
+		}
+		sum := hashParts([]string{seenDomain, string(seen)})
+		delete(target, "members")
+		target["members_seen_digest"] = "sha256:" + hex.EncodeToString(sum[:])
+	}
+	return r.canonical(target)
+}
+
+func (r Review) canonical(target map[string]any) ([]byte, error) {
+	m := map[string]any{"kind": Kind, "tenant_id": r.Tenant, "project_id": r.Project, "target": target,
 		"state": string(r.State), "author": r.Author, "revision": r.Revision, "reviewed_at": r.ReviewedAt.UTC().Format(time.RFC3339)}
 	if r.Disposition != "" {
 		m["disposition"] = string(r.Disposition)

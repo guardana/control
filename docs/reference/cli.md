@@ -207,7 +207,7 @@ usage:
   guardana-control findings review --reviews <dir> --findings <dir> --finding <id>
       [--group-by <key>] --state <state> [--disposition <d>] [--note <text>] --base <n>
       (--author <name> | --key <f> --roster <f> --root-key <f> --roster-floor <dir>)
-  guardana-control findings history --reviews <dir> --findings <dir>
+  guardana-control findings history --reviews <dir> --findings <dir> [--roster <f> --root-key <f>]
   guardana-control detector sign --key <file> --out <file> [--roster <f> --root-key <f>]
       <descriptor.json>
   guardana-control route sign --key <file> --out <file> <route.json>

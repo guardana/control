@@ -3,10 +3,13 @@ package review_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/guardana/control/internal/operators"
 	"github.com/guardana/control/internal/reviewlog/review"
 )
 
@@ -204,5 +207,84 @@ func TestALineCarriesTheAuthorityThatVouched(t *testing.T) {
 		if _, err := review.MarshalLine(c.body, c.a); !errors.Is(err, review.ErrMalformed) {
 			t.Errorf("%s: %v, want ErrMalformed", name, err)
 		}
+	}
+}
+
+// worstGroupReview is a signed group review of n members whose every string
+// is at its bound and spelled with characters JSON escapes, under a resource
+// key of the detector findings log's largest anchor, so its body and line
+// are the longest a review of n members makes.
+func worstGroupReview(t *testing.T, n int) review.Review {
+	t.Helper()
+	const anchorFields, anchorFieldBytes = 8, 256
+	escaped := func(n int) string { return strings.Repeat(`"`, n) }
+	r := review.Review{Tenant: escaped(review.MaxIDBytes), Project: escaped(review.MaxIDBytes - 1), Author: escaped(review.MaxIDBytes),
+		Revision: 1, ReviewedAt: reviewedAt, State: review.StateClosed, Disposition: review.DispositionConfirmedIssue,
+		Note: escaped(review.MaxNoteBytes), Alg: escaped(review.MaxIDBytes), KeyID: escaped(review.MaxIDBytes - 2)}
+	key := []string{escaped(review.MaxIDBytes)}
+	for i := range anchorFields {
+		key = append(key, escaped(anchorFieldBytes-1)+strconv.Itoa(i))
+	}
+	g := review.Group{By: review.ByResource, Key: key, ID: review.GroupID(review.ByResource, r.Tenant, r.Project, key)}
+	ids := make([]string, n)
+	for i := range n {
+		ids[i] = escaped(review.MaxIDBytes-5) + fmt.Sprintf("%05d", i)
+		g.Members = append(g.Members, review.Member{FindingID: ids[i], Verdict: "FINDING_VERDICT_INDETERMINATE"})
+	}
+	g.Digest = review.MembersDigest(ids)
+	r.Target = review.Target{Group: g}
+	return r
+}
+
+// TestAGroupAtItsBoundIsSignedWithinTheStatementBound: the longest signed
+// group review of MaxGroupMembers members makes a line within MaxLineBytes,
+// and the statement its operator signs is within the bound the operators'
+// authenticator holds a statement to, though its body is past it.
+func TestAGroupAtItsBoundIsSignedWithinTheStatementBound(t *testing.T) {
+	r := worstGroupReview(t, review.MaxGroupMembers)
+	body, err := r.Body()
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := review.MarshalLine(body, review.Authority{Kind: review.AuthorityRoster, Issuer: strings.Repeat(`"`, review.MaxIDBytes),
+		Subject: r.Author, KeyID: r.KeyID, RosterSerial: 1, RosterDigest: "sha256:" + strings.Repeat("ab", 32), Signature: bytes.Repeat([]byte{1}, 128)})
+	if err != nil {
+		t.Fatalf("the line of a group of %d members, every string at its bound: %v", review.MaxGroupMembers, err)
+	}
+	statement, err := r.Statement()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(statement) > operators.MaxStatementBytes {
+		t.Errorf("the statement of a group of %d members is %d bytes, past the authenticator's %d", review.MaxGroupMembers, len(statement), operators.MaxStatementBytes)
+	}
+	if len(body) <= operators.MaxStatementBytes {
+		t.Errorf("the body is %d bytes, within %d; the case does not show the statement is what keeps a group signable", len(body), operators.MaxStatementBytes)
+	}
+	t.Logf("%d members: line %d of %d bytes, statement %d of %d", review.MaxGroupMembers, len(line)-1, review.MaxLineBytes, len(statement), operators.MaxStatementBytes)
+}
+
+// TestAStatementBindsEveryMemberOfTheBody: a finding review's statement is
+// its body; a group review's differs from its body, and changes when a
+// member's verdict seen does, though the members' digest does not.
+func TestAStatementBindsEveryMemberOfTheBody(t *testing.T) {
+	f := findingReview()
+	statement, err := f.Statement()
+	if err != nil || string(statement) != mustBody(t, f) {
+		t.Errorf("a finding review's statement %s, %v; want its body", statement, err)
+	}
+	g := groupReview()
+	statement, err = g.Statement()
+	if err != nil || string(statement) == mustBody(t, g) || strings.Contains(string(statement), `"members":`) {
+		t.Fatalf("a group review's statement %s, %v; want one without its members", statement, err)
+	}
+	changed := groupReview()
+	changed.Target.Group.Members[1].Verdict = "FINDING_VERDICT_CONFIRMED"
+	again, err := changed.Statement()
+	if err != nil || bytes.Equal(again, statement) {
+		t.Errorf("a member's verdict changed and the statement did not: %s, %v", again, err)
+	}
+	if _, err := review.ParseBody(statement); err == nil {
+		t.Error("a group review's statement reads as a body")
 	}
 }

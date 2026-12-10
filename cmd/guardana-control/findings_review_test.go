@@ -44,9 +44,9 @@ func (tr reviewTree) review(t *testing.T, base, state string, extra ...string) (
 	return invoke(t, append(args, extra...)...)
 }
 
-func (tr reviewTree) history(t *testing.T) (int, string, string) {
+func (tr reviewTree) history(t *testing.T, extra ...string) (int, string, string) {
 	t.Helper()
-	return invoke(t, "findings", "history", "--reviews", tr.reviews, "--findings", tr.findings)
+	return invoke(t, append([]string{"findings", "history", "--reviews", tr.reviews, "--findings", tr.findings}, extra...)...)
 }
 
 func wantStatus(t *testing.T, what string, code, want int, stdout, stderr string, says ...string) {
@@ -191,4 +191,17 @@ func TestAHistoryNamesAReviewItCannotJudge(t *testing.T) {
 	code, out, errOut = invoke(t, "findings", "history", "--reviews", tr.reviews, "--findings", empty)
 	wantStatus(t, "the history", code, exitFail, out, errOut, "the finding is not in the findings logs given, so its verdict now is unknown",
 		"1 review(s) name a target the findings logs given do not hold")
+}
+
+// TestARefusalSaysWhatTheLogHolds: a refused review names the target's
+// revision the log holds, and says it holds no review of a target it has
+// none of.
+func TestARefusalSaysWhatTheLogHolds(t *testing.T) {
+	tr := newReviewTree(t)
+	code, out, errOut := tr.review(t, "0", "open")
+	wantStatus(t, "the first review", code, exitOK, out, errOut)
+	code, out, errOut = tr.review(t, "3", "open")
+	wantStatus(t, "a review over revision 3", code, exitFail, out, errOut, "--base 3, and the log holds revision 1 of "+fid(1))
+	code, out, errOut = tr.review(t, "2", "open", "--finding", fid(2))
+	wantStatus(t, "a review over revision 2 of another finding", code, exitFail, out, errOut, "--base 2, and the log holds no review of "+fid(2))
 }
