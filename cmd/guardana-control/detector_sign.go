@@ -60,8 +60,8 @@ func detectorSignCommand(args []string, stdout, stderr io.Writer) int {
 }
 
 // detectorSign refuses in a fixed order and writes nothing on any refusal:
-// the document, the output path, the key, the roster's judgement of the
-// signer and the detector key, then the signature. A document refused is
+// the document, the output path, the key, a descriptor expired at now, the
+// roster's judgement of the signer and the detector key, then the signature. A document refused is
 // refused before the key file is opened.
 func detectorSign(a detectorSignArgs, document string, now time.Time, stdout, stderr io.Writer) int {
 	if err := policykey.CheckPlatform(); err != nil {
@@ -88,6 +88,10 @@ func detectorSign(a detectorSignArgs, document string, now time.Time, stdout, st
 	body, d, err := descriptorBody(members)
 	if err != nil {
 		return fail(stderr, detectorSignName, fmt.Errorf("document %s: %w", document, err))
+	}
+	if !now.Before(d.ExpiresAt()) {
+		return fail(stderr, detectorSignName, fmt.Errorf("document %s: the descriptor has expired: expires_at %s is not after now, %s",
+			document, d.ExpiresAt().UTC().Format(time.RFC3339), now.UTC().Format(time.RFC3339)))
 	}
 	if err := judgeSigner(a, d, signer, now, stderr); err != nil {
 		return fail(stderr, detectorSignName, err)

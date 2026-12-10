@@ -86,6 +86,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
@@ -93,6 +94,7 @@
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
+<li><a href="/docs/reference/notices">Notices and webhooks</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records" aria-current="page">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -262,11 +264,15 @@ observation or import report that names <code>observation-records</code>.</p>
 sensor must write. It has 41 cases over 15 rules, each rule with a negative
 control. <code>go test ./internal/ingest/obsrecords/</code> runs the suite in Go. A Go
 test covers the 65536-line bound, whose input is too large for the suite.</p>
-<p>A runner in another language reads every case, imports its input,
-compares each record with <code>want.records</code> as a JSON value, and fails on an
-unknown rule and on any case it did not run.</p>
-<p><code>scripts/process-ports.txt</code> lists the sensor port with one Go runner. The
-port is unpublished. Publication requires runners in two languages.</p>
+<p>To check an importer in another language, read every case, import its input,
+and compare each record with <code>want.records</code> as a JSON value; fail on an
+unknown rule and on any case not run.</p>
+<p><code>scripts/process-ports.txt</code> lists the sensor port as published with Go and
+TypeScript runners. The TypeScript runner checks that each kept line matches
+the line the builder writes, Go's observation id included. For stage, run, text, dropped-content
+and record refusals, it checks the builder's reason. For other refusals, it
+checks that the builder never writes the line. It leaves the import report's
+byte count, first-line hash and times unchecked.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/reference/observation-records.md">docs/reference/observation-records.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.21.0, and <a href="https://github.com/guardana/control/tree/v0.21.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -328,6 +334,7 @@ port is unpublished. Publication requires runners in two languages.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
@@ -335,6 +342,7 @@ port is unpublished. Publication requires runners in two languages.</p>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
+<li><a href="/docs/reference/notices">Notices and webhooks</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records" aria-current="page">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>

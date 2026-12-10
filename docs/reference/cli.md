@@ -160,8 +160,10 @@ usage:
   guardana-control policy state init --kind plane|signer|route|checkpoint|detector
       (--bundle-id <id> | --route-id <id> | --plane-id <id> --tenant <id> --project <id>
       | --detector-id <id> --tenant <id> --project <id>) <dir>
-  guardana-control policy state reset --kind plane|signer --bundle-id <id> --reason <text>
-      (--empty | --serial <n> --digest <d> --issued-at <t>) <dir>
+  guardana-control policy state reset --kind plane|signer|detector --reason <text>
+      (--bundle-id <id> (--empty | --serial <n> --digest <d> --issued-at <t>)
+      | --detector-id <id> --tenant <id> --project <id>
+        (--empty | --serial <n> --digest <d> --sequence <n>)) <dir>
   guardana-control state backup <config> <dir>
   guardana-control state restore <config> <dir>
   guardana-control approvals list <dir>
@@ -197,7 +199,9 @@ usage:
       [--view <file> [--view-all]]
       [--roster <file> --root-key <file> --tenant <t> --project <p>]
   guardana-control notify --findings <dir> --state <dir> [--init] [--timeout <duration>]
-      [--env <name>]... -- <program> [<arg>]...
+      [--format record|notice] [--held <dir>]
+      ([--env <name>]... -- <program> [<arg>]... |
+       --webhook <url> [--auth-file <file>] [--hmac-file <file>])
   guardana-control findings export --findings <dir> [--after <cursor>] [--limit <n>]
       [--max-bytes <n>]
   guardana-control findings import --batch <file> --descriptor <file> --findings <dir> --state <dir>

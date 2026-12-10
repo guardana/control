@@ -109,6 +109,7 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [The approvals page](reference/console.md): What guardana-control console serves, what it prints, what it refuses and what it cannot tell you.
 - [Coverage of runs' egress](reference/coverage-runs.md): How guardana-control coverage --runs counts each run's egress connections from an egress proxy's authenticated callers, its rows and its exit status.
 - [Coverage](reference/coverage.md): What guardana-control coverage reads, its inventory, the state of declared paths, undeclared egress hosts and executables, the join, and its exit status.
+- [Outside detectors](reference/detectors.md): How an outside detector is admitted by an authority-signed descriptor, sends signed batches of findings, and where they land.
 - [Dev mode](reference/dev.md): What guardana-gateway dev lays out, refuses, prints and stops, and how --scenario runs each scenario on a plane of its own.
 - [Egress access log](reference/egress-access-log.md): The descriptor of an egress proxy's access log, how its lines map to connection observations, what is never read, each refusal, and the trust it claims.
 - [Failure modes](reference/failure-modes.md): What a plane does when its collector, spool, decision point, upstream, pause file, stop list, freshness statement or clock fails, or it is killed holding calls.
@@ -116,6 +117,7 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [Host process events](reference/host-process-events.md): The descriptor of a host process log, how its lines map to process observations, what is never read, each refusal, and the trust it claims.
 - [MCP enforcement coverage](reference/mcp-coverage.md): Per revision, transport and method, what the gateway enforces today and what it does not.
 - [Metrics](reference/metrics.md): Every metric a plane answers on /metrics, with its type, its label, the statistic it reads and what it counts.
+- [Notices and webhooks](reference/notices.md): How guardana-control notify formats notices for findings and held calls and posts them to a webhook.
 - [Obligations](reference/obligations.md): The catalogue of obligation types a policy rule may name, the parameters each takes, and what the tree does with one.
 - [Observation records](reference/observation-records.md): The descriptor of an observation record source, what its lines carry, how their ids are derived, and how refusals are counted.
 - [Observations](reference/observations.md): The source descriptor and its kinds, what an import of OpenTelemetry GenAI spans keeps and drops, the observation log and its export.
@@ -261,3 +263,5 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [ADR-0097: A stateless listener ignores a client's session id](adr/0097-a-stateless-listener-ignores-a-clients-session-id.md): proposed
 - [ADR-0098: A TypeScript client checks the digest and the enforcement API with no dependency](adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency.md): proposed
 - [ADR-0099: Process ports are programs held to published suites](adr/0099-process-ports-are-programs-held-to-published-suites.md): proposed
+- [ADR-0100: An outside detector is admitted by an authority-signed descriptor](adr/0100-an-outside-detector-is-admitted-by-an-authority-signed-descriptor.md): accepted
+- [ADR-0101: A held call is announced by a notice and a signed webhook](adr/0101-a-held-call-is-announced-by-a-notice-and-a-signed-webhook.md): proposed
