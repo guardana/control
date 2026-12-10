@@ -53,8 +53,8 @@ const RunPayloadType = "application/vnd.agent-run-record+json"
 // signed under, by an operator or with the route key.
 const DescriptorPayloadType = "application/vnd.agent-detector-descriptor.v1alpha1+json"
 
-// ReviewPayloadType is the DSSE payload type a finding review is signed
-// under.
+// ReviewPayloadType is the DSSE payload type a finding review's statement is
+// signed under.
 const ReviewPayloadType = "application/vnd.agent-finding-review.v1alpha1+json"
 
 // actRule is the payload type an act is signed under and the level a grant

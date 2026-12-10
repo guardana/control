@@ -31,13 +31,15 @@ type FindingsLog struct {
 	TailHeld  bool
 }
 
-// ReviewsLog is a reviews log as read.
+// ReviewsLog is a reviews log as read. Its reader refuses a log whose
+// manifest names a pruned segment, so none of it is ever gone.
 type ReviewsLog struct {
 	Origin
 	Tenant, Project string
-	Lines           []review.Line
-	Pruned          int
-	TailBytes       int64
+	// LogID names the log a review's revision is counted within.
+	LogID     string
+	Lines     []review.Line
+	TailBytes int64
 }
 
 // Trail is a trail export as read: Whole as the export reader judged it,
@@ -155,9 +157,6 @@ func (l *FindingsLog) gaps() []string {
 
 func (l *ReviewsLog) gaps() []string {
 	var g []string
-	if l.Pruned > 0 {
-		g = append(g, strconv.Itoa(l.Pruned)+" segment(s) pruned")
-	}
 	if l.TailBytes > 0 {
 		g = append(g, fmt.Sprintf("%d byte(s) after the last whole line", l.TailBytes))
 	}

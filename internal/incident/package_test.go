@@ -23,7 +23,7 @@ var allowed = map[string][]string{
 	"review": {"type", "from", "target", "target.finding_id", "target.verdict", "target.group_id", "target.by", "target.members",
 		"target.members.finding_id", "target.members.verdict", "target.members_digest", "state", "disposition", "revision",
 		"reviewed_at", "author", "authority", "roster", "roster.issuer", "roster.subject", "roster.key_id", "roster.roster_serial",
-		"roster.roster_digest", "note"},
+		"roster.roster_digest", "note", "log_id", "line_digest"},
 	"event": {"type", "from", "event_id", "kind", "request_id", "run_id", "occurred_at", "decision", "decision.decision_id",
 		"decision.action_digest", "decision.policy_bundle_digest", "decision.policy_rule_ids", "decision.verdict",
 		"decision.reason_codes", "decision.enforcement_mode", "approval", "approval.approval_id", "approval.action_digest",
@@ -64,7 +64,7 @@ func TestEveryMemberIsOneTheFormatAllows(t *testing.T) {
 	for typ, must := range map[string][]string{
 		"finding": {"procedure.digest", "detector.rule_pack.digest", "refs.event_id", "refs.observation_id", "source", "verdict"},
 		"event":   {"decision.reason_codes", "decision.policy_bundle_digest", "approval.approval_id", "result.status", "policy.digest", "finding.verdict"},
-		"review":  {"state", "disposition", "revision", "note", "authority"},
+		"review":  {"state", "disposition", "revision", "note", "authority", "log_id", "line_digest"},
 		"stop":    {"entry_id", "procedure_digest", "expires_at"},
 		"lift":    {"through_line"},
 		"input":   {"state", "why"},

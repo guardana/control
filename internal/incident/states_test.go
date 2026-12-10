@@ -42,7 +42,6 @@ func TestEachInputIsCompleteGappedOrMissing(t *testing.T) {
 			in.Scope = incident.Scope{RunID: runA}
 		}, "findings-1", incident.StateMissing, ""},
 		"reviews whole":            {func(*incident.Input) {}, "reviews", incident.StateComplete, ""},
-		"reviews, one pruned":      {func(in *incident.Input) { in.Reviews.Pruned = 1 }, "reviews", incident.StateGapped, "1 segment(s) pruned"},
 		"reviews, one tail byte":   {func(in *incident.Input) { in.Reviews.TailBytes = 1 }, "reviews", incident.StateGapped, "1 byte(s) after the last whole line"},
 		"reviews not given":        {func(in *incident.Input) { in.Reviews = nil }, "reviews", incident.StateMissing, ""},
 		"trail whole":              {func(*incident.Input) {}, "trail", incident.StateComplete, ""},

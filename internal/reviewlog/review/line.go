@@ -3,6 +3,7 @@ package review
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"strconv"
 
@@ -20,15 +21,15 @@ const (
 	// the review said, unauthenticated.
 	AuthorityClaim AuthorityKind = "claim"
 	// AuthorityRoster is an operator a trust roster names, whose key signed
-	// the review's body under the review act and whose grant permitted it
-	// over the review's tenant and project when it was written.
+	// the review's statement under the review act and whose grant permitted
+	// it over the review's tenant and project when it was written.
 	AuthorityRoster AuthorityKind = "roster"
 )
 
 // Authority is what vouched for a review's author when it was written. A
 // roster's carries the issuer, subject, key id and roster of the permission
-// and the signature over the body, so the body can be verified again; the
-// log line holding it is no proof by itself that it was.
+// and the signature over the statement, so the review can be verified again;
+// the log line holding it is no proof by itself that it was.
 type Authority struct {
 	Kind                   AuthorityKind
 	Issuer, Subject, KeyID string
@@ -38,11 +39,26 @@ type Authority struct {
 }
 
 // Line is one line of a reviews log: a review's body as written, the review
-// read from it and the authority that vouched for its author.
+// read from it, the authority that vouched for its author and the line's
+// digest, as LineDigest takes it.
 type Line struct {
 	Body      []byte
 	Review    Review
 	Authority Authority
+	Digest    string
+}
+
+// lineDomain is the domain of a line's digest, apart from every other
+// SHA-256 the product takes.
+const lineDomain = "finding-review-line:1"
+
+// LineDigest is "sha256:" and the hex SHA-256 over its domain and line, a
+// line of a reviews log without its newline, each after its length as eight
+// big-endian bytes. The statement of a review past revision 1 binds the
+// digest of its target's line before it.
+func LineDigest(line []byte) string {
+	sum := hashParts([]string{lineDomain, string(line)})
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // MaxLineBytes bounds a line of a reviews log before its newline: a group
@@ -141,7 +157,7 @@ func ParseLine(line []byte) (Line, error) {
 	if err != nil || !bytes.Equal(again[:len(again)-1], line) {
 		return Line{}, ErrMalformed
 	}
-	return Line{Body: bytes.Clone(body), Review: r, Authority: a}, nil
+	return Line{Body: bytes.Clone(body), Review: r, Authority: a, Digest: LineDigest(line)}, nil
 }
 
 func parseAuthority(raw json.RawMessage) (Authority, error) {

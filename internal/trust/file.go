@@ -45,6 +45,9 @@ type Config struct {
 	Path string
 	// FloorDir is the authority floor directory that lists the roster's id.
 	FloorDir string
+	// FloorReadOnly judges every roster against the floor as a raise would
+	// and never raises it, for a reader that must leave the floor as it is.
+	FloorReadOnly bool
 	// Others are the keys the plane pins for other authorities: policy,
 	// freshness, routes and lifts. Neither the root nor a roster key may be
 	// one of them.
@@ -83,6 +86,7 @@ func Open(ctx context.Context, c Config) (Roster, error) {
 		root:     slices.Clone(c.Root),
 		path:     filepath.Clean(c.Path),
 		floorDir: c.FloorDir,
+		readOnly: c.FloorReadOnly,
 		others:   cloneKeys(c.Others),
 		clock:    c.Clock,
 		turn:     make(chan struct{}, 1),
@@ -113,6 +117,7 @@ type fileRoster struct {
 	root     ed25519.PublicKey
 	path     string
 	floorDir string
+	readOnly bool
 	others   []ed25519.PublicKey
 	clock    func() time.Time
 
@@ -177,7 +182,20 @@ func (f *fileRoster) refresh(ctx context.Context, now time.Time) Cause {
 	if cause := f.againstHeld(d); cause != CauseNone || f.held != nil && d.digest == f.held.digest {
 		return cause
 	}
-	_, err = policystate.RaiseAuthority(ctx, f.floorDir, d.id, d.serial, d.digest)
+	if cause := f.againstFloor(ctx, d); cause != CauseNone {
+		return cause
+	}
+	f.held, f.heldRaw = &d, raw
+	return CauseNone
+}
+
+// againstFloor refuses a roster the floor refuses and otherwise raises the
+// floor to it, or only reads the floor when the port is read-only.
+func (f *fileRoster) againstFloor(ctx context.Context, d Document) Cause {
+	if f.readOnly {
+		return readFloor(f.floorDir, d)
+	}
+	_, err := policystate.RaiseAuthority(ctx, f.floorDir, d.id, d.serial, d.digest)
 	switch {
 	case errors.Is(err, policystate.ErrAuthorityBelowFloor):
 		return CauseBelowFloor
@@ -186,7 +204,23 @@ func (f *fileRoster) refresh(ctx context.Context, now time.Time) Cause {
 	case err != nil:
 		return CauseFloor
 	}
-	f.held, f.heldRaw = &d, raw
+	return CauseNone
+}
+
+// readFloor refuses d as RaiseAuthority would, a lower serial than the
+// floor's or the floor's serial with another digest, and writes nothing.
+func readFloor(dir string, d Document) Cause {
+	fl, err := policystate.ReadAuthority(dir, d.id)
+	switch {
+	case err != nil:
+		return CauseFloor
+	case !fl.HasSerial():
+		return CauseNone
+	case d.serial < fl.Serial:
+		return CauseBelowFloor
+	case d.serial == fl.Serial && d.digest != fl.Digest:
+		return CauseForked
+	}
 	return CauseNone
 }
 

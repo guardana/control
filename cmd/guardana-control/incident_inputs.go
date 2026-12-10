@@ -86,7 +86,7 @@ func readIncidentReviews(dir string) (*incident.ReviewsLog, error) {
 	case err != nil:
 		return nil, refusedInput("reviews", logName(dir), err)
 	}
-	l.Tenant, l.Project, l.Lines, l.Pruned, l.TailBytes = c.Tenant, c.Project, c.Lines, c.Pruned, c.Tail
+	l.Tenant, l.Project, l.LogID, l.Lines, l.TailBytes = c.Tenant, c.Project, c.LogID, c.Lines, c.Tail
 	return l, nil
 }
 

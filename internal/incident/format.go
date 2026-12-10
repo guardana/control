@@ -195,8 +195,8 @@ type ReviewTarget struct {
 	MembersDigest string   `json:"members_digest,omitempty"`
 }
 
-// Roster is the authority a roster-vouched review names; its signature is
-// not carried.
+// Roster is the roster authority a review's line names, as written: the
+// export verifies neither its signature, which is not carried, nor the grant.
 type Roster struct {
 	Issuer       string `json:"issuer"`
 	Subject      string `json:"subject"`
@@ -205,8 +205,9 @@ type Roster struct {
 	RosterDigest string `json:"roster_digest"`
 }
 
-// ReviewRecord is one review of the reviews log. Authority "claim" is an
-// author nobody authenticated.
+// ReviewRecord is one review of the reviews log, as its line holds it, with
+// the log's id and the line's digest. Authority "claim" is an author nobody
+// authenticated, and "roster" one the line says a roster vouched for.
 type ReviewRecord struct {
 	Type        string       `json:"type"`
 	From        string       `json:"from"`
@@ -219,6 +220,8 @@ type ReviewRecord struct {
 	Authority   string       `json:"authority"`
 	Roster      *Roster      `json:"roster,omitempty"`
 	Note        string       `json:"note,omitempty"`
+	LogID       string       `json:"log_id"`
+	LineDigest  string       `json:"line_digest"`
 }
 
 // DecisionRef is the members of a decision event a package carries; the

@@ -6,6 +6,14 @@
 // digest over their finding ids, so it never covers a finding that joins the
 // group later.
 //
+// An operator signs a review's statement: its body with a group's members
+// replaced by a digest over them, so a group at its bound is signed within an
+// authenticator's statement bound, and with the id of the reviews log it is
+// written to, the id and serial of the roster its operator was judged under,
+// and, past revision 1, the digest of its target's line before it. A signed
+// line therefore verifies only in its own log, under the roster and serial it
+// names, over the line it was written over.
+//
 // The package's own code reads no clock, file, network or randomness: every
 // time it records is an argument. Its purity test holds each non-test file to
 // a list of the imports it may name.

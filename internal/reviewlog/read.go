@@ -18,22 +18,20 @@ const movedTries = 3
 
 // Committed is what a read of a reviews log found.
 type Committed struct {
+	// LogID names the log: a review's revision is counted within one log.
 	Tenant, Project, LogID string
-	// Lines are the reviews of the segments not pruned, in log order.
+	// Lines are the reviews of the log, in log order, each with its digest.
 	Lines []review.Line
-	// Pruned is how many segments are gone, pruned or their tombstones
-	// dropped, so Lines may not be every review the log took.
-	Pruned int
 	// Tail is the bytes after the live segment's last line end: an append
 	// in flight, or what a crash left, which the next writer cuts.
 	Tail int64
 }
 
 // Read reads the reviews log in dir as it is now, writing nothing and taking
-// no lock. Every line of the segments not pruned is read as Open reads it,
-// and the read is refused as ErrDamaged as Open refuses it, except that a
-// target's first review may make any revision once a segment was pruned. A
-// directory holding another kind of log is recordlog.ErrLogKind.
+// no lock. Every line is read as Open reads it, and the read is refused as
+// Open refuses it: as ErrDamaged, or as ErrPruned for a log one of whose
+// segments was pruned. A directory holding another kind of log is
+// recordlog.ErrLogKind.
 func Read(dir string) (Committed, error) {
 	var err error
 	for range movedTries {
@@ -52,18 +50,20 @@ func read(dir string) (Committed, error) {
 		return Committed{}, err
 	}
 	m := r.Manifest()
-	_, pruned := m.Counts()
-	c := Committed{Tenant: m.Tenant, Project: m.Project, LogID: m.LogID, Pruned: pruned + m.Dropped, Tail: m.Tail}
-	v := &visitor{heads: map[string]int64{}, first: map[string]int64{}, tenant: m.Tenant, project: m.Project}
+	if prunedAny(m) {
+		return Committed{}, ErrPruned
+	}
+	c := Committed{Tenant: m.Tenant, Project: m.Project, LogID: m.LogID, Tail: m.Tail}
+	v := &visitor{heads: map[string]head{}, first: map[string]int64{}, tenant: m.Tenant, project: m.Project}
 	for _, s := range append(m.Segments, m.Live) {
-		if s.State == recordlog.StatePruned || s.Lines == 0 {
+		if s.Lines == 0 {
 			continue
 		}
 		if err := c.readSegment(r, s, v); err != nil {
 			return Committed{}, fmt.Errorf("segment %s: %w", strconv.Itoa(s.Seq), err)
 		}
 	}
-	if err := v.firstHold(c.Pruned > 0); err != nil {
+	if err := v.firstHold(); err != nil {
 		return Committed{}, err
 	}
 	return c, nil

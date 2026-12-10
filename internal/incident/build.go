@@ -91,7 +91,7 @@ func (p *Package) addReviewsAndEvents(in *Input, s *scoped) {
 	if in.Reviews != nil {
 		for _, l := range in.Reviews.Lines {
 			if s.namesReview(l.Review) {
-				p.Reviews = append(p.Reviews, reviewRecord(l))
+				p.Reviews = append(p.Reviews, reviewRecord(in.Reviews.LogID, l))
 			}
 		}
 	}
@@ -173,11 +173,11 @@ func findingRecord(from string, f *findingv1alpha1.FindingRecord) FindingRecord 
 	return r
 }
 
-func reviewRecord(l review.Line) ReviewRecord {
+func reviewRecord(logID string, l review.Line) ReviewRecord {
 	rv := l.Review
 	r := ReviewRecord{Type: typeReview, From: InputReviews, State: string(rv.State), Disposition: string(rv.Disposition),
 		Revision: rv.Revision, ReviewedAt: rv.ReviewedAt.UTC().Format(time.RFC3339), Author: rv.Author,
-		Authority: string(l.Authority.Kind), Note: rv.Note}
+		Authority: string(l.Authority.Kind), Note: rv.Note, LogID: logID, LineDigest: l.Digest}
 	if rv.Target.Group.ID == "" {
 		r.Target = ReviewTarget{FindingID: rv.Target.FindingID, Verdict: rv.Target.Verdict}
 	} else {

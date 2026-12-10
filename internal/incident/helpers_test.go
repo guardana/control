@@ -101,7 +101,8 @@ func reviewOf(id string, rev int64) review.Line {
 	return review.Line{Body: []byte(canary + "-body"), Review: review.Review{Tenant: tenant, Project: project,
 		Target: review.Target{FindingID: id, Verdict: "FINDING_VERDICT_CONFIRMED"}, State: review.StateClosed,
 		Disposition: review.DispositionFalsePositive, Note: "seen by the on-call", Author: "alice", Revision: rev, ReviewedAt: when},
-		Authority: review.Authority{Kind: review.AuthorityClaim, Signature: []byte(canary + "-signature")}}
+		Authority: review.Authority{Kind: review.AuthorityClaim, Signature: []byte(canary + "-signature")},
+		Digest:    "sha256:line-of-" + id}
 }
 
 func stop(line int64, findingID, run string) incident.StopLine {
@@ -126,7 +127,7 @@ func fullInput() incident.Input {
 		Tenant: tenant, Project: project, Scope: incident.Scope{FindingID: "f-1"},
 		Findings: []incident.FindingsLog{{Origin: incident.Origin{File: "findings"},
 			Records: []*findingv1alpha1.Record{report(), confirmed("f-1", runA), confirmed("f-2", runB)}}},
-		Reviews: &incident.ReviewsLog{Origin: incident.Origin{File: "reviews"}, Tenant: tenant, Project: project,
+		Reviews: &incident.ReviewsLog{Origin: incident.Origin{File: "reviews"}, Tenant: tenant, Project: project, LogID: "log-of-reviews",
 			Lines: []review.Line{reviewOf("f-1", 1), reviewOf("f-2", 1)}},
 		Trail: &incident.Trail{Origin: incident.Origin{File: "trail.jsonl"}, Whole: true, Events: append(events("f-1", runA), events("f-2", runB)[:5]...)},
 		Coverage: &incident.Coverage{Origin: incident.Origin{File: "coverage.jsonl"}, Rows: []incident.CoverageRow{

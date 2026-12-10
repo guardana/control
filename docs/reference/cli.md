@@ -209,6 +209,7 @@ usage:
       [--group-by <key>] --state <state> [--disposition <d>] [--note <text>] --base <n>
       (--author <name> | --key <f> --roster <f> --root-key <f> --roster-floor <dir>)
   guardana-control findings history --reviews <dir> --findings <dir>
+      [--roster <f> --root-key <f> --roster-floor <dir>]
   guardana-control incident export --tenant <t> --project <p>
       (--finding <id> | --group <id> | --run <id>) [--findings <dir>]...
       [--reviews <dir>] [--evidence <export>] [--coverage <lines>]
