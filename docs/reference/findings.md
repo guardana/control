@@ -8,9 +8,13 @@ covers: [internal/findinglog/**, internal/notify/**, cmd/guardana-control/notify
 # Findings
 
 `supervise` writes finding records and reports to the findings log
-([supervision](supervision.md)). `notify` and `findings export` read the log,
-and `react` reads it to turn a confirmed finding into a stop
-([reaction](reaction.md)). The log is `experimental`, and no plane reads it.
+([supervision](supervision.md)). Beside it, `findings import` writes outside
+findings and import reports to a `detector-findings` log
+([outside detectors](detectors.md)). `notify` and `findings export` read
+either log, and `react` reads the findings log to turn a confirmed finding into
+a stop ([reaction](reaction.md)); it refuses a `detector-findings` log and
+skips any finding whose detector is not `supervise`. Both logs are
+`experimental`, and no plane reads them.
 
 ## The finding record and its log
 
@@ -87,6 +91,23 @@ only `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`. A host must be valid, in its
 one spelling and at most 253 bytes. The `0.20` readers (`react`, `notify`,
 `findings export`) refuse a log holding a `0.3` record as damaged.
 
+A record is schema `0.4` exactly when it sets `FindingRecord.detector`,
+`FindingRecord.anchor` or `FindingRecord.supervised_run_id`
+([ADR-0100](../adr/0100-an-outside-detector-is-admitted-by-an-authority-signed-descriptor.md)).
+A `0.4` record always sets `detector`.
+
+| Member | In `0.4` |
+| --- | --- |
+| `FindingRecord.detector` | `DetectorRef` with `detector_id` (`supervise` for the built-in detector), `version`, `descriptor_digest` (empty for the built-in detector) and `rule_pack` (`pack_id`, `version`, `digest`) |
+| `FindingRecord.anchor` | strings the finding id hashes after the run and rule, empty for a finding about the run as a whole |
+| `FindingRecord.supervised_run_id` | the supervised run the finding id hashes, set on every built-in detector record of schema `0.4` and on no other record |
+| `ImportReport` | new line type, only in a `detector-findings` log, with `detector_id`, `descriptor_digest`, `descriptor_serial`, `batch_sequence`, `batch_digest`, `findings_written` and `imported_at` (the importer's clock) |
+
+`supervise` appends `0.4` records to an existing log. `findings import` writes
+outside finding records and import reports to a `detector-findings` log
+([outside detectors](detectors.md)). A `0.21` build refuses a log holding a
+`0.4` record, so rollback needs the pre-upgrade backup of the log or a new log.
+
 ## notify
 
 ```
@@ -137,12 +158,14 @@ guardana-control findings export --findings <dir> [--after <cursor>] [--limit <n
     [--max-bytes <n>]
 ```
 
-`findings export` reads either log form and writes JSON Lines in the evidence
-export's shape, using `guardana.control.findings-export` `0.2`
+`findings export` reads either form of a findings log or a `detector-findings`
+log and writes JSON Lines in the evidence export's shape, using
+`guardana.control.findings-export` `0.3`
 ([ADR-0048](../adr/0048-one-run-drawn-as-a-page-and-findings-exported-with-a-cursor.md)).
-It writes `header`, `finding_record`, `supervise_report`, `gap`, `duplicate` and
-`trailer` records. Each `finding_record` and `supervise_report` carries its log
-line.
+It writes `header`, `finding_record`, `supervise_report`, `import_report`,
+`gap`, `duplicate` and `trailer` records. Each `finding_record`,
+`supervise_report` and `import_report` carries its log line. `0.3` adds
+`import_report`, so a consumer pinned to `0.2` must change.
 
 The header's `file` names the starting file (`live.jsonl`,
 `segment-NNNNNNNN.jsonl` or `findings.jsonl`) in `<dir>` made absolute. Its `pruned_before`

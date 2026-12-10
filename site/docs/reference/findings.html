@@ -86,6 +86,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
@@ -142,9 +143,13 @@
 <main id="main" class="prose">
 <h1 id="findings">Findings</h1>
 <p><code>supervise</code> writes finding records and reports to the findings log
-(<a href="/docs/reference/supervision">supervision</a>). <code>notify</code> and <code>findings export</code> read the log,
-and <code>react</code> reads it to turn a confirmed finding into a stop
-(<a href="/docs/reference/reaction">reaction</a>). The log is <code>experimental</code>, and no plane reads it.</p>
+(<a href="/docs/reference/supervision">supervision</a>). Beside it, <code>findings import</code> writes outside
+findings and import reports to a <code>detector-findings</code> log
+(<a href="/docs/reference/detectors">outside detectors</a>). <code>notify</code> and <code>findings export</code> read
+either log, and <code>react</code> reads the findings log to turn a confirmed finding into
+a stop (<a href="/docs/reference/reaction">reaction</a>); it refuses a <code>detector-findings</code> log and
+skips any finding whose detector is not <code>supervise</code>. Both logs are
+<code>experimental</code>, and no plane reads them.</p>
 <h2 id="the-finding-record-and-its-log">The finding record and its log</h2>
 <p>The finding record uses <code>guardana.control.finding.v1alpha1</code>, outside the <code>v1</code>
 promise. A <code>FindingRecord</code> holds the tenant, project, procedure (id, version and
@@ -256,6 +261,42 @@ time then observation id, a missing <code>source_id</code>, <code>observation_id
 only <code>A-Z</code>, <code>a-z</code>, <code>0-9</code>, <code>.</code>, <code>_</code>, <code>:</code> and <code>-</code>. A host must be valid, in its
 one spelling and at most 253 bytes. The <code>0.20</code> readers (<code>react</code>, <code>notify</code>,
 <code>findings export</code>) refuse a log holding a <code>0.3</code> record as damaged.</p>
+<p>A record is schema <code>0.4</code> exactly when it sets <code>FindingRecord.detector</code>,
+<code>FindingRecord.anchor</code> or <code>FindingRecord.supervised_run_id</code>
+(<a href="/docs/adr/0100-an-outside-detector-is-admitted-by-an-authority-signed-descriptor">ADR-0100</a>).
+A <code>0.4</code> record always sets <code>detector</code>.</p>
+<div class="tbl">
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>In <code>0.4</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FindingRecord.detector</code></td>
+<td><code>DetectorRef</code> with <code>detector_id</code> (<code>supervise</code> for the built-in detector), <code>version</code>, <code>descriptor_digest</code> (empty for the built-in detector) and <code>rule_pack</code> (<code>pack_id</code>, <code>version</code>, <code>digest</code>)</td>
+</tr>
+<tr>
+<td><code>FindingRecord.anchor</code></td>
+<td>strings the finding id hashes after the run and rule, empty for a finding about the run as a whole</td>
+</tr>
+<tr>
+<td><code>FindingRecord.supervised_run_id</code></td>
+<td>the supervised run the finding id hashes, set on every built-in detector record of schema <code>0.4</code> and on no other record</td>
+</tr>
+<tr>
+<td><code>ImportReport</code></td>
+<td>new line type, only in a <code>detector-findings</code> log, with <code>detector_id</code>, <code>descriptor_digest</code>, <code>descriptor_serial</code>, <code>batch_sequence</code>, <code>batch_digest</code>, <code>findings_written</code> and <code>imported_at</code> (the importer's clock)</td>
+</tr>
+</tbody>
+</table>
+</div>
+<p><code>supervise</code> appends <code>0.4</code> records to an existing log. <code>findings import</code> writes
+outside finding records and import reports to a <code>detector-findings</code> log
+(<a href="/docs/reference/detectors">outside detectors</a>). A <code>0.21</code> build refuses a log holding a
+<code>0.4</code> record, so rollback needs the pre-upgrade backup of the log or a new log.</p>
 <h2 id="notify">notify</h2>
 <pre><code>guardana-control notify --findings &lt;dir&gt; --state &lt;dir&gt; [--init] [--timeout &lt;duration&gt;]
     [--env &lt;name&gt;]... -- &lt;program&gt; [&lt;arg&gt;]...
@@ -294,12 +335,14 @@ program runs. Otherwise it exits <code>0</code>.</p>
 <pre><code>guardana-control findings export --findings &lt;dir&gt; [--after &lt;cursor&gt;] [--limit &lt;n&gt;]
     [--max-bytes &lt;n&gt;]
 </code></pre>
-<p><code>findings export</code> reads either log form and writes JSON Lines in the evidence
-export's shape, using <code>guardana.control.findings-export</code> <code>0.2</code>
+<p><code>findings export</code> reads either form of a findings log or a <code>detector-findings</code>
+log and writes JSON Lines in the evidence export's shape, using
+<code>guardana.control.findings-export</code> <code>0.3</code>
 (<a href="/docs/adr/0048-one-run-drawn-as-a-page-and-findings-exported-with-a-cursor">ADR-0048</a>).
-It writes <code>header</code>, <code>finding_record</code>, <code>supervise_report</code>, <code>gap</code>, <code>duplicate</code> and
-<code>trailer</code> records. Each <code>finding_record</code> and <code>supervise_report</code> carries its log
-line.</p>
+It writes <code>header</code>, <code>finding_record</code>, <code>supervise_report</code>, <code>import_report</code>,
+<code>gap</code>, <code>duplicate</code> and <code>trailer</code> records. Each <code>finding_record</code>,
+<code>supervise_report</code> and <code>import_report</code> carries its log line. <code>0.3</code> adds
+<code>import_report</code>, so a consumer pinned to <code>0.2</code> must change.</p>
 <p>The header's <code>file</code> names the starting file (<code>live.jsonl</code>,
 <code>segment-NNNNNNNN.jsonl</code> or <code>findings.jsonl</code>) in <code>&lt;dir&gt;</code> made absolute. Its <code>pruned_before</code>
 counts segments pruned before the first one exported and is <code>0</code> for a single
@@ -380,6 +423,7 @@ cuts short the export.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
