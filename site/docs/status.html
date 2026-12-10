@@ -1553,7 +1553,7 @@ blocks every enforcement API call with <code>INDETERMINATE</code> and
 <p><code>findings import</code> verifies the authority-signed descriptor and the detector-signed batch, checks each finding against the descriptor's source cap and derived id, and appends accepted findings and an import report to a <code>detector-findings</code> log. The detector floor tracks the highest descriptor serial and digest and the last accepted batch sequence. <code>notify</code> and <code>findings export</code> read the log; <code>react --findings</code> refuses it, and no outside finding stops anything in this release. <code>cmd/guardana-control/findings_import_port_test.go</code> runs the <code>testdata/ports/detector</code> conformance suite; the port is unpublished. See <a href="/docs/reference/detectors">Outside detectors</a>.</p>
 <h3 id="finding-review">finding-review</h3>
 <p><a href="/docs/backlog">backlog B26</a>,
-<a href="/docs/adoption-and-incident-workflows#b26-review-findings-and-export-an-incident-package">adoption requirements</a>;</p>
+<a href="/docs/adoption-and-incident-workflows#b26-review-findings-and-export-an-incident-package">adoption requirements</a>.</p>
 <p><code>findings review</code> writes review revisions for findings and groups. With a
 roster, <code>findings history</code> can verify signatures and judge grants under the
 current roster.</p>

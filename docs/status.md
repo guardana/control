@@ -1157,7 +1157,7 @@ blocks every enforcement API call with `INDETERMINATE` and
 ### finding-review
 
 [backlog B26](backlog.md),
-[adoption requirements](adoption-and-incident-workflows.md#b26-review-findings-and-export-an-incident-package);
+[adoption requirements](adoption-and-incident-workflows.md#b26-review-findings-and-export-an-incident-package).
 
 `findings review` writes review revisions for findings and groups. With a
 roster, `findings history` can verify signatures and judge grants under the

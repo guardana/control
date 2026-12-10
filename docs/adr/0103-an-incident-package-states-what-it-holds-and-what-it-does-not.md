@@ -76,6 +76,3 @@ causes the export to fail.
 
 `internal/incident/port_test.go` runs 39 package reader cases in Go across
 twelve rules. `scripts/process-ports.txt` lists the port as unpublished.
-
-Linux and Windows validation covered vet and lint. Package tests on those
-systems, race checks, fuzzing and the full `make quality` run were not run.

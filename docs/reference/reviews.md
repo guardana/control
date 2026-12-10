@@ -2,7 +2,7 @@
 title: Finding reviews
 summary: How an operator records the review state of a finding or a group of findings, signed or as a claim, and reads its history.
 type: reference
-covers: [internal/reviewlog/**, cmd/guardana-control/findings_review.go, cmd/guardana-control/findings_review_sign.go, cmd/guardana-control/findings_history.go]
+covers: [internal/reviewlog/**, cmd/guardana-control/findings_review.go, cmd/guardana-control/findings_review_sign.go, cmd/guardana-control/findings_history.go, internal/trust/file.go, cmd/guardana-gateway/segments.go, cmd/guardana-gateway/logcopy.go]
 ---
 
 # Finding reviews
@@ -41,8 +41,8 @@ signed review over the same base line can verify in either copy.
 The body is canonical JSON of kind `finding-review/v1alpha1`. It requires
 `kind`, `tenant_id`, `project_id`, `target`, `state`, `author`, `revision` and
 `reviewed_at`. It may also carry `disposition`, `note`, `alg` and `keyId`.
-Revisions run from `1` to `MaxSerial`. The `reviewed_at` field records whole
-seconds.
+Revisions run from `1` to `9007199254740991` (2^53 - 1). The `reviewed_at` field
+records whole seconds.
 
 The states are `open`, `in_review` and `closed`. A `closed` review requires one
 of `confirmed_issue`, `false_positive` or `accepted_risk` as its disposition.
@@ -91,11 +91,11 @@ guardana-control findings review --reviews <dir> --findings <dir>
 
 The findings logs must hold one project and contain the finding named by
 `--finding`. For a group review, pass a member's id to `--finding` and select
-the grouping key with `--group-by`. The command takes each verdict from the
+the group key with `--group-by`. The command takes each verdict from the
 finding's last record and refuses groups over 256 members before signing.
 
 Use `--base 0` for a first review and the target's current revision for a later
-one. The largest base is `MaxSerial - 1`. Only `--note` sets the note.
+one. The largest base is `9007199254740990`. Only `--note` sets the note.
 
 On success the command prints `review of <target>: revision N written to <dir>`,
 then the state and author. It also prints the verdict seen or the count and
@@ -103,8 +103,10 @@ digest of the members bound. It labels `--author` an unauthenticated claim. For
 a signed author, it reports authentication at write time with the issuer,
 serial, review act and key.
 
-The command exits `0` when it writes a review, `1` on refusal or failure with no
-review written, and `2` on a usage error.
+The command exits `0` when it writes a review, `1` on refusal or failure, and
+`2` on a usage error. A refusal writes no review. If writing the output or
+closing the log fails after the review was written, the command reports that it
+was written.
 
 ## Signing a review
 
@@ -118,7 +120,7 @@ The signing key must be an operator's key in the roster. After signing, the
 roster port authenticates the signature and checks that the grant permits the
 `review` act at level `operate` for the tenant and project. The permission's
 issuer, serial and digest must match the roster read at the start. The command
-raises the roster floor through the port.
+raises the authority floor through the port.
 
 The command holds the log from reading the log id and base through append. At a
 new path it draws the id before signing, so a refused signature leaves no log
@@ -150,10 +152,12 @@ key and judges the grant under the given roster. A pass reads `authenticated
 now: ... signed saying serial N, judged now under serial M`. Serial `N` is the
 signer's stated serial. A failed check reads `not authenticated: <why>`.
 
-History exits `0` when every review can be judged, including when signed lines
-are displayed without a roster. It exits `1` if a target is missing or a
-signature or grant check fails. It exits `2` if the logs, roster or floor are
-refused or if nothing is printed.
+History exits `0` when every review is judged, including when signed lines are
+displayed without a roster. It exits `1` if a target is missing from the
+findings logs, its verdict is no longer recorded, its group is no longer formed,
+or a signature or grant check fails. If the floor rises during the run, history
+prints the following lines with failed checks and exits `1`. It exits `2` if the
+logs, roster or floor are refused at the start or if nothing is printed.
 
 ## Limits
 
@@ -162,11 +166,11 @@ Ids are at most 128 bytes. Groups hold at most 256 members. Notes are at most
 is at most 256 KiB. The default segment and log bounds are 8 MiB and 1 GiB. An
 append that would exceed the log bound fails with `recordlog.ErrBudget`.
 
-In `0.22`, `guardana-gateway prune` refuses reviews logs, and opening or reading
-a log whose manifest names pruned segments or dropped tombstones fails with
-`ErrPruned`. The `0.21` prune command can prune a reviews log, leaving it
-unreadable by `0.22`. Recovery requires a new log with revisions starting at
-`1`. A revision identifies a review only together with its log id.
+`guardana-gateway prune` refuses reviews logs. Opening or reading a log whose
+manifest names pruned segments or dropped tombstones fails with `ErrPruned`. A
+reviews log pruned by an older release cannot be read again. Recovery requires a
+new log with revisions starting at `1`, so a revision identifies a review only
+together with its log id.
 
 Truncation or restoration of an older copy can remove later revisions without
 detection. A signed review after revision `1` binds to the preceding revision of

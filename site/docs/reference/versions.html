@@ -584,9 +584,9 @@ lift.</strong> Readers accept only the exact <code>kind</code> for each format.
 rules and findings. Its records keep schema <code>0.1</code> unless the report names
 a source in doubt.</li>
 <li><strong>Finding log.</strong> Segmented logs have a manifest <code>log_id</code> and no header line.
-Single files are read as before, including headerless files. Readers reject
-the whole log as damaged at any line with an unknown member. Examples
-include schema <code>0.1</code>-only readers and readers without
+Single files are read as before, including headerless files. A release
+encountering an unknown line member refuses the whole log as damaged at that
+line. Examples include schema <code>0.1</code>-only readers and readers without
 <code>sources_in_doubt</code> handling reports that name sources.</li>
 <li><strong>Findings export.</strong> Cursors work only in their log. Segmented logs key
 cursors by <code>log_id</code> and segment. Cursors for pruned segments are refused as

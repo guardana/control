@@ -167,7 +167,7 @@ stated roster serial. After revision <code>1</code>, include the line digest of 
 preceding revision of the same target. Bind group members by a digest of the
 members as written. Require an operator's key and a grant for the <code>review</code>
 act at level <code>operate</code> for the tenant and project. Hold the log from reading
-the base through append. <code>findings review</code> raises the roster floor. Label
+the base through append. <code>findings review</code> raises the authority floor. Label
 <code>--author</code> an unauthenticated claim.</li>
 <li>Have <code>findings history</code> report changes to verdicts and group membership. With
 a roster, it verifies the signature and judges the grant under the supplied
@@ -215,9 +215,6 @@ does not follow calls through interfaces or function values.
 history's read-only behavior.
 <code>cmd/guardana-gateway/logcopy_reviews_unix_test.go</code> checks prune refusal and
 that a restored log takes the next revision.</p>
-<p>The <code>0.21</code> behavior was checked by reading the code. Linux and Windows
-validation covered vet and lint. Package tests on those systems, race checks,
-fuzzing and the full <code>make quality</code> run were not run.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0102-a-findings-review-is-a-signed-or-claimed-revision-in-a-reviews-log-of-its-own.md">docs/adr/0102-a-findings-review-is-a-signed-or-claimed-revision-in-a-reviews-log-of-its-own.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.21.0, and <a href="https://github.com/guardana/control/tree/v0.21.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">

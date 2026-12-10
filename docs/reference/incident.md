@@ -2,7 +2,7 @@
 title: Incident packages
 summary: How incident export packages one finding, group or run with each input stated complete, gapped or missing, and how presets and coverage lines feed it.
 type: reference
-covers: [internal/incident/**, cmd/guardana-control/incident.go, cmd/guardana-control/incident_inputs.go, internal/coverage/jsonlines.go, internal/coverage/jsonlines_read.go, testdata/ports/incident/**]
+covers: [internal/incident/**, cmd/guardana-control/incident.go, cmd/guardana-control/incident_inputs.go, internal/coverage/jsonlines.go, internal/coverage/jsonlines_read.go, testdata/ports/incident/**, cmd/guardana-control/coverage.go, internal/reaction/stoplist/read.go]
 ---
 
 # Incident packages
@@ -13,7 +13,7 @@ covers: [internal/incident/**, cmd/guardana-control/incident.go, cmd/guardana-co
 guardana-control incident export --tenant <id> --project <id>
     (--finding <id> | --group <id> | --run <id>) [--findings <dir>]
     [--reviews <dir>] [--evidence <file>] [--coverage <file>]
-    [--stops <file>] [--preset <file>]
+    [--stops <dir>] [--preset <file>]
 ```
 
 Supply a tenant, a project and exactly one scope. Give `--findings` at most four
@@ -55,11 +55,11 @@ supplied input read without gaps is `complete`.
 
 | Input | How its state is set |
 | --- | --- |
-| `findings-N` | Gapped by pruned segments or an unread tail. |
+| `findings-N` | Each `--findings` log has an id in order (`findings-1`, `findings-2`, and so on). Its `input` value is `findings` for a findings log or `detector_findings` for a detector-findings log. Gapped by pruned segments or an unread tail. |
 | `reviews` | Gapped by an unread tail. A pruned reviews log causes refusal. |
-| `trail` | Gapped when the evidence export is incomplete. |
+| `trail` (`--evidence`) | Gapped when the evidence export is incomplete. |
 | `coverage` | Complete when valid coverage lines are supplied. |
-| `stops` | Gapped by unreadable lines, an unread tail, an empty file or a file without a header. The command reads stops without judging them against a route. |
+| `stops` | The command reads the stop list in the plane's stops directory named by `--stops`. Gapped by unreadable lines, an unread tail, an empty list or a list that no header opens. The command reads stops without judging them against a route. |
 | `checkpoints` | Always missing from this command. The reader for checkpoint envelopes is part of the plane. |
 
 `reaction_attempts` is always missing. A failed or unknown reaction is never

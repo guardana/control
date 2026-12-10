@@ -25,7 +25,7 @@ verdict and grants nothing.
    preceding revision of the same target. Bind group members by a digest of the
    members as written. Require an operator's key and a grant for the `review`
    act at level `operate` for the tenant and project. Hold the log from reading
-   the base through append. `findings review` raises the roster floor. Label
+   the base through append. `findings review` raises the authority floor. Label
    `--author` an unauthenticated claim.
 4. Have `findings history` report changes to verdicts and group membership. With
    a roster, it verifies the signature and judges the grant under the supplied
@@ -83,7 +83,3 @@ does not follow calls through interfaces or function values.
 history's read-only behavior.
 `cmd/guardana-gateway/logcopy_reviews_unix_test.go` checks prune refusal and
 that a restored log takes the next revision.
-
-The `0.21` behavior was checked by reading the code. Linux and Windows
-validation covered vet and lint. Package tests on those systems, race checks,
-fuzzing and the full `make quality` run were not run.

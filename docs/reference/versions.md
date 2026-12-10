@@ -160,9 +160,9 @@ See [Upgrade a plane from 0.20](../guides/upgrade-a-plane-from-0-20.md).
   rules and findings. Its records keep schema `0.1` unless the report names
   a source in doubt.
 - **Finding log.** Segmented logs have a manifest `log_id` and no header line.
-  Single files are read as before, including headerless files. Readers reject
-  the whole log as damaged at any line with an unknown member. Examples
-  include schema `0.1`-only readers and readers without
+  Single files are read as before, including headerless files. A release
+  encountering an unknown line member refuses the whole log as damaged at that
+  line. Examples include schema `0.1`-only readers and readers without
   `sources_in_doubt` handling reports that name sources.
 - **Findings export.** Cursors work only in their log. Segmented logs key
   cursors by `log_id` and segment. Cursors for pruned segments are refused as

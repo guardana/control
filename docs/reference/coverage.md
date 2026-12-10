@@ -18,6 +18,7 @@ It is `experimental`.
 guardana-control coverage --inventory <file> [--plane <config> [--evidence <export>]]...
     [--source <descriptor> --log <dir>]...
     [--runs <dir> [--roster <file> --root-key <file> --tenant <t> --project <p>]]
+    [--format text|jsonl]
 ```
 
 ## Inputs

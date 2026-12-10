@@ -149,7 +149,7 @@
 <pre><code class="language-text">guardana-control incident export --tenant &lt;id&gt; --project &lt;id&gt;
     (--finding &lt;id&gt; | --group &lt;id&gt; | --run &lt;id&gt;) [--findings &lt;dir&gt;]
     [--reviews &lt;dir&gt;] [--evidence &lt;file&gt;] [--coverage &lt;file&gt;]
-    [--stops &lt;file&gt;] [--preset &lt;file&gt;]
+    [--stops &lt;dir&gt;] [--preset &lt;file&gt;]
 </code></pre>
 <p>Supply a tenant, a project and exactly one scope. Give <code>--findings</code> at most four
 times. Repeating <code>--reviews</code>, <code>--evidence</code>, <code>--coverage</code>, <code>--stops</code> or
@@ -190,14 +190,14 @@ supplied input read without gaps is <code>complete</code>.</p>
 <tbody>
 <tr>
 <td><code>findings-N</code></td>
-<td>Gapped by pruned segments or an unread tail.</td>
+<td>Each <code>--findings</code> log has an id in order (<code>findings-1</code>, <code>findings-2</code>, and so on). Its <code>input</code> value is <code>findings</code> for a findings log or <code>detector_findings</code> for a detector-findings log. Gapped by pruned segments or an unread tail.</td>
 </tr>
 <tr>
 <td><code>reviews</code></td>
 <td>Gapped by an unread tail. A pruned reviews log causes refusal.</td>
 </tr>
 <tr>
-<td><code>trail</code></td>
+<td><code>trail</code> (<code>--evidence</code>)</td>
 <td>Gapped when the evidence export is incomplete.</td>
 </tr>
 <tr>
@@ -206,7 +206,7 @@ supplied input read without gaps is <code>complete</code>.</p>
 </tr>
 <tr>
 <td><code>stops</code></td>
-<td>Gapped by unreadable lines, an unread tail, an empty file or a file without a header. The command reads stops without judging them against a route.</td>
+<td>The command reads the stop list in the plane's stops directory named by <code>--stops</code>. Gapped by unreadable lines, an unread tail, an empty list or a list that no header opens. The command reads stops without judging them against a route.</td>
 </tr>
 <tr>
 <td><code>checkpoints</code></td>
