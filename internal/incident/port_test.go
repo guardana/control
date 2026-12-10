@@ -2,6 +2,7 @@ package incident_test
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,7 +20,7 @@ const incidentSuite = "../../testdata/ports/incident/cases.json"
 // incidentRules are the rules this runner knows; a case of any other rule
 // fails, so a rule added to the suite is never passed unread.
 var incidentRules = []string{"kind-version", "unknown-member", "input-state", "never-stored", "record-origin",
-	"checkpoint-verification", "trailer-counts", "no-verdict", "order", "bounds", "strict-object", "input-once"}
+	"checkpoint-verification", "trailer-counts", "no-verdict", "order", "bounds", "strict-object", "input-once", "integer", "utf-8"}
 
 type incidentCase struct {
 	Rule    string            `json:"rule"`
@@ -35,6 +36,11 @@ type incidentCase struct {
 		Member string `json:"member"`
 		Bytes  int    `json:"bytes"`
 	} `json:"pad,omitempty"`
+	Insert *struct {
+		Line   int    `json:"line"`
+		Member string `json:"member"`
+		Hex    string `json:"hex"`
+	} `json:"insert,omitempty"`
 	Want struct {
 		Refused string            `json:"refused,omitempty"`
 		Inputs  map[string]string `json:"inputs,omitempty"`
@@ -99,12 +105,16 @@ func loadIncidentAbout(t *testing.T) (incidentAbout, []incidentCase) {
 }
 
 // packageBytes is the case's records, each compacted to one line or, when
-// written as a string, that string, with the line repeat names standing
-// that many times and the member pad names lengthened to the size it names.
+// written as a string, that string, with the bytes insert names written into
+// its member, the line repeat names standing that many times and the member
+// pad names lengthened to the size it names.
 func (c incidentCase) packageBytes(t *testing.T) []byte {
 	t.Helper()
 	id := c.Rule + "/" + c.Case
 	lines := c.lineBytes(t)
+	if c.Insert != nil {
+		lines = c.inserted(t, lines)
+	}
 	if c.Repeat != nil && (c.Repeat.Line < 0 || c.Repeat.Line >= len(lines) || c.Repeat.Times < 1 || c.Repeat.Times > incident.MaxRecords+1) {
 		t.Fatalf("%s: a repeat of line %d %d times", id, c.Repeat.Line, c.Repeat.Times)
 	}
@@ -143,6 +153,27 @@ func (c incidentCase) lineBytes(t *testing.T) [][]byte {
 		lines[i] = line.Bytes()
 	}
 	return lines
+}
+
+// inserted is lines with the bytes insert spells in hex written at the start
+// of the value of its string member; an insert that cannot be met fails the
+// case.
+func (c incidentCase) inserted(t *testing.T, lines [][]byte) [][]byte {
+	t.Helper()
+	id := c.Rule + "/" + c.Case
+	b, err := hex.DecodeString(c.Insert.Hex)
+	if err != nil || len(b) == 0 || c.Insert.Line < 0 || c.Insert.Line >= len(lines) {
+		t.Fatalf("%s: an insert of %q into line %d", id, c.Insert.Hex, c.Insert.Line)
+	}
+	l := lines[c.Insert.Line]
+	at := bytes.Index(l, []byte(`"`+c.Insert.Member+`":"`))
+	if at < 0 {
+		t.Fatalf("%s: line %d has no string member %q", id, c.Insert.Line, c.Insert.Member)
+	}
+	at += len(c.Insert.Member) + 4
+	out := slices.Clone(lines)
+	out[c.Insert.Line] = slices.Concat(l[:at:at], b, l[at:])
+	return out
 }
 
 // padded is lines with the string member pad names lengthened by x, so the

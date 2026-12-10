@@ -202,7 +202,7 @@ export const DETECTOR_KEYS = new Set(["port", "format", "about", "cases", "rule"
 export const DETECTOR_FREE = new Set(["members", "about"]);
 export const INCIDENT_SUITE = "testdata/ports/incident/cases.json";
 export const INCIDENT_KEYS = new Set(["port", "format", "about", "cases", "rule", "case", "control", "lines", "want",
-  "refused", "inputs", "repeat", "pad", "line", "times", "member", "bytes"]);
+  "refused", "inputs", "repeat", "pad", "line", "times", "member", "bytes", "insert", "hex"]);
 export const INCIDENT_FREE = new Set(["lines", "inputs", "about"]);
 export const REACTION_SUITE = "testdata/ports/reaction/cases.json";
 export const REACTION_KEYS = new Set(["port", "format", "about", "keys", "route_key", "refusals", "routes", "plane",
@@ -279,7 +279,9 @@ export function requiredTests(): string[] {
   for (const v of vectors()) names.push(`vector ${v.id}`);
   names.push("the fold table hashes to the value internal/canon pins");
   for (const c of portCases(NOTIFIER_SUITE, "notifier", NOTIFIER_KEYS)) names.push(`notifier ${c.rule}/${c.case}`);
+  names.push("notifier: every case of the suite ran");
   for (const c of portCases(SENSOR_SUITE, "sensor", SENSOR_KEYS, new Set(["records"]))) names.push(`sensor ${c.rule}/${c.case}`);
+  names.push("sensor: every case of the suite ran");
   names.push("the identifier and text rules refuse the code points Go refuses at Unicode 17.0.0");
   for (const c of portCases(DETECTOR_SUITE, "detector", DETECTOR_KEYS, DETECTOR_FREE)) names.push(`detector ${c.rule}/${c.case}`);
   names.push("detector: every case of the suite ran");

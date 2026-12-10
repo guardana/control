@@ -85,27 +85,45 @@ export interface DocRefusals {
   readonly repeated: string;
   readonly kind: string;
   readonly member: string;
+  // nested is the refusal of a member twice in an object below the top, by
+  // the top-level member holding it, when the reader of that member refuses
+  // it under its own name.
+  readonly nested?: (top: string) => StopRefusal | undefined;
 }
 
-// depthAt is how many containers are open at offset in text.
-function depthAt(text: string, offset: number): number {
+// locate is how many containers are open at offset in text, and the name of
+// the top-level member whose value holds offset.
+function locate(text: string, offset: number): { depth: number; top?: string } {
   let depth = 0;
-  let inString = false;
+  let top: string | undefined;
+  let keyAt = -1;
+  let wantKey = false;
   for (let i = 0; i < offset && i < text.length; i++) {
     const c = text[i];
-    if (inString) {
-      if (c === "\\") i++;
-      else if (c === '"') inString = false;
-    } else if (c === '"') inString = true;
-    else if (c === "{" || c === "[") depth++;
-    else if (c === "}" || c === "]") depth--;
+    if (keyAt >= 0 || (c === '"' && depth === 1 && wantKey)) {
+      if (keyAt < 0) keyAt = i;
+      else if (c === "\\") i++;
+      else if (c === '"') {
+        top = JSON.parse(text.slice(keyAt, i + 1)) as string;
+        keyAt = -1;
+        wantKey = false;
+      }
+      continue;
+    }
+    if (c === '"') {
+      for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === "\\") i++;
+    } else if (c === "{" || c === "[") {
+      depth++;
+      wantKey = depth === 1;
+    } else if (c === "}" || c === "]") depth--;
+    else if (c === "," && depth === 1) wantKey = true;
   }
-  return depth;
+  return { depth, top };
 }
 
 // readObject reads text as one JSON object, its members by their exact
-// names. A member named twice at the top is r.repeated; any other way the
-// text fails, a repeat below the top among them, is r.json.
+// names. A member named twice at the top is r.repeated, one below it what
+// r.nested names; any other way the text fails is r.json.
 export function readObject(text: string, r: DocRefusals): Doc {
   let node: JsonValue;
   try {
@@ -113,7 +131,10 @@ export function readObject(text: string, r: DocRefusals): Doc {
   } catch (e) {
     if (!(e instanceof JsonError)) throw e;
     const m = /repeats an earlier name at offset (\d+)$/.exec(e.message);
-    throw refuse(m !== null && depthAt(text, Number(m[1])) === 1 ? r.repeated : r.json);
+    if (m === null) throw refuse(r.json);
+    const at = locate(text, Number(m[1]));
+    if (at.depth === 1) throw refuse(r.repeated);
+    throw (at.top === undefined ? undefined : r.nested?.(at.top)) ?? refuse(r.json);
   }
   if (node.kind !== "object") throw refuse(r.json);
   return { text, members: new Map(node.members.map((m) => [m.key, m.value])) };
@@ -288,7 +309,12 @@ export interface Route {
   readonly keyId: string;
 }
 
-const ROUTE: DocRefusals = { json: "route_json", repeated: "route_repeated", kind: "route_kind", member: "route_member" };
+// A rule is read as an object of its own, so a member twice in one is the
+// route's repeat.
+const ROUTE: DocRefusals = {
+  json: "route_json", repeated: "route_repeated", kind: "route_kind", member: "route_member",
+  nested: (top) => (top === "rules" ? refuse("route_repeated") : undefined),
+};
 
 function checkRuleScope(r: Rule): void {
   if (!wider(r.scope)) return;

@@ -52,7 +52,7 @@ verify one.
   the last accepted batch sequence for one detector, tenant and project,
   holding a write lock from read to raise.
 
-- The reaction port (the route, lifts and the stop list it writes) has 191
+- The reaction port (the route, lifts and the stop list it writes) has 195
   conformance cases in `testdata/ports/reaction/`, with a negative control per
   rule. `internal/reaction/conformance_test.go` runs them in Go, judging signed
   cases through the roster's own voucher, and

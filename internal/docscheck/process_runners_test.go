@@ -26,7 +26,7 @@ type runnerLanguage struct {
 	name, dir, files, driver, inventory string
 	file                                func(base string) bool
 	strings                             func(src string) []string
-	counted                             func(inventory, suite string) string
+	counted                             func(inventory, suite, port string) string
 }
 
 // runnerLanguages names each language a runner may be written in by its
@@ -70,7 +70,7 @@ func runnerProblems(fsys fs.FS, p processPort) []string {
 			}
 		}
 		if problem == "" && lang.inventory != "" {
-			problem = inventoryProblem(fsys, rel, lang, p.dir+"/"+processCasesName)
+			problem = inventoryProblem(fsys, rel, lang, p.dir+"/"+processCasesName, p.name)
 		}
 		if problem != "" {
 			problems = append(problems, fmt.Sprintf("port %s: %s", p.name, problem))
@@ -100,41 +100,121 @@ func runnerProblem(rel string, src []byte, lang runnerLanguage, dir string) stri
 }
 
 // inventoryProblem refuses a runner whose suite its language's inventory
-// does not count. The driver fails a run only for a required test that did
-// not pass, so a runner that skips a case of a suite the inventory does not
-// read would pass.
-func inventoryProblem(fsys fs.FS, rel string, lang runnerLanguage, suite string) string {
+// does not count case by case under the port's name. The driver fails a run
+// only for a required test that did not pass, so a runner that skips a case
+// the inventory does not name would pass.
+func inventoryProblem(fsys fs.FS, rel string, lang runnerLanguage, suite, port string) string {
 	src, err := fs.ReadFile(fsys, lang.inventory)
 	if err != nil {
 		return fmt.Sprintf("runner %s is counted by %s, which the tree does not hold: %v", rel, lang.inventory, err)
 	}
-	if problem := lang.counted(string(src), suite); problem != "" {
+	if problem := lang.counted(string(src), suite, port); problem != "" {
 		return fmt.Sprintf("runner %s is counted by %s, which %s", rel, lang.inventory, problem)
 	}
 	return ""
 }
 
 // tsRequiredReads returns "" when the body of requiredTests in the
-// TypeScript fixtures src, outside its comments, calls portCases on suite,
-// named by its path in a string or by a constant src declares as that
-// string, and otherwise what it lacks.
-func tsRequiredReads(src, suite string) string {
+// TypeScript fixtures src holds, in code and not in a comment or a string,
+//
+//	for (const c of portCases(<suite>, "<port>", ...)) names.push(`<port> ${c.rule}/${c.case}`);
+//
+// with suite named by its path in a string or by a constant src declares as
+// that string, and nothing chained after the call; otherwise what it lacks.
+// Any other spelling could name fewer tests than the suite holds cases.
+func tsRequiredReads(src, suite, port string) string {
 	code := tsCode(src)
-	body, ok := tsFunctionBody(code, "requiredTests")
+	masked := tsMasked(code)
+	from, to, ok := tsFunctionSpan(masked, "requiredTests")
 	if !ok {
 		return "holds no function requiredTests"
 	}
-	quoted := `"[^"\\\n]*"|'[^'\\\n]*'`
-	for _, m := range regexp.MustCompile(`\bportCases\(\s*([A-Za-z_$][\w$]*|`+quoted+`)`).FindAllStringSubmatch(body, -1) {
-		arg := m[1]
-		if c := regexp.MustCompile(`(?m)^(?:export\s+)?const\s+` + regexp.QuoteMeta(arg) + `\s*=\s*(` + quoted + `)\s*;`).FindStringSubmatch(code); c != nil {
-			arg = c[1]
-		}
-		if len(arg) >= 2 && strings.ContainsRune(`"'`, rune(arg[0])) && arg[1:len(arg)-1] == suite {
+	loop := regexp.MustCompile(`\bfor\s*\(\s*const\s+([A-Za-z_$][\w$]*)\s+of\s+portCases\(`)
+	for _, m := range loop.FindAllStringSubmatchIndex(masked[from:to], -1) {
+		open, name := from+m[1]-1, masked[from+m[2]:from+m[3]]
+		if tsCountsCases(code, masked, open, name, suite, port) {
 			return ""
 		}
 	}
-	return "reads no case of " + suite + " in requiredTests, so the run would not miss a case the runner skips"
+	return fmt.Sprintf("reads no case of %s in requiredTests as for (const c of portCases(%s, %q, ...)) names.push(`%s ${c.rule}/${c.case}`), "+
+		"so the run would not miss a case the runner skips", suite, suite, port, port)
+}
+
+// tsCountsCases reports whether the portCases call whose parenthesis opens
+// at open reads suite as port, and closes the head of a loop over c whose
+// body is names.push of c's test name and nothing else.
+func tsCountsCases(code, masked string, open int, c, suite, port string) bool {
+	args, closing := tsArguments(masked, open)
+	if len(args) < 2 || tsLiteral(code, masked, args[1]) != strconv.Quote(port) {
+		return false
+	}
+	arg := strings.TrimSpace(code[args[0][0]:args[0][1]])
+	if regexp.MustCompile(`^[A-Za-z_$][\w$]*$`).MatchString(arg) {
+		decl := regexp.MustCompile(`(?m)^(?:export\s+)?const\s+` + regexp.QuoteMeta(arg) + `\s*=\s*(["'][^\n]*?["'])\s*;`).FindStringSubmatchIndex(masked)
+		if decl == nil {
+			return false
+		}
+		arg = code[decl[2]:decl[3]]
+	} else {
+		arg = tsLiteral(code, masked, args[0])
+	}
+	if len(arg) < 2 || !strings.ContainsRune(`"'`, rune(arg[0])) || arg[1:len(arg)-1] != suite {
+		return false
+	}
+	tail := regexp.MustCompile("^\\s*\\)\\s*names\\.push\\(\\s*(`[^`]*`)\\s*\\)\\s*;").FindStringSubmatchIndex(masked[closing+1:])
+	want := "`" + port + " ${" + c + ".rule}/${" + c + ".case}`"
+	return tail != nil && code[closing+1+tail[2]:closing+1+tail[3]] == want
+}
+
+// tsArguments returns the span of each argument of the call whose
+// parenthesis opens at open in masked, and the index of the one closing it.
+func tsArguments(masked string, open int) ([][2]int, int) {
+	var args [][2]int
+	depth, start := 0, open+1
+	for i := open; i < len(masked); i++ {
+		switch masked[i] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			if depth--; depth == 0 {
+				return append(args, [2]int{start, i}), i
+			}
+		case ',':
+			if depth == 1 {
+				args, start = append(args, [2]int{start, i}), i+1
+			}
+		}
+	}
+	return nil, len(masked)
+}
+
+// tsLiteral is the argument at span as code spells it when it is one string
+// literal and nothing else, and "" otherwise.
+func tsLiteral(code, masked string, span [2]int) string {
+	text := strings.TrimSpace(masked[span[0]:span[1]])
+	if len(text) < 2 || !strings.ContainsRune(`"'`, rune(text[0])) || text[len(text)-1] != text[0] ||
+		strings.ContainsRune(text[1:len(text)-1], rune(text[0])) {
+		return ""
+	}
+	return strings.TrimSpace(code[span[0]:span[1]])
+}
+
+// tsMasked is code with every byte inside a string or template literal,
+// its quotes left standing, written as an underscore, so no text in one is
+// read as code and every index still names the same byte of code.
+func tsMasked(code string) string {
+	out := []byte(code)
+	for i := 0; i < len(code); i++ {
+		if strings.IndexByte("'\"`", code[i]) < 0 {
+			continue
+		}
+		_, end := quotedFrom(code, i+1, code[i:i+1], code[i] != '`')
+		for k := i + 1; k < end && k < len(out); k++ {
+			out[k] = '_'
+		}
+		i = end
+	}
+	return string(out)
 }
 
 // tsCode is src with each // and /* */ comment outside a string blanked,
@@ -165,16 +245,17 @@ func tsCode(src string) string {
 	return string(out)
 }
 
-// tsFunctionBody returns what lies between the braces of the top-level
-// function name declares in code, strings skipped as braces are counted.
-func tsFunctionBody(code, name string) (string, bool) {
+// tsFunctionSpan returns where the text between the braces of the
+// top-level function name declares in code starts and ends, strings skipped
+// as braces are counted.
+func tsFunctionSpan(code, name string) (int, int, bool) {
 	loc := regexp.MustCompile(`(?m)^(?:export\s+)?function\s+` + regexp.QuoteMeta(name) + `\s*\(`).FindStringIndex(code)
 	if loc == nil {
-		return "", false
+		return 0, 0, false
 	}
 	open := strings.Index(code[loc[1]:], "{")
 	if open < 0 {
-		return "", false
+		return 0, 0, false
 	}
 	start, depth := loc[1]+open, 0
 	for i := start; i < len(code); i++ {
@@ -185,11 +266,11 @@ func tsFunctionBody(code, name string) (string, bool) {
 			depth++
 		case c == '}':
 			if depth--; depth == 0 {
-				return code[start+1 : i], true
+				return start + 1, i, true
 			}
 		}
 	}
-	return "", false
+	return 0, 0, false
 }
 
 // goRunnerProblem refuses a Go runner go test does not build on every
@@ -412,6 +493,9 @@ func TestTypeScriptRunnersAreCountedByTheRun(t *testing.T) {
 		reads    = "portCases(SENSOR_SUITE, \"sensor\""
 		required = "export function requiredTests("
 		notRead  = "clients/typescript/test/fixtures.ts, which reads no case of testdata/ports/sensor/cases.json in requiredTests"
+		call     = "portCases(SENSOR_SUITE, \"sensor\", SENSOR_KEYS, new Set([\"records\"]))"
+		push     = "names.push(`sensor ${c.rule}/${c.case}`);"
+		loop     = "for (const c of " + call + ") " + push
 	)
 	clean, sensorLine := stageGoOnly(t)
 	if _, ok := clean[fixtures]; !ok {
@@ -436,7 +520,20 @@ func TestTypeScriptRunnersAreCountedByTheRun(t *testing.T) {
 			want: "clients/typescript/test/fixtures.ts, which holds no function requiredTests"},
 		"the tree holds no fixtures": {noInventory: true,
 			want: "is counted by clients/typescript/test/fixtures.ts, which the tree does not hold"},
+		"the cases filtered after the call":  {edits: [][2]string{{call, call + ".filter((c) => c.control === true)"}}, want: notRead},
+		"the cases sliced after the call":    {edits: [][2]string{{call, call + ".slice(1)"}}, want: notRead},
+		"the call's result discarded":        {edits: [][2]string{{loop, call + ";\n  for (const c of [] as PortCase[]) names.push(`sensor ${c.rule}/${c.case}`);"}}, want: notRead},
+		"the statement inside a string":      {edits: [][2]string{{loop, "const unused = '" + loop + "';"}}, want: notRead},
+		"the call inside a template literal": {edits: [][2]string{{loop, "names.push(`${(() => { " + loop + " return \"\"; })()}`);"}}, want: notRead},
+		"a name that is not the case's":      {edits: [][2]string{{push, "names.push(`sensor ${c.rule}`);"}}, want: notRead},
+		"the case named under another port":  {edits: [][2]string{{push, "names.push(`notifier ${c.rule}/${c.case}`);"}}, want: notRead},
+		"the suite read under another port":  {edits: [][2]string{{reads, "portCases(SENSOR_SUITE, \"sensors\""}}, want: notRead},
+		"the constant declared in a template first": {edits: [][2]string{{
+			`export const SENSOR_SUITE = "testdata/ports/sensor/cases.json";`,
+			"const unused = `\nconst SENSOR_SUITE = \"testdata/ports/sensor/cases.json\";\n`;\nexport const SENSOR_SUITE = \"testdata/ports/sensors/cases.json\";",
+		}}, want: notRead},
 		"control: the suite named by its path":         {edits: [][2]string{{reads, "portCases(\"testdata/ports/sensor/cases.json\", \"sensor\""}}},
+		"control: the statement over several lines":    {edits: [][2]string{{loop, "for (\n    const c of portCases(\n      SENSOR_SUITE, \"sensor\", SENSOR_KEYS, new Set([\"records\"]),\n    )\n  )\n    names.push(`sensor ${c.rule}/${c.case}`) ;"}}},
 		"control: the fixtures as the tree holds them": {},
 	} {
 		t.Run(name, func(t *testing.T) {

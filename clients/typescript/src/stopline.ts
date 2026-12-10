@@ -77,7 +77,12 @@ export type Line =
   | { readonly kind: "covered"; readonly version: string; readonly covered: Covered }
   | { readonly kind: "lift"; readonly version: string; readonly lift: LiftLine };
 
-const LINE: DocRefusals = { json: "line_json", repeated: "line_repeat", kind: "line_kind", member: "line_member" };
+// The envelope is read as a DSSE file of its own, so a member twice in it is
+// a value of the line the envelope reader refuses.
+const LINE: DocRefusals = {
+  json: "line_json", repeated: "line_repeat", kind: "line_kind", member: "line_member",
+  nested: (top) => (top === "envelope" ? refuse("line_value", "envelope", "the envelope names a member twice") : undefined),
+};
 const scoped = (v: string): boolean => v === SIGNED_LIST_VERSION_V3 || v === LIST_VERSION;
 
 // lineMembers holds a line to every member of names, its kind and version

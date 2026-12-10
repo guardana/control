@@ -2,6 +2,7 @@ package incident
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // typeOrder is the order a package holds its record types in.
@@ -247,7 +249,8 @@ func (p *Package) froms() []string {
 }
 
 // strictObject refuses what encoding/json reads past: anything but one
-// object, a member twice in one object, and a null.
+// object, a member twice in one object, a null, and bytes that are not UTF-8
+// or an unpaired surrogate escape, which it would read as U+FFFD.
 func strictObject(b []byte) error {
 	return readObject(b, false)
 }
@@ -255,6 +258,12 @@ func strictObject(b []byte) error {
 // readObject is strictObject, also refusing with names a member name
 // lowerName does not accept.
 func readObject(b []byte, names bool) error {
+	if !utf8.Valid(b) {
+		return errors.New("not UTF-8")
+	}
+	if unpairedSurrogate(b) {
+		return errors.New("an unpaired surrogate escape")
+	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	r := objectReader{names: names}
 	for {
@@ -327,4 +336,44 @@ func (r *objectReader) nest(tok json.Token) error {
 		return errors.New("a null")
 	}
 	return nil
+}
+
+// unpairedSurrogate reports whether b escapes a UTF-16 surrogate other than
+// a high one followed at once by an escaped low one.
+func unpairedSurrogate(b []byte) bool {
+	for i := 0; i < len(b); i++ {
+		if b[i] != '\\' {
+			continue
+		}
+		unit, ok := escapedUnit(b[i:])
+		if !ok {
+			i++ // a two-character escape, \\ among them
+			continue
+		}
+		i += 5
+		switch {
+		case unit < 0xd800 || unit > 0xdfff:
+		case unit > 0xdbff:
+			return true
+		default:
+			low, ok := escapedUnit(b[i+1:])
+			if !ok || low < 0xdc00 || low > 0xdfff {
+				return true
+			}
+			i += 6
+		}
+	}
+	return false
+}
+
+// escapedUnit is the code unit of a \uXXXX escape at the start of b.
+func escapedUnit(b []byte) (rune, bool) {
+	var unit [2]byte
+	if len(b) < 6 || b[0] != '\\' || b[1] != 'u' {
+		return 0, false
+	}
+	if _, err := hex.Decode(unit[:], b[2:6]); err != nil {
+		return 0, false
+	}
+	return rune(unit[0])<<8 | rune(unit[1]), true
 }

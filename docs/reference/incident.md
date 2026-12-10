@@ -92,9 +92,11 @@ The reader returns `ErrVersion` for another kind or version. It refuses member
 names containing any character other than a lower-case letter, a digit or an
 underscore, unknown or duplicate members, out-of-order records, wrong trailer
 counts, inputs without the fields their state requires and records from unnamed
-or missing inputs. It requires `reaction_attempts` and `notification_delivery`
-to be stated missing. It accepts a `checkpoints` input stated complete. Each
-checkpoint record must be stated `not verified`.
+or missing inputs. The reader also refuses a line that is not valid UTF-8,
+escapes an unpaired surrogate such as `\ud800` or writes an unsigned integer
+member with a minus sign, such as `-0`. It requires `reaction_attempts` and
+`notification_delivery` to be stated missing. It accepts a `checkpoints` input
+stated complete. Each checkpoint record must be stated `not verified`.
 
 ## Presets
 
@@ -115,10 +117,12 @@ at most 200 printable bytes on one line.
 
 The reader returns `ErrPreset` for another kind, invalid ids or titles,
 duplicate requirement ids, unknown members such as `verdict`, `pass` or `score`,
-unknown or repeated record kinds and counts outside the bounds. A missing or
-refused preset file makes the export exit `1`. The `example-incident-review`
-preset names every record kind. [Example
-preset](../../testdata/incident/example-preset.json)
+unknown or repeated record kinds and counts outside the bounds. The reader
+applies the same rules as for package lines: member names may contain only
+lower-case letters, digits and underscores, the input must be valid UTF-8 and
+unpaired surrogate escapes are refused. A missing or refused preset file makes
+the export exit `1`. The `example-incident-review` preset names every record
+kind. [Example preset](../../testdata/incident/example-preset.json)
 
 ## Coverage lines
 
@@ -149,7 +153,7 @@ in `clients/typescript/src/incident.ts` and has no reader for coverage lines.
 
 ## The conformance suite
 
-The suite holds 41 cases across twelve rules for reading a package. It has Go
+The suite holds 49 cases across fourteen rules for reading a package. It has Go
 and TypeScript runners. `scripts/process-ports.txt` lists the port under
 `incident-package/v1alpha1` as published. [Incident port
 cases](../../testdata/ports/incident/README.md)

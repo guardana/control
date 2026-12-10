@@ -75,7 +75,7 @@ captured content is omitted and compares bytes and digests for repeated exports.
 causes the export to fail.
 
 `internal/incident/port_test.go` and `clients/typescript/test/incident.test.ts`
-each run 41 package reader cases across twelve rules.
+each run 49 package reader cases across fourteen rules.
 `internal/incident/members_test.go` checks that every member name specified by
 the format passes the member-name rule. `scripts/process-ports.txt` lists the
 port as published.

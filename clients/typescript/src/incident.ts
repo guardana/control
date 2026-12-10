@@ -127,8 +127,11 @@ export interface IncidentPackage {
 
 class Refused extends Error {}
 
+// integer reads an integer literal from min to max. An unsigned member takes
+// no minus sign, -0 included, as Go's unsigned reads refuse one.
 function integer(node: JsonValue, min: bigint, max: bigint): number | bigint {
   if (node.kind !== "number" || !/^-?(?:0|[1-9][0-9]*)$/.test(node.literal)) throw new Refused("not an integer");
+  if (min >= 0n && node.literal.startsWith("-")) throw new Refused("a minus sign on an unsigned integer");
   const n = BigInt(node.literal);
   if (n < min || n > max) throw new Refused("an integer out of range");
   return n <= BigInt(Number.MAX_SAFE_INTEGER) && n >= -BigInt(Number.MAX_SAFE_INTEGER) ? Number(n) : n;
