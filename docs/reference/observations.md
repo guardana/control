@@ -102,17 +102,15 @@ descriptor that made the log binds its tenant and project. An import naming
 others is refused (exit `2`); a record of others is damage.
 
 Each line holds an observation or import report. Span ids derive from tenant,
-project, source, trace and span. Connection ids derive from content. In unpruned
-segments, matching content is a duplicate and adds only a report, ignoring
-receive time and descriptor digest. If an observation has the same ID as one in
-an unpruned segment but differs in content other than receive time or descriptor
-digest, the import refuses it as a conflict and exits `1`. Reimport writes
-pruned observations again. Import appends and syncs kept observations with one
-report last. When import reopens the log, it can truncate an interrupted append
-back to the last complete report. If the bytes after that report could not come
-from an interrupted append, import refuses the log. Import refuses directories
-with `observations.jsonl` (exit `2`). Use a new `--log` directory. Readers still
-read the file.
+project, source, trace and span. Connection ids derive from content. For
+matching IDs in unpruned segments, import ignores receive time and descriptor
+digest. Matching content is a duplicate and adds only a report. Import refuses
+differing content as a conflict (exit `1`). Reimport rewrites pruned
+observations. Import appends and syncs kept observations with one report last.
+On reopening, import can truncate interrupted appends to the last complete
+report and refuses logs with tails no interrupted append could leave. Import
+refuses directories with `observations.jsonl` (exit `2`). Use a new `--log`
+directory. Readers still read the file.
 
 The report holds the source, descriptor SHA-256, receive time, input size
 and first-line digest, every count above, and earliest and latest event
@@ -146,12 +144,12 @@ Otherwise, a connection, `refused_by`, `callers_dropped` or a kind calls for
 `0.1`. The writer omits default-valued members. Readers refuse those
 members, unsupported versions and versions the members do not call for.
 
-Doubt persists for the life of the log. Doubt about every run also covers later
-runs in that log. After a prune, `coverage` calls the source's log not whole and
-`supervise` holds the source in doubt, leaving the rules it backs not checked;
-both exit `1`. Only a new log ends either: with no import running, move the log
-directory away. Until the next import starts one, `supervise` finds the source
-never heard.
+Doubt lasts for the log's life. Doubt about every run includes later runs.
+After pruning, `coverage` calls the source's log not whole and
+`supervise` doubts the source, leaving the rules it backs unchecked. Both exit
+`1`. Only a new log clears both. Move the log directory away with no import
+running. Until import creates a new log, `supervise` reports the source as never
+heard.
 
 ## Commands
 
@@ -160,7 +158,7 @@ guardana-control observe import --source <descriptor> --log <dir> <file>
 guardana-control observe export [--after <cursor>] [--limit <n>] [--max-bytes <n>] <log>
 ```
 
-`import` loads the whole input into memory (at most 256 MiB) and runs the kind's
+`import` loads the full input into memory (limit 256 MiB) and runs the kind's
 importer ([access logs](egress-access-log.md), [host process
 events](host-process-events.md), [observation records](observation-records.md)).
 Spans use the OpenTelemetry collector's file export format, one OTLP/JSON
@@ -169,8 +167,8 @@ Lines with unknown or repeated members, repeated attributes, `null`, string
 enums, nesting past 32 or arrays over 262,144 elements are refused with their
 spans. Lines over 16 MiB are refused. Imported, skipped and duplicate records
 give `0`. Refusals or conflicts give `1`. Usage errors, refused descriptors or
-logs, and failed writes give exit `2`. A write refused after sync or a failed
-close can leave the import recorded, so reimport counts duplicates.
+logs, and failed writes give `2`. Refused writes after sync or failed closes
+can leave imports recorded, so reimport counts duplicates.
 
 `observe export <log>` exports one segment by the log's directory, not a
 segment's path, or the single file by path. It refuses directories holding only
@@ -181,11 +179,10 @@ The header's `pruned_before` counts earlier pruned segments (`0` for single
 files). `observation` and `import_report` records, gaps (`malformed`,
 `unsupported_version`, `carriage_return`, `conflicting_observation_id`,
 `too_long`, `partial_tail`), duplicates and a trailer with a resume cursor
-follow. Segment cursors name `log_id`, segment number and first-line SHA-256. A
-cursor expires when its segment is pruned. Export treats a cursor from another
-log or from before this log was recreated as a cursor for another file. It exits
-`2` in either case. Export stops before records outside the log's tenant or
-project (exit `2`, no trailer).
+follow. Segment cursors name `log_id`, segment number and first-line SHA-256.
+Pruning a segment expires its cursors. Export treats cursors from other logs or
+before log recreation as another file's. Either case gives exit `2`. Export
+stops before records outside the log's tenant or project (exit `2`, no trailer).
 
 It reads only this account's regular files without links, extra names or group
 or other access. It reads through the last import report and rereads unfinished

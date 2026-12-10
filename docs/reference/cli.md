@@ -16,7 +16,7 @@ block against the binary's exact help.
 | 0 | The command did what it was asked. |
 | 1 | A case or a check failed, or input refused by a command 2 does not name: stderr says why, one line each; `policy test`, `procedure test`, a scenario, `coverage` and `supervise` print what failed. So do an export with a gap and a failed `notify` delivery. |
 | 2 | A usage error (stderr shows the help or names the flag or argument), a scenario that could not run, an export refused or cut short, an incomplete `observe import`, or a refused `coverage`, `supervise`, `notify`, `procedure` or `policy compare` input. |
-| 3 | `trail verify` found unsealed events and no verification failures. |
+| 3 | `trail verify`: some events unsealed, nothing failed. |
 
 Without arguments either binary prints its version and one status line on
 stdout and exits 0.

@@ -17,21 +17,20 @@ It is `experimental`; [status.md](../status.md) is the inventory, and
 
 ## The directory
 
-The directory must be the operator's and writable by nobody else: one another
-user owns, a group- or world-writable one, one holding a link or a file that is
-not the directory's, and one changed since it was opened are refused. A link
-to it is followed; what it names is judged. `runs open` makes an empty
-directory a runs directory; `runs close`, `runs list` and a plane refuse one.
+The operator must own the directory and be its only writer. Directories with
+group or world write access, links, files that are not the directory's or
+changes since opening are refused. A link to the directory is followed and
+its target checked. `runs open` initializes an empty directory for runs.
+`runs close`, `runs list` and a plane refuse empty directories.
 A record, state or lock file another user owns or a group or the world
 may write is refused when read; tokens naming it resolve as unreadable.
 A temporary file left by a crash while making the directory is ignored.
-Outside `signed`, write access to it is the authority to open and close runs: keep
-the directory beside the approvals directory and back it up with it.
+Outside `signed`, write access authorizes opening and closing runs. Keep the
+directory beside the approvals directory and back them up together.
 
 A plane reads records by id and writes only a root run's state under the
 root's lock file. Several planes may share a directory because they never
-lock it. The `guardana-gateway` binary holds no code that writes
-a record.
+lock it. The `guardana-gateway` binary has no code to write records.
 
 ## runs open
 
@@ -65,8 +64,8 @@ token: run-1fc2d3dc0e76763df08dbc2eb4cc6bdb.<the secret, 43 characters>
 ```
 
 The token is the run id, a dot and a secret. The directory keeps only the
-secret's SHA-256, so this is the token's one copy; a lost token leaves a run
-to close and another to open.
+secret's SHA-256, so this is the only copy of the token. If you lose it, close
+the run and open another.
 
 ## runs close and runs list
 
@@ -89,11 +88,11 @@ directory, through any link or mount, or one whose place it cannot judge, and
 changes nothing. Before removing trees, it creates and syncs a new owner-only
 archive directory. Unsigned archives hold each tree's records and state. Signed
 archives hold only `records/` (marker and records), which `runs list` reads and
-no plane opens. A tree whose root is live stays, whatever its children. If the
-root has expired, `runs prune` keeps the tree if any run in it expires at or
-after the cutoff, a plane holds the root's state lock, or a file in the tree is
-unreadable. It names the tree on `stderr` and exits `1`. A record that does not
-decode refuses the whole prune.
+no plane opens. A tree whose root is live stays, whatever its children.
+For an expired root, `runs prune` keeps the tree, names it on `stderr` and exits
+`1` if any run in it expires at or after the cutoff, a plane holds the root's
+state lock or any file in the tree is unreadable. An undecodable record aborts
+the entire prune.
 
 `runs check-token` answers [egress proxy authentication](../guides/watch-an-egress-proxy.md)
 requests, reading this directory as a plane does and writing nothing.
@@ -178,6 +177,6 @@ directory with a `1.0` record. Reopen every run with `runs open --project` in
 a new, empty directory and point `runs.dir` there. Remove the old directory
 once no plane names it.
 
-A reopened run starts with empty flow state. Its flow state has no marks for
-data the agent received under the old run. End each agent's task and start a new
+A reopened run starts with empty flow state and no marks for data the agent
+received under the old run. End each agent's task and start a new
 one under the new run, never handing an agent a new token mid-task.

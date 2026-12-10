@@ -15,9 +15,9 @@ pause file and a stop list. `state backup` copies it; after a loss,
 
 ## Prerequisites
 
-- The plane stopped. Both commands take the spool's and the hold journal's
-  locks for their whole run and refuse while a plane holds either, and on
-  a system without a file lock, Windows among them.
+- The plane stopped. Both commands hold the spool and hold journal locks
+  throughout. They refuse if a plane holds either lock or the system lacks
+  file locking, as on Windows.
 - The plane's account and environment: the commands read the configuration
   as the plane does, and a restore writes only what that account owns.
   Under `signed` they refuse any key the environment sets.
@@ -32,24 +32,22 @@ pause file and a stop list. `state backup` copies it; after a loss,
    guardana-control state backup plane.yaml /backups/plane-1
    ```
 
-   It prints `backed up <n> files into /backups/plane-1` and each
-   configured path where nothing stood. The directory is `0700`, each copy
-   `0600`; `backup.json` is written last, and a directory without it is no
-   backup.
+   It prints `backed up <n> files into /backups/plane-1` and each missing
+   configured path. The directory is `0700` and each copy is `0600`.
+   `backup.json` is written last. A backup requires this file.
 
-2. After a loss, make the spool and the hold journal directories again,
-   empty and owned by the plane's account, then restore:
+2. After a loss, recreate empty spool and hold journal directories owned by
+   the plane's account, then restore.
 
    ```sh
    guardana-control state restore plane.yaml /backups/plane-1
    ```
 
-   It prints what it did per key, the residual below, and which signed
-   files to put back. It checks every class before its first write, so a
-   refusal leaves the files as they were; a failure
-   after that prints what was done before it. Under `signed`, make the
-   runs directory's `records/` and `state/` again first: without them the
-   restore refuses.
+   It reports each key's result, the residual below and which signed files
+   to put back. It checks every class before writing, so a refusal writes no
+   files. A failure after writing starts reports completed work. Under
+   `signed`, recreate `records/` and `state/` in the runs directory before
+   restoring. Restore refuses without both.
 
 3. Check the plane before it serves:
 
