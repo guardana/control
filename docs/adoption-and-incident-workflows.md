@@ -7,16 +7,18 @@ covers: [adapters/**, cmd/**, internal/gateway/**, internal/gatewayconfig/**, in
 
 # Adoption and incident workflows
 
-Status: `planned`. These requirements define backlog B23, B25 and B26 and the
-bar for a further coding runtime's hooks; they do not describe commands or
-contracts available today. B27 is built as `policy compare`
-([status](status.md#candidate-policy)); its section is the requirement it
-was built against. [status.md](status.md)
-is the implementation inventory, [the backlog](backlog.md) holds acceptance
-checks, and [ROADMAP.md](../ROADMAP.md) owns milestone order. The delivery
-decision is proposed in [ADR-0050](adr/0050-adoption-workflows-preserve-authority-and-evidence.md).
-Each implementation that introduces a format, an adapter or authority needs
-its own accepted design record before code.
+Status: `planned` for B23, B25 and the requirements for a further coding
+runtime's hooks; they describe no command or contract available today. The B26
+section states the requirements implemented by `findings review`, `findings
+history` and `incident export` ([status](status.md#finding-review)). B27 is
+built as `policy compare` ([status](status.md#candidate-policy)); its section is
+the requirement it was built against. [status.md](status.md) is the
+implementation inventory, [the backlog](backlog.md) holds acceptance checks, and
+[ROADMAP.md](../ROADMAP.md) owns milestone order. The delivery decision is
+proposed in
+[ADR-0050](adr/0050-adoption-workflows-preserve-authority-and-evidence.md). Each
+implementation that introduces a format, an adapter or authority needs its own
+accepted design record before code.
 
 The first users are engineers connecting a tool to an agent and operators
 investigating a run. Each workflow must answer: what path was covered, what

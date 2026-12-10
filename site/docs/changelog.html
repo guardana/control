@@ -56,6 +56,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-18">Upgrade a plane from 0.18</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-19">Upgrade a plane from 0.19</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -172,11 +173,13 @@ judges stop lists against routes and reads <code>incident-package/v1alpha1</code
 packages.</p>
 </li>
 <li>
-<p>The <code>observation-records</code> source kind (<code>experimental</code>) imports JSON lines
-an outside sensor writes in the log's own form. The sensor suite and
-<code>scripts/process-ports.txt</code> come with a gate that checks suites and
-runners against the tree and publishes a port only with runners in two
-languages. See <a href="/docs/reference/observation-records">observation records</a>.</p>
+<p>The <code>observation-records</code> source kind (<code>experimental</code>) imports JSON lines an
+outside sensor writes in the log's own form. Its records use observation
+schema <code>0.5</code>, and a 0.21 build refuses any observation log that holds one. The
+sensor suite and <code>scripts/process-ports.txt</code> come with a gate that checks
+suites and runners against the tree and publishes a port only with runners in
+two languages. See <a href="/docs/reference/observation-records">observation
+records</a>.</p>
 </li>
 <li>
 <p><code>notify --format notice</code> sends <code>notifier/v1alpha1</code> notices, and <code>--webhook</code>
@@ -242,20 +245,22 @@ requires
 (<a href="/docs/adr/0099-process-ports-are-programs-held-to-published-suites">ADR-0099</a>).</p>
 </li>
 <li>
-<p>The MCP gateway updates <code>github.com/modelcontextprotocol/go-sdk</code> from
-<code>v1.8.0</code> to <code>v1.9.1</code>. On stdio (<code>2025-11-25</code>), requests before
-<code>initialize</code> (except <code>ping</code>) return JSON-RPC <code>-32600</code>, and adapter
-errors without a code reach agents as <code>-32603</code>; both previously used
-<code>0</code>. Result hashes cover library-encoded answers and can differ from
-0.21: for example, zero <code>priority</code> and explicit
-<code>&quot;structuredContent&quot;:null</code> are kept, <code>1e2</code> is kept as written, and empty
-text resources write <code>&quot;text&quot;:&quot;&quot;</code>. Action digests, the arguments hash and
-the approval binding are unchanged. A request state alone ends
-<code>input_required</code> after one send, and an upstream <code>-32020</code> is no longer
-followed by a second send of the call. An admitted <code>resources/read</code>
-always reaches the upstream instead of a cached answer and reaches the
-agent with <code>cacheScope</code> <code>private</code>. The HTTP transport never resends an
-upstream <code>POST</code>. See <a href="/docs/adr/0097-a-stateless-listener-ignores-a-clients-session-id">ADR-0097</a>.</p>
+<p>The MCP gateway updates <code>github.com/modelcontextprotocol/go-sdk</code> from <code>v1.8.0</code>
+to <code>v1.9.1</code>. On stdio (<code>2025-11-25</code>), requests before <code>initialize</code> (except
+<code>ping</code>) return JSON-RPC <code>-32600</code>, and adapter errors without a code reach
+agents as <code>-32603</code>; both previously used <code>0</code>. On protocol <code>2026-07-28</code>, every
+result carries <code>resultType</code>, including the gateway's blocked, pending and
+stopped answers, which now end <code>&quot;isError&quot;:true,&quot;resultType&quot;:&quot;complete&quot;</code>.
+Result hashes cover library-encoded answers and can differ from 0.21: for
+example, zero <code>priority</code> and explicit <code>&quot;structuredContent&quot;:null</code> are kept,
+<code>1e2</code> is kept as written, and empty text resources write <code>&quot;text&quot;:&quot;&quot;</code>. Action
+digests, the arguments hash and the approval binding are unchanged. A request
+state alone ends <code>input_required</code> after one send, and an upstream <code>-32020</code> is
+no longer followed by a second send of the call. An admitted <code>resources/read</code>
+always reaches the upstream instead of a cached answer and reaches the agent
+with <code>cacheScope</code> <code>private</code>. The HTTP transport never resends an upstream
+<code>POST</code>. See
+<a href="/docs/adr/0097-a-stateless-listener-ignores-a-clients-session-id">ADR-0097</a>.</p>
 </li>
 <li>
 <p><code>supervise</code> writes version <code>0.4</code> finding records with <code>detector</code> and
@@ -4767,6 +4772,7 @@ independence of this project from Guardana
 <li><a href="/docs/guides/upgrade-a-plane-from-0-18">Upgrade a plane from 0.18</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-19">Upgrade a plane from 0.19</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>

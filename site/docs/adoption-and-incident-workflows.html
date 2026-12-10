@@ -56,6 +56,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-18">Upgrade a plane from 0.18</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-19">Upgrade a plane from 0.19</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -145,16 +146,17 @@
 </details>
 <main id="main" class="prose">
 <h1 id="adoption-and-incident-workflows">Adoption and incident workflows</h1>
-<p>Status: <code>planned</code>. These requirements define backlog B23, B25 and B26 and the
-bar for a further coding runtime's hooks; they do not describe commands or
-contracts available today. B27 is built as <code>policy compare</code>
-(<a href="/docs/status#candidate-policy">status</a>); its section is the requirement it
-was built against. <a href="/docs/status">status.md</a>
-is the implementation inventory, <a href="/docs/backlog">the backlog</a> holds acceptance
-checks, and <a href="/docs/roadmap">ROADMAP.md</a> owns milestone order. The delivery
-decision is proposed in <a href="/docs/adr/0050-adoption-workflows-preserve-authority-and-evidence">ADR-0050</a>.
-Each implementation that introduces a format, an adapter or authority needs
-its own accepted design record before code.</p>
+<p>Status: <code>planned</code> for B23, B25 and the requirements for a further coding
+runtime's hooks; they describe no command or contract available today. The B26
+section states the requirements implemented by <code>findings review</code>, <code>findings history</code> and <code>incident export</code> (<a href="/docs/status#finding-review">status</a>). B27 is
+built as <code>policy compare</code> (<a href="/docs/status#candidate-policy">status</a>); its section is
+the requirement it was built against. <a href="/docs/status">status.md</a> is the
+implementation inventory, <a href="/docs/backlog">the backlog</a> holds acceptance checks, and
+<a href="/docs/roadmap">ROADMAP.md</a> owns milestone order. The delivery decision is
+proposed in
+<a href="/docs/adr/0050-adoption-workflows-preserve-authority-and-evidence">ADR-0050</a>. Each
+implementation that introduces a format, an adapter or authority needs its own
+accepted design record before code.</p>
 <p>The first users are engineers connecting a tool to an agent and operators
 investigating a run. Each workflow must answer: what path was covered, what
 action was permitted or refused, which policy made that decision, what the
@@ -379,6 +381,7 @@ capture or a model to default authorization.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-18">Upgrade a plane from 0.18</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-19">Upgrade a plane from 0.19</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>

@@ -1,6 +1,6 @@
 # ADR-0098: A TypeScript client checks the digest and the enforcement API with no dependency
 
-Status: proposed
+Status: accepted
 Date: 2026-12-08
 
 Amends
