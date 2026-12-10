@@ -20,10 +20,10 @@ the product model and today's limits.
 
 | Area | Target for 1.0 | Delivery path |
 | --- | --- | --- |
-| Observe | Join tool and API evidence with runtime, proxy and process observations; show coverage, sampling and silence. | Existing sensors and sensor contract |
-| Supervise | Check procedures, permissions, resources, exceptions and child runs; report deviations and uncertain outcomes. | Existing supervision, outside detector findings, finding reviews and incident packages, B28 |
-| React | Inform, alert, request review, approve one exact action, pause calls or stop later actions within authenticated run, agent or principal scopes. | Existing controls, notifier notices and signed webhooks, B12 chat and mail notifiers, B13, B28, B38 |
-| Integrate | MCP and custom tools share policy, approvals and evidence; publish each integration's enforcement and bypasses. | Existing hook bridge, port contracts and TypeScript client, B11, B12 chat and mail notifiers |
+| Observe | Join tool and API evidence with runtime, proxy and process observations; show coverage, sampling and silence. | Existing sensors, sensor contract |
+| Supervise | Check procedures, permissions, resources, exceptions and child runs; report deviations and uncertain outcomes. | Existing supervision, detector findings, reviews and incident packages, B28 |
+| React | Inform, alert, request review, approve one exact action, pause calls or stop later actions within authenticated run, agent or principal scopes. | Existing controls, notices and signed webhooks, B12, B13, B28, B38 |
+| Integrate | MCP and custom tools share policy, approvals and evidence; publish each integration's enforcement and bypasses. | Existing hook bridge, port contracts and TypeScript client, B11, B12 |
 
 Signatures exist today on the policy and its freshness, the operator roster,
 the answers, pauses, runs, routes and stops a signed plane takes, and the
@@ -45,16 +45,15 @@ silently widens authority.
 
 Continuous supervision (B28) builds on the [port
 contracts](docs/contracts.md#process-ports) and TypeScript client. The
-maintainer chooses a framework integration (B11). B12 adds requested chat and
-mail notifiers alongside B25, B36, B37 and B44.
+maintainer chooses a framework integration (B11). B12 adds chat and mail
+notifiers alongside B25, B36, B37 and B44.
 
 ## 3. A small team
 
 Authenticated operators have scoped read, approve, pause and stop rights.
 Finding reviews change no verdict, lift no stop and grant no approval. Incident
-packages export metadata and mark inputs complete, gapped or missing. Approvals
-may require several operators (B41). A run is drawn as a graph beside a rule
-editor (B39).
+packages state their gaps. Approvals may require several operators (B41). A run
+is drawn as a graph beside a rule editor (B39).
 
 ## 4. A fleet and wider protocols, when adopters need them
 

@@ -160,12 +160,39 @@ outcome. Full observation means connected coverage with gaps and source trust
 visible.
 <a href="/docs/concepts/control-and-supervision">Control and supervision</a> explains
 the product model and today's limits.</p>
-<ul class="stack">
-<li><p class="rt">Observe</p><dl><dt>Target for 1.0</dt><dd>Join tool and API evidence with runtime, proxy and process observations; show coverage, sampling and silence.</dd><dt>Delivery path</dt><dd>Existing sensors and sensor contract</dd></dl></li>
-<li><p class="rt">Supervise</p><dl><dt>Target for 1.0</dt><dd>Check procedures, permissions, resources, exceptions and child runs; report deviations and uncertain outcomes.</dd><dt>Delivery path</dt><dd>Existing supervision, outside detector findings, finding reviews and incident packages, B28</dd></dl></li>
-<li><p class="rt">React</p><dl><dt>Target for 1.0</dt><dd>Inform, alert, request review, approve one exact action, pause calls or stop later actions within authenticated run, agent or principal scopes.</dd><dt>Delivery path</dt><dd>Existing controls, notifier notices and signed webhooks, B12 chat and mail notifiers, B13, B28, B38</dd></dl></li>
-<li><p class="rt">Integrate</p><dl><dt>Target for 1.0</dt><dd>MCP and custom tools share policy, approvals and evidence; publish each integration's enforcement and bypasses.</dd><dt>Delivery path</dt><dd>Existing hook bridge, port contracts and TypeScript client, B11, B12 chat and mail notifiers</dd></dl></li>
-</ul>
+<div class="tbl">
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Target for 1.0</th>
+<th>Delivery path</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Observe</td>
+<td>Join tool and API evidence with runtime, proxy and process observations; show coverage, sampling and silence.</td>
+<td>Existing sensors, sensor contract</td>
+</tr>
+<tr>
+<td>Supervise</td>
+<td>Check procedures, permissions, resources, exceptions and child runs; report deviations and uncertain outcomes.</td>
+<td>Existing supervision, detector findings, reviews and incident packages, B28</td>
+</tr>
+<tr>
+<td>React</td>
+<td>Inform, alert, request review, approve one exact action, pause calls or stop later actions within authenticated run, agent or principal scopes.</td>
+<td>Existing controls, notices and signed webhooks, B12, B13, B28, B38</td>
+</tr>
+<tr>
+<td>Integrate</td>
+<td>MCP and custom tools share policy, approvals and evidence; publish each integration's enforcement and bypasses.</td>
+<td>Existing hook bridge, port contracts and TypeScript client, B11, B12</td>
+</tr>
+</tbody>
+</table>
+</div>
 <p>Signatures exist today on the policy and its freshness, the operator roster,
 the answers, pauses, runs, routes and stops a signed plane takes, and the
 release archives (<a href="/docs/concepts/signed-operations">what each signature proves</a>).
@@ -182,14 +209,13 @@ silently widens authority.</p>
 <h2 id="2-integrations-without-a-fork">2. Integrations without a fork</h2>
 <p>Continuous supervision (B28) builds on the <a href="/docs/contracts#process-ports">port
 contracts</a> and TypeScript client. The
-maintainer chooses a framework integration (B11). B12 adds requested chat and
-mail notifiers alongside B25, B36, B37 and B44.</p>
+maintainer chooses a framework integration (B11). B12 adds chat and mail
+notifiers alongside B25, B36, B37 and B44.</p>
 <h2 id="3-a-small-team">3. A small team</h2>
 <p>Authenticated operators have scoped read, approve, pause and stop rights.
 Finding reviews change no verdict, lift no stop and grant no approval. Incident
-packages export metadata and mark inputs complete, gapped or missing. Approvals
-may require several operators (B41). A run is drawn as a graph beside a rule
-editor (B39).</p>
+packages state their gaps. Approvals may require several operators (B41). A run
+is drawn as a graph beside a rule editor (B39).</p>
 <h2 id="4-a-fleet-and-wider-protocols-when-adopters-need-them">4. A fleet and wider protocols, when adopters need them</h2>
 <p>Multiple planes feed a self-hosted inventory with signed distribution and
 tenant isolation. HTTP and agent-to-agent adapters preserve authority across
