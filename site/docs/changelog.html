@@ -158,8 +158,13 @@ verify one.</p>
 arguments hash, the approval binding and the enforcement API over the
 plane's Unix socket, on Node.js 24.19.0 with no dependency or build step;
 it is used from the repository. <code>make check-typescript</code>, in <code>make quality</code>,
-runs 342 tests over the shared digest and enforcement vectors. See
+runs the client's tests over the shared digest and enforcement vectors and
+the port suites it reads. See
 <a href="/docs/adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency">ADR-0098</a>.</p>
+</li>
+<li>
+<p>The TypeScript client reads <code>notifier/v1alpha1</code> notices, checks signed
+webhook posts and builds <code>observation-records</code> lines from ended spans.</p>
 </li>
 <li>
 <p>The <code>observation-records</code> source kind (<code>experimental</code>) imports JSON lines
@@ -198,6 +203,12 @@ holding a write lock from read to raise.</p>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
+<li>
+<p>The sensor and notifier ports are published with runners in Go and
+TypeScript. Both runners check the whole notifier suite. Go alone checks
+the sensor suite's importer side, and TypeScript checks its sensor side
+(<a href="/docs/adr/0099-process-ports-are-programs-held-to-published-suites">ADR-0099</a>).</p>
+</li>
 <li>
 <p>The MCP gateway updates <code>github.com/modelcontextprotocol/go-sdk</code> from
 <code>v1.8.0</code> to <code>v1.9.1</code>. On stdio (<code>2025-11-25</code>), requests before
