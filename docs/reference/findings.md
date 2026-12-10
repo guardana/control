@@ -112,18 +112,18 @@ judged.
 
 `notify` keys each delivery by finding id and verdict. It marks the delivery
 only after the program reads the whole line and exits `0`. It retries failed
-deliveries and repeats a delivery if it crashed before marking it. Receivers
-drop keys they have seen. With a new state, `notify` delivers previously
-delivered alerts again.
+deliveries and repeats a delivery if it crashed before marking it. Use the
+finding ID and verdict to skip deliveries you have already processed. With a new
+state, `notify` delivers previously delivered alerts again.
 
 `notify` locks its owner-only state while in use. `--init` creates state and is
 refused if state already exists. For a segmented log, the state binds to the
 manifest's `log_id` even if the log is empty, and stays bound through pruning.
 For a single file, it binds to the first line. `notify` refuses state from
-another log with exit `2` before delivering anything. A single-file log counts
-as another log under a state whose `log-read-through` mark is above `0`, and,
-when it holds no line, under any state bound to a log. A new log needs an
-empty `--state` directory and `--init`.
+another log with exit `2` before delivering anything. `notify` rejects a
+single-file log if the state's `log-read-through` is above `0`. It also rejects
+an empty single-file log if the state is already bound to a log. A new log needs
+an empty `--state` directory and `--init`.
 
 For a segmented log, `log-read-through` records the last sealed segment the run
 read through. `notify` updates it only after a run with no error or failed
@@ -131,13 +131,14 @@ delivery. If any segment past that mark was pruned, it prints `pruned: <n>
 segment(s) of the log, whose alerts were not read` and exits `1`. A new state
 counts every pruned segment. If `log-read-through` names a segment past the
 log's last sealed segment, `notify` exits `2` without printing or delivering
-anything. Start again with a new, empty `--state` directory and `--init`, which
-delivers every alert again.
+anything. Start again with a new, empty `--state` directory and `--init` to
+replay the alerts still in the log.
 
-`notify` also exits `1` after a failed delivery, an interrupt, an unclosed write
-that no writer holds, or a run that stops after a program ran. It exits `2`
-without printing anything if it refuses the state, log or `--env` before any
-program runs. Otherwise it exits `0`.
+`notify` exits `1` after a failed delivery or an interrupt. It also exits `1` if
+it finds an unclosed write with no active writer, or if it runs a program and
+then stops before finishing. It exits `2` without printing anything if it
+refuses the state, log or `--env` before any program runs. Otherwise it exits
+`0`.
 
 ## findings export
 

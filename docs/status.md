@@ -1135,12 +1135,12 @@ may name any more stands only within what the new route grants
 ([ADR-0088](adr/0088-a-verdict-that-compares-two-events-times-is-at-most-suspected.md)).
 
 For `REPEATED_DENIAL` only, a route may instead stop the agent or principal of
-the finding's run for the rule's lifetime. Only lifting the stop for that agent
-or principal ends it. On stdio and on MCP HTTP under `none`, the plane matches
-the stop against the listener's configured identity. A matching stop refuses
-every call with `AGENT_OR_PRINCIPAL_STOPPED`, including calls without a run and
-calls from later runs. Under `token_file`, a principal stop matches the call's
-authenticated principal. In that mode, a stop or pause naming
+the finding's run for the rule's lifetime. The stop ends when its lifetime
+expires or an operator lifts it. On stdio and on MCP HTTP under `none`, the
+plane matches the stop against the listener's configured identity. A matching
+stop refuses every call with `AGENT_OR_PRINCIPAL_STOPPED`, including calls
+without a run and calls from later runs. Under `token_file`, a principal stop
+matches the call's authenticated principal. In that mode, a stop or pause naming
 `listener.principal.id` prevents startup. Enforcement API calls carry no
 principal for stops or pauses. An active principal stop in the plane's tenant
 blocks every enforcement API call with `INDETERMINATE` and

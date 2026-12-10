@@ -75,8 +75,9 @@ is published with each release, whose notes name its digest.
    calls tools as the configured principal; under `token_file`, each caller
    presents a bearer token ([authenticate the
    callers](authenticate-mcp-callers.md)). The listener has no TLS setting. If
-   you publish it beyond the host's loopback, put something in front of it that
-   terminates TLS and, under `none`, authenticates callers.
+   you expose the listener beyond the host's loopback interface, put it behind a
+   proxy that terminates TLS. If `listener.authenticator.kind` is `none`,
+   configure the proxy to authenticate callers too.
 
 ## Verify
 

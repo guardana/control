@@ -138,13 +138,15 @@ intervals leave it unknown.
 
 Each call snapshots stops and pauses before reading its clock, after an external
 decision point answers and before each irreversible step. An active stop blocks
-calls in its tenant and project if the subject matches. Run stops match the
-opened run the call's token resolved; agent and principal stops, the configured
-ones or a `token_file` token's principal. A stop ends with a valid
-lift or when a usable call clock at or above the floor reaches `expires_at`. An
-untrusted clock keeps it active. Stops spare tool listings; run stops spare other runs, parents and children included. Retrying a stopped held
-request consumes nothing. The hold resumes when the stop ends. Reading a stop
-after approval consumption closes the held trail and spends the approval.
+calls in its tenant and project if the subject matches. A run stop matches the
+open run identified by the call's token. An agent stop matches the configured
+agent. A principal stop matches the configured principal or the principal of a
+`token_file` token. A stop ends with a valid lift or when a usable call clock at
+or above the floor reaches `expires_at`. An untrusted clock keeps it active.
+Stops spare tool listings; run stops spare other runs, parents and children
+included. Retrying a stopped held request consumes nothing. The hold resumes
+when the stop ends. Reading a stop after approval consumption closes the held
+trail and spends the approval.
 
 | Code | Number | Verdict | When |
 | --- | --- | --- | --- |

@@ -68,14 +68,15 @@ file, and a major other than `0`.
 A `0.1` manifest names no plane, so a signed restore says `plane not
 checked`.
 
-Copied by class: `policy.state_dir`, `reaction.floor_dir`, `runs.dir`,
-`pause.file`, `reaction.stops`, `evidence.checkpoint_floor_dir` as
-`floor/checkpoint`, plus `trust.floor_dir`, `pause.floor_dir` and
-`reaction.stops_floor_dir` under `signed`. Excluded: spool, hold journal,
-ledger, approvals store, inbox, signer's floors, bundle, statement, roster,
-route, listener's token file, `export.authorization_file`, keys and every
-log. [`log backup`](back-up-and-restore-a-log.md) copies trail, observation,
-findings and checkpoint logs.
+The backup copies `policy.state_dir`, `reaction.floor_dir`, `runs.dir`,
+`pause.file` and `reaction.stops` by class. It copies
+`evidence.checkpoint_floor_dir` to `floor/checkpoint`. Under `signed`, it also
+copies `trust.floor_dir`, `pause.floor_dir` and `reaction.stops_floor_dir`.
+Excluded: spool, hold journal, ledger, approvals store, inbox, signer's floors,
+bundle, statement, roster, route, listener's token file,
+`export.authorization_file`, keys and every log. [`log
+backup`](back-up-and-restore-a-log.md) copies trail, observation, findings and
+checkpoint logs.
 
 The manifest is unsigned: its hashes catch corruption, not a backup
 rewritten with it, so keep the backup where only the plane's account and

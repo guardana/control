@@ -47,11 +47,13 @@ token's, and `listener.agent.id`. A token of another identity is refused, so two
 projects' planes sharing a directory and an identity never
 serve each other's runs. `--ttl` is a duration from `1m` to `720h`.
 
-`--parent <run id>` opens a run under an open run of that project and
-tenant. They share the parent's root and flow state, because data moves between
-them in ways the plane does not see. A child ends no later than its parent:
-a `--ttl` past the parent's `expires_at` exits 1 naming both times. Closing a parent closes none of its
-children; under `signed`, see below.
+`--parent <run id>` opens a run under an open run of that project and tenant.
+They share the parent's root and flow state, because data moves between them in
+ways the plane does not see. A child must expire by its parent's `expires_at`.
+If `--ttl` would make the child expire later, `runs open` prints both expiration
+times and exits `1`. In an unsigned directory, closing a parent leaves its
+children unchanged. See the signed directory section for the rule under
+`signed`.
 
 It prints four lines:
 
@@ -85,13 +87,13 @@ whose runs all expired before the RFC 3339 cutoff (now or earlier), printing
 `pruned <root>` per tree. It refuses an archive path at or under the runs
 directory, through any link or mount, or one whose place it cannot judge, and
 changes nothing. Before removing trees, it creates and syncs a new owner-only
-archive directory. Unsigned archives hold each tree's records and state.
-Signed archives hold only `records/` (marker and records), which `runs list`
-reads and no plane opens. A tree whose root is live stays, whatever its
-children. For an expired root, prune keeps the tree when a run under it
-expires after the cutoff, a plane holds its state lock or a file of it cannot
-be read, names it on stderr and exits 1. A record that does not decode refuses
-the whole prune.
+archive directory. Unsigned archives hold each tree's records and state. Signed
+archives hold only `records/` (marker and records), which `runs list` reads and
+no plane opens. A tree whose root is live stays, whatever its children. If the
+root has expired, `runs prune` keeps the tree if any run in it expires at or
+after the cutoff, a plane holds the root's state lock, or a file in the tree is
+unreadable. It names the tree on `stderr` and exits `1`. A record that does not
+decode refuses the whole prune.
 
 `runs check-token` answers [egress proxy authentication](../guides/watch-an-egress-proxy.md)
 requests, reading this directory as a plane does and writing nothing.
@@ -176,6 +178,6 @@ directory with a `1.0` record. Reopen every run with `runs open --project` in
 a new, empty directory and point `runs.dir` there. Remove the old directory
 once no plane names it.
 
-A reopened run starts with clean flow state; what an agent took in under
-the old run goes unmarked. End each agent's task and start a new one under
-the new run, never handing an agent a new token mid-task.
+A reopened run starts with empty flow state. Its flow state has no marks for
+data the agent received under the old run. End each agent's task and start a new
+one under the new run, never handing an agent a new token mid-task.

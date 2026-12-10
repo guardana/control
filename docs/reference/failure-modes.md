@@ -48,23 +48,24 @@ Three consecutive refusals with `400`, `413` or `422` send a record to
 
 ## Spool full
 
-A record that would push disk bytes plus reservations past
-`evidence.max_bytes` blocks the call before it runs, including reads unless
-`evidence.on_unwritable` is `allow_reads`. The block goes unrecorded because
-its record failed. A running call's closing record uses its `ACTION_STARTED`
-reservation. Bytes beyond it get the same check as any record
-(`TestAClosingRecordWritesOnAFullSpool`).
+The spool counts bytes on disk and reserved bytes toward `evidence.max_bytes`.
+If the next record would exceed that limit, the plane blocks the call before it
+runs. Reads can still run if `evidence.on_unwritable` is `allow_reads`. The
+block goes unrecorded because its record failed. A running call's closing record
+uses its `ACTION_STARTED` reservation. Bytes beyond it get the same check as any
+record (`TestAClosingRecordWritesOnAFullSpool`).
 
 ## Decision point silent, wrong or gone
 
-The plane asks only if the answer would change the decision. A failure
-blocks only calls under a veto rule, whose trail ends at `ACTION_BLOCKED`
-with the code. Exceeding `pdp.timeout` gives `PDP_TIMEOUT`. An answer other
-than plain allow or deny (such as two `decision` members or a string for a
-boolean) gives `PDP_ANSWER_REFUSED`. No listener, a `500` or exceeding
-`pdp.max_in_flight` gives `PDP_UNAVAILABLE`. A well-formed `false` gives
-`PDP_DENY`. A forged `true` is read as allow
-([threat model](../concepts/threat-model.md)).
+The plane asks only if the answer would change the decision. A decision point
+failure blocks only calls covered by a veto rule. For each call it blocks, the
+trail ends with `ACTION_BLOCKED` and the reason code. Exceeding `pdp.timeout`
+gives `PDP_TIMEOUT`. An answer other than plain allow or deny (such as two
+`decision` members or a string for a boolean) gives `PDP_ANSWER_REFUSED`. The
+plane returns `PDP_UNAVAILABLE` if no process is listening, the decision point
+returns `500` or the plane has reached `pdp.max_in_flight`. A well-formed
+`false` gives `PDP_DENY`. A forged `true` is read as allow ([threat
+model](../concepts/threat-model.md)).
 
 ## An upstream that dies mid-call
 

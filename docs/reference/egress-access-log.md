@@ -124,14 +124,14 @@ importer reads a caller as an address, since the codec's tree may not import
 a line: the proxy may still be writing them, so they are neither read nor
 refused, and the next import reads them.
 
-A refused line names no run, so the report sets `every_run_doubted`. An
-admitted source's refused line puts the run in doubt. `supervise` refuses one
-without authenticated callers, independent trust or a mapped status
-([supervision](supervision.md#what-belongs-to-the-run)). `coverage` prints a
-row for every source whose reports count a refusal, and one for every source
-given that is not live, and exits 1 on either. It refuses a log holding this
-kind's records that no descriptor of this kind given with that log names
-([coverage](coverage.md)).
+A refused line names no run, so the report sets `every_run_doubted`. If
+`supervise` admits a source, a refused line from that source puts the run in
+doubt. `supervise` refuses one without authenticated callers, independent trust
+or a mapped status ([supervision](supervision.md#what-belongs-to-the-run)).
+`coverage` prints a row for every source whose reports count a refusal, and one
+for every source given that is not live, and exits 1 on either. It refuses a log
+holding this kind's records that no descriptor of this kind given with that log
+names ([coverage](coverage.md)).
 
 Importing a log again refuses its bad line again and writes another report
 counting it, so a log that still holds one exits 1 on every import, and the
@@ -159,16 +159,16 @@ of the records the log already holds for its source, tenant and project.
 This kind may declare `TRUST_INDEPENDENT` with an unsigned descriptor. The
 operator alone vouches that the agent can write neither the log nor the
 descriptor. Under this trust, `observe import` walks from `/`, following
-symbolic links and checking every directory it reaches. Group- or
-other-writable directories must be sticky. Each path entry there must belong
-to root, the directory's owner or the importing account, and an input file
-there with a second name is refused. Outside those directories, an input the
-agent's account owns can pass, since the importer cannot identify that
-account. It refuses symbolic links at input names
-and rejects trailing separators and final `.` or `..` elements before opening
-anything. Checks use mode bits and owner ids and ignore ACLs. Group- or
-other-writable descriptors always fail. `coverage` prints the trust as
-`independent (unsigned descriptor)`.
+symbolic links and checking every directory it reaches. Group- or other-writable
+directories must be sticky. In those directories, each path entry must belong to
+root, the directory's owner, or the importing account. An input file in one of
+those directories must have exactly one hard link. Outside those directories, an
+input the agent's account owns can pass, since the importer cannot identify that
+account. The importer rejects input paths with a trailing separator or a final
+`.` or `..` before opening anything. It also rejects a symbolic link as the
+final path component. The importer checks mode bits and owner IDs. It ignores
+access control lists. Group- or other-writable descriptors always fail.
+`coverage` prints the trust as `independent (unsigned descriptor)`.
 
 A forged line can make a destination look observed, and deleting its lines can
 make it look not observed, never covered. A line is the proxy's account of a

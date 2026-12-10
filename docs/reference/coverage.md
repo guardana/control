@@ -26,7 +26,7 @@ guardana-control coverage --inventory <file> [--plane <config> [--evidence <expo
 | Flag | What it reads |
 | --- | --- |
 | `--inventory` | the operator's inventory below, once; a file another account or a group can write is refused |
-| `--plane` | a plane's configuration, refused unless this account or root owns it and its directory and others cannot write them, a sticky directory or root's on a read-only mount excepted; read without this shell's environment |
+| `--plane` | Reads a plane's configuration without using the shell's environment. The current account or root must own the file and its directory. Other accounts must have no write access. The directory check allows sticky directories and root-owned directories on read-only mounts. |
 | `--source`, `--log` | a source descriptor and its log directory, paired in order. The log is `observations.jsonl` or segments ([observations](observations.md)) |
 | `--evidence` | at most one `guardana-gateway trail export` for the preceding `--plane` ([contracts](../contracts.md#the-evidence-export)), refused if group-writable or writable by another account |
 | `--runs` | runs directory for counting each run's egress connections ([coverage of runs](coverage-runs.md)) |
@@ -152,9 +152,10 @@ undeclared egress registry.example.org: observed by egress-envoy: independent (u
 ```
 
 Rows sort by host bytes. At most 256 print (`MaxUndeclared` in
-`internal/coverage/undeclared.go`), with a line counting the rest. An agent
-can push a host past the cut by reaching 256 that sort before it. The count
-gives no digest. The log holds every host and `observe export` lists them.
+`internal/coverage/undeclared.go`), with a line counting the rest. An agent can
+push a host past the cut by reaching 256 that sort before it. The count gives no
+digest. `observe export` lists the hosts still in the log, including any omitted
+by the 256-row limit.
 
 A refused egress line leaves its connection's host unknown. Each egress
 source with a refusal in its reports gets a row with the total and counts

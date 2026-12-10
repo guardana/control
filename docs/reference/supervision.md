@@ -30,9 +30,10 @@ guardana-control supervise --procedure <file> --runs <dir> --run <run-id> --find
 
 The procedure is a strict JSON document of at most 64 KiB. `supervise` refuses
 an unknown or repeated member, a cycle in the order or an unknown step. Every
-finding records the procedure's digest. `supervise` checks only the segments
-still in the findings log. It refuses a procedure if those segments contain the
-same id and version under another digest.
+finding records the procedure's digest. To check for a reused procedure id and
+version, `supervise` reads only the segments still in the findings log. It
+refuses a procedure if those segments contain the same id and version under
+another digest.
 
 | Member | Meaning |
 | --- | --- |
@@ -142,13 +143,14 @@ unless the request is held on an open run. `supervise` keeps findings and leaves
 observation has two contents, a source doubts a judged run, a join is cut short,
 a source is sampled, silent, unheard or unread, or a write is unclosed. An
 observation log with pruned segments also puts its source in doubt and leaves
-both rules unchecked. `supervise` exits `1`. The pruning doubt line gives a segment count
-only when it names one source. The doubt lasts until a new log starts
-([observations](observations.md#the-log)). The step rules rest on something not
-seen: `SUSPECTED` at most, `INDETERMINATE` while a `--source` is absent, never
-heard or silent, and checked only on a closed run whose exports are whole. Under
-`0.2` a finding confirms on its own run's events; one needing another run's is
-`SUSPECTED` at most.
+both rules unchecked. `supervise` exits `1`. The pruning doubt line gives a
+segment count only when it names one source. The doubt lasts until a new log
+starts ([observations](observations.md#the-log)). The step rules rest on
+something not seen: `SUSPECTED` at most, `INDETERMINATE` while a `--source` is
+absent, never heard or silent, and checked only on a closed run whose exports
+are whole. Under `0.2`, a finding can be `CONFIRMED` only if it relies on events
+from its own run. A finding that needs events from another run is at most
+`SUSPECTED`.
 
 ## Output and exit status
 

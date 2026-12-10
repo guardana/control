@@ -115,9 +115,9 @@ upstreams:
   #     - FILES_ROOT
 ```
 
-Every request on the listener is made by the principal configured here, unless
-you [authenticate its callers](authenticate-mcp-callers.md) with a token file
-([status.md](../status.md)).
+By default, the listener treats every request as coming from the principal
+configured here. With [token-file authentication](authenticate-mcp-callers.md),
+it uses the authenticated caller's principal. See [status](../status.md).
 
 A statement confirms its bundle from its `issuedAt` for the smaller of
 `policy.max_stale` and the document's `maxStaleSeconds`. Without one, only
@@ -176,12 +176,12 @@ curl -s http://127.0.0.1:8081/healthz | jq     # schema 3: counts, no run or sto
 curl -s --unix-socket /run/guardana/health.sock http://plane/healthz | jq   # with health.socket: the runs and stops too, to this account alone
 ```
 
-`policy.freshness` is `confirmed`, `unconfirmed` or `expired`, beside expiry
-and poll counts. Unconfirmed policy or unknown checkpoint integrity yields
-`"status":"degraded"` (`200`)
-([sign a plane's trail](sign-a-planes-trail.md#what-the-health-causes-mean)).
-A halt or unknown pause or stop state yields `503`. Pause or `LOCKDOWN`
-alone yields `200`.
+The health response shows the policy's expiry and poll counts. It reports
+`policy.freshness` as `confirmed`, `unconfirmed` or `expired`. Unconfirmed
+policy or unknown checkpoint integrity yields `"status":"degraded"` (`200`)
+([sign a plane's trail](sign-a-planes-trail.md#what-the-health-causes-mean)). A
+halt or unknown pause or stop state yields `503`. Pause or `LOCKDOWN` alone
+yields `200`.
 
 ### 7. Move to ENFORCE
 
