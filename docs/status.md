@@ -1167,7 +1167,7 @@ current roster.
 marks each input `complete`, `gapped` or `missing` and can map preset
 requirements to records. `coverage --format jsonl` supplies coverage lines. The
 export verifies neither review signatures nor grants and always reports
-checkpoints missing. The package digest provides no tamper evidence.
+checkpoints missing. The package digest is no tamper evidence.
 
 The incident port has a Go runner and is unpublished pending a runner in a
 second language.

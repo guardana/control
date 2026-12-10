@@ -1,6 +1,6 @@
 ---
 title: Incident packages
-summary: How incident export writes a bounded, metadata-only package of one finding, group or run, states each input complete, gapped or missing, and maps a preset's requirements to records; and the coverage lines format it reads.
+summary: How incident export packages one finding, group or run with each input stated complete, gapped or missing, and how presets and coverage lines feed it.
 type: reference
 covers: [internal/incident/**, cmd/guardana-control/incident.go, cmd/guardana-control/incident_inputs.go, internal/coverage/jsonlines.go, internal/coverage/jsonlines_read.go, testdata/ports/incident/**]
 ---
@@ -21,9 +21,9 @@ times. Repeating `--reviews`, `--evidence`, `--coverage`, `--stops` or
 `--preset` is a usage error.
 
 The command writes JSON lines to stdout and one `package digest sha256:...` line
-to stderr. The digest identifies the package bytes and provides no tamper
-evidence. The command inspects supplied records. It reconstructs, decides and
-grants nothing.
+to stderr. The digest identifies the package bytes and is no tamper evidence.
+The command inspects supplied records. It reconstructs, decides and grants
+nothing.
 
 Exit `0` means the command wrote a package with every input's state recorded.
 Exit `1` means an input, the scope or a bound caused a refusal. Exit `2` means a

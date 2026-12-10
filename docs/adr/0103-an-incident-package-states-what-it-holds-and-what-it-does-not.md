@@ -36,7 +36,7 @@ The export is an inspection and grants nothing. It omits proposal envelopes and
 their captured arguments, finding recommendations, framework mappings, free
 evidence references and resource anchors. It copies review roster fields as
 written, omits review signatures and verifies neither signatures nor grants. A
-package digest identifies its bytes and provides no tamper evidence.
+package digest identifies its bytes and is no tamper evidence.
 
 The package reader checks record order, counts, input states and record origins.
 It refuses unknown or duplicate members and requires checkpoint records to be
