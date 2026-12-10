@@ -128,8 +128,8 @@ See [Upgrade a plane from 0.21](../guides/upgrade-a-plane-from-0-21.md).
   the signed webhook, `finding-review/v1alpha1` in a `reviews` log,
   `incident-package/v1alpha1`, `incident-preset/v1alpha1`, and
   `coverage-lines/v1alpha1`. 0.21 reads none of them.
-- 0.22 never prunes `reviews` logs. The 0.21 `prune` command does not check
-  the log kind.
+- 0.22 never prunes `reviews` logs. The 0.21 `prune` command does not refuse
+  one.
 - The [process ports](../contracts.md#process-ports) suites in `testdata/ports`
   use format `0.1`. All five are published, with Go and TypeScript runners.
 - Unchanged formats include wire messages `1.0`, evidence export `1.1`,

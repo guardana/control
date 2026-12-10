@@ -43,18 +43,18 @@ silently widens authority.
 
 ## 2. Integrations without a fork
 
-The [port contracts](docs/contracts.md#process-ports) and a TypeScript client
-are available. Continuous supervision (B28) builds on them. A framework
-integration (B11) follows, chosen by the maintainer. B12 adds the chat and mail
-notifiers adopters ask for. B25, B36, B37 and B44 go alongside.
+Continuous supervision (B28) builds on the [port
+contracts](docs/contracts.md#process-ports) and TypeScript client. The
+maintainer chooses a framework integration (B11). B12 adds requested chat and
+mail notifiers alongside B25, B36, B37 and B44.
 
 ## 3. A small team
 
-Authenticated operators hold scoped read, approve, pause and stop rights.
+Authenticated operators have scoped read, approve, pause and stop rights.
 Finding reviews change no verdict, lift no stop and grant no approval. Incident
-packages export metadata and state which inputs are complete, gapped or missing.
-Approvals may need several operators (B41). A run is drawn as a graph beside a
-rule editor (B39).
+packages export metadata and mark inputs complete, gapped or missing. Approvals
+may require several operators (B41). A run is drawn as a graph beside a rule
+editor (B39).
 
 ## 4. A fleet and wider protocols, when adopters need them
 

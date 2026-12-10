@@ -154,11 +154,9 @@ binaries. See <a href="/docs/reference/versions">format versions</a> and the
 <a href="/docs/changelog">CHANGELOG</a>.</p>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
-<li>Approve or deny open holds before stopping the plane, or expect agents
-to retry. Stop the collector, the plane, and any <code>observe import</code>,
-<code>supervise</code>, <code>notify</code> and <code>react</code> runs before backing up. While the
-collector runs, <code>log backup</code> refuses the trail with
-<code>segmentlog: a writer holds the log, or whether one does is unknown</code>.</li>
+<li>Approve or deny open holds before stopping the plane, or expect agents to
+retry. Stop the collector, the plane, and any <code>observe import</code>, <code>supervise</code>,
+<code>notify</code> and <code>react</code> runs before backing up. While the collector runs, <code>log backup</code> refuses the trail with <code>segmentlog: a writer holds the log, or whether one does is unknown; stop it before a copy: &quot;&lt;dir&gt;&quot;</code>.</li>
 <li>Use the 0.21 binary's <code>guardana-gateway log backup</code> to back up each
 findings log that <code>supervise</code> writes and each observation log. Copy
 <code>gateway.yaml</code>. Back up the trail if rollback must restore it. 0.21 reads
@@ -168,7 +166,7 @@ what 0.22 appends to the trail. See
 0.22 <code>supervise</code> appends version 0.4 finding records with <code>detector</code> and
 <code>anchor</code> members to the existing log. 0.21 <code>supervise</code>, <code>findings export</code>,
 <code>notify</code> and <code>react</code> then refuse the whole log with
-<code>findinglog: the log is damaged: line 6, at byte 4778</code>. They exit <code>2</code>
+<code>findinglog: the log is damaged: line N, at byte B</code>. They exit <code>2</code>
 except for <code>react</code>, which exits <code>1</code>.</li>
 </ul>
 <h2 id="every-plane">Every plane</h2>
@@ -186,12 +184,12 @@ new hold. A used approval stays used. See
 <li>Update <a href="/docs/reference/findings">findings</a> consumers pinned to export version
 <code>0.2</code>. <code>findings export</code> writes version <code>0.3</code> with a new line type,
 <code>import_report</code>, and still reads the 0.21 lines.</li>
-<li>Update MCP clients for go-sdk v1.9.1 behavior. On stdio with protocol
-2025-11-25, requests before initialize except ping get JSON-RPC <code>-32600</code>.
-Adapter errors without a code reach agents as <code>-32603</code>. Both were <code>0</code>.
-On protocol 2026-07-28, every result carries <code>resultType</code>. The gateway's
-blocked, pending and <code>RUN_STOPPED</code> answers now end with
-<code>&quot;isError&quot;:true,&quot;resultType&quot;:&quot;complete&quot;</code>.</li>
+<li>Update MCP clients for go-sdk v1.9.1 behavior. On any transport with a
+protocol version before 2026-07-28 (such as 2025-11-25), requests before
+initialize except ping get JSON-RPC <code>-32600</code>. Adapter errors without a code
+reach agents as <code>-32603</code>. Both were <code>0</code>. On protocol 2026-07-28, every result
+carries <code>resultType</code>. The gateway's blocked, pending and <code>RUN_STOPPED</code> answers
+end with <code>&quot;isError&quot;:true,&quot;resultType&quot;:&quot;complete&quot;</code>.</li>
 <li>Result hashes cover library-encoded answers and can differ from 0.21 for
 the same answer with zero priority, explicit <code>structuredContent</code> null,
 <code>1e2</code> as written or an empty text resource. Action digests, the arguments
@@ -219,11 +217,11 @@ and exits <code>1</code>.</p>
 <li>Use the TypeScript client.</li>
 </ul>
 <h2 id="verify">Verify</h2>
-<p>Check that <code>doctor</code> exits <code>0</code> and health is <code>ok</code>. Run <code>supervise</code> and check
-that it appends to the findings log. Run <code>findings export</code> and check that
-it prints <code>0.3</code>. Run <code>notify</code> and check that it reports no new deliveries
-for findings it already sent. Verify the trail as before. Both 0.22 and
-0.21 verified the same trail.</p>
+<p>Check that <code>doctor</code> exits <code>0</code> and health is <code>ok</code>. Run <code>supervise</code> and check that
+it appends to the findings log. Run <code>findings export</code> and check that it prints
+<code>0.3</code>. Run <code>notify</code> and check that it reports no new deliveries for findings it
+already sent. Verify the trail. Version 0.21 also verifies the trail 0.22
+appends to.</p>
 <h2 id="roll-back">Roll back</h2>
 <ol>
 <li>
@@ -242,26 +240,23 @@ backup. If the destination exists, restore exits <code>1</code> with
 Run <code>supervise</code> to recompute them from the trail and observations.</p>
 </li>
 <li>
-<p>Keep the current <code>notify</code> state directory. With the state 0.22 left,
-0.21 <code>notify</code> on the restored log reported
-<code>0 delivered, 7 already delivered</code>. With the pre-upgrade state,
-0.21 redelivered findings 0.22 had sent and reported
-<code>4 delivered, 3 already delivered</code>.</p>
+<p>Keep the <code>notify</code> state directory 0.22 left. 0.21 <code>notify</code> then reports <code>&lt;n&gt; delivered, &lt;m&gt; already delivered</code>, counting the findings 0.22 sent as already
+delivered. The pre-upgrade state delivers them again. If 0.22 sealed a
+findings segment the restored log lacks, <code>notify</code> exits <code>2</code> with <code>notify: the state is damaged: it is ahead of its log: log-read-through names segment N and the log is sealed through M; start a new, empty state directory with init, which delivers every alert again</code>. Run <code>notify init</code> to start fresh and
+deliver every alert again.</p>
 </li>
 <li>
-<p>Keep the trail, stop list and approvals. The trail showed
-<code>trails 21: ok 21</code> and verify reported <code>verified=21</code>. A stop written by
-0.22 blocks under 0.21 with <code>RUN_STOPPED</code>. Keep an observation log only if
-you imported no <code>observation-records</code> source into it. These imports write
-observation records with schema <code>0.5</code>. 0.21 reads only <code>0.1</code> to <code>0.4</code>, so
-its <code>observe import</code>, <code>observe export</code> and <code>coverage</code> commands refuse a log
-that holds a <code>0.5</code> record. If you imported such a source, use <code>log restore</code>
-to restore the pre-upgrade backup to a new directory, or start a new log.</p>
+<p>Keep the trail, stop list and approvals. The 0.21 collector and <code>trail verify</code> accept the trail 0.22 appended to. A stop written by 0.22 blocks
+under 0.21 with <code>RUN_STOPPED</code>. Keep an observation log only if you imported
+no <code>observation-records</code> source into it. These imports write observation
+records with schema <code>0.5</code>. 0.21 reads only <code>0.1</code> to <code>0.4</code>, so its <code>observe import</code>, <code>observe export</code> and <code>coverage</code> commands refuse a log that holds a
+<code>0.5</code> record. If you imported such a source, use <code>log restore</code> to restore the
+pre-upgrade backup to a new directory, or start a new log.</p>
 </li>
 <li>
 <p>Keep reviews logs, detector-findings logs and incident packages for 0.22.
 They have no 0.21 reader. Never run 0.21 <code>guardana-gateway prune</code> on a
-reviews log. It does not check the log's kind. 0.22 refuses a pruned
+reviews log. 0.21 does not refuse a reviews log. 0.22 refuses a pruned
 reviews log. Start a new reviews log to recover.</p>
 </li>
 </ol>

@@ -17,11 +17,11 @@ binaries. See [format versions](../reference/versions.md) and the
 
 ## Prerequisites
 
-- Approve or deny open holds before stopping the plane, or expect agents
-  to retry. Stop the collector, the plane, and any `observe import`,
-  `supervise`, `notify` and `react` runs before backing up. While the
-  collector runs, `log backup` refuses the trail with
-  `segmentlog: a writer holds the log, or whether one does is unknown`.
+- Approve or deny open holds before stopping the plane, or expect agents to
+  retry. Stop the collector, the plane, and any `observe import`, `supervise`,
+  `notify` and `react` runs before backing up. While the collector runs, `log
+  backup` refuses the trail with `segmentlog: a writer holds the log, or whether
+  one does is unknown; stop it before a copy: "<dir>"`.
 - Use the 0.21 binary's `guardana-gateway log backup` to back up each
   findings log that `supervise` writes and each observation log. Copy
   `gateway.yaml`. Back up the trail if rollback must restore it. 0.21 reads
@@ -31,7 +31,7 @@ binaries. See [format versions](../reference/versions.md) and the
   0.22 `supervise` appends version 0.4 finding records with `detector` and
   `anchor` members to the existing log. 0.21 `supervise`, `findings export`,
   `notify` and `react` then refuse the whole log with
-  `findinglog: the log is damaged: line 6, at byte 4778`. They exit `2`
+  `findinglog: the log is damaged: line N, at byte B`. They exit `2`
   except for `react`, which exits `1`.
 
 ## Every plane
@@ -54,12 +54,12 @@ new hold. A used approval stays used. See
 - Update [findings](../reference/findings.md) consumers pinned to export version
   `0.2`. `findings export` writes version `0.3` with a new line type,
   `import_report`, and still reads the 0.21 lines.
-- Update MCP clients for go-sdk v1.9.1 behavior. On stdio with protocol
-  2025-11-25, requests before initialize except ping get JSON-RPC `-32600`.
-  Adapter errors without a code reach agents as `-32603`. Both were `0`.
-  On protocol 2026-07-28, every result carries `resultType`. The gateway's
-  blocked, pending and `RUN_STOPPED` answers now end with
-  `"isError":true,"resultType":"complete"`.
+- Update MCP clients for go-sdk v1.9.1 behavior. On any transport with a
+  protocol version before 2026-07-28 (such as 2025-11-25), requests before
+  initialize except ping get JSON-RPC `-32600`. Adapter errors without a code
+  reach agents as `-32603`. Both were `0`. On protocol 2026-07-28, every result
+  carries `resultType`. The gateway's blocked, pending and `RUN_STOPPED` answers
+  end with `"isError":true,"resultType":"complete"`.
 - Result hashes cover library-encoded answers and can differ from 0.21 for
   the same answer with zero priority, explicit `structuredContent` null,
   `1e2` as written or an empty text resource. Action digests, the arguments
@@ -91,11 +91,11 @@ and exits `1`.
 
 ## Verify
 
-Check that `doctor` exits `0` and health is `ok`. Run `supervise` and check
-that it appends to the findings log. Run `findings export` and check that
-it prints `0.3`. Run `notify` and check that it reports no new deliveries
-for findings it already sent. Verify the trail as before. Both 0.22 and
-0.21 verified the same trail.
+Check that `doctor` exits `0` and health is `ok`. Run `supervise` and check that
+it appends to the findings log. Run `findings export` and check that it prints
+`0.3`. Run `notify` and check that it reports no new deliveries for findings it
+already sent. Verify the trail. Version 0.21 also verifies the trail 0.22
+appends to.
 
 ## Roll back
 
@@ -114,20 +114,23 @@ for findings it already sent. Verify the trail as before. Both 0.22 and
 
    Findings 0.22 wrote that are missing from the backup are lost to 0.21.
    Run `supervise` to recompute them from the trail and observations.
-3. Keep the current `notify` state directory. With the state 0.22 left,
-   0.21 `notify` on the restored log reported
-   `0 delivered, 7 already delivered`. With the pre-upgrade state,
-   0.21 redelivered findings 0.22 had sent and reported
-   `4 delivered, 3 already delivered`.
-4. Keep the trail, stop list and approvals. The trail showed
-   `trails 21: ok 21` and verify reported `verified=21`. A stop written by
-   0.22 blocks under 0.21 with `RUN_STOPPED`. Keep an observation log only if
-   you imported no `observation-records` source into it. These imports write
-   observation records with schema `0.5`. 0.21 reads only `0.1` to `0.4`, so
-   its `observe import`, `observe export` and `coverage` commands refuse a log
-   that holds a `0.5` record. If you imported such a source, use `log restore`
-   to restore the pre-upgrade backup to a new directory, or start a new log.
+3. Keep the `notify` state directory 0.22 left. 0.21 `notify` then reports `<n>
+   delivered, <m> already delivered`, counting the findings 0.22 sent as already
+   delivered. The pre-upgrade state delivers them again. If 0.22 sealed a
+   findings segment the restored log lacks, `notify` exits `2` with `notify: the
+   state is damaged: it is ahead of its log: log-read-through names segment N
+   and the log is sealed through M; start a new, empty state directory with
+   init, which delivers every alert again`. Run `notify init` to start fresh and
+   deliver every alert again.
+4. Keep the trail, stop list and approvals. The 0.21 collector and `trail
+   verify` accept the trail 0.22 appended to. A stop written by 0.22 blocks
+   under 0.21 with `RUN_STOPPED`. Keep an observation log only if you imported
+   no `observation-records` source into it. These imports write observation
+   records with schema `0.5`. 0.21 reads only `0.1` to `0.4`, so its `observe
+   import`, `observe export` and `coverage` commands refuse a log that holds a
+   `0.5` record. If you imported such a source, use `log restore` to restore the
+   pre-upgrade backup to a new directory, or start a new log.
 5. Keep reviews logs, detector-findings logs and incident packages for 0.22.
    They have no 0.21 reader. Never run 0.21 `guardana-gateway prune` on a
-   reviews log. It does not check the log's kind. 0.22 refuses a pruned
+   reviews log. 0.21 does not refuse a reviews log. 0.22 refuses a pruned
    reviews log. Start a new reviews log to recover.

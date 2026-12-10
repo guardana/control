@@ -109,11 +109,12 @@ restart ([reaction](../reference/reaction.md)).
 
 ## Calls or logs are refused after 0.22
 
-**Symptom.** After upgrading from 0.21, an MCP client on stdio using protocol
-`2025-11-25` gets JSON-RPC `-32600` for requests sent before `initialize`,
-except `ping`. Adapter errors without a code reach agents as `-32603`. Both
-codes were `0` in 0.21. On protocol `2026-07-28`, the gateway's own blocked,
-pending and stopped answers end `"isError":true,"resultType":"complete"`.
+**Symptom.** After upgrading from 0.21, an MCP client on any transport using a
+protocol version before `2026-07-28` (such as `2025-11-25`) gets JSON-RPC
+`-32600` for requests sent before `initialize`, except `ping`. Adapter errors
+without a code reach agents as `-32603`. Both codes were `0` in 0.21. On
+protocol `2026-07-28`, the gateway's own blocked, pending and stopped answers
+end `"isError":true,"resultType":"complete"`.
 
 `guardana-gateway prune` exits `1` on a reviews log with
 `a reviews log is never pruned: a review's revision needs every review
@@ -125,10 +126,10 @@ After rolling back to 0.21, `supervise`, `findings export` and `notify` exit
 wrote. In 0.21, `observe import`, `observe export` and `coverage` also refuse
 an observation log that holds an `observation-records` source's 0.5 records.
 
-**Cause.** The MCP library moved to go-sdk v1.9.1. A review's revision needs
-every review before it, so leave reviews logs out of prune jobs. Version
-0.22 appended finding records 0.4, which 0.21 cannot read. To roll back,
-restore the pre-upgrade backups.
+**Cause.** The gateway uses go-sdk v1.9.1. A review's revision needs every
+review before it, so leave reviews logs out of prune jobs. Version 0.22 appends
+finding records 0.4, which 0.21 cannot read. To roll back, restore the
+pre-upgrade backups.
 
 **Show it.** Run both with the 0.21 binary: the first prints the damaged
 line, and the second restores a backup into a directory that does not exist.

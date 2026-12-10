@@ -552,14 +552,11 @@ and writes observation records <code>0.5</code>. 0.21 refuses a log containing o
 import report, the detector floor directory, <code>notifier/v1alpha1</code> notices,
 the signed webhook, <code>finding-review/v1alpha1</code> in a <code>reviews</code> log,
 <code>incident-package/v1alpha1</code>, <code>incident-preset/v1alpha1</code>, and
-<code>coverage-lines/v1alpha1</code>. 0.21 has no reader for these formats or the
-<code>observation-records</code> source kind.</li>
-<li>0.22 never prunes <code>reviews</code> logs. The 0.21 <code>prune</code> command does not check
-the log kind.</li>
-<li>The <a href="/docs/contracts#process-ports">process ports</a> suites in
-<code>testdata/ports</code> use format <code>0.1</code>. The published suites cover sensor,
-detector, notifier, reaction, and incident, each with Go and TypeScript
-runners.</li>
+<code>coverage-lines/v1alpha1</code>. 0.21 reads none of them.</li>
+<li>0.22 never prunes <code>reviews</code> logs. The 0.21 <code>prune</code> command does not refuse
+one.</li>
+<li>The <a href="/docs/contracts#process-ports">process ports</a> suites in <code>testdata/ports</code>
+use format <code>0.1</code>. All five are published, with Go and TypeScript runners.</li>
 <li>Unchanged formats include wire messages <code>1.0</code>, evidence export <code>1.1</code>,
 source descriptor <code>0.3</code>, hold journal <code>1.1</code>, checkpoint export <code>0.1</code>,
 segment manifest, pause file, route, stop list, lift, approvals directory,
