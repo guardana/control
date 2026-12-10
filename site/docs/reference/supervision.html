@@ -86,6 +86,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
@@ -160,9 +161,10 @@ Neither decides a call, and no plane reads what they write
 <h2 id="the-procedure">The procedure</h2>
 <p>The procedure is a strict JSON document of at most 64 KiB. <code>supervise</code> refuses
 an unknown or repeated member, a cycle in the order or an unknown step. Every
-finding records the procedure's digest. <code>supervise</code> checks only the segments
-still in the findings log. It refuses a procedure if those segments contain the
-same id and version under another digest.</p>
+finding records the procedure's digest. To check for a reused procedure id and
+version, <code>supervise</code> reads only the segments still in the findings log. It
+refuses a procedure if those segments contain the same id and version under
+another digest.</p>
 <div class="tbl">
 <table>
 <thead>
@@ -341,13 +343,14 @@ unless the request is held on an open run. <code>supervise</code> keeps findings
 observation has two contents, a source doubts a judged run, a join is cut short,
 a source is sampled, silent, unheard or unread, or a write is unclosed. An
 observation log with pruned segments also puts its source in doubt and leaves
-both rules unchecked. <code>supervise</code> exits <code>1</code>. The pruning doubt line gives a segment count
-only when it names one source. The doubt lasts until a new log starts
-(<a href="/docs/reference/observations#the-log">observations</a>). The step rules rest on something not
-seen: <code>SUSPECTED</code> at most, <code>INDETERMINATE</code> while a <code>--source</code> is absent, never
-heard or silent, and checked only on a closed run whose exports are whole. Under
-<code>0.2</code> a finding confirms on its own run's events; one needing another run's is
-<code>SUSPECTED</code> at most.</p>
+both rules unchecked. <code>supervise</code> exits <code>1</code>. The pruning doubt line gives a
+segment count only when it names one source. The doubt lasts until a new log
+starts (<a href="/docs/reference/observations#the-log">observations</a>). The step rules rest on
+something not seen: <code>SUSPECTED</code> at most, <code>INDETERMINATE</code> while a <code>--source</code> is
+absent, never heard or silent, and checked only on a closed run whose exports
+are whole. Under <code>0.2</code>, a finding can be <code>CONFIRMED</code> only if it relies on events
+from its own run. A finding that needs events from another run is at most
+<code>SUSPECTED</code>.</p>
 <h2 id="output-and-exit-status">Output and exit status</h2>
 <p>After the run's line come, under <code>0.2</code>, its children mode and a <code>tree:</code> line
 per run. Each source with pruned segments gets
@@ -445,6 +448,7 @@ it left out; per rule; and <code>not checked: source &lt;path&gt; absent</code>,
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>

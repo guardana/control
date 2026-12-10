@@ -86,6 +86,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
@@ -195,14 +196,14 @@ backup of another tenant, project, authority or plane, a source not where
 the configuration puts it today, a size or hash that differs, an unlisted
 file, and a major other than <code>0</code>.
 A <code>0.1</code> manifest names no plane, so a signed restore says <code>plane not checked</code>.</p>
-<p>Copied by class: <code>policy.state_dir</code>, <code>reaction.floor_dir</code>, <code>runs.dir</code>,
-<code>pause.file</code>, <code>reaction.stops</code>, <code>evidence.checkpoint_floor_dir</code> as
-<code>floor/checkpoint</code>, plus <code>trust.floor_dir</code>, <code>pause.floor_dir</code> and
-<code>reaction.stops_floor_dir</code> under <code>signed</code>. Excluded: spool, hold journal,
-ledger, approvals store, inbox, signer's floors, bundle, statement, roster,
-route, listener's token file, <code>export.authorization_file</code>, keys and every
-log. <a href="/docs/guides/back-up-and-restore-a-log"><code>log backup</code></a> copies trail, observation,
-findings and checkpoint logs.</p>
+<p>The backup copies <code>policy.state_dir</code>, <code>reaction.floor_dir</code>, <code>runs.dir</code>,
+<code>pause.file</code> and <code>reaction.stops</code> by class. It copies
+<code>evidence.checkpoint_floor_dir</code> to <code>floor/checkpoint</code>. Under <code>signed</code>, it also
+copies <code>trust.floor_dir</code>, <code>pause.floor_dir</code> and <code>reaction.stops_floor_dir</code>.
+Excluded: spool, hold journal, ledger, approvals store, inbox, signer's floors,
+bundle, statement, roster, route, listener's token file,
+<code>export.authorization_file</code>, keys and every log. <a href="/docs/guides/back-up-and-restore-a-log"><code>log backup</code></a> copies trail, observation, findings and
+checkpoint logs.</p>
 <p>The manifest is unsigned: its hashes catch corruption, not a backup
 rewritten with it, so keep the backup where only the plane's account and
 the operator write. A restore reads only its own copy of the
@@ -352,6 +353,7 @@ plane floor, recording why; a new run is opened with <code>runs open</code>.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>

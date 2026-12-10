@@ -86,6 +86,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
@@ -210,8 +211,9 @@ credential but a run token under <code>runs.dir</code>, so anyone who reaches th
 calls tools as the configured principal; under <code>token_file</code>, each caller
 presents a bearer token (<a href="/docs/guides/authenticate-mcp-callers">authenticate the
 callers</a>). The listener has no TLS setting. If
-you publish it beyond the host's loopback, put something in front of it that
-terminates TLS and, under <code>none</code>, authenticates callers.</p>
+you expose the listener beyond the host's loopback interface, put it behind a
+proxy that terminates TLS. If <code>listener.authenticator.kind</code> is <code>none</code>,
+configure the proxy to authenticate callers too.</p>
 </li>
 </ol>
 <h2 id="verify">Verify</h2>
@@ -282,6 +284,7 @@ spool directory.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>

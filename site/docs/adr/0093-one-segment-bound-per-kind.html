@@ -86,6 +86,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
@@ -150,8 +151,7 @@ on how many segments a log's manifest can name.</p>
 <p>Corrected: <code>guardana-gateway trail segments</code> prints <code>most=10000</code>. The test
 that lowers the segment bound to three checks that readers and writers refuse
 a manifest naming four segments. A port caller can open the log only with a
-segment bound of <code>0</code> or <code>10000</code>. <code>log restore</code> accepts the bound through
-<code>--max-segments</code>.</p>
+segment bound of <code>0</code> or <code>10000</code>.</p>
 <h2 id="context">Context</h2>
 <p>ADR-0091 puts the bounds in the port's configuration, including the number
 of segments a manifest can name. The <code>segments</code> kind took any bound from 1
@@ -255,6 +255,7 @@ naming four segments.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>

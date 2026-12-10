@@ -86,6 +86,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes" aria-current="page">Failure modes</a></li>
@@ -177,21 +178,22 @@ records arrive at least once. The collector identifies copies by <code>event_id<
 Three consecutive refusals with <code>400</code>, <code>413</code> or <code>422</code> send a record to
 <code>quarantine.log</code>.</p>
 <h2 id="spool-full">Spool full</h2>
-<p>A record that would push disk bytes plus reservations past
-<code>evidence.max_bytes</code> blocks the call before it runs, including reads unless
-<code>evidence.on_unwritable</code> is <code>allow_reads</code>. The block goes unrecorded because
-its record failed. A running call's closing record uses its <code>ACTION_STARTED</code>
-reservation. Bytes beyond it get the same check as any record
-(<code>TestAClosingRecordWritesOnAFullSpool</code>).</p>
+<p>The spool counts bytes on disk and reserved bytes toward <code>evidence.max_bytes</code>.
+If the next record would exceed that limit, the plane blocks the call before it
+runs. Reads can still run if <code>evidence.on_unwritable</code> is <code>allow_reads</code>. The
+block goes unrecorded because its record failed. A running call's closing record
+uses its <code>ACTION_STARTED</code> reservation. Bytes beyond it get the same check as any
+record (<code>TestAClosingRecordWritesOnAFullSpool</code>).</p>
 <h2 id="decision-point-silent-wrong-or-gone">Decision point silent, wrong or gone</h2>
-<p>The plane asks only if the answer would change the decision. A failure
-blocks only calls under a veto rule, whose trail ends at <code>ACTION_BLOCKED</code>
-with the code. Exceeding <code>pdp.timeout</code> gives <code>PDP_TIMEOUT</code>. An answer other
-than plain allow or deny (such as two <code>decision</code> members or a string for a
-boolean) gives <code>PDP_ANSWER_REFUSED</code>. No listener, a <code>500</code> or exceeding
-<code>pdp.max_in_flight</code> gives <code>PDP_UNAVAILABLE</code>. A well-formed <code>false</code> gives
-<code>PDP_DENY</code>. A forged <code>true</code> is read as allow
-(<a href="/docs/concepts/threat-model">threat model</a>).</p>
+<p>The plane asks only if the answer would change the decision. A decision point
+failure blocks only calls covered by a veto rule. For each call it blocks, the
+trail ends with <code>ACTION_BLOCKED</code> and the reason code. Exceeding <code>pdp.timeout</code>
+gives <code>PDP_TIMEOUT</code>. An answer other than plain allow or deny (such as two
+<code>decision</code> members or a string for a boolean) gives <code>PDP_ANSWER_REFUSED</code>. The
+plane returns <code>PDP_UNAVAILABLE</code> if no process is listening, the decision point
+returns <code>500</code> or the plane has reached <code>pdp.max_in_flight</code>. A well-formed
+<code>false</code> gives <code>PDP_DENY</code>. A forged <code>true</code> is read as allow (<a href="/docs/concepts/threat-model">threat
+model</a>).</p>
 <h2 id="an-upstream-that-dies-mid-call">An upstream that dies mid-call</h2>
 <p>The agent gets a JSON-RPC error, never a result; the call is not resent, and
 its trail ends <code>ACTION_FAILED</code> with an <code>UNKNOWN</code> result and
@@ -336,6 +338,7 @@ Without a hold journal the trail is never closed, as <code>/healthz</code> says 
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes" aria-current="page">Failure modes</a></li>

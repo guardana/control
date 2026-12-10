@@ -86,6 +86,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage" aria-current="page">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
@@ -169,7 +170,7 @@ It is <code>experimental</code>.</p>
 </tr>
 <tr>
 <td><code>--plane</code></td>
-<td>a plane's configuration, refused unless this account or root owns it and its directory and others cannot write them, a sticky directory or root's on a read-only mount excepted; read without this shell's environment</td>
+<td>Reads a plane's configuration without using the shell's environment. The current account or root must own the file and its directory. Other accounts must have no write access. The directory check allows sticky directories and root-owned directories on read-only mounts.</td>
 </tr>
 <tr>
 <td><code>--source</code>, <code>--log</code></td>
@@ -332,9 +333,10 @@ the log prints as <code>unknown</code>. The row ends <code>no plane decides egre
 <pre><code>undeclared egress registry.example.org: observed by egress-envoy: independent (unsigned descriptor), past its heartbeat: last heard 2026-10-04T10:00:01Z, heartbeat 300 s; 1 connection, port 80; no plane decides egress
 </code></pre>
 <p>Rows sort by host bytes. At most 256 print (<code>MaxUndeclared</code> in
-<code>internal/coverage/undeclared.go</code>), with a line counting the rest. An agent
-can push a host past the cut by reaching 256 that sort before it. The count
-gives no digest. The log holds every host and <code>observe export</code> lists them.</p>
+<code>internal/coverage/undeclared.go</code>), with a line counting the rest. An agent can
+push a host past the cut by reaching 256 that sort before it. The count gives no
+digest. <code>observe export</code> lists the hosts still in the log, including any omitted
+by the 256-row limit.</p>
 <p>A refused egress line leaves its connection's host unknown. Each egress
 source with a refusal in its reports gets a row with the total and counts
 by reason, from <code>refused</code> and <code>refused_by</code>. At most 16 reasons print, with
@@ -438,6 +440,7 @@ and owner ids and ignores access control lists.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage" aria-current="page">Coverage</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
 <li><a href="/docs/reference/failure-modes">Failure modes</a></li>
