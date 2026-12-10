@@ -11,10 +11,12 @@ import (
 )
 
 // The bounds of the strings a record of a detector outside the product
-// carries beside its ids and digests. Each is held to the contract's
-// identifier rule too, so prompt or tool content fits in none of them whole.
+// carries beside its ids and digests, and of how many of them it repeats.
+// Each string is held to the contract's identifier rule too, so prompt or
+// tool content fits in none of them whole, nor split over many.
 const (
 	maxOutsideIDBytes   = 128
+	maxOutsideRefs      = 32
 	maxAnchorFields     = 8
 	maxAnchorFieldBytes = 256
 )
@@ -77,12 +79,17 @@ func checkOutside(r *findingv1alpha1.FindingRecord) error {
 }
 
 // checkOutsideStrings holds each string an outside record carries beside its
-// ids and digests to the identifier rule: at most maxOutsideIDBytes for each
+// ids and digests to the identifier rule: at most maxOutsideRefs references,
+// events and observations together, at most maxOutsideIDBytes for each
 // reference's ids, the rule's id and version, the run and the detector's
 // version and rule pack, and at most maxAnchorFields anchor fields of
-// maxAnchorFieldBytes each.
+// maxAnchorFieldBytes each. The finding's evidence refs and framework
+// mappings, its other repeated members, are refused as set by checkSaidOnce.
 func checkOutsideStrings(r *findingv1alpha1.FindingRecord) error {
 	d, f := r.GetDetector(), r.GetFinding()
+	if len(r.GetRefs()) > maxOutsideRefs {
+		return fieldError("refs: more than " + strconv.Itoa(maxOutsideRefs) + " references")
+	}
 	ids := [][2]string{
 		{"finding.rule_id", f.GetRuleId()}, {"finding.rule_version", f.GetRuleVersion()}, {"finding.run_id", f.GetRunId()},
 		{"detector.version", d.GetVersion()}, {"detector.rule_pack.pack_id", d.GetRulePack().GetPackId()},

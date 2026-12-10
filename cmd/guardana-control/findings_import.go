@@ -296,14 +296,36 @@ func (imp *importer) commit(ctx context.Context, d detector.Descriptor, verdict 
 var beforeFloorRaised = func() {}
 
 // notRaised is the failure of a raise after the batch went into the log:
-// what the log and the floor hold, and the reset that raises the floor
-// before an import into another log under it would take the batch again.
+// what the log and the floor hold, and what to do. Only a raise that failed
+// on I/O names a reset, from the floor the file still holds, because a floor
+// that moved or would not read was written by someone else, whose floor a
+// reset could lower.
 func (imp *importer) notRaised(next policystate.DetectorFloor, err error) error {
-	return fmt.Errorf("--state %s: raising the floor failed: %w; batch %d of detector %s is in the log %s and the floor %s still holds batch %d; "+
-		"an import into that log judges against the batch, one into another log under this floor does not, so raise the floor first with "+
+	held := fmt.Sprintf("batch %d of detector %s is in the log %s", next.Sequence, next.Detector, logName(imp.a.findings))
+	if !ioFailure(err) {
+		cause := "the floor refused the raise"
+		if errors.Is(err, policystate.ErrDetectorMoved) {
+			cause = "the floor moved while the import held it"
+		}
+		return fmt.Errorf("--state %s: %s: %w; %s and this import did not raise the floor; "+
+			"run the import again, so it is judged against the floor as it now stands", imp.a.state, cause, err, held)
+	}
+	current := detectorFloorText(imp.hold.Floor())
+	return fmt.Errorf("--state %s: raising the floor failed: %w; %s and the floor %s still holds %s; "+
+		"an import into that log judges against the batch, one into another log under this floor does not, so while the floor still holds %s, "+
+		"and never once another import has raised it past that, raise it with "+
 		"%s policy state reset --kind detector --detector-id %s --tenant %s --project %s --serial %d --digest %s --sequence %d --reason <why> %s",
-		imp.a.state, err, next.Sequence, next.Detector, logName(imp.a.findings), imp.a.state, imp.floor.Sequence,
+		imp.a.state, err, held, imp.a.state, current, current,
 		brand.CLI, next.Detector, next.Tenant, next.Project, next.Serial, next.Digest, next.Sequence, imp.a.state)
+}
+
+// ioFailure reports whether err is the file system's own failure rather
+// than the floor's refusal of what it read.
+func ioFailure(err error) bool {
+	var path *fs.PathError
+	var link *os.LinkError
+	var call *os.SyscallError
+	return errors.As(err, &path) || errors.As(err, &link) || errors.As(err, &call)
 }
 
 // judgedSequence is the batch sequence a batch has to be above: the floor's,

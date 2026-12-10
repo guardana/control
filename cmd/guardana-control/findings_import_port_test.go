@@ -35,7 +35,7 @@ var detectorRules = []string{
 	"descriptor-signer", "descriptor-window", "descriptor-scope", "descriptor-floor", "descriptor-detector",
 	"batch-signer", "batch-scope", "batch-descriptor", "batch-sequence",
 	"finding-cap", "finding-id", "finding-duplicate", "log-held", "bound-findings",
-	"finding-string-bound", "finding-anchor-fields", "finding-identifier",
+	"finding-string-bound", "finding-anchor-fields", "finding-identifier", "finding-refs-bound",
 }
 
 // portKeys are the suite's named keys, each seeded with one byte repeated.
