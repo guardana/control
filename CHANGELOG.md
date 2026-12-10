@@ -17,16 +17,51 @@ verify one.
   arguments hash, the approval binding and the enforcement API over the
   plane's Unix socket, on Node.js 24.19.0 with no dependency or build step;
   it is used from the repository. `make check-typescript`, in `make quality`,
-  runs 342 tests over the shared digest and enforcement vectors. See
+  runs the client's tests over the shared digest and enforcement vectors and
+  the port suites it reads. See
   [ADR-0098](docs/adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency.md).
+- The TypeScript client reads `notifier/v1alpha1` notices, checks signed
+  webhook posts and builds `observation-records` lines from ended spans.
 - The `observation-records` source kind (`experimental`) imports JSON lines
   an outside sensor writes in the log's own form. The sensor suite and
   `scripts/process-ports.txt` come with a gate that checks suites and
   runners against the tree and publishes a port only with runners in two
   languages. See [observation records](docs/reference/observation-records.md).
+- `notify --format notice` sends `notifier/v1alpha1` notices, and `--webhook`
+  posts them (signed when `--hmac-file` is set) over `https` or loopback
+  `http` with no proxy and no redirects. `--held` announces held calls and
+  refuses an account that can approve. `testdata/ports/notifier/cases.json`
+  holds the notifier conformance suite. See
+  [docs/reference/notices.md](docs/reference/notices.md) and
+  [ADR-0101](docs/adr/0101-a-held-call-is-announced-by-a-notice-and-a-signed-webhook.md).
+
+- `findings import` verifies an authority-signed
+  `detector-descriptor/v1alpha1` and a detector-signed
+  `detector-batch/v1alpha1` DSSE batch, checks each finding's source cap and
+  derived id, appends accepted findings and an import report to a
+  `detector-findings` log, and raises the detector floor.
+- `detector sign` signs an outside detector's descriptor with the route key,
+  or on `approvals.authority: signed` with a roster operator whose grant
+  covers the scope, refusing descriptors whose `expires_at` is not after now
+  or whose `not_before` is not before `expires_at`.
+- The detector floor (`policy state init --kind detector` and `policy state
+  reset --kind detector`) keeps the highest descriptor serial and digest and
+  the last accepted batch sequence for one detector, tenant and project,
+  holding a write lock from read to raise.
+
+- The reaction port (the route, lifts and the stop list it writes) has 183
+  conformance cases in `testdata/ports/reaction/`, with a negative control per
+  rule. `internal/reaction/conformance_test.go` runs them in Go and judges
+  signed cases through the roster's own voucher. `scripts/process-ports.txt`
+  lists the port as unpublished
+  ([ADR-0099](docs/adr/0099-process-ports-are-programs-held-to-published-suites.md)).
 
 ### Changed
 
+- The sensor and notifier ports are published with runners in Go and
+  TypeScript. Both runners check the whole notifier suite. Go alone checks
+  the sensor suite's importer side, and TypeScript checks its sensor side
+  ([ADR-0099](docs/adr/0099-process-ports-are-programs-held-to-published-suites.md)).
 - The MCP gateway updates `github.com/modelcontextprotocol/go-sdk` from
   `v1.8.0` to `v1.9.1`. On stdio (`2025-11-25`), requests before
   `initialize` (except `ping`) return JSON-RPC `-32600`, and adapter
@@ -41,6 +76,14 @@ verify one.
   always reaches the upstream instead of a cached answer and reaches the
   agent with `cacheScope` `private`. The HTTP transport never resends an
   upstream `POST`. See [ADR-0097](docs/adr/0097-a-stateless-listener-ignores-a-clients-session-id.md).
+
+- `supervise` writes version `0.4` finding records with `detector` and
+  `anchor`, appended to an existing log. A `0.21` build refuses a log holding
+  a `0.4` record; rolling back needs the pre-upgrade backup of the log or a
+  new log.
+- `findings export` reads either the findings log or a `detector-findings` log
+  and writes export version `0.3`, which adds an `import_report` line type. A
+  consumer pinned to `0.2` must change.
 
 ### Fixed
 

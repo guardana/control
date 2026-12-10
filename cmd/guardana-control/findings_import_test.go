@@ -5,10 +5,12 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -238,9 +240,9 @@ func payloadOf(t *testing.T, raw []byte) []byte {
 
 // TestAnImportHoldsABatchToItsBounds: an envelope of the bound's bytes is
 // judged and one byte more is refused as over the bound; a batch of the
-// most findings is imported and one more refused; a finding whose line is
-// of the log's line bound, every string of it within its own bound, is
-// imported and one byte more refused.
+// most findings is imported and one more refused; the largest finding the
+// record bounds allow, each byte of its strings one the line escapes in two,
+// stays within a log line and is imported.
 func TestAnImportHoldsABatchToItsBounds(t *testing.T) {
 	tr := newImportTree(t, nil)
 	atBound := tr.batchFile(t, "at-bound", bytes.Repeat([]byte{' '}, importMaxBatchBytes))
@@ -264,27 +266,45 @@ func TestAnImportHoldsABatchToItsBounds(t *testing.T) {
 		t.Fatalf("the most findings: %d %q %q", code, stdout, stderr)
 	}
 
-	long := func(extra int, seq int64, rule string) string {
-		f := padLineTo(t, tr.heuristic(rule), importMaxLineBytes)
-		f.GetRefs()[0].GetEvent().RequestId += strings.Repeat("q", extra)
-		line, err := lineOf(f)
-		switch {
-		case extra == 0 && (err != nil || len(line) != importMaxLineBytes):
-			t.Fatalf("a line of %d bytes, want %d: %v", len(line), importMaxLineBytes, err)
-		case extra > 0 && !errors.Is(err, findinglog.ErrLineTooLong):
-			t.Fatalf("a line past the bound: %v", err)
-		}
-		return tr.batch(t, seq, f)
+	largest := tr.heuristic("LARGEST")
+	largest.Refs = nil
+	for range 32 {
+		largest.Refs = append(largest.Refs, &findingv1alpha1.Reference{Ref: &findingv1alpha1.Reference_Event{
+			Event: &findingv1alpha1.EventRef{EventId: strings.Repeat(`"`, 128), RequestId: strings.Repeat(`"`, 128), RunId: importRun}}})
 	}
-	refusedImport(t, tr, "a line past the bound", tr.importArgs(long(1, 2, "LONG1")), "bound line_size")
-	if code, _, stderr := tr.importBatch(t, long(0, 2, "LONG0")); code != exitOK {
-		t.Errorf("a line of the bound: %d %q", code, stderr)
+	largest.Anchor = slices.Repeat([]string{strings.Repeat(`\`, 256)}, 8)
+	largest.Finding.FindingId = detector.ID("acme-scan", "acme", "orders", importRun, "LARGEST", "1", largest.Anchor)
+	if line, err := lineOf(largest); err != nil || len(line) > importMaxLineBytes {
+		t.Fatalf("the largest finding's line: %d bytes, %v", len(line), err)
+	}
+	if code, _, stderr := tr.importBatch(t, tr.batch(t, 2, largest)); code != exitOK {
+		t.Errorf("the largest finding the record bounds allow: %d %q", code, stderr)
 	}
 }
 
-// padLineTo adds to f references to events, each id within its bound, until its
-// log line is want bytes, closing the last gap with the first reference's
-// request id, and returns f.
+// TestALineOverTheLogsBoundIsRefusedAsABound: a finding whose log line is of
+// the bound passes and one byte more is refused as over the bound, though no
+// finding an import admits comes near it.
+func TestALineOverTheLogsBoundIsRefusedAsABound(t *testing.T) {
+	long := func(extra int) []*findingv1alpha1.FindingRecord {
+		f := finding(1, importRun, denial, confirmed)
+		f.Refs = []*findingv1alpha1.Reference{{Ref: &findingv1alpha1.Reference_Event{Event: &findingv1alpha1.EventRef{EventId: "evt-1", RequestId: "req-1"}}}}
+		f = padLineTo(t, f, importMaxLineBytes)
+		f.GetRefs()[0].GetEvent().RequestId += strings.Repeat("q", extra)
+		return []*findingv1alpha1.FindingRecord{f}
+	}
+	if err := linesFit(long(0)); err != nil {
+		t.Errorf("a line of the bound: %v", err)
+	}
+	if err := linesFit(long(1)); err == nil || !strings.Contains(err.Error(), "refused bound line_size") {
+		t.Errorf("a line past the bound: %v", err)
+	}
+}
+
+// padLineTo adds to f references to events of the first reference's run,
+// each id within the bound of an outside record's, until its log line is
+// want bytes, closing the last gap with the first reference's request id,
+// and returns f.
 func padLineTo(t *testing.T, f *findingv1alpha1.FindingRecord, want int) *findingv1alpha1.FindingRecord {
 	t.Helper()
 	size := func() int {
@@ -296,7 +316,7 @@ func padLineTo(t *testing.T, f *findingv1alpha1.FindingRecord, want int) *findin
 	}
 	add := func(n int) {
 		f.Refs = append(f.Refs, &findingv1alpha1.Reference{Ref: &findingv1alpha1.Reference_Event{
-			Event: &findingv1alpha1.EventRef{EventId: strings.Repeat("e", n), RunId: importRun}}})
+			Event: &findingv1alpha1.EventRef{EventId: strings.Repeat("e", n), RunId: f.GetRefs()[0].GetEvent().GetRunId()}}})
 	}
 	before := size()
 	add(1)
@@ -346,7 +366,8 @@ func (tr importTree) stoppedBeforeRaise(t *testing.T, batch string) (int, string
 func (tr importTree) wantStopped(t *testing.T, first string) {
 	t.Helper()
 	code, stderr := tr.stoppedBeforeRaise(t, first)
-	for _, want := range []string{"batch 1 of detector acme-scan is in the log " + tr.findings, "the floor " + tr.state + " still holds batch 0",
+	for _, want := range []string{"batch 1 of detector acme-scan is in the log " + tr.findings,
+		"the floor " + tr.state + " still holds no descriptor serial, batch sequence 0",
 		"policy state reset --kind detector --detector-id acme-scan --tenant acme --project orders --serial 3 --digest " + tr.descriptorDigest + " --sequence 1"} {
 		if code != exitFail || !strings.Contains(stderr, want) {
 			t.Errorf("the stopped import: %d %q, want 1 and %q", code, stderr, want)
@@ -600,5 +621,111 @@ func TestAResetOfADetectorFloorNamesItWhole(t *testing.T) {
 	}
 	if code, _, stderr := tr.secondLog().importBatch(t, first); code != exitOK {
 		t.Errorf("the batch into a new log after the reset: %d %q", code, stderr)
+	}
+}
+
+// TestAnImportTakesAnOutsideFindingUpToItsReferenceBound: a finding citing 32
+// events, 32 observations or both, or anchored by 8 fields, is judged,
+// appended and read back whole; one citing 33 or anchored by 9 is refused
+// by the batch judge, writing nothing.
+func TestAnImportTakesAnOutsideFindingUpToItsReferenceBound(t *testing.T) {
+	tr := newImportTree(t, nil)
+	cited := func(rule string, events, observations, anchors int) *findingv1alpha1.FindingRecord {
+		f := tr.heuristic(rule)
+		f.Refs = nil
+		for i := range events {
+			f.Refs = append(f.Refs, &findingv1alpha1.Reference{Ref: &findingv1alpha1.Reference_Event{
+				Event: &findingv1alpha1.EventRef{EventId: "evt-" + strconv.Itoa(i), RequestId: "req-1", RunId: importRun}}})
+		}
+		for i := range observations {
+			f.Refs = append(f.Refs, &findingv1alpha1.Reference{Ref: &findingv1alpha1.Reference_Observation{
+				Observation: &findingv1alpha1.ObservationRef{SourceId: "proxy", ObservationId: fmt.Sprintf("obs-%032x", i)}}})
+		}
+		f.Anchor = nil
+		for i := range anchors {
+			f.Anchor = append(f.Anchor, "a"+strconv.Itoa(i))
+		}
+		f.Finding.FindingId = detector.ID("acme-scan", "acme", "orders", importRun, rule, "1", f.Anchor)
+		return f
+	}
+	seq := int64(0)
+	for _, c := range []struct {
+		name                         string
+		events, observations, anchor int
+		refused                      bool
+	}{
+		{"32 events", 32, 0, 1, false}, {"33 events", 33, 0, 1, true},
+		{"32 observations", 0, 32, 1, false}, {"33 observations", 0, 33, 1, true},
+		{"16 events and 16 observations", 16, 16, 1, false}, {"17 events and 16 observations", 17, 16, 1, true},
+		{"an anchor of 8 fields", 1, 0, 8, false}, {"an anchor of 9 fields", 1, 0, 9, true},
+	} {
+		seq++
+		batch := tr.batch(t, seq, cited("REFS"+strconv.FormatInt(seq, 10), c.events, c.observations, c.anchor))
+		if c.refused {
+			refusedImport(t, tr, c.name, tr.importArgs(batch), "batch finding_refused.refused")
+			seq--
+			continue
+		}
+		if code, _, stderr := tr.importBatch(t, batch); code != exitOK {
+			t.Errorf("%s: %d %q", c.name, code, stderr)
+			continue
+		}
+		log, err := findinglog.ReadDetectorLog(tr.findings)
+		if err != nil {
+			t.Fatalf("%s: reading the log back: %v", c.name, err)
+		}
+		last := log.Records[len(log.Records)-2].GetFindingRecord()
+		if len(last.GetRefs()) != c.events+c.observations || len(last.GetAnchor()) != c.anchor {
+			t.Errorf("%s: the log holds %d references and %d anchor fields", c.name, len(last.GetRefs()), len(last.GetAnchor()))
+		}
+	}
+}
+
+// writeFloor writes body as the tree's floor file, as a writer that takes
+// no lock can.
+func (tr importTree) writeFloor(t *testing.T, body string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(tr.state, "detector.floor.json"), []byte(body), 0o600); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestARaiseThatFailsSaysWhatToDo: a raise that fails on I/O after the
+// append names the floor as it stands and the reset that raises it from
+// there; a floor another writer moved during the import, or one the raise
+// cannot read as a floor, is left as that writer left it, and the import
+// says to run it again, never to reset.
+func TestARaiseThatFailsSaysWhatToDo(t *testing.T) {
+	tr := newImportTree(t, nil)
+	if code, _, stderr := tr.importBatch(t, tr.batch(t, 1, tr.heuristic("R1"))); code != exitOK {
+		t.Fatalf("batch 1: %d %q", code, stderr)
+	}
+	code, stderr := tr.stoppedBeforeRaise(t, tr.batch(t, 2, tr.heuristic("R2")))
+	for _, want := range []string{"raising the floor failed", "batch 2 of detector acme-scan is in the log " + tr.findings,
+		"the floor " + tr.state + " still holds serial 3 digest " + tr.descriptorDigest + ", batch sequence 1",
+		"policy state reset --kind detector --detector-id acme-scan --tenant acme --project orders --serial 3 --digest " + tr.descriptorDigest + " --sequence 2"} {
+		if code != exitFail || !strings.Contains(stderr, want) {
+			t.Errorf("the raise failed on I/O: %d %q, want 1 and %q", code, stderr, want)
+		}
+	}
+	moved := `{"schema_version":"1.0","detector":"acme-scan","tenant":"acme","project":"orders","serial":3,"digest":"` + tr.descriptorDigest + `","sequence":9,"reset_reason":null,"reset_from":null}` + "\n"
+	for name, c := range map[string]struct{ floor, want string }{
+		"moved":      {moved, "the floor moved while the import held it"},
+		"unreadable": {"{}\n", "the floor refused the raise"},
+	} {
+		tr := newImportTree(t, nil)
+		duringRaise(t, func() { tr.writeFloor(t, c.floor) })
+		code, _, stderr := tr.importBatch(t, tr.batch(t, 1, tr.heuristic("R1")))
+		for _, want := range []string{c.want, "batch 1 of detector acme-scan is in the log " + tr.findings, "run the import again"} {
+			if code != exitFail || !strings.Contains(stderr, want) {
+				t.Errorf("%s: %d %q, want 1 and %q", name, code, stderr, want)
+			}
+		}
+		if strings.Contains(stderr, "reset") {
+			t.Errorf("%s: the import names a reset: %q", name, stderr)
+		}
+		if raw, err := os.ReadFile(filepath.Join(tr.state, "detector.floor.json")); err != nil || string(raw) != c.floor {
+			t.Errorf("%s: the floor after the import = %q, %v; want it as the other writer left it", name, raw, err)
+		}
 	}
 }

@@ -93,7 +93,7 @@ Nothing here is a security boundary. Do not deploy it as one.
 | credential-echo | Withholding an answer that quotes a credential | `experimental` | Withholds an upstream answer that quotes a credential the plane sends, raw, escaped or in base64; it catches an echo, not an upstream set on leaking. [details](#credential-echo) |
 | enforce-client | Enforcement API reference client and conformance cases | `experimental` | A Go client that admits, completes and aborts a tool call over the enforcement API, and the cases and answer vectors a client must pass. [details](#enforce-client) |
 | python-client | Python client of the enforcement API | `experimental` | A Python package, `guardana-control`, that admits a tool call, runs the tool with the authorized bytes only and closes the call, and verifies evidence trails; it cooperates rather than enforces. [details](#python-client) |
-| typescript-client | TypeScript client of the enforcement API and the digest | `experimental` | Computes `digest_v1`, the arguments hash and the approval binding, and admits, runs and closes one call over the plane's Unix socket, with no dependency. [details](#typescript-client) |
+| typescript-client | TypeScript client of the enforcement API and the digest | `experimental` | Without dependencies: computes `digest_v1`, the arguments hash and the approval binding; admits, runs and closes one enforcement call; reads notices; checks signed webhook posts; builds sensor lines. [details](#typescript-client) |
 | enforce-receiver | Enforcement API receiver | `experimental` | Lets a tool outside MCP ask the plane over a Unix socket before it acts; the client enforces the answer, so nothing proves it obeyed. [details](#enforce-receiver) |
 | hook-bridge | Coding-agent hook integration | `experimental` | Admits a coding agent's tool calls through the enforcement API from the runtime's own hooks, with one built-in runtime profile qualified on two of its releases. [details](#hook-bridge) |
 | connect-filesystem | Connect an existing MCP setup | `experimental` | A guide and a profile that put the reference filesystem server's tools behind the gateway under the approval-for-writes pack, which an external client runs on every pull request. [details](#connect-filesystem) |
@@ -101,7 +101,7 @@ Nothing here is a security boundary. Do not deploy it as one.
 | tool-definition-review | Tool-definition change review | `planned` | A report and review of changes to an upstream's tool definitions; classification is bound to fingerprints, but no review workflow is built. [details](#tool-definition-review) |
 | a2a-adapter | Agent-to-agent (A2A) adapter | `planned` | An adapter for the agent-to-agent protocol; it is not built. [details](#a2a-adapter) |
 | framework-clients | Framework SDKs and clients in more languages | `planned` | Clients of the enforcement API in more languages, and framework SDKs, for which no framework is chosen. [details](#framework-clients) |
-| more-channels | More notifiers and channels | `planned` | Notifiers beyond the local program, and channels beyond MCP, the enforcement API, its hook bridge and the trace, egress access-log and host process sensors. [details](#more-channels) |
+| more-channels | More notifiers and channels | `planned` | Chat and mail notifiers, and channels beyond MCP, the enforcement API, its hook bridge and the trace, egress access-log and host process sensors. [details](#more-channels) |
 
 ### Evidence
 
@@ -124,6 +124,7 @@ Nothing here is a security boundary. Do not deploy it as one.
 | operator-runs | Runs an operator opens | `experimental` | An operator opens a run with its own token and durable flow state, and a plane with a runs directory admits a call only under a live run's token. [details](#operator-runs) |
 | run-supervision | Supervision of a run against its procedure | `experimental` | Checks one opened run, or a root and its tree, against its procedure on request, keeps findings in a bounded log of segments, draws a page and alerts a notifier. [details](#run-supervision) |
 | run-stop | Stopping a run through a signed route | `experimental` | A confirmed finding stops one opened run's later calls, or its agent or principal, where a signed route allows it; a call already running is not cut. [details](#run-stop) |
+| outside-detectors | Outside detectors | `experimental` | The authority signs a detector descriptor, and the detector signs batches for import into a detector-findings log. [details](#outside-detectors) |
 | finding-review | Finding review and an incident package | `planned` | Reviewing findings with a case history and exporting a joined incident package; findings export exists, and neither of these is built. [details](#finding-review) |
 | web-ui | Web UI | `planned` | A web interface; no path is chosen, and one run is drawn as a static page by `supervise --view`. [details](#web-ui) |
 | graph-api | Graph API | `planned` | A graph API; no path is chosen and no milestone names it. [details](#graph-api) |
@@ -395,7 +396,8 @@ nothing runs twice: a test puts an older journal and ledger back with a call
 held, mid-resume and mid-close, replays it within its expiry and counts one run
 at the upstream in each; the page's printed token and the session it trades for are the only
 thing between it and another local account or a web page, and it cannot tell
-whether a plane reads its pause file; signed webhook callbacks are `planned`.
+whether a plane reads its pause file; `notify --held` announces a held call by notice or
+signed webhook ([notices.md](reference/notices.md)) and grants nothing.
 Two spenders that hit a give-up each hold anew, so approving both runs the
 action twice, once per approval. The plane trusts a ledger mark by its name,
 and planting one needs write access to the plane's own directory. A sweep
@@ -618,9 +620,9 @@ by trusted publishing, and its dry run to TestPyPI;
 
 ### typescript-client
 
-`clients/typescript/` (outside the Go module, beside `clients/python/`, no dependencies; computes `digest_v1`, the arguments hash and the approval binding; over the plane's Unix socket, one call admits, runs the tool on `EXECUTE` with only authorized bytes, and closes with one `complete` or `abort`). [ADR-0098](adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency.md).
+`clients/typescript/` (outside the Go module, beside `clients/python/`, no dependencies; computes `digest_v1`, the arguments hash and the approval binding; over the plane's Unix socket, one call admits, runs the tool on `EXECUTE` with only authorized bytes, and closes with one `complete` or `abort`). It also reads `notifier/v1alpha1` notice lines, naming the member a refusal names and refusing an unknown kind or source. `checkPost` checks one signed webhook post without keeping state: a secret of at least 32 bytes, `X-Notice-Timestamp` within 300 s of the caller's clock, one `v1=` HMAC-SHA256 signature compared in constant time, then the notice; the receiver drops a repeat by its notice id. The sensor module reads a source descriptor, derives the observation id the importer requires and builds `observation-records` lines from ended spans, refusing a line under the importer's reason names. [ADR-0098](adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency.md).
 
-`make check-typescript` runs every golden, number literal and refusal vector of `testdata/digest/`, every client case and answer vector of `testdata/enforce/`, and the fold-table pin on Node.js 24.19.0 (342 tests).
+On Node.js 24.19.0, `make check-typescript` runs 466 tests: every golden, number literal and refusal vector of `testdata/digest/`; every client case and answer vector of `testdata/enforce/`; every case of the notifier (54) and sensor (41) suites through the TypeScript runners; and the fold-table pin with three Unicode 17.0.0 code point sets pinned from Go. The sensor and notifier ports are published with Go and TypeScript runners ([ADR-0099](adr/0099-process-ports-are-programs-held-to-published-suites.md)).
 
 ### enforce-receiver
 
@@ -1066,7 +1068,9 @@ two events' times no event ties to one plane
 ([ADR-0088](adr/0088-a-verdict-that-compares-two-events-times-is-at-most-suspected.md)); a skipped step is never confirmed; the report
 names each source not read, never heard or silent. `notify` gives its program
 only `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `USER` and each variable
-`--env` names.
+`--env` names. With `--format notice` or `--webhook` it sends
+`notifier/v1alpha1` notices instead; the port is published with conformance
+runners in Go and TypeScript ([notices.md](reference/notices.md)).
 
 `supervise` reads up to four egress sources declaring
 `CALLER_BASIS_AUTHENTICATED` and `TRUST_INDEPENDENT` and mapping a status. It
@@ -1109,6 +1113,9 @@ writes a finding of a pruned segment again as new
   `cmd/guardana-control/`, the `reaction` keys, `doctor`, `/healthz` and
   `/metrics` in `cmd/guardana-gateway/`
 - `examples/refund-supervision/`
+- `testdata/ports/reaction/` (the reaction port's conformance suite, run in Go
+  by `internal/reaction/conformance_test.go`, listed unpublished in
+  `scripts/process-ports.txt`)
 - [reference/reaction.md](reference/reaction.md)
 - [ADR-0046](adr/0046-a-finding-stops-one-run-through-a-signed-route.md)
 - [ADR-0083](adr/0083-a-finding-may-stop-an-agent-or-a-principal.md)
@@ -1142,6 +1149,10 @@ authenticated principal. In that mode, a stop or pause naming
 principal for stops or pauses. An active principal stop in the plane's tenant
 blocks every enforcement API call with `INDETERMINATE` and
 `STOP_STATE_UNAVAILABLE`.
+
+### outside-detectors
+
+`findings import` verifies the authority-signed descriptor and the detector-signed batch, checks each finding against the descriptor's source cap and derived id, and appends accepted findings and an import report to a `detector-findings` log. The detector floor tracks the highest descriptor serial and digest and the last accepted batch sequence. `notify` and `findings export` read the log; `react --findings` refuses it, and no outside finding stops anything in this release. `cmd/guardana-control/findings_import_port_test.go` runs the `testdata/ports/detector` conformance suite; the port is unpublished. See [Outside detectors](reference/detectors.md).
 
 ### finding-review
 
@@ -1447,7 +1458,7 @@ this:
 | Procedures, and deviations from them | Policy per call and one flow rule; `guardana-control supervise` checks one opened run, or a root and its whole tree, against a procedure after the fact, and reports an exception the procedure allows when one is taken; `procedure lint` reads a procedure as `supervise` would and `procedure test` runs it against cases |
 | Attempts to gain access | Each refusal the pipeline decides is counted in `/metrics`, and recorded with its reason codes unless the call's identifiers name no trail, its request id already has an open trail, or the sink refuses one of its events; a request the listener refuses for its origin or its run token is not recorded, and only run token refusals are counted; within one run, `supervise` reports repeated denials of a tool and, under a `0.2` procedure, a denied action retried with other arguments, through another tool or upstream on the same resource, or around the plane as a source reports it, and the calls of one resource binding that reach more than one resource |
 | Quality: finished, not degraded, nothing skipped | A result's status and hash; within one run, `supervise` reports a skipped step, an order broken and a run that carried on after a failure |
-| Running beside the agents, reporting deviations | The plane writes evidence to a spool for export; `supervise` reads an export when an operator runs it, `notify` hands its alerts to a program, and `findings export` writes the findings out for a program that resumes from a cursor; nothing runs on its own |
+| Running beside the agents, reporting deviations | The plane writes evidence to a spool for export; `supervise` reads an export when an operator runs it, `notify` sends its alerts to a program or a webhook, and `findings export` writes the findings out for a program that resumes from a cursor; nothing runs on its own |
 | Stopping an agent | A pause of every call, of one upstream, of one tool, of one opened run or every run under a root, of one agent or of one principal, for calls not yet running; a stop of one opened run's later calls, a root's or a child's, from a confirmed finding a signed route allows, when the operator runs `react`, or of the run's agent or principal for the rule's lifetime, which refuses every call of the plane, except that a principal stop under `token_file` refuses only the calls whose bearer token names that principal; a stop not of a whole tree |
 | A run drawn as a graph | A static page per run from `supervise --view`: the expected steps beside the calls observed, each marked by shape and line as well as colour; a table, not a graph, and not live |
 

@@ -3985,6 +3985,1060 @@
    "want": {
     "imported": 1
    }
+  },
+  {
+   "rule": "finding-refs-bound",
+   "case": "33 events",
+   "now": "2026-06-01T12:00:00Z",
+   "descriptor": {
+    "signer": "route",
+    "members": {
+     "kind": "detector-descriptor/v1alpha1",
+     "detector_id": "acme-scan",
+     "public_key": "KEY:detector",
+     "highest_source": "FINDING_SOURCE_HEURISTIC",
+     "rule_pack": {
+      "pack_id": "acme-rules",
+      "version": "7",
+      "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+     },
+     "tenant_id": "acme",
+     "project_id": "orders",
+     "serial": 3,
+     "not_before": "2026-06-01T00:00:00Z",
+     "expires_at": "2026-06-02T00:00:00Z"
+    }
+   },
+   "batch": {
+    "signer": "detector",
+    "members": {
+     "kind": "detector-batch/v1alpha1",
+     "tenant_id": "acme",
+     "project_id": "orders",
+     "descriptor_digest": "DESCRIPTOR_DIGEST",
+     "sequence": 1,
+     "findings": [
+      {
+       "schemaVersion": "0.4",
+       "tenantId": "acme",
+       "projectId": "orders",
+       "escalation": "ESCALATION_ALERT",
+       "refs": [
+        {
+         "event": {
+          "eventId": "evt-0",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-1",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-2",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-3",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-4",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-5",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-6",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-7",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-8",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-9",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-10",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-11",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-12",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-13",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-14",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-15",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-16",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-17",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-18",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-19",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-20",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-21",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-22",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-23",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-24",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-25",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-26",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-27",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-28",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-29",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-30",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-31",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-32",
+          "requestId": "req-1"
+         }
+        }
+       ],
+       "finding": {
+        "ruleId": "R1",
+        "ruleVersion": "1",
+        "severity": "FINDING_SEVERITY_HIGH",
+        "verdict": "FINDING_VERDICT_SUSPECTED",
+        "runId": "run-0123456789abcdef0123456789abcdef",
+        "source": "FINDING_SOURCE_HEURISTIC"
+       },
+       "detector": {
+        "detectorId": "acme-scan",
+        "version": "1",
+        "descriptorDigest": "DESCRIPTOR_DIGEST",
+        "rulePack": {
+         "packId": "acme-rules",
+         "version": "7",
+         "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+        }
+       },
+       "anchor": [
+        "a"
+       ]
+      }
+     ]
+    }
+   },
+   "want": {
+    "refused": "batch finding_refused.refused"
+   }
+  },
+  {
+   "rule": "finding-refs-bound",
+   "case": "32 events",
+   "control": true,
+   "now": "2026-06-01T12:00:00Z",
+   "descriptor": {
+    "signer": "route",
+    "members": {
+     "kind": "detector-descriptor/v1alpha1",
+     "detector_id": "acme-scan",
+     "public_key": "KEY:detector",
+     "highest_source": "FINDING_SOURCE_HEURISTIC",
+     "rule_pack": {
+      "pack_id": "acme-rules",
+      "version": "7",
+      "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+     },
+     "tenant_id": "acme",
+     "project_id": "orders",
+     "serial": 3,
+     "not_before": "2026-06-01T00:00:00Z",
+     "expires_at": "2026-06-02T00:00:00Z"
+    }
+   },
+   "batch": {
+    "signer": "detector",
+    "members": {
+     "kind": "detector-batch/v1alpha1",
+     "tenant_id": "acme",
+     "project_id": "orders",
+     "descriptor_digest": "DESCRIPTOR_DIGEST",
+     "sequence": 1,
+     "findings": [
+      {
+       "schemaVersion": "0.4",
+       "tenantId": "acme",
+       "projectId": "orders",
+       "escalation": "ESCALATION_ALERT",
+       "refs": [
+        {
+         "event": {
+          "eventId": "evt-0",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-1",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-2",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-3",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-4",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-5",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-6",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-7",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-8",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-9",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-10",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-11",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-12",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-13",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-14",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-15",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-16",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-17",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-18",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-19",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-20",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-21",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-22",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-23",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-24",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-25",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-26",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-27",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-28",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-29",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-30",
+          "requestId": "req-1"
+         }
+        },
+        {
+         "event": {
+          "eventId": "evt-31",
+          "requestId": "req-1"
+         }
+        }
+       ],
+       "finding": {
+        "ruleId": "R1",
+        "ruleVersion": "1",
+        "severity": "FINDING_SEVERITY_HIGH",
+        "verdict": "FINDING_VERDICT_SUSPECTED",
+        "runId": "run-0123456789abcdef0123456789abcdef",
+        "source": "FINDING_SOURCE_HEURISTIC"
+       },
+       "detector": {
+        "detectorId": "acme-scan",
+        "version": "1",
+        "descriptorDigest": "DESCRIPTOR_DIGEST",
+        "rulePack": {
+         "packId": "acme-rules",
+         "version": "7",
+         "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+        }
+       },
+       "anchor": [
+        "a"
+       ]
+      }
+     ]
+    }
+   },
+   "want": {
+    "imported": 1
+   }
+  },
+  {
+   "rule": "finding-refs-bound",
+   "case": "33 observations",
+   "now": "2026-06-01T12:00:00Z",
+   "descriptor": {
+    "signer": "route",
+    "members": {
+     "kind": "detector-descriptor/v1alpha1",
+     "detector_id": "acme-scan",
+     "public_key": "KEY:detector",
+     "highest_source": "FINDING_SOURCE_HEURISTIC",
+     "rule_pack": {
+      "pack_id": "acme-rules",
+      "version": "7",
+      "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+     },
+     "tenant_id": "acme",
+     "project_id": "orders",
+     "serial": 3,
+     "not_before": "2026-06-01T00:00:00Z",
+     "expires_at": "2026-06-02T00:00:00Z"
+    }
+   },
+   "batch": {
+    "signer": "detector",
+    "members": {
+     "kind": "detector-batch/v1alpha1",
+     "tenant_id": "acme",
+     "project_id": "orders",
+     "descriptor_digest": "DESCRIPTOR_DIGEST",
+     "sequence": 1,
+     "findings": [
+      {
+       "schemaVersion": "0.4",
+       "tenantId": "acme",
+       "projectId": "orders",
+       "escalation": "ESCALATION_ALERT",
+       "refs": [
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000000"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000001"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000002"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000003"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000004"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000005"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000006"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000007"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000008"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000009"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000000a"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000000b"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000000c"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000000d"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000000e"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000000f"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000010"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000011"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000012"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000013"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000014"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000015"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000016"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000017"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000018"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000019"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000001a"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000001b"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000001c"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000001d"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000001e"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000001f"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000020"
+         }
+        }
+       ],
+       "finding": {
+        "ruleId": "R1",
+        "ruleVersion": "1",
+        "severity": "FINDING_SEVERITY_HIGH",
+        "verdict": "FINDING_VERDICT_SUSPECTED",
+        "runId": "run-0123456789abcdef0123456789abcdef",
+        "source": "FINDING_SOURCE_HEURISTIC"
+       },
+       "detector": {
+        "detectorId": "acme-scan",
+        "version": "1",
+        "descriptorDigest": "DESCRIPTOR_DIGEST",
+        "rulePack": {
+         "packId": "acme-rules",
+         "version": "7",
+         "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+        }
+       },
+       "anchor": [
+        "a"
+       ]
+      }
+     ]
+    }
+   },
+   "want": {
+    "refused": "batch finding_refused.refused"
+   }
+  },
+  {
+   "rule": "finding-refs-bound",
+   "case": "32 observations",
+   "control": true,
+   "now": "2026-06-01T12:00:00Z",
+   "descriptor": {
+    "signer": "route",
+    "members": {
+     "kind": "detector-descriptor/v1alpha1",
+     "detector_id": "acme-scan",
+     "public_key": "KEY:detector",
+     "highest_source": "FINDING_SOURCE_HEURISTIC",
+     "rule_pack": {
+      "pack_id": "acme-rules",
+      "version": "7",
+      "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+     },
+     "tenant_id": "acme",
+     "project_id": "orders",
+     "serial": 3,
+     "not_before": "2026-06-01T00:00:00Z",
+     "expires_at": "2026-06-02T00:00:00Z"
+    }
+   },
+   "batch": {
+    "signer": "detector",
+    "members": {
+     "kind": "detector-batch/v1alpha1",
+     "tenant_id": "acme",
+     "project_id": "orders",
+     "descriptor_digest": "DESCRIPTOR_DIGEST",
+     "sequence": 1,
+     "findings": [
+      {
+       "schemaVersion": "0.4",
+       "tenantId": "acme",
+       "projectId": "orders",
+       "escalation": "ESCALATION_ALERT",
+       "refs": [
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000000"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000001"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000002"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000003"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000004"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000005"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000006"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000007"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000008"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000009"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000000a"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000000b"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000000c"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000000d"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000000e"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000000f"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000010"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000011"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000012"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000013"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000014"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000015"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000016"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000017"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000018"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-00000000000000000000000000000019"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000001a"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000001b"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000001c"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000001d"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000001e"
+         }
+        },
+        {
+         "observation": {
+          "sourceId": "proxy",
+          "observationId": "obs-0000000000000000000000000000001f"
+         }
+        }
+       ],
+       "finding": {
+        "ruleId": "R1",
+        "ruleVersion": "1",
+        "severity": "FINDING_SEVERITY_HIGH",
+        "verdict": "FINDING_VERDICT_SUSPECTED",
+        "runId": "run-0123456789abcdef0123456789abcdef",
+        "source": "FINDING_SOURCE_HEURISTIC"
+       },
+       "detector": {
+        "detectorId": "acme-scan",
+        "version": "1",
+        "descriptorDigest": "DESCRIPTOR_DIGEST",
+        "rulePack": {
+         "packId": "acme-rules",
+         "version": "7",
+         "digest": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+        }
+       },
+       "anchor": [
+        "a"
+       ]
+      }
+     ]
+    }
+   },
+   "want": {
+    "imported": 1
+   }
   }
  ]
 }

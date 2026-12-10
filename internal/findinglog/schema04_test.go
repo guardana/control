@@ -3,6 +3,8 @@ package findinglog
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -372,5 +374,94 @@ func TestAnOutsideRecordsStringsAreBoundIdentifiers(t *testing.T) {
 	refusedEverywhere(t, "an anchor of 9 fields", "anchor", anchored(outside, 9))
 	if err := CheckFinding(anchored(builtin04(), 9)); err != nil {
 		t.Errorf("a built-in anchor of 9 fields: %v", err)
+	}
+}
+
+// withRefs is the record base citing events events and observations
+// observations, each under ids of its own.
+func withRefs(base *findingv1alpha1.FindingRecord, events, observations int) *findingv1alpha1.FindingRecord {
+	return change04(base, func(f *findingv1alpha1.FindingRecord) {
+		f.Refs = nil
+		for i := range events {
+			n := strconv.Itoa(i)
+			f.Refs = append(f.Refs, &findingv1alpha1.Reference{Ref: &findingv1alpha1.Reference_Event{
+				Event: &findingv1alpha1.EventRef{EventId: "evt-" + n, RequestId: "req-" + n}}})
+		}
+		for i := range observations {
+			f.Refs = append(f.Refs, &findingv1alpha1.Reference{Ref: &findingv1alpha1.Reference_Observation{
+				Observation: &findingv1alpha1.ObservationRef{SourceId: "proxy", ObservationId: fmt.Sprintf("obs-%032x", i)}}})
+		}
+	})
+}
+
+// TestAnOutsideRecordCitesABoundNumberOfReferences: an outside record citing
+// 32 references, events, observations or both, is taken by the checker and by
+// the detector log's writer and reader, and one citing 33 is refused by each;
+// a built-in record citing 33 events is taken, as it was.
+func TestAnOutsideRecordCitesABoundNumberOfReferences(t *testing.T) {
+	outside := outside04(controlv1.FindingSource_FINDING_SOURCE_HEURISTIC)
+	for name, split := range map[string]func(n int) (int, int){
+		"events":       func(n int) (int, int) { return n, 0 },
+		"observations": func(n int) (int, int) { return 0, n },
+		"both":         func(n int) (int, int) { return n / 2, n - n/2 },
+	} {
+		events, observations := split(32)
+		at := withRefs(outside, events, observations)
+		if err := CheckFinding(at); err != nil {
+			t.Errorf("32 references, %s: %v", name, err)
+		}
+		if line, err := marshalLineIn(kindDetector, findingRecord(at)); err != nil {
+			t.Errorf("32 references, %s, written: %v", name, err)
+		} else if _, err := unmarshalLineIn(kindDetector, line); err != nil {
+			t.Errorf("32 references, %s, read back: %v", name, err)
+		}
+		events, observations = split(33)
+		refusedEverywhere(t, "33 references, "+name, "refs", withRefs(outside, events, observations))
+	}
+	if err := CheckFinding(withRefs(builtin04(), 33, 0)); err != nil {
+		t.Errorf("a built-in record citing 33 events: %v", err)
+	}
+}
+
+// TestAnOutsideRecordCarriesNoProseOverManyReferences: words split over
+// references, each id a short phrase within its own bound, are refused once
+// the references pass their bound, so the record carries at most what 32 of
+// them hold.
+func TestAnOutsideRecordCarriesNoProseOverManyReferences(t *testing.T) {
+	words := strings.Fields(strings.Repeat("the customer pasted the contract text into the chat and asked for a summary ", 400))
+	f := change04(outside04(controlv1.FindingSource_FINDING_SOURCE_HEURISTIC), func(f *findingv1alpha1.FindingRecord) {
+		for i := 0; i+12 <= len(words); i += 12 {
+			f.Refs = append(f.Refs, &findingv1alpha1.Reference{Ref: &findingv1alpha1.Reference_Event{Event: &findingv1alpha1.EventRef{
+				EventId: strings.Join(words[i:i+6], " "), RequestId: strings.Join(words[i+6:i+12], " ")}}})
+		}
+	})
+	if len(f.GetRefs()) <= 32 {
+		t.Fatalf("the prose fills %d references, want more than 32", len(f.GetRefs()))
+	}
+	refusedEverywhere(t, "prose over many references", "refs", f)
+}
+
+// TestTheLargestOutsideRecordFitsALogLine: a record with every bound an
+// outside record is held to at its most, each byte of its strings one the
+// line escapes in two, is taken and its line stays within the log's line
+// bound, so no record the checker takes is refused for its length.
+func TestTheLargestOutsideRecordFitsALogLine(t *testing.T) {
+	id, field := strings.Repeat(`"`, 128), strings.Repeat(`\`, 256)
+	f := change04(outside04(controlv1.FindingSource_FINDING_SOURCE_HEURISTIC), func(f *findingv1alpha1.FindingRecord) {
+		f.Refs = nil
+		for range 32 {
+			f.Refs = append(f.Refs, &findingv1alpha1.Reference{Ref: &findingv1alpha1.Reference_Event{Event: &findingv1alpha1.EventRef{EventId: id, RequestId: id}}})
+		}
+		f.Anchor = []string{field, field, field, field, field, field, field, field}
+		f.Finding.RuleId, f.Finding.RuleVersion, f.Finding.RunId = id, id, id
+		f.Detector.Version, f.Detector.RulePack.PackId, f.Detector.RulePack.Version = id, id, id
+		f.Finding.FindingId = detector.ID(f.GetDetector().GetDetectorId(), f.GetTenantId(), f.GetProjectId(), id, id, id, f.GetAnchor())
+	})
+	line, err := marshalLineIn(kindDetector, findingRecord(f))
+	if err != nil {
+		t.Fatalf("the largest outside record: %v", err)
+	}
+	if len(line) > MaxLineBytes || len(line) < 2*(32*2*128+8*256) {
+		t.Errorf("the largest outside record's line is %d bytes, want its strings escaped and at most %d", len(line), MaxLineBytes)
 	}
 }
