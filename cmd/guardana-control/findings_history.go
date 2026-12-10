@@ -2,20 +2,16 @@ package main
 
 import (
 	"context"
-	"crypto/ed25519"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	findingv1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1"
 	"github.com/guardana/control/internal/operators"
-	"github.com/guardana/control/internal/policystate"
 	"github.com/guardana/control/internal/reviewlog"
 	"github.com/guardana/control/internal/reviewlog/review"
 	"github.com/guardana/control/internal/trust"
@@ -23,13 +19,14 @@ import (
 
 const (
 	findingsHistoryName = "findings history"
-	findingsHistoryForm = "--reviews <dir> --findings <dir> [--roster <f> --root-key <f>]"
+	findingsHistoryForm = "--reviews <dir> --findings <dir>\n" +
+		"      [--roster <f> --root-key <f> --roster-floor <dir>]"
 )
 
 type findingsHistoryArgs struct {
-	reviews         string
-	findings        valueList
-	roster, rootKey string
+	reviews                string
+	findings               valueList
+	roster, rootKey, floor string
 }
 
 func findingsHistoryFlags(command string, out io.Writer) (*flag.FlagSet, *findingsHistoryArgs) {
@@ -42,6 +39,8 @@ func findingsHistoryFlags(command string, out io.Writer) (*flag.FlagSet, *findin
 		"are judged against now; a review written under a later serial is not verifiable against it, and without it a signature is shown "+
 		"signed and not verified")
 	flags.StringVar(&a.rootKey, "root-key", "", "the plane's trust.root_public_key `f`, which the roster has to verify under")
+	flags.StringVar(&a.floor, "roster-floor", "", "the authority floor `dir` the reviews are signed under, operators floor init made "+
+		"for the roster's id; a roster below it or forked from it is refused, and one above it raises it")
 	return flags, a
 }
 
@@ -56,20 +55,20 @@ func findingsHistoryFlagSet(command string, out io.Writer) *flag.FlagSet {
 // no longer hold; with a roster, each signed review's signature, bound to its
 // place in the log, and its operator's grant are judged against it. It exits
 // 0 when every review was judged, 1 when one could not be or its signature
-// or grant was not upheld, and 2 when the logs or the roster were refused or
-// nothing was printed.
+// or grant was not upheld, and 2 when the logs, the roster or its floor were
+// refused or nothing was printed.
 func findingsHistoryCommand(args []string, stdout, stderr io.Writer) int {
 	flags, a := findingsHistoryFlags(findingsHistoryName, io.Discard)
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !a.usable() {
-		return usageError(stderr, findingsHistoryName, "takes --reviews and --findings once or twice, --roster and --root-key both or neither, and no argument")
+		return usageError(stderr, findingsHistoryName, "takes --reviews and --findings once or twice, "+
+			"--roster, --root-key and --roster-floor all three or none, and no argument")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), reviewWait)
 	defer cancel()
-	check, done, err := a.signatureCheck(ctx, stderr)
+	check, err := a.signatureCheck(ctx, stderr)
 	if err != nil {
 		return usageError(stderr, findingsHistoryName, err.Error())
 	}
-	defer done()
 	c, err := reviewlog.Read(a.reviews)
 	if err != nil {
 		return usageError(stderr, findingsHistoryName, fmt.Sprintf("--reviews %s: %v", logName(a.reviews), err))
@@ -91,51 +90,35 @@ func findingsHistoryCommand(args []string, stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// usable reports whether the flags name the logs to read, and a roster with
-// its root key or neither.
+// usable reports whether the flags name the logs to read, and the roster,
+// its root key and its floor, or none of them.
 func (a findingsHistoryArgs) usable() bool {
-	return a.reviews != "" && len(a.findings) >= 1 && len(a.findings) <= 2 && (a.roster == "") == (a.rootKey == "")
+	trusted := a.roster != "" || a.rootKey != "" || a.floor != ""
+	return a.reviews != "" && len(a.findings) >= 1 && len(a.findings) <= 2 && (!trusted || a.roster != "" && a.rootKey != "" && a.floor != "")
 }
 
 // signatureCheck is the roster the flags name, verified under the root key
-// and usable now, with a roster port over its file, or none when they name
-// none; done releases what the port holds.
-func (a findingsHistoryArgs) signatureCheck(ctx context.Context, stderr io.Writer) (signatureCheck, func(), error) {
+// and usable now, with a roster port over its file under the floor the flags
+// name, or none when they name none. A roster the port does not take under
+// that floor, or a floor it cannot use, is refused.
+func (a findingsHistoryArgs) signatureCheck(ctx context.Context, stderr io.Writer) (signatureCheck, error) {
 	if a.roster == "" {
-		return signatureCheck{}, func() {}, nil
+		return signatureCheck{}, nil
 	}
 	doc, err := readRoster(a.roster, a.rootKey, &rosterNote{w: stderr, command: findingsHistoryName})
 	if err != nil {
-		return signatureCheck{}, nil, err
+		return signatureCheck{}, err
 	}
 	root, err := readPublicKey("--root-key", a.rootKey)
 	if err != nil {
-		return signatureCheck{}, nil, err
+		return signatureCheck{}, err
 	}
-	floor, err := os.MkdirTemp("", "findings-history-floor-")
+	roster, err := openRoster(ctx, trust.Config{Kind: trust.KindFile, Root: root, RosterID: doc.ID(), Path: a.roster, FloorDir: a.floor, Clock: time.Now})
 	if err != nil {
-		return signatureCheck{}, nil, fmt.Errorf("a floor for the roster port: %w", err)
+		return signatureCheck{}, fmt.Errorf("--roster %s: %w", a.roster, err)
 	}
-	done := func() { _ = os.RemoveAll(floor) }
-	check, err := historyPort(ctx, doc, root, a.roster, filepath.Join(floor, "roster"))
-	if err != nil {
-		done()
-		return signatureCheck{}, nil, err
-	}
-	return check, done, nil
-}
-
-// historyPort is the check of doc, the roster file at path, through a roster
-// port over that file. A history judges under the roster given and never
-// under a plane's floor, so the port keeps a floor of its own at floorDir,
-// which starts at no serial.
-func historyPort(ctx context.Context, doc trust.Document, root ed25519.PublicKey, path, floorDir string) (signatureCheck, error) {
-	if err := policystate.InitAuthority(ctx, floorDir, doc.ID()); err != nil {
-		return signatureCheck{}, fmt.Errorf("a floor for the roster port: %w", err)
-	}
-	roster, err := openRoster(ctx, trust.Config{Kind: trust.KindFile, Root: root, RosterID: doc.ID(), Path: path, FloorDir: floorDir, Clock: time.Now})
-	if err != nil {
-		return signatureCheck{}, fmt.Errorf("--roster %s: %w", path, err)
+	if s := roster.Status(ctx); s.Health != trust.HealthUsable || s.Serial != doc.Serial() || s.Digest != doc.Digest() {
+		return signatureCheck{}, fmt.Errorf("--roster %s: the roster port refused it under --roster-floor %s: %s", a.roster, a.floor, heldCause(s))
 	}
 	authn, err := operators.NewAuthenticator("", roster, operators.Bounds{})
 	if err != nil {
@@ -146,6 +129,15 @@ func historyPort(ctx context.Context, doc trust.Document, root ed25519.PublicKey
 		return signatureCheck{}, err
 	}
 	return signatureCheck{roster: &doc, authn: authn, authz: authz}, nil
+}
+
+// heldCause is why the roster port holds another roster than the one read,
+// or none.
+func heldCause(s trust.Status) string {
+	if s.Last == trust.CauseNone {
+		return "the roster file changed while it was read"
+	}
+	return string(s.Last)
 }
 
 // historyProblems is the failure of a history that printed unjudged reviews

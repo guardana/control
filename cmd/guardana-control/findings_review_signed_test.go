@@ -56,7 +56,7 @@ func TestASignedReviewNamesTheOperatorTheRosterVouchedFor(t *testing.T) {
 	if strings.Contains(out, "authenticated") {
 		t.Errorf("history with no roster shows a signature nothing verified as authenticated: %q", out)
 	}
-	code, out, errOut = tr.history(t, "--roster", tr.trust.roster, "--root-key", tr.trust.rootKey)
+	code, out, errOut = tr.history(t, tr.judged()...)
 	wantStatus(t, "findings history against the roster", code, exitOK, out, errOut, "alice, authenticated now: the signature verifies under roster/roster-a")
 }
 
@@ -167,7 +167,7 @@ func TestHistoryShowsAsAuthenticatedOnlyASignatureItVerified(t *testing.T) {
 			dir := filepath.Join(tr.dir, strings.ReplaceAll(name, " ", "-"))
 			writeForged(t, dir, c.subject, c.keyID, c.issuer, c.serial)
 			args := []string{"findings", "history", "--reviews", dir, "--findings", tr.findings}
-			code, out, errOut := invoke(t, append(args, "--roster", tr.trust.roster, "--root-key", tr.trust.rootKey)...)
+			code, out, errOut := invoke(t, append(args, tr.judged()...)...)
 			wantStatus(t, "history against the roster", code, exitFail, out, errOut, c.subject+", not authenticated: "+c.says,
 				"1 review(s) whose signature was not verified")
 			if strings.Contains(out, "authenticated now") {
@@ -196,7 +196,7 @@ func TestASignedGroupReviewOfTheBoundIsWritten(t *testing.T) {
 	appendLog(t, tr.findings, fs...)
 	code, out, errOut := tr.signedReview(t, "alice", "0", "--group-by", "run")
 	wantStatus(t, "a signed review of a group at the bound", code, exitOK, out, errOut, fmt.Sprintf("members  %d, bound by", review.MaxGroupMembers))
-	code, out, errOut = tr.history(t, "--roster", tr.trust.roster, "--root-key", tr.trust.rootKey)
+	code, out, errOut = tr.history(t, tr.judged()...)
 	wantStatus(t, "history of the group review", code, exitOK, out, errOut, "alice, authenticated now")
 	appendLog(t, tr.findings, finding(9999, reviewRun, denial, suspectedVerdict))
 	code, out, errOut = tr.signedReview(t, "alice", "1", "--group-by", "run")
@@ -273,11 +273,12 @@ func readLines(t *testing.T, dir string) reviewlog.Committed {
 	return c
 }
 
-// historyNotAuthenticated runs history over dir against roster and wants a
-// review of alice's not authenticated, with every text of says, and exit 1.
-func historyNotAuthenticated(t *testing.T, tr signedReviewTree, what, dir, roster string, says ...string) {
+// historyNotAuthenticated runs history over dir judged by the trust flags
+// judged and wants a review of alice's not authenticated, with every text
+// of says, and exit 1.
+func historyNotAuthenticated(t *testing.T, tr signedReviewTree, what, dir string, judged []string, says ...string) {
 	t.Helper()
-	code, out, errOut := invoke(t, "findings", "history", "--reviews", dir, "--findings", tr.findings, "--roster", roster, "--root-key", tr.trust.rootKey)
+	code, out, errOut := invoke(t, append([]string{"findings", "history", "--reviews", dir, "--findings", tr.findings}, judged...)...)
 	wantStatus(t, what, code, exitFail, out, errOut, append([]string{"alice, not authenticated: "}, says...)...)
 	if strings.Contains(out, "authenticated now") {
 		t.Errorf("%s: a review is shown authenticated: %q", what, out)
@@ -297,9 +298,9 @@ func TestASignedReviewIsBoundToItsLog(t *testing.T) {
 	if readLines(t, copied).LogID == readLines(t, tr.reviews).LogID {
 		t.Fatal("the copy has the log id of the original; the case shows nothing")
 	}
-	code, out, errOut := tr.history(t, "--roster", tr.trust.roster, "--root-key", tr.trust.rootKey)
+	code, out, errOut := tr.history(t, tr.judged()...)
 	wantStatus(t, "history of the original", code, exitOK, out, errOut, "alice, authenticated now")
-	historyNotAuthenticated(t, tr, "history of the copy", copied, tr.trust.roster, "the signature does not verify under key")
+	historyNotAuthenticated(t, tr, "history of the copy", copied, tr.judged(), "the signature does not verify under key")
 }
 
 // forkOfReviews makes tr's reviews log, empty, and a copy of it of the same
@@ -331,7 +332,7 @@ func TestASignedReviewIsBoundToItsRoster(t *testing.T) {
 			rosterB := filepath.Join(tr.dir, "roster-b.json")
 			digest := writeReviewRoster(t, rosterB, "roster-b", 1, "acme", project)
 			appendLines(t, moved, func(a *review.Authority) { a.Issuer, a.RosterDigest = "roster/roster-b", digest }, readLines(t, tr.reviews).Lines...)
-			historyNotAuthenticated(t, tr, "history under roster-b", moved, rosterB)
+			historyNotAuthenticated(t, tr, "history under roster-b", moved, tr.judgedBy(rosterB, newRosterFloor(t, tr, "floor-b", "roster-b")))
 		})
 	}
 }
@@ -348,7 +349,7 @@ func TestASignedReviewIsBoundToItsSerial(t *testing.T) {
 	}
 	appendLines(t, relabelled, func(a *review.Authority) { a.RosterSerial, a.RosterDigest = 1, "sha256:"+strings.Repeat("11", 32) },
 		readLines(t, tr.reviews).Lines...)
-	historyNotAuthenticated(t, tr, "history of the relabelled line", relabelled, tr.trust.roster, "the signature does not verify under key")
+	historyNotAuthenticated(t, tr, "history of the relabelled line", relabelled, tr.judged(), "the signature does not verify under key")
 }
 
 // copyLog copies the log in src to dst, each file with its own mode, so dst
@@ -396,9 +397,9 @@ func TestASignedReviewIsBoundToItsBase(t *testing.T) {
 	wantStatus(t, "alice's revision 1 in the fork", code, exitOK, out, errOut)
 	original := readLines(t, tr.reviews)
 	appendLines(t, fork, func(*review.Authority) {}, original.Lines[1])
-	code, out, errOut = tr.history(t, "--roster", tr.trust.roster, "--root-key", tr.trust.rootKey)
+	code, out, errOut = tr.history(t, tr.judged()...)
 	wantStatus(t, "history of the original", code, exitOK, out, errOut, "alice, authenticated now")
-	code, out, errOut = invoke(t, "findings", "history", "--reviews", fork, "--findings", tr.findings, "--roster", tr.trust.roster, "--root-key", tr.trust.rootKey)
+	code, out, errOut = invoke(t, append([]string{"findings", "history", "--reviews", fork, "--findings", tr.findings}, tr.judged()...)...)
 	wantStatus(t, "history of the fork", code, exitFail, out, errOut, "1 review(s) whose signature was not verified")
 	if !strings.Contains(out, "revision 1: open\n  author   alice, authenticated now") || !strings.Contains(out, "revision 2 (latest): in_review\n  author   alice, not authenticated") {
 		t.Errorf("history of the fork: want revision 1 authenticated and revision 2 not: %q", out)
@@ -407,7 +408,7 @@ func TestASignedReviewIsBoundToItsBase(t *testing.T) {
 
 // TestHistoryRefusesALineOfALaterSerial: a review written under serial 2,
 // or relabelled to serial 99 of a digest no roster has, is not verifiable
-// against serial 1.
+// against serial 1 under a floor that serial 1 is not below.
 func TestHistoryRefusesALineOfALaterSerial(t *testing.T) {
 	tr := newSignedReviewTree(t)
 	tr.trust.writeRoster(t, 2)
@@ -415,12 +416,13 @@ func TestHistoryRefusesALineOfALaterSerial(t *testing.T) {
 		t.Fatal(out, errOut)
 	}
 	tr.trust.writeRoster(t, 1)
-	historyNotAuthenticated(t, tr, "history against serial 1", tr.reviews, tr.trust.roster,
+	judged := tr.judgedBy(tr.trust.roster, newRosterFloor(t, tr, "floor-at-none", "roster-a"))
+	historyNotAuthenticated(t, tr, "history against serial 1", tr.reviews, judged,
 		"written under serial 2, and the roster given is serial 1: it is not verifiable against an earlier roster")
 	relabelled := filepath.Join(tr.dir, "relabelled")
 	appendLines(t, relabelled, func(a *review.Authority) { a.RosterSerial, a.RosterDigest = 99, "sha256:"+strings.Repeat("11", 32) },
 		readLines(t, tr.reviews).Lines...)
-	historyNotAuthenticated(t, tr, "history of serial 99", relabelled, tr.trust.roster, "written under serial 99, and the roster given is serial 1")
+	historyNotAuthenticated(t, tr, "history of serial 99", relabelled, judged, "written under serial 99, and the roster given is serial 1")
 }
 
 // TestHistoryJudgesTheGrantNow: a review alice wrote under serial 1 is
@@ -432,13 +434,13 @@ func TestHistoryJudgesTheGrantNow(t *testing.T) {
 		t.Fatal(out, errOut)
 	}
 	tr.trust.writeRoster(t, 2)
-	code, out, errOut := tr.history(t, "--roster", tr.trust.roster, "--root-key", tr.trust.rootKey)
+	code, out, errOut := tr.history(t, tr.judged()...)
 	wantStatus(t, "history under serial 2", code, exitOK, out, errOut,
 		"alice, authenticated now: the signature verifies under roster/roster-a", "written under serial 1, judged now under serial 2")
 	if strings.Contains(out, "judged when it was written") {
 		t.Errorf("history says the grant was judged when written: %q", out)
 	}
 	writeReviewRoster(t, tr.trust.roster, "roster-a", 3, "acme", "elsewhere")
-	historyNotAuthenticated(t, tr, "history under serial 3", tr.reviews, tr.trust.roster,
+	historyNotAuthenticated(t, tr, "history under serial 3", tr.reviews, tr.judged(),
 		"alice may not review tenant acme project orders under serial 3: no_grant")
 }
