@@ -141,6 +141,7 @@ stage
 edit clients/typescript/test/cases.test.ts 's/test\(`case /test.skip(`case /'
 stops "${failing}" "a skipped test"
 stage
+# shellcheck disable=SC2016 # a Perl substitution; $1 is Perl's capture
 edit clients/typescript/test/incident.test.ts 's/(\n    runCase\(c, lines\[i\]\);)/\n    if (c.control !== true) { ran.add(id); return; }$1/'
 stops "${failing}" "a port case marked run without its check"
 stage
