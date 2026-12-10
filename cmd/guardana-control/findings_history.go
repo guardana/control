@@ -40,7 +40,7 @@ func findingsHistoryFlags(command string, out io.Writer) (*flag.FlagSet, *findin
 		"signed and not verified")
 	flags.StringVar(&a.rootKey, "root-key", "", "the plane's trust.root_public_key `f`, which the roster has to verify under")
 	flags.StringVar(&a.floor, "roster-floor", "", "the authority floor `dir` the reviews are signed under, operators floor init made "+
-		"for the roster's id; a roster below it or forked from it is refused, and one above it raises it")
+		"for the roster's id, read and never raised; a roster below it or forked from it is refused")
 	return flags, a
 }
 
@@ -99,8 +99,9 @@ func (a findingsHistoryArgs) usable() bool {
 
 // signatureCheck is the roster the flags name, verified under the root key
 // and usable now, with a roster port over its file under the floor the flags
-// name, or none when they name none. A roster the port does not take under
-// that floor, or a floor it cannot use, is refused.
+// name, which it reads and never raises, or none when they name none. A
+// roster the port does not take under that floor, or a floor it cannot use,
+// is refused.
 func (a findingsHistoryArgs) signatureCheck(ctx context.Context, stderr io.Writer) (signatureCheck, error) {
 	if a.roster == "" {
 		return signatureCheck{}, nil
@@ -113,7 +114,8 @@ func (a findingsHistoryArgs) signatureCheck(ctx context.Context, stderr io.Write
 	if err != nil {
 		return signatureCheck{}, err
 	}
-	roster, err := openRoster(ctx, trust.Config{Kind: trust.KindFile, Root: root, RosterID: doc.ID(), Path: a.roster, FloorDir: a.floor, Clock: time.Now})
+	roster, err := openRoster(ctx, trust.Config{Kind: trust.KindFile, Root: root, RosterID: doc.ID(), Path: a.roster, FloorDir: a.floor,
+		FloorReadOnly: true, Clock: time.Now})
 	if err != nil {
 		return signatureCheck{}, fmt.Errorf("--roster %s: %w", a.roster, err)
 	}

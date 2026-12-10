@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/guardana/control/internal/policykey"
+	"github.com/guardana/control/internal/policystate"
 )
 
 // judged is the trust flags history judges signatures with: tr's roster,
@@ -32,11 +33,11 @@ func newRosterFloor(t *testing.T, tr signedReviewTree, name, id string) string {
 }
 
 // TestHistoryRefusesARosterBelowItsFloor: alice signs under serial 1, and
-// serial 2 revokes her key. History under serial 2 raises the floor and does
-// not authenticate her review; the copy of serial 1 kept from before, which
-// still names her key, is then refused below the floor and prints nothing,
-// though under a floor still at no serial it would show her review
-// authenticated now.
+// serial 2, which the plane takes into the floor, revokes her key. History
+// under serial 2 does not authenticate her review; the copy of serial 1 kept
+// from before, which still names her key, is refused below the floor and
+// prints nothing, though under a floor still at no serial it would show her
+// review authenticated now.
 func TestHistoryRefusesARosterBelowItsFloor(t *testing.T) {
 	tr := newSignedReviewTree(t)
 	stale := filepath.Join(tr.dir, "roster-serial-1.json")
@@ -50,7 +51,10 @@ func TestHistoryRefusesARosterBelowItsFloor(t *testing.T) {
 	if code, out, errOut := tr.signedReview(t, "alice", "0"); code != exitOK {
 		t.Fatal(out, errOut)
 	}
-	writeRosterNaming(t, tr.trust.roster, "roster-a", 2, "dave", "dave", "acme", "orders")
+	digest := writeRosterNaming(t, tr.trust.roster, "roster-a", 2, "dave", "dave", "acme", "orders")
+	if _, err := policystate.RaiseAuthority(t.Context(), tr.trust.floor, "roster-a", 2, digest); err != nil {
+		t.Fatal(err)
+	}
 	alice := policykey.KeyID(publicHalf(signedKey("alice")))
 	historyNotAuthenticated(t, tr, "history under serial 2", tr.reviews, tr.judged(), "roster roster-a names no key "+alice)
 
