@@ -10,6 +10,32 @@ import (
 // does not accept, so every name the types it decodes spell must pass it, and
 // names a decoder would match to a field ignoring case must not.
 func TestEveryMemberIsALowerName(t *testing.T) {
+	// A Package is no JSON object; each of its lists holds one record type.
+	var roots []reflect.Type
+	for f := range reflect.TypeFor[Package]().Fields() {
+		roots = append(roots, f.Type)
+	}
+	roots = append(roots, reflect.TypeFor[Trailer](), reflect.TypeFor[presetDoc]())
+	names, types := memberNames(roots)
+	if types < 10 {
+		t.Fatalf("walked %d types; the walk reached too little to judge", types)
+	}
+	for field, name := range names {
+		if !lowerName(name) {
+			t.Errorf("%s is spelled %q, which the reader refuses", field, name)
+		}
+	}
+	for _, name := range []string{"Verdict", "VERDICT", "Kind", "ſcope", "", "rule-id", "a b"} {
+		if lowerName(name) {
+			t.Errorf("lowerName(%q) = true", name)
+		}
+	}
+}
+
+// memberNames maps each exported field reachable from roots to the member
+// name encoding/json gives it, and counts the struct types walked.
+func memberNames(roots []reflect.Type) (map[string]string, int) {
+	names := map[string]string{}
 	seen := map[reflect.Type]bool{}
 	var walk func(reflect.Type)
 	walk = func(rt reflect.Type) {
@@ -21,31 +47,16 @@ func TestEveryMemberIsALowerName(t *testing.T) {
 		}
 		seen[rt] = true
 		for f := range rt.Fields() {
-			if !f.IsExported() {
-				continue
-			}
 			name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
-			if name == "-" {
+			if !f.IsExported() || name == "-" {
 				continue
 			}
-			if name == "" || !lowerName(name) {
-				t.Errorf("%s.%s is spelled %q, which the reader refuses", rt.Name(), f.Name, name)
-			}
+			names[rt.Name()+"."+f.Name] = name
 			walk(f.Type)
 		}
 	}
-	// A Package is no JSON object; each of its lists holds one record type.
-	for f := range reflect.TypeFor[Package]().Fields() {
-		walk(f.Type)
+	for _, rt := range roots {
+		walk(rt)
 	}
-	walk(reflect.TypeFor[Trailer]())
-	walk(reflect.TypeFor[presetDoc]())
-	if len(seen) < 10 {
-		t.Fatalf("walked %d types; the walk reached too little to judge", len(seen))
-	}
-	for _, name := range []string{"Verdict", "VERDICT", "Kind", "ſcope", "", "rule-id", "a b"} {
-		if lowerName(name) {
-			t.Errorf("lowerName(%q) = true", name)
-		}
-	}
+	return names, len(seen)
 }
