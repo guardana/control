@@ -94,11 +94,29 @@ func wantRecordOfLine(t *testing.T, r incident.ReviewRecord, stored []byte, logI
 // the same log before the prune is read complete.
 func TestIncidentExportRefusesAPrunedReviewsLog(t *testing.T) {
 	tr := newIncidentTree(t)
-	l, err := reviewlog.Open(reviewlog.Config{Dir: tr.reviews, Tenant: "acme", Project: "orders", SegmentBytes: 1, MaxBytes: 1 << 20})
+	sealClaims(t, tr.reviews, 2, 3)
+	p := tr.read(t, "--finding", fid(1))
+	wantStates(t, p, map[string]string{"reviews": "complete"})
+	if _, err := segmentlog.Prune(tr.reviews, 1, review.MaxLineBytes, time.Now); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := tr.export(t, "--finding", fid(1))
+	wantStatus(t, "an export of a pruned reviews log", code, exitFail, stdout, stderr, "--reviews ", reviewlog.ErrPruned.Error())
+	if stdout != "" {
+		t.Errorf("an export refused for a pruned reviews log wrote a package: %q", stdout)
+	}
+}
+
+// sealClaims appends to the reviews log in dir, of acme/orders, a claimed
+// first review of each finding numbered ns, each sealing the segment before
+// it.
+func sealClaims(t *testing.T, dir string, ns ...int) {
+	t.Helper()
+	l, err := reviewlog.Open(reviewlog.Config{Dir: dir, Tenant: "acme", Project: "orders", SegmentBytes: 1, MaxBytes: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []int{2, 3} {
+	for _, n := range ns {
 		r := review.Review{Tenant: "acme", Project: "orders", Author: "alice", Revision: 1, State: review.StateOpen,
 			ReviewedAt: time.Unix(1_800_000_000, 0).UTC(), Target: review.Target{FindingID: fid(n), Verdict: "FINDING_VERDICT_CONFIRMED"}}
 		body, err := r.Body()
@@ -115,15 +133,5 @@ func TestIncidentExportRefusesAPrunedReviewsLog(t *testing.T) {
 	}
 	if err := l.Close(); err != nil {
 		t.Fatal(err)
-	}
-	p := tr.read(t, "--finding", fid(1))
-	wantStates(t, p, map[string]string{"reviews": "complete"})
-	if _, err := segmentlog.Prune(tr.reviews, 1, review.MaxLineBytes, time.Now); err != nil {
-		t.Fatal(err)
-	}
-	code, stdout, stderr := tr.export(t, "--finding", fid(1))
-	wantStatus(t, "an export of a pruned reviews log", code, exitFail, stdout, stderr, "--reviews ", reviewlog.ErrPruned.Error())
-	if stdout != "" {
-		t.Errorf("an export refused for a pruned reviews log wrote a package: %q", stdout)
 	}
 }

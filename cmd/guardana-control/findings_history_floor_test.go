@@ -1,13 +1,16 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/guardana/control/internal/policykey"
 	"github.com/guardana/control/internal/policystate"
+	"github.com/guardana/control/internal/trust"
 )
 
 // judged is the trust flags history judges signatures with: tr's roster,
@@ -19,6 +22,20 @@ func (tr signedReviewTree) judged() []string {
 // judgedBy is the trust flags naming roster and floor, with tr's root key.
 func (tr signedReviewTree) judgedBy(roster, floor string) []string {
 	return []string{"--roster", roster, "--root-key", tr.trust.rootKey, "--roster-floor", floor}
+}
+
+// takeIntoFloor raises tr's floor to the roster file as it stands, as the
+// plane's writing roster port does when it takes it.
+func (tr signedReviewTree) takeIntoFloor(t *testing.T) {
+	t.Helper()
+	roster, err := trust.Open(t.Context(), trust.Config{Kind: trust.KindFile, Root: seeded(0x7e).Public().(ed25519.PublicKey),
+		RosterID: "roster-a", Path: tr.trust.roster, FloorDir: tr.trust.floor, Clock: time.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := roster.Status(t.Context()); s.Health != trust.HealthUsable {
+		t.Fatalf("the writing roster port did not take the roster: %+v", s)
+	}
 }
 
 // newRosterFloor makes an authority floor in tr's directory, named name,
@@ -36,8 +53,8 @@ func newRosterFloor(t *testing.T, tr signedReviewTree, name, id string) string {
 // serial 2, which the plane takes into the floor, revokes her key. History
 // under serial 2 does not authenticate her review; the copy of serial 1 kept
 // from before, which still names her key, is refused below the floor and
-// prints nothing, though under a floor still at no serial it would show her
-// review authenticated now.
+// prints nothing, and so it is under a floor at no serial, which would
+// refuse no older roster.
 func TestHistoryRefusesARosterBelowItsFloor(t *testing.T) {
 	tr := newSignedReviewTree(t)
 	stale := filepath.Join(tr.dir, "roster-serial-1.json")
@@ -65,8 +82,14 @@ func TestHistoryRefusesARosterBelowItsFloor(t *testing.T) {
 		t.Errorf("history under a roster below its floor printed reviews: %q", out)
 	}
 
-	code, out, errOut = tr.history(t, tr.judgedBy(stale, newRosterFloor(t, tr, "fresh-floor", "roster-a"))...)
-	wantStatus(t, "history under serial 1 and a floor at no serial", code, exitOK, out, errOut, "alice, authenticated now")
+	fresh := newRosterFloor(t, tr, "fresh-floor", "roster-a")
+	code, out, errOut = tr.history(t, tr.judgedBy(stale, fresh)...)
+	wantStatus(t, "history under serial 1 and a floor at no serial", code, exitUsage, out, errOut,
+		"--roster "+stale+": the roster port refused it under --roster-floor "+fresh+": floor_no_serial: the floor holds no serial "+
+			"of roster roster-a, so it refuses no older roster")
+	if out != "" {
+		t.Errorf("history under a floor at no serial printed reviews: %q", out)
+	}
 }
 
 // TestHistoryRefusesAFloorItCannotUse: a floor directory that is not there,
@@ -125,7 +148,8 @@ func TestHistoryTakesTheRosterRootKeyAndFloorTogether(t *testing.T) {
 	code, out, errOut := tr.history(t, tr.judged()...)
 	wantStatus(t, "history with all three", code, exitOK, out, errOut, "alice, authenticated now")
 	code, out, errOut = tr.history(t)
-	wantStatus(t, "history with none", code, exitOK, out, errOut, "alice, signed, not verified now")
+	wantStatus(t, "history with none", code, exitOK, out, errOut, "alice, signed, not verified now",
+		"(signed saying serial 1); give --roster, --root-key and --roster-floor to verify it")
 	if strings.Contains(out, "authenticated now") {
 		t.Errorf("history with no roster shows a signature as authenticated: %q", out)
 	}

@@ -40,7 +40,7 @@ func findingsHistoryFlags(command string, out io.Writer) (*flag.FlagSet, *findin
 		"signed and not verified")
 	flags.StringVar(&a.rootKey, "root-key", "", "the plane's trust.root_public_key `f`, which the roster has to verify under")
 	flags.StringVar(&a.floor, "roster-floor", "", "the authority floor `dir` the reviews are signed under, operators floor init made "+
-		"for the roster's id, read and never raised; a roster below it or forked from it is refused")
+		"for the roster's id, read and never raised; a roster below it or forked from it is refused, and so is a floor at no serial")
 	return flags, a
 }
 
@@ -120,7 +120,7 @@ func (a findingsHistoryArgs) signatureCheck(ctx context.Context, stderr io.Write
 		return signatureCheck{}, fmt.Errorf("--roster %s: %w", a.roster, err)
 	}
 	if s := roster.Status(ctx); s.Health != trust.HealthUsable || s.Serial != doc.Serial() || s.Digest != doc.Digest() {
-		return signatureCheck{}, fmt.Errorf("--roster %s: the roster port refused it under --roster-floor %s: %s", a.roster, a.floor, heldCause(s))
+		return signatureCheck{}, fmt.Errorf("--roster %s: the roster port refused it under --roster-floor %s: %s", a.roster, a.floor, heldCause(s, doc.ID()))
 	}
 	authn, err := operators.NewAuthenticator("", roster, operators.Bounds{})
 	if err != nil {
@@ -133,11 +133,14 @@ func (a findingsHistoryArgs) signatureCheck(ctx context.Context, stderr io.Write
 	return signatureCheck{roster: &doc, authn: authn, authz: authz}, nil
 }
 
-// heldCause is why the roster port holds another roster than the one read,
-// or none.
-func heldCause(s trust.Status) string {
-	if s.Last == trust.CauseNone {
+// heldCause is why the roster port holds another roster of id than the one
+// read, or none.
+func heldCause(s trust.Status, id string) string {
+	switch s.Last {
+	case trust.CauseNone:
 		return "the roster file changed while it was read"
+	case trust.CauseFloorNoSerial:
+		return string(s.Last) + ": the floor holds no serial of roster " + oneLine(id) + ", so it refuses no older roster"
 	}
 	return string(s.Last)
 }

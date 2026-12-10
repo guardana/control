@@ -59,16 +59,29 @@ func readIncidentInput(a *incidentExportArgs) (incident.Input, error) {
 	return in, nil
 }
 
-func notThere(err error) bool { return errors.Is(err, fs.ErrNotExist) }
+// inputAbsent reports whether path does not exist. Only that states an input
+// missing: once it exists, any error reading it, a file a log names gone
+// among them, refuses the export.
+func inputAbsent(flagName, path string) (bool, error) {
+	_, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return true, nil
+	case err != nil:
+		return false, refusedInput(flagName, path, err)
+	}
+	return false, nil
+}
 
 func readIncidentFindings(dir string) (incident.FindingsLog, error) {
 	l := incident.FindingsLog{Origin: incident.Origin{File: dir}}
+	gone, err := inputAbsent("findings", dir)
+	if err != nil || gone {
+		l.Absent = gone
+		return l, err
+	}
 	c, err := findinglog.ReadAnyDir(dir)
-	switch {
-	case notThere(err):
-		l.Absent = true
-		return l, nil
-	case err != nil:
+	if err != nil {
 		return l, refusedInput("findings", logName(dir), err)
 	}
 	l.Detector = c.Kind == findinglog.KindDetectorFindings
@@ -78,12 +91,12 @@ func readIncidentFindings(dir string) (incident.FindingsLog, error) {
 
 func readIncidentReviews(dir string) (*incident.ReviewsLog, error) {
 	l := &incident.ReviewsLog{Origin: incident.Origin{File: dir}}
+	if gone, err := inputAbsent("reviews", dir); err != nil || gone {
+		l.Absent = gone
+		return l, err
+	}
 	c, err := reviewlog.Read(dir)
-	switch {
-	case notThere(err):
-		l.Absent = true
-		return l, nil
-	case err != nil:
+	if err != nil {
 		return nil, refusedInput("reviews", logName(dir), err)
 	}
 	l.Tenant, l.Project, l.LogID, l.Lines, l.TailBytes = c.Tenant, c.Project, c.LogID, c.Lines, c.Tail
@@ -92,12 +105,12 @@ func readIncidentReviews(dir string) (*incident.ReviewsLog, error) {
 
 func readIncidentTrail(path string) (*incident.Trail, error) {
 	t := &incident.Trail{Origin: incident.Origin{File: path}}
+	if gone, err := inputAbsent("evidence", path); err != nil || gone {
+		t.Absent = gone
+		return t, err
+	}
 	raw, err := readExportFile(path)
-	switch {
-	case notThere(err):
-		t.Absent = true
-		return t, nil
-	case err != nil:
+	if err != nil {
 		return nil, err
 	}
 	x, events, err := coverage.ReadExportEvents(bytes.NewReader(raw))
@@ -110,12 +123,12 @@ func readIncidentTrail(path string) (*incident.Trail, error) {
 
 func readIncidentCoverage(path string) (*incident.Coverage, error) {
 	c := &incident.Coverage{Origin: incident.Origin{File: path}}
+	if gone, err := inputAbsent("coverage", path); err != nil || gone {
+		c.Absent = gone
+		return c, err
+	}
 	raw, err := ondisk.ReadOwned(path, maxCoverageLinesBytes, descriptorForbidden, os.Geteuid())
-	switch {
-	case notThere(err):
-		c.Absent = true
-		return c, nil
-	case err != nil:
+	if err != nil {
 		return nil, refusedInput("coverage", path, err)
 	}
 	rows, err := coverage.ReadJSONLines(bytes.NewReader(raw))
@@ -129,16 +142,17 @@ func readIncidentCoverage(path string) (*incident.Coverage, error) {
 }
 
 // readIncidentStops reads the stop list in dir line by line as it is,
-// unjudged: a line ParseLine refuses is named unread, and the bytes after
-// the last newline are a tail.
+// unjudged: a line ParseLine refuses, and a header after the first line, is
+// named unread, a list that does not open with a header says so, and the
+// bytes after the last newline are a tail.
 func readIncidentStops(dir string) (*incident.StopList, error) {
 	s := &incident.StopList{Origin: incident.Origin{File: dir}}
+	if gone, err := inputAbsent("stops", dir); err != nil || gone {
+		s.Absent = gone
+		return s, err
+	}
 	raw, err := stoplist.Read(dir)
-	switch {
-	case notThere(err):
-		s.Absent = true
-		return s, nil
-	case err != nil:
+	if err != nil {
 		return nil, refusedInput("stops", dir, err)
 	}
 	body := raw
@@ -146,20 +160,30 @@ func readIncidentStops(dir string) (*incident.StopList, error) {
 		body, s.TailBytes = raw[:i+1], int64(len(raw)-i-1)
 	}
 	if len(body) == 0 {
+		s.NoHeader = true
 		return s, nil
 	}
+	readStopLines(s, body)
+	return s, nil
+}
+
+// readStopLines takes into s each line of body, whole lines each ended by a
+// newline, as readIncidentStops reads them.
+func readStopLines(s *incident.StopList, body []byte) {
 	for i, line := range bytes.Split(bytes.TrimSuffix(body, []byte("\n")), []byte("\n")) {
 		n := int64(i + 1)
 		l, err := reaction.ParseLine(line)
-		if err != nil {
+		switch {
+		case err != nil || n > 1 && l.Kind == reaction.KindHeader:
 			s.Unread = append(s.Unread, n)
 			continue
+		case n == 1 && l.Kind != reaction.KindHeader:
+			s.NoHeader = true
 		}
 		if sl, ok := stopLine(n, l); ok {
 			s.Lines = append(s.Lines, sl)
 		}
 	}
-	return s, nil
 }
 
 // stopLine is l as the package reads it, and false for a header.

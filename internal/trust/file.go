@@ -45,8 +45,9 @@ type Config struct {
 	Path string
 	// FloorDir is the authority floor directory that lists the roster's id.
 	FloorDir string
-	// FloorReadOnly judges every roster against the floor as a raise would
-	// and never raises it, for a reader that must leave the floor as it is.
+	// FloorReadOnly judges every roster against the floor as a raise would,
+	// at every lookup, and never raises it, for a reader that must leave the
+	// floor as it is; a floor at no serial is refused.
 	FloorReadOnly bool
 	// Others are the keys the plane pins for other authorities: policy,
 	// freshness, routes and lifts. Neither the root nor a roster key may be
@@ -166,8 +167,23 @@ func (f *fileRoster) note(c Cause) {
 }
 
 // refresh reads the file and takes the roster it holds when it may, and
-// returns what it met.
+// returns what it met. A read-only port judges the roster it holds against
+// the floor again each time and lets it go once the floor refuses it, since
+// a writer can raise the floor while the roster file stays the same.
 func (f *fileRoster) refresh(ctx context.Context, now time.Time) Cause {
+	cause := f.take(ctx, now)
+	if f.readOnly && f.held != nil {
+		if held := readFloor(f.floorDir, *f.held); held != CauseNone {
+			f.held, f.heldRaw = nil, nil
+			return held
+		}
+	}
+	return cause
+}
+
+// take reads the file and takes the roster it holds when it may, and returns
+// what it met.
+func (f *fileRoster) take(ctx context.Context, now time.Time) Cause {
 	raw, err := files.ReadRegular(f.path, MaxFileBytes, 0)
 	if err != nil {
 		return CauseUnreadable
@@ -208,14 +224,16 @@ func (f *fileRoster) againstFloor(ctx context.Context, d Document) Cause {
 }
 
 // readFloor refuses d as RaiseAuthority would, a lower serial than the
-// floor's or the floor's serial with another digest, and writes nothing.
+// floor's or the floor's serial with another digest, and a floor at no
+// serial, which it may not raise and which would refuse nothing; it writes
+// nothing.
 func readFloor(dir string, d Document) Cause {
 	fl, err := policystate.ReadAuthority(dir, d.id)
 	switch {
 	case err != nil:
 		return CauseFloor
 	case !fl.HasSerial():
-		return CauseNone
+		return CauseFloorNoSerial
 	case d.serial < fl.Serial:
 		return CauseBelowFloor
 	case d.serial == fl.Serial && d.digest != fl.Digest:

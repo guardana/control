@@ -17,14 +17,23 @@ const incidentSuite = "../../testdata/ports/incident/cases.json"
 // incidentRules are the rules this runner knows; a case of any other rule
 // fails, so a rule added to the suite is never passed unread.
 var incidentRules = []string{"kind-version", "unknown-member", "input-state", "never-stored", "record-origin",
-	"checkpoint-verification", "trailer-counts", "no-verdict", "order"}
+	"checkpoint-verification", "trailer-counts", "no-verdict", "order", "bounds", "strict-object", "input-once"}
 
 type incidentCase struct {
 	Rule    string            `json:"rule"`
 	Case    string            `json:"case"`
 	Control bool              `json:"control,omitempty"`
 	Lines   []json.RawMessage `json:"lines"`
-	Want    struct {
+	Repeat  *struct {
+		Line  int `json:"line"`
+		Times int `json:"times"`
+	} `json:"repeat,omitempty"`
+	Pad *struct {
+		Line   int    `json:"line"`
+		Member string `json:"member"`
+		Bytes  int    `json:"bytes"`
+	} `json:"pad,omitempty"`
+	Want struct {
 		Refused string            `json:"refused,omitempty"`
 		Inputs  map[string]string `json:"inputs,omitempty"`
 	} `json:"want"`
@@ -81,17 +90,78 @@ func loadIncidentSuite(t *testing.T) []incidentCase {
 	return suite.Cases
 }
 
-// packageBytes is the case's records, each compacted to one line.
+// packageBytes is the case's records, each compacted to one line or, when
+// written as a string, that string, with the line repeat names standing
+// that many times and the member pad names lengthened to the size it names.
 func (c incidentCase) packageBytes(t *testing.T) []byte {
 	t.Helper()
+	id := c.Rule + "/" + c.Case
+	lines := c.lineBytes(t)
+	if c.Repeat != nil && (c.Repeat.Line < 0 || c.Repeat.Line >= len(lines) || c.Repeat.Times < 1 || c.Repeat.Times > incident.MaxRecords+1) {
+		t.Fatalf("%s: a repeat of line %d %d times", id, c.Repeat.Line, c.Repeat.Times)
+	}
+	if c.Pad != nil {
+		lines = c.padded(t, lines)
+	}
 	var pkg bytes.Buffer
-	for _, l := range c.Lines {
-		if err := json.Compact(&pkg, l); err != nil {
-			t.Fatalf("%s/%s: %v", c.Rule, c.Case, err)
+	for i, l := range lines {
+		times := 1
+		if c.Repeat != nil && c.Repeat.Line == i {
+			times = c.Repeat.Times
 		}
-		pkg.WriteByte('\n')
+		for range times {
+			pkg.Write(l)
+			pkg.WriteByte('\n')
+		}
 	}
 	return pkg.Bytes()
+}
+
+// lineBytes is each of the case's lines compacted, or the string it is
+// written as.
+func (c incidentCase) lineBytes(t *testing.T) [][]byte {
+	t.Helper()
+	lines := make([][]byte, len(c.Lines))
+	for i, l := range c.Lines {
+		var raw string
+		if err := json.Unmarshal(l, &raw); err == nil {
+			lines[i] = []byte(raw)
+			continue
+		}
+		var line bytes.Buffer
+		if err := json.Compact(&line, l); err != nil {
+			t.Fatalf("%s/%s: %v", c.Rule, c.Case, err)
+		}
+		lines[i] = line.Bytes()
+	}
+	return lines
+}
+
+// padded is lines with the string member pad names lengthened by x, so the
+// package, its repeated line repeated, is pad's size; a pad that cannot be
+// met fails the case.
+func (c incidentCase) padded(t *testing.T, lines [][]byte) [][]byte {
+	t.Helper()
+	id := c.Rule + "/" + c.Case
+	size := 0
+	for i, l := range lines {
+		times := 1
+		if c.Repeat != nil && c.Repeat.Line == i {
+			times = c.Repeat.Times
+		}
+		size += (len(l) + 1) * times
+	}
+	if c.Pad.Line < 0 || c.Pad.Line >= len(lines) || c.Repeat != nil && c.Repeat.Line == c.Pad.Line || c.Pad.Bytes > incident.MaxBytes+1 {
+		t.Fatalf("%s: a pad of line %d to %d bytes", id, c.Pad.Line, c.Pad.Bytes)
+	}
+	at := bytes.Index(lines[c.Pad.Line], []byte(`"`+c.Pad.Member+`":"`))
+	if at < 0 || c.Pad.Bytes < size {
+		t.Fatalf("%s: line %d has no string member %q, or the package is already %d bytes", id, c.Pad.Line, c.Pad.Member, size)
+	}
+	at += len(c.Pad.Member) + 4
+	l := lines[c.Pad.Line]
+	lines[c.Pad.Line] = slices.Concat(l[:at:at], bytes.Repeat([]byte("x"), c.Pad.Bytes-size), l[at:])
+	return lines
 }
 
 // problems is how what Read returned differs from the case's want.

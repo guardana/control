@@ -315,6 +315,7 @@ func TestHistoryRefusesALineNamingAnotherAuthorThanItsKey(t *testing.T) {
 	line := review.Line{Body: body, Authority: review.Authority{Kind: review.AuthorityRoster, Issuer: "roster/roster-a", Subject: "dave",
 		KeyID: alice, RosterSerial: 1, RosterDigest: digest, Signature: sig}}
 	appendLines(t, tr.reviews, func(*review.Authority) {}, line)
+	tr.takeIntoFloor(t)
 	code, out, errOut := tr.history(t, tr.judged()...)
 	wantStatus(t, "history of dave's review under alice's key", code, exitFail, out, errOut,
 		"dave, not authenticated: roster roster-a names key "+alice+" for another than operator dave")

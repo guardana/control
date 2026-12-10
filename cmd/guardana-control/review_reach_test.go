@@ -100,6 +100,17 @@ func isReachRoot(name string) bool {
 	return slices.ContainsFunc(reachRoots, func(p string) bool { return strings.HasPrefix(name, p) })
 }
 
+// rootsWithoutAFile is every reach root prefix no name of names starts with.
+func rootsWithoutAFile(names []string) []string {
+	var missing []string
+	for _, p := range reachRoots {
+		if !slices.ContainsFunc(names, func(name string) bool { return strings.HasPrefix(name, p) }) {
+			missing = append(missing, p)
+		}
+	}
+	return missing
+}
+
 func isReviewsLog(path string) bool {
 	return path == brand.ModulePath+"/internal/reviewlog" || strings.HasPrefix(path, brand.ModulePath+"/internal/reviewlog/")
 }
@@ -179,7 +190,7 @@ func reachingPackages(t *testing.T) map[string]bool {
 
 // reviewReach follows, from every top-level declaration of a reach root's
 // file, the package's own objects each declaration uses, and from a
-// package-level variable each declaration that assigns it, and returns each
+// package-level variable each declaration that may change it, and returns each
 // path that ends in a declaration of a review file, in a use of the reviews
 // log or in a use of a package reaching names. A call through an interface
 // or a function value is followed only to where the value is made or
@@ -269,16 +280,26 @@ func usedObject(n ast.Node, info *types.Info) types.Object {
 	return info.Uses[id]
 }
 
-// assignedVars is every package-level variable of pkg that n, when it is an
-// assignment, stores into.
+// assignedVars is every package-level variable of pkg that n may change: one
+// an assignment stores into, one whose address it takes, which may be stored
+// through anywhere, and one it calls a method or a function field on.
 func assignedVars(n ast.Node, info *types.Info, pkg *types.Package) []*types.Var {
-	assign, ok := n.(*ast.AssignStmt)
-	if !ok {
-		return nil
+	var exprs []ast.Expr
+	switch x := n.(type) {
+	case *ast.AssignStmt:
+		exprs = x.Lhs
+	case *ast.UnaryExpr:
+		if x.Op == token.AND {
+			exprs = []ast.Expr{x.X}
+		}
+	case *ast.CallExpr:
+		if sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok {
+			exprs = []ast.Expr{sel.X}
+		}
 	}
 	var vars []*types.Var
-	for _, lhs := range assign.Lhs {
-		if v := packageVar(lhs, info, pkg); v != nil {
+	for _, e := range exprs {
+		if v := packageVar(e, info, pkg); v != nil {
 			vars = append(vars, v)
 		}
 	}
@@ -333,24 +354,20 @@ func TestNoReachRootUsesTheReviewCode(t *testing.T) {
 		t.Fatalf("go list: %v", err)
 	}
 	srcs := map[string]string{}
-	roots := 0
 	for _, name := range strings.Fields(string(out)) {
 		raw, err := os.ReadFile(name) //nolint:gosec // G304: a file of this package the go command named
 		if err != nil {
 			t.Fatal(err)
 		}
 		srcs[name] = string(raw)
-		if isReachRoot(name) {
-			roots++
-		}
 	}
 	for _, name := range reviewReaders {
 		if _, ok := srcs[name]; !ok {
 			t.Fatalf("%s is not a file of this command; the review files named are stale", name)
 		}
 	}
-	if roots < len(reachRoots) {
-		t.Fatalf("%d file(s) of this command are reach roots, fewer than the %d prefixes; nothing would be examined", roots, len(reachRoots))
+	if missing := rootsWithoutAFile(slices.Collect(maps.Keys(srcs))); len(missing) > 0 {
+		t.Fatalf("no file of this command starts with the reach root prefix(es) %q; nothing of them would be examined", missing)
 	}
 	fset, files, info, pkg, err := checkMain(exportData(t), srcs)
 	if err != nil {

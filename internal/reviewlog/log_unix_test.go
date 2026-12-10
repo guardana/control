@@ -163,6 +163,40 @@ func TestALogIsMadeUnderTheIDGiven(t *testing.T) {
 	}
 }
 
+// TestALogIDIsLogAnd32LowercaseHexDigits: a log id given that is not "log-"
+// and 32 lowercase hex digits is refused as a configuration, and no log is
+// made; one that is opens.
+func TestALogIDIsLogAnd32LowercaseHexDigits(t *testing.T) {
+	for name, id := range map[string]string{
+		"no prefix":              strings.Repeat("0a", 16),
+		"another prefix":         "grp-" + strings.Repeat("0a", 16),
+		"31 digits":              "log-" + strings.Repeat("0a", 15) + "0",
+		"33 digits":              "log-" + strings.Repeat("0a", 16) + "0",
+		"an uppercase digit":     "log-" + strings.Repeat("0a", 15) + "0A",
+		"a digit outside hex":    "log-" + strings.Repeat("0a", 15) + "0g",
+		"a newline":              "log-" + strings.Repeat("0a", 15) + "0\n",
+		"the prefix in capitals": "LOG-" + strings.Repeat("0a", 16),
+	} {
+		dir := newDir(t)
+		if l, err := reviewlog.Open(reviewlog.Config{Dir: dir, Tenant: "acme", Project: "orders", LogID: id}); !errors.Is(err, recordlog.ErrConfig) {
+			if err == nil {
+				_ = l.Close()
+			}
+			t.Errorf("%s: Open with log id %q = %v, want recordlog.ErrConfig", name, id, err)
+		}
+		if _, err := os.Lstat(dir); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: a refused log id left %s: %v", name, dir, err)
+		}
+	}
+	l, err := reviewlog.Open(reviewlog.Config{Dir: newDir(t), Tenant: "acme", Project: "orders", LogID: "log-" + strings.Repeat("9f", 16)})
+	if err != nil {
+		t.Fatalf("Open with a log id of the form: %v", err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // wantRevisions reads the log in dir, of acme/orders, and requires its reviews to make the revisions want, in order.
 func wantRevisions(t *testing.T, dir string, want ...int64) {
 	t.Helper()

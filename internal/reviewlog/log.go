@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -68,8 +69,9 @@ type Config struct {
 	Dir string
 	// Tenant and Project bind the log and every review it takes.
 	Tenant, Project string
-	// LogID is the id a log Open makes is named by, as NewLogID draws one;
-	// empty draws one. A log that exists keeps its own.
+	// LogID is the id a log Open makes is named by, of the form NewLogID
+	// draws, and any other is refused; empty draws one. A log that exists
+	// keeps its own.
 	LogID string
 	// SegmentBytes and MaxBytes bound a live segment before it is sealed and
 	// the whole log; both zero are the defaults.
@@ -172,12 +174,17 @@ func recordConfig(dir string) recordlog.Config {
 		Bounds: recordlog.Bounds{MaxLineBytes: review.MaxLineBytes}}
 }
 
-// logIDOf is the id cfg makes a new log with: its own, or one drawn now.
+// logIDOf is the id cfg makes a new log with: its own, which must have the
+// form NewLogID draws, or one drawn now.
 func logIDOf(cfg Config) (string, error) {
-	if cfg.LogID != "" {
-		return cfg.LogID, nil
+	if cfg.LogID == "" {
+		return NewLogID()
 	}
-	return NewLogID()
+	digits, ok := strings.CutPrefix(cfg.LogID, "log-")
+	if !ok || len(digits) != 32 || strings.Trim(digits, "0123456789abcdef") != "" {
+		return "", fmt.Errorf("%w: a reviews log id is \"log-\" and 32 lowercase hex digits", recordlog.ErrConfig)
+	}
+	return cfg.LogID, nil
 }
 
 // NewLogID draws the id of a new reviews log: "log-" and 32 lowercase hex

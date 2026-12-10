@@ -92,7 +92,9 @@ func TestAReadOnlyPortJudgesTheFloorAndNeverRaisesIt(t *testing.T) {
 }
 
 // TestAReadOnlyPortRefusesAFloorItCannotRead: a floor directory not there
-// and one listing another roster id are each unavailable.
+// and one listing another roster id are each unavailable, and so is a floor
+// of the roster's id at no serial, which a read-only port never raises; a
+// writing port raises that floor and takes the roster.
 func TestAReadOnlyPortRefusesAFloorItCannotRead(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "roster.json")
@@ -101,7 +103,53 @@ func TestAReadOnlyPortRefusesAFloorItCannotRead(t *testing.T) {
 	if err := policystate.InitAuthority(t.Context(), other, "roster-z"); err != nil {
 		t.Fatal(err)
 	}
-	for name, floor := range map[string]string{"a floor not there": filepath.Join(dir, "absent"), "a floor of another roster id": other} {
-		wantNoKey(t, name, readOnlyPort(t, path, floor).Lookup(t.Context(), idOf("alice")), trust.StateUnavailable, trust.CauseFloor)
+	empty := filepath.Join(dir, "floor-a")
+	if err := policystate.InitAuthority(t.Context(), empty, "roster-a"); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		floor string
+		want  trust.Cause
+	}{
+		"a floor not there":            {filepath.Join(dir, "absent"), trust.CauseFloor},
+		"a floor of another roster id": {other, trust.CauseFloor},
+		"a floor at no serial":         {empty, trust.CauseFloorNoSerial},
+	} {
+		wantNoKey(t, name, readOnlyPort(t, path, c.floor).Lookup(t.Context(), idOf("alice")), trust.StateUnavailable, c.want)
+	}
+	if f, err := policystate.ReadAuthority(empty, "roster-a"); err != nil || f.HasSerial() {
+		t.Errorf("the floor at no serial after a read-only port = %+v, %v; want it still at no serial", f, err)
+	}
+	writing, err := trust.Open(t.Context(), trust.Config{Root: public("root"), RosterID: "roster-a", Path: path, FloorDir: empty,
+		Clock: func() time.Time { return clockAt(t, "2026-10-30T12:00:00Z") }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantKey(t, "alice through a writing port over the floor at no serial", writing.Lookup(t.Context(), idOf("alice")), "alice")
+	if f, err := policystate.ReadAuthority(empty, "roster-a"); err != nil || f.Serial != 1 {
+		t.Errorf("the floor after a writing port took serial 1 = %+v, %v; want serial 1", f, err)
+	}
+}
+
+// TestAReadOnlyPortJudgesTheFloorAtEveryLookup: a read-only port holding
+// serial 5 stops answering once a writing port raises the floor to serial 6,
+// though the roster file it reads is unchanged.
+func TestAReadOnlyPortJudgesTheFloorAtEveryLookup(t *testing.T) {
+	r := newRig(t, signed(t, doc(5, "alice", "bob")))
+	wantKey(t, "bob at serial 5", r.lookup(t, "bob"), "bob")
+	reader := readOnlyPort(t, r.path, r.floor)
+	wantKey(t, "bob through the read-only port at serial 5", reader.Lookup(t.Context(), idOf("bob")), "bob")
+	above := filepath.Join(filepath.Dir(r.path), "serial-6.json")
+	writeRoster(t, above, signed(t, doc(6, "alice")))
+	writing, err := trust.Open(t.Context(), trust.Config{Root: public("root"), RosterID: "roster-a", Path: above, FloorDir: r.floor,
+		Clock: func() time.Time { return r.now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantKey(t, "alice through the writing port at serial 6", writing.Lookup(t.Context(), idOf("alice")), "alice")
+	wantNoKey(t, "bob through the read-only port under a floor at serial 6", reader.Lookup(t.Context(), idOf("bob")),
+		trust.StateUnavailable, trust.CauseBelowFloor)
+	if s := reader.Status(t.Context()); s.Health == trust.HealthUsable || s.Last != trust.CauseBelowFloor {
+		t.Errorf("the read-only port's status under a floor above it = %+v; want it unusable, below the floor", s)
 	}
 }

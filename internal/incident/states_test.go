@@ -25,7 +25,7 @@ func inputOf(t *testing.T, p *incident.Package, id string) incident.InputRecord 
 
 // TestEachInputIsCompleteGappedOrMissing: an input is gapped, naming its
 // gap, at the first unit of each gap a reader reports, complete without
-// one, and missing when not given or when what was given holds none.
+// one, and missing when not given or when the path given does not exist.
 func TestEachInputIsCompleteGappedOrMissing(t *testing.T) {
 	for name, c := range map[string]struct {
 		edit  func(*incident.Input)
@@ -51,6 +51,7 @@ func TestEachInputIsCompleteGappedOrMissing(t *testing.T) {
 		"stops whole":              {func(*incident.Input) {}, "stops", incident.StateComplete, ""},
 		"stops, a line unread":     {func(in *incident.Input) { in.Stops.Unread = []int64{5} }, "stops", incident.StateGapped, "line 5 could not be read"},
 		"stops, a tail byte":       {func(in *incident.Input) { in.Stops.TailBytes = 1 }, "stops", incident.StateGapped, "1 byte(s) after the last newline"},
+		"stops, no header":         {func(in *incident.Input) { in.Stops.NoHeader = true }, "stops", incident.StateGapped, "no header line opens the list"},
 		"stops not given":          {func(in *incident.Input) { in.Stops = nil }, "stops", incident.StateMissing, ""},
 		"checkpoints whole":        {func(*incident.Input) {}, "checkpoints", incident.StateComplete, ""},
 		"checkpoints, one pruned":  {func(in *incident.Input) { in.Checkpoints.PrunedBefore = 1 }, "checkpoints", incident.StateGapped, "1 checkpoint(s) in pruned segments"},

@@ -10,8 +10,8 @@ import (
 )
 
 // Origin is where an input was read from. File is empty when the operator
-// named none, and Absent is a file or directory named that holds no such
-// input: either is missing, and nothing is made up for it.
+// named none, and Absent is a file or directory named that does not exist:
+// either is missing, and nothing is made up for it.
 type Origin struct {
 	File   string
 	Absent bool
@@ -84,11 +84,13 @@ const (
 )
 
 // StopList is a stop list as read. Unread are the lines that could not be
-// read and TailBytes what follows the last newline.
+// read, NoHeader says the list holds no line or a first line read that is
+// not a header, and TailBytes what follows the last newline.
 type StopList struct {
 	Origin
 	Lines     []StopLine
 	Unread    []int64
+	NoHeader  bool
 	TailBytes int64
 }
 
@@ -133,7 +135,7 @@ func state(o *Origin, named bool, gaps []string) (string, string) {
 	case !named:
 		return StateMissing, "not given"
 	case o.Absent:
-		return StateMissing, "the file or directory given holds none"
+		return StateMissing, "the file or directory given does not exist"
 	case len(gaps) > 0:
 		return StateGapped, ""
 	}
@@ -175,6 +177,9 @@ func (t *Trail) gaps() []string {
 
 func (s *StopList) gaps() []string {
 	var g []string
+	if s.NoHeader {
+		g = append(g, "no header line opens the list")
+	}
 	for _, n := range s.Unread {
 		g = append(g, "line "+strconv.FormatInt(n, 10)+" could not be read")
 	}

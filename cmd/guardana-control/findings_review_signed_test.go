@@ -12,6 +12,7 @@ import (
 	findingv1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1"
 	"github.com/guardana/control/internal/canon"
 	"github.com/guardana/control/internal/policykey"
+	"github.com/guardana/control/internal/policystate"
 	"github.com/guardana/control/internal/reviewlog"
 	"github.com/guardana/control/internal/reviewlog/review"
 	"github.com/guardana/control/internal/trust"
@@ -149,6 +150,7 @@ func writeForged(t *testing.T, dir, subject, keyID, issuer string, serial int64)
 func TestHistoryShowsAsAuthenticatedOnlyASignatureItVerified(t *testing.T) {
 	tr := newSignedReviewTree(t)
 	tr.trust.writeRoster(t, 2)
+	tr.takeIntoFloor(t)
 	alice := policykey.KeyID(publicHalf(signedKey("alice")))
 	for name, c := range map[string]struct {
 		subject, keyID, issuer string
@@ -332,7 +334,11 @@ func TestASignedReviewIsBoundToItsRoster(t *testing.T) {
 			rosterB := filepath.Join(tr.dir, "roster-b.json")
 			digest := writeReviewRoster(t, rosterB, "roster-b", 1, "acme", project)
 			appendLines(t, moved, func(a *review.Authority) { a.Issuer, a.RosterDigest = "roster/roster-b", digest }, readLines(t, tr.reviews).Lines...)
-			historyNotAuthenticated(t, tr, "history under roster-b", moved, tr.judgedBy(rosterB, newRosterFloor(t, tr, "floor-b", "roster-b")))
+			floorB := newRosterFloor(t, tr, "floor-b", "roster-b")
+			if _, err := policystate.RaiseAuthority(t.Context(), floorB, "roster-b", 1, digest); err != nil {
+				t.Fatal(err)
+			}
+			historyNotAuthenticated(t, tr, "history under roster-b", moved, tr.judgedBy(rosterB, floorB))
 		})
 	}
 }
@@ -408,7 +414,7 @@ func TestASignedReviewIsBoundToItsBase(t *testing.T) {
 
 // TestHistoryRefusesALineOfALaterSerial: a review written under serial 2,
 // or relabelled to serial 99 of a digest no roster has, is not verifiable
-// against serial 1 under a floor that serial 1 is not below.
+// against serial 1 under a floor at serial 1.
 func TestHistoryRefusesALineOfALaterSerial(t *testing.T) {
 	tr := newSignedReviewTree(t)
 	tr.trust.writeRoster(t, 2)
@@ -416,7 +422,9 @@ func TestHistoryRefusesALineOfALaterSerial(t *testing.T) {
 		t.Fatal(out, errOut)
 	}
 	tr.trust.writeRoster(t, 1)
-	judged := tr.judgedBy(tr.trust.roster, newRosterFloor(t, tr, "floor-at-none", "roster-a"))
+	tr.trust.floor = newRosterFloor(t, tr, "floor-at-1", "roster-a")
+	tr.takeIntoFloor(t)
+	judged := tr.judged()
 	historyNotAuthenticated(t, tr, "history against serial 1", tr.reviews, judged,
 		"written under serial 2, and the roster given is serial 1: it is not verifiable against an earlier roster")
 	relabelled := filepath.Join(tr.dir, "relabelled")
@@ -436,7 +444,7 @@ func TestHistoryJudgesTheGrantNow(t *testing.T) {
 	tr.trust.writeRoster(t, 2)
 	code, out, errOut := tr.history(t, tr.judged()...)
 	wantStatus(t, "history under serial 2", code, exitOK, out, errOut,
-		"alice, authenticated now: the signature verifies under roster/roster-a", "written under serial 1, judged now under serial 2")
+		"alice, authenticated now: the signature verifies under roster/roster-a", "; signed saying serial 1, judged now under serial 2")
 	if strings.Contains(out, "judged when it was written") {
 		t.Errorf("history says the grant was judged when written: %q", out)
 	}

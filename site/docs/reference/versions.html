@@ -499,9 +499,9 @@ version. <a href="/docs/status">status.md</a> is the inventory.</p>
 </table>
 </div>
 <p>The gateway's configuration file and a <code>policy test</code> case carry no version.
-Each refuses a key it does not know and is never read in part. Unversioned
-policy bundle, freshness statement, route and lift envelopes carry their
-signed payload type.
+Each refuses a key it does not know, so a file that names a key a later release
+added is refused, not read in part. Unversioned policy bundle, freshness
+statement, route and lift envelopes carry their signed payload type.
 Unversioned evidence spool segment frames have no cross-release readability
 guarantee. <code>notify</code>'s unversioned <code>--state</code> lists delivered alerts, one quoted
 key per line.</p>

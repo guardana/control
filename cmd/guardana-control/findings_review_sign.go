@@ -158,7 +158,7 @@ func (c signatureCheck) verdict(ctx context.Context, l review.Line, place review
 	}
 	if c.roster == nil {
 		return oneLine(a.Subject) + ", signed, not verified now: key " + a.KeyID + " under " + oneLine(a.Issuer) +
-			" (written under serial " + strconv.FormatInt(a.RosterSerial, 10) + "); give --roster and --root-key to verify it", true
+			" (signed saying serial " + strconv.FormatInt(a.RosterSerial, 10) + "); give --roster, --root-key and --roster-floor to verify it", true
 	}
 	if why := c.refusal(ctx, l, place); why != "" {
 		return oneLine(a.Subject) + ", not authenticated: " + why, false
@@ -166,7 +166,7 @@ func (c signatureCheck) verdict(ctx context.Context, l review.Line, place review
 	r := l.Review
 	return oneLine(a.Subject) + ", authenticated now: the signature verifies under " + oneLine(a.Issuer) + ", key " + a.KeyID +
 		", and the grant permits the review act over tenant " + oneLine(r.Tenant) + " project " + oneLine(r.Project) +
-		"; written under serial " + strconv.FormatInt(a.RosterSerial, 10) + ", judged now under serial " + strconv.FormatInt(c.roster.Serial(), 10), true
+		"; signed saying serial " + strconv.FormatInt(a.RosterSerial, 10) + ", judged now under serial " + strconv.FormatInt(c.roster.Serial(), 10), true
 }
 
 // refusal is why the roster given does not uphold l, and empty when it

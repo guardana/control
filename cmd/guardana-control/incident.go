@@ -37,11 +37,11 @@ func incidentExportFlags(command string, out io.Writer) (*flag.FlagSet, *inciden
 	flags.StringVar(&a.group, "group", "", "the scope is the group of this `id` as findings review forms it from the findings logs given")
 	flags.StringVar(&a.run, "run", "", "the scope is the run of this `id`")
 	flags.Var(&a.findings, "findings", fmt.Sprintf("a findings log `dir`, supervise's or a detector's; at most %d", maxIncidentFindings))
-	flags.StringVar(&a.reviews, "reviews", "", "the reviews log `dir` of the tenant and project")
-	flags.StringVar(&a.evidence, "evidence", "", "a trail `export` as the gateway's trail export wrote it")
-	flags.StringVar(&a.coverage, "coverage", "", "the `lines` coverage --format jsonl printed")
-	flags.StringVar(&a.stops, "stops", "", "the stops `dir` holding the plane's stop list, read as it is and judged against no route")
-	flags.StringVar(&a.preset, "preset", "", "an evidence preset `file` mapping named requirements to the records that bear on them")
+	flags.Var(&onceString{dst: &a.reviews}, "reviews", "the reviews log `dir` of the tenant and project")
+	flags.Var(&onceString{dst: &a.evidence}, "evidence", "a trail `export` as the gateway's trail export wrote it")
+	flags.Var(&onceString{dst: &a.coverage}, "coverage", "the `lines` coverage --format jsonl printed")
+	flags.Var(&onceString{dst: &a.stops}, "stops", "the stops `dir` holding the plane's stop list, read as it is and judged against no route")
+	flags.Var(&onceString{dst: &a.preset}, "preset", "an evidence preset `file` mapping named requirements to the records that bear on them")
 	return flags, a
 }
 
@@ -70,9 +70,13 @@ func (a *incidentExportArgs) usable() bool {
 // error.
 func incidentExportCommand(args []string, stdout, stderr io.Writer) int {
 	flags, a := incidentExportFlags(incidentExportName, io.Discard)
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !a.usable() {
-		return usageError(stderr, incidentExportName, fmt.Sprintf("takes --tenant, --project, one of --finding, --group and --run, "+
-			"at most %d --findings, and the other inputs at most once each, and no argument", maxIncidentFindings))
+	usage := fmt.Sprintf("takes --tenant, --project, one of --finding, --group and --run, "+
+		"at most %d --findings, and the other inputs at most once each, and no argument", maxIncidentFindings)
+	if err := flags.Parse(args); err != nil {
+		return usageError(stderr, incidentExportName, err.Error()+"; "+usage)
+	}
+	if flags.NArg() != 0 || !a.usable() {
+		return usageError(stderr, incidentExportName, usage)
 	}
 	in, err := readIncidentInput(a)
 	if err != nil {

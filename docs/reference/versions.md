@@ -73,9 +73,9 @@ version. [status.md](../status.md) is the inventory.
 | Policy case labels (`kind`) | — | `policy-case-labels/v1alpha1` | `experimental` | [policy-compare.md](policy-compare.md#the-labels-file) |
 
 The gateway's configuration file and a `policy test` case carry no version.
-Each refuses a key it does not know and is never read in part. Unversioned
-policy bundle, freshness statement, route and lift envelopes carry their
-signed payload type.
+Each refuses a key it does not know, so a file that names a key a later release
+added is refused, not read in part. Unversioned policy bundle, freshness
+statement, route and lift envelopes carry their signed payload type.
 Unversioned evidence spool segment frames have no cross-release readability
 guarantee. `notify`'s unversioned `--state` lists delivered alerts, one quoted
 key per line.
