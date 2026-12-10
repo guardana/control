@@ -156,7 +156,8 @@ verify one.</p>
 arguments hash, the approval binding and the enforcement API over the
 plane's Unix socket, on Node.js 24.19.0 with no dependency or build step;
 it is used from the repository. <code>make check-typescript</code>, in <code>make quality</code>,
-runs the client's tests over the shared digest and enforcement vectors. See
+runs the client's tests over the shared digest and enforcement vectors and
+the port suites it reads. See
 <a href="/docs/adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency">ADR-0098</a>.</li>
 <li>The TypeScript client reads <code>notifier/v1alpha1</code> notices, checks signed
 webhook posts and builds <code>observation-records</code> lines from ended spans.</li>
