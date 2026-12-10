@@ -93,7 +93,9 @@
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
+<li><a href="/docs/reference/notices">Notices and webhooks</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
+<li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
 <li><a href="/docs/reference/policy-compare">Policy compare</a></li>
 <li><a href="/docs/reference/policy-explain">Policy explain</a></li>
@@ -165,7 +167,7 @@ developed in <code>protocolbuffers/protobuf-go</code> alongside the format itsel
 <li>Request path: yes. It parses input that has not been authorized yet, so a
 version bump is read rather than merged on a green gate.</li>
 </ul>
-<h3 id="githubcommodelcontextprotocolgo-sdk-v180"><code>github.com/modelcontextprotocol/go-sdk</code> v1.8.0</h3>
+<h3 id="githubcommodelcontextprotocolgo-sdk-v191"><code>github.com/modelcontextprotocol/go-sdk</code> v1.9.1</h3>
 <ul>
 <li>Problem it solves: speaking the Model Context Protocol on both sides of the
 gateway, at both live revisions: the Streamable HTTP listener toward the
@@ -185,9 +187,9 @@ carries both texts. The Go source files themselves still carry an MIT-style
 header. Both licences are permissive and compatible with this project's.</li>
 <li>Maintenance signal: the module is published from
 <code>modelcontextprotocol/go-sdk</code>, the organisation that publishes the protocol;
-v1.8.0 was released on 2026-09-14 as a copy of v1.8.0-pre.2, whose commit is
-dated 2026-09-04, and the module ships a security policy. Nothing else about
-the project's activity was checked.</li>
+v1.9.1 was tagged on 2026-12-07 as a patch release of v1.9.0, and the module
+ships a security policy. Nothing else about the project's activity was
+checked.</li>
 <li>Request path: yes. It parses every request from the agent before policy
 runs and every answer from an upstream after an allowed call, so a version
 bump is read rather than merged on a green gate. It is imported by <code>adapters/mcp</code> and by
@@ -389,10 +391,10 @@ with a client this module does not contain. Nothing here is in a request path,
 and none of it is in the release archives.</p>
 <ul>
 <li>Node.js 24.19.0 (MIT), the long-term-support line, runs the reference
-filesystem server; CI downloads it by version and digest from
-<code>scripts/tool-versions.env</code>, and on a developer machine the check takes the
-<code>node</code> on PATH at that version.
-Bumped by hand.</li>
+filesystem server and, in <code>make quality</code>, the TypeScript client's check. CI
+downloads it by version and digest from <code>scripts/tool-versions.env</code>. A
+developer machine needs the pinned <code>node</code> first on <code>PATH</code> for <code>make check-mcp-client</code>, <code>make quality</code> and the release's cold gate; <code>make bootstrap</code> checks it and never installs it. Not in any request path or
+release archive. Bumped by hand.</li>
 <li><code>@modelcontextprotocol/server-filesystem</code> 2026.8.31 (MIT and Apache-2.0: the
 upstream repository is moving from the first to the second, and the package
 ships no licence file), the server the profile's fingerprints were taken
@@ -596,7 +598,9 @@ Each is pinned to a commit SHA with the version in a trailing comment;
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
+<li><a href="/docs/reference/notices">Notices and webhooks</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
+<li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
 <li><a href="/docs/reference/policy-compare">Policy compare</a></li>
 <li><a href="/docs/reference/policy-explain">Policy explain</a></li>

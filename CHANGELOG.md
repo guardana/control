@@ -11,6 +11,59 @@ verify one.
 
 ## [Unreleased]
 
+### Added
+
+- A TypeScript client in `clients/typescript/` implements `digest_v1`, the
+  arguments hash, the approval binding and the enforcement API over the
+  plane's Unix socket, on Node.js 24.19.0 with no dependency or build step;
+  it is used from the repository. `make check-typescript`, in `make quality`,
+  runs the client's tests over the shared digest and enforcement vectors and
+  the port suites it reads. See
+  [ADR-0098](docs/adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency.md).
+- The TypeScript client reads `notifier/v1alpha1` notices, checks signed
+  webhook posts and builds `observation-records` lines from ended spans.
+- The `observation-records` source kind (`experimental`) imports JSON lines
+  an outside sensor writes in the log's own form. The sensor suite and
+  `scripts/process-ports.txt` come with a gate that checks suites and
+  runners against the tree and publishes a port only with runners in two
+  languages. See [observation records](docs/reference/observation-records.md).
+- `notify --format notice` sends `notifier/v1alpha1` notices, and `--webhook`
+  posts them (signed when `--hmac-file` is set) over `https` or loopback
+  `http` with no proxy and no redirects. `--held` announces held calls and
+  refuses an account that can approve. `testdata/ports/notifier/cases.json`
+  holds the notifier conformance suite. See
+  [docs/reference/notices.md](docs/reference/notices.md) and
+  [ADR-0101](docs/adr/0101-a-held-call-is-announced-by-a-notice-and-a-signed-webhook.md).
+
+### Changed
+
+- The sensor and notifier ports are published with runners in Go and
+  TypeScript. Both runners check the whole notifier suite. Go alone checks
+  the sensor suite's importer side, and TypeScript checks its sensor side
+  ([ADR-0099](docs/adr/0099-process-ports-are-programs-held-to-published-suites.md)).
+- The MCP gateway updates `github.com/modelcontextprotocol/go-sdk` from
+  `v1.8.0` to `v1.9.1`. On stdio (`2025-11-25`), requests before
+  `initialize` (except `ping`) return JSON-RPC `-32600`, and adapter
+  errors without a code reach agents as `-32603`; both previously used
+  `0`. Result hashes cover library-encoded answers and can differ from
+  0.21: for example, zero `priority` and explicit
+  `"structuredContent":null` are kept, `1e2` is kept as written, and empty
+  text resources write `"text":""`. Action digests, the arguments hash and
+  the approval binding are unchanged. A request state alone ends
+  `input_required` after one send, and an upstream `-32020` is no longer
+  followed by a second send of the call. An admitted `resources/read`
+  always reaches the upstream instead of a cached answer and reaches the
+  agent with `cacheScope` `private`. The HTTP transport never resends an
+  upstream `POST`. See [ADR-0097](docs/adr/0097-a-stateless-listener-ignores-a-clients-session-id.md).
+
+### Fixed
+
+- Clarified the `guardana-gateway doctor` and `run` refusal when `plane_id` is
+  set outside the `signed` authority and `evidence.checkpoint_key` is missing.
+  The message names both readers of `plane_id` (the signed authority and
+  checkpoint signing under any authority) so operators know to remove
+  `plane_id` when rolling back checkpoint signing.
+
 ## [0.21.0] - 2026-12-06
 
 Upgrade every binary together, starting with the collector. A 0.20 collector
