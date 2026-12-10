@@ -80,24 +80,33 @@ func lineType(i int, line []byte) (string, error) {
 	if err := strictObject(line); err != nil {
 		return "", fmt.Errorf("%w: %w", ErrPackage, err)
 	}
-	var probe struct {
-		Type string `json:"type"`
-		Kind string `json:"kind"`
-	}
-	if err := json.Unmarshal(line, &probe); err != nil {
+	// A map keeps member names as written; a struct would take "Kind" for kind.
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(line, &members); err != nil {
 		return "", fmt.Errorf("%w: not a record", ErrPackage)
 	}
-	if i == 0 && probe.Type == typeHeader && probe.Kind != Kind {
-		return "", fmt.Errorf("%w: kind %s, want %s", ErrVersion, strconv.QuoteToASCII(probe.Kind), Kind)
+	typ, kind := "", ""
+	for name, out := range map[string]*string{"type": &typ, "kind": &kind} {
+		if raw, ok := members[name]; ok {
+			if err := json.Unmarshal(raw, out); err != nil {
+				return "", fmt.Errorf("%w: not a record", ErrPackage)
+			}
+		}
 	}
-	if !slices.Contains(typeOrder, probe.Type) {
-		return "", fmt.Errorf("%w: record type %s is not one this build reads", ErrPackage, strconv.QuoteToASCII(probe.Type))
+	if i == 0 && typ == typeHeader && kind != Kind {
+		return "", fmt.Errorf("%w: kind %s, want %s", ErrVersion, strconv.QuoteToASCII(kind), Kind)
 	}
-	return probe.Type, nil
+	if !slices.Contains(typeOrder, typ) {
+		return "", fmt.Errorf("%w: record type %s is not one this build reads", ErrPackage, strconv.QuoteToASCII(typ))
+	}
+	return typ, nil
 }
 
 // decode reads line into v, refusing a member v does not have.
 func decode(line []byte, v any) error {
+	if err := readObject(line, true); err != nil {
+		return err
+	}
 	dec := json.NewDecoder(bytes.NewReader(line))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
@@ -240,8 +249,14 @@ func (p *Package) froms() []string {
 // strictObject refuses what encoding/json reads past: anything but one
 // object, a member twice in one object, and a null.
 func strictObject(b []byte) error {
+	return readObject(b, false)
+}
+
+// readObject is strictObject, also refusing with names a member name
+// lowerName does not accept.
+func readObject(b []byte, names bool) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
-	var r objectReader
+	r := objectReader{names: names}
 	for {
 		tok, err := dec.Token()
 		if errors.Is(err, io.EOF) {
@@ -264,6 +279,7 @@ func strictObject(b []byte) error {
 type objectReader struct {
 	stack   []*jsonFrame
 	started bool
+	names   bool
 }
 
 // jsonFrame is an open object, with its members and whether its next token
@@ -287,6 +303,9 @@ func (r *objectReader) take(tok json.Token) error {
 		if key, ok := tok.(string); ok && top.wantKey {
 			if top.keys[key] {
 				return errors.New("a member twice in one object")
+			}
+			if r.names && !lowerName(key) {
+				return fmt.Errorf("the member %s is not one this format spells", strconv.QuoteToASCII(key))
 			}
 			top.keys[key], top.wantKey = true, false
 			return nil

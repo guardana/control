@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"io/fs"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,12 +19,14 @@ import (
 // runnerLanguage is what a runner of one language is held to. A text runner
 // is a file directly in dir whose name file accepts, naming its suite in a
 // string that strings finds outside comments; driver, when set, is the file
-// that runs it and must be in the tree. A Go runner has no dir and is read as
-// Go.
+// that runs it and must be in the tree, and inventory, when set, the file
+// whose list of required tests counts its cases, which counted reads. A Go
+// runner has no dir and is read as Go.
 type runnerLanguage struct {
-	name, dir, files, driver string
-	file                     func(base string) bool
-	strings                  func(src string) []string
+	name, dir, files, driver, inventory string
+	file                                func(base string) bool
+	strings                             func(src string) []string
+	counted                             func(inventory, suite string) string
 }
 
 // runnerLanguages names each language a runner may be written in by its
@@ -33,7 +36,8 @@ var runnerLanguages = map[string]runnerLanguage{
 	".go": {name: "Go"},
 	".ts": {
 		name: "TypeScript", dir: "clients/typescript/test", files: "clients/typescript/test/<name>.test.ts",
-		driver: "clients/typescript/test/run.ts", file: tsTestFile, strings: tsStrings,
+		driver: "clients/typescript/test/run.ts", inventory: "clients/typescript/test/fixtures.ts",
+		file: tsTestFile, strings: tsStrings, counted: tsRequiredReads,
 	},
 	".py": {
 		name: "Python", dir: "clients/python/tests", files: "clients/python/tests/test<name>.py",
@@ -42,8 +46,9 @@ var runnerLanguages = map[string]runnerLanguage{
 }
 
 // runnerProblems refuses a runner that is absent, of a language the gate
-// does not know, that runnerProblem refuses or whose driver the tree lacks,
-// and a published port whose runners are not of two languages.
+// does not know, that runnerProblem refuses, whose driver the tree lacks or
+// whose inventory does not count its suite, and a published port whose
+// runners are not of two languages.
 func runnerProblems(fsys fs.FS, p processPort) []string {
 	var problems []string
 	languages := map[string]bool{}
@@ -63,6 +68,9 @@ func runnerProblems(fsys fs.FS, p processPort) []string {
 			if _, err := fs.Stat(fsys, lang.driver); err != nil {
 				problem = fmt.Sprintf("runner %s is run by %s, which the tree does not hold: %v", rel, lang.driver, err)
 			}
+		}
+		if problem == "" && lang.inventory != "" {
+			problem = inventoryProblem(fsys, rel, lang, p.dir+"/"+processCasesName)
 		}
 		if problem != "" {
 			problems = append(problems, fmt.Sprintf("port %s: %s", p.name, problem))
@@ -89,6 +97,99 @@ func runnerProblem(rel string, src []byte, lang runnerLanguage, dir string) stri
 		return fmt.Sprintf("runner %s does not name its suite %s in a quoted string outside a comment", rel, dir)
 	}
 	return ""
+}
+
+// inventoryProblem refuses a runner whose suite its language's inventory
+// does not count. The driver fails a run only for a required test that did
+// not pass, so a runner that skips a case of a suite the inventory does not
+// read would pass.
+func inventoryProblem(fsys fs.FS, rel string, lang runnerLanguage, suite string) string {
+	src, err := fs.ReadFile(fsys, lang.inventory)
+	if err != nil {
+		return fmt.Sprintf("runner %s is counted by %s, which the tree does not hold: %v", rel, lang.inventory, err)
+	}
+	if problem := lang.counted(string(src), suite); problem != "" {
+		return fmt.Sprintf("runner %s is counted by %s, which %s", rel, lang.inventory, problem)
+	}
+	return ""
+}
+
+// tsRequiredReads returns "" when the body of requiredTests in the
+// TypeScript fixtures src, outside its comments, calls portCases on suite,
+// named by its path in a string or by a constant src declares as that
+// string, and otherwise what it lacks.
+func tsRequiredReads(src, suite string) string {
+	code := tsCode(src)
+	body, ok := tsFunctionBody(code, "requiredTests")
+	if !ok {
+		return "holds no function requiredTests"
+	}
+	quoted := `"[^"\\\n]*"|'[^'\\\n]*'`
+	for _, m := range regexp.MustCompile(`\bportCases\(\s*([A-Za-z_$][\w$]*|`+quoted+`)`).FindAllStringSubmatch(body, -1) {
+		arg := m[1]
+		if c := regexp.MustCompile(`(?m)^(?:export\s+)?const\s+` + regexp.QuoteMeta(arg) + `\s*=\s*(` + quoted + `)\s*;`).FindStringSubmatch(code); c != nil {
+			arg = c[1]
+		}
+		if len(arg) >= 2 && strings.ContainsRune(`"'`, rune(arg[0])) && arg[1:len(arg)-1] == suite {
+			return ""
+		}
+	}
+	return "reads no case of " + suite + " in requiredTests, so the run would not miss a case the runner skips"
+}
+
+// tsCode is src with each // and /* */ comment outside a string blanked,
+// its line breaks kept, and every string as it stands.
+func tsCode(src string) string {
+	out := []byte(src)
+	blank := func(from, to int) {
+		for k := from; k <= to && k < len(out); k++ {
+			if out[k] != '\n' {
+				out[k] = ' '
+			}
+		}
+	}
+	for i := 0; i < len(src); i++ {
+		switch {
+		case strings.HasPrefix(src[i:], "//"):
+			end := lastOf(src, i+2, "\n")
+			blank(i, end)
+			i = end
+		case strings.HasPrefix(src[i:], "/*"):
+			end := lastOf(src, i+2, "*/")
+			blank(i, end)
+			i = end
+		case strings.IndexByte("'\"`", src[i]) >= 0:
+			_, i = quotedFrom(src, i+1, src[i:i+1], src[i] != '`')
+		}
+	}
+	return string(out)
+}
+
+// tsFunctionBody returns what lies between the braces of the top-level
+// function name declares in code, strings skipped as braces are counted.
+func tsFunctionBody(code, name string) (string, bool) {
+	loc := regexp.MustCompile(`(?m)^(?:export\s+)?function\s+` + regexp.QuoteMeta(name) + `\s*\(`).FindStringIndex(code)
+	if loc == nil {
+		return "", false
+	}
+	open := strings.Index(code[loc[1]:], "{")
+	if open < 0 {
+		return "", false
+	}
+	start, depth := loc[1]+open, 0
+	for i := start; i < len(code); i++ {
+		switch c := code[i]; {
+		case strings.IndexByte("'\"`", c) >= 0:
+			_, i = quotedFrom(code, i+1, code[i:i+1], c != '`')
+		case c == '{':
+			depth++
+		case c == '}':
+			if depth--; depth == 0 {
+				return code[start+1 : i], true
+			}
+		}
+	}
+	return "", false
 }
 
 // goRunnerProblem refuses a Go runner go test does not build on every
@@ -297,6 +398,67 @@ func quotesHold(values []string, want string) bool {
 // function and the suite's path in a string literal.
 func goRunnerNaming(suite string) string {
 	return "package planted\n\nimport \"testing\"\n\nconst suite = " + strconv.Quote(suite) + "\n\nfunc TestSuite(t *testing.T) { t.Log(suite) }\n"
+}
+
+// TestTypeScriptRunnersAreCountedByTheRun adds a TypeScript runner of the
+// sensor suite to the unpublished sensor line of a staged copy and edits the
+// fixtures whose requiredTests test/run.ts counts, requiring exactly one
+// problem holding the words of its reason; a plant with no reason is an
+// inventory the gate accepts.
+func TestTypeScriptRunnersAreCountedByTheRun(t *testing.T) {
+	const (
+		tsRunner = "clients/typescript/test/sensor.test.ts"
+		fixtures = "clients/typescript/test/fixtures.ts"
+		reads    = "portCases(SENSOR_SUITE, \"sensor\""
+		required = "export function requiredTests("
+		notRead  = "clients/typescript/test/fixtures.ts, which reads no case of testdata/ports/sensor/cases.json in requiredTests"
+	)
+	clean, sensorLine := stageGoOnly(t)
+	if _, ok := clean[fixtures]; !ok {
+		t.Fatalf("the staged copy holds no %s, so no plant edits what the gate reads", fixtures)
+	}
+	for name, c := range map[string]struct {
+		edits       [][2]string
+		noInventory bool
+		want        string
+	}{
+		"the suite is not read by requiredTests": {edits: [][2]string{{reads, "portCases(NOTIFIER_SUITE, \"sensor\""}}, want: notRead},
+		"the suite is read in a comment alone":   {edits: [][2]string{{"for (const c of " + reads, "// for (const c of " + reads}}, want: notRead},
+		"the suite is read in a block comment":   {edits: [][2]string{{reads, "/* " + reads + ", */ portCases(NOTIFIER_SUITE, \"sensor\""}}, want: notRead},
+		"the suite's constant names another suite": {edits: [][2]string{{
+			`SENSOR_SUITE = "testdata/ports/sensor/cases.json"`, `SENSOR_SUITE = "testdata/ports/sensors/cases.json"`,
+		}}, want: notRead},
+		"the suite is read outside requiredTests": {edits: [][2]string{
+			{reads, "portCases(NOTIFIER_SUITE, \"sensor\""},
+			{required, "export function sensorOnly(): void {\n  " + reads + ", SENSOR_KEYS);\n}\n\n" + required},
+		}, want: notRead},
+		"the fixtures hold no requiredTests": {edits: [][2]string{{required, "export function requiredNames("}},
+			want: "clients/typescript/test/fixtures.ts, which holds no function requiredTests"},
+		"the tree holds no fixtures": {noInventory: true,
+			want: "is counted by clients/typescript/test/fixtures.ts, which the tree does not hold"},
+		"control: the suite named by its path":         {edits: [][2]string{{reads, "portCases(\"testdata/ports/sensor/cases.json\", \"sensor\""}}},
+		"control: the fixtures as the tree holds them": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stage := cloneStage(clean)
+			stage["clients/typescript/test/run.ts"] = &fstest.MapFile{Data: []byte("// runs every *.test.ts beside it\n")}
+			replaceIn(t, stage, processPortsFile, sensorLine, sensorLine+" "+tsRunner)
+			stage[tsRunner] = &fstest.MapFile{Data: []byte("const cases = 'testdata/ports/sensor/cases.json';\n")}
+			for _, e := range c.edits {
+				replaceIn(t, stage, fixtures, e[0], e[1])
+			}
+			if c.noInventory {
+				delete(stage, fixtures)
+			}
+			problems := processPortProblems(stage)
+			switch {
+			case c.want == "" && len(problems) != 0:
+				t.Errorf("problems %q, want none", problems)
+			case c.want != "" && (len(problems) != 1 || !strings.Contains(problems[0], c.want)):
+				t.Errorf("problems %q, want exactly one holding %q", problems, c.want)
+			}
+		})
+	}
 }
 
 // TestRunnerProblemsRefuseEachPlantedRunner adds one runner per case to the
