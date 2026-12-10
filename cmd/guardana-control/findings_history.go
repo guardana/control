@@ -1,16 +1,24 @@
 package main
 
 import (
+	"context"
+	"crypto/ed25519"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	findingv1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1"
+	"github.com/guardana/control/internal/operators"
+	"github.com/guardana/control/internal/policystate"
 	"github.com/guardana/control/internal/reviewlog"
 	"github.com/guardana/control/internal/reviewlog/review"
+	"github.com/guardana/control/internal/trust"
 )
 
 const (
@@ -30,8 +38,9 @@ func findingsHistoryFlags(command string, out io.Writer) (*flag.FlagSet, *findin
 	flags.StringVar(&a.reviews, "reviews", "", "the reviews log `dir` to read, as it is now; nothing is written")
 	flags.Var(&a.findings, "findings", "a findings log `dir` of the log's tenant and project, supervise's or a detector's, "+
 		"each review judged against the findings it holds now; given once or twice")
-	flags.StringVar(&a.roster, "roster", "", "the plane's trust.roster `f`, which every signed review's signature is verified against now; "+
-		"without it a signature is shown signed and not verified")
+	flags.StringVar(&a.roster, "roster", "", "the plane's trust.roster `f`, which every signed review's signature and its operator's grant "+
+		"are judged against now; a review written under a later serial is not verifiable against it, and without it a signature is shown "+
+		"signed and not verified")
 	flags.StringVar(&a.rootKey, "root-key", "", "the plane's trust.root_public_key `f`, which the roster has to verify under")
 	return flags, a
 }
@@ -44,19 +53,23 @@ func findingsHistoryFlagSet(command string, out io.Writer) *flag.FlagSet {
 // findingsHistoryCommand prints every review the reviews log holds, in log
 // order, each against the findings as they are now: a verdict changed since
 // the review, a group whose members changed, and a target the findings logs
-// no longer hold; with a roster, each signed review's signature is verified
-// against it. It exits 0 when every review was judged, 1 when one could not
-// be or its signature was not verified, and 2 when the logs or the roster
-// were refused or nothing was printed.
+// no longer hold; with a roster, each signed review's signature, bound to its
+// place in the log, and its operator's grant are judged against it. It exits
+// 0 when every review was judged, 1 when one could not be or its signature
+// or grant was not upheld, and 2 when the logs or the roster were refused or
+// nothing was printed.
 func findingsHistoryCommand(args []string, stdout, stderr io.Writer) int {
 	flags, a := findingsHistoryFlags(findingsHistoryName, io.Discard)
 	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || !a.usable() {
 		return usageError(stderr, findingsHistoryName, "takes --reviews and --findings once or twice, --roster and --root-key both or neither, and no argument")
 	}
-	check, err := a.signatureCheck(stderr)
+	ctx, cancel := context.WithTimeout(context.Background(), reviewWait)
+	defer cancel()
+	check, done, err := a.signatureCheck(ctx, stderr)
 	if err != nil {
 		return usageError(stderr, findingsHistoryName, err.Error())
 	}
+	defer done()
 	c, err := reviewlog.Read(a.reviews)
 	if err != nil {
 		return usageError(stderr, findingsHistoryName, fmt.Sprintf("--reviews %s: %v", logName(a.reviews), err))
@@ -68,7 +81,7 @@ func findingsHistoryCommand(args []string, stdout, stderr io.Writer) int {
 	if err := ofProject(findings, c.Tenant, c.Project); err != nil {
 		return usageError(stderr, findingsHistoryName, err.Error())
 	}
-	lines, unjudged, unverified := historyText(a.reviews, c, findings, check)
+	lines, unjudged, unverified := historyText(ctx, a.reviews, c, findings, check)
 	if _, err := io.WriteString(stdout, lines); err != nil {
 		return usageError(stderr, findingsHistoryName, fmt.Sprintf("writing to standard output: %v", err))
 	}
@@ -85,16 +98,54 @@ func (a findingsHistoryArgs) usable() bool {
 }
 
 // signatureCheck is the roster the flags name, verified under the root key
-// and usable now, or none when they name none.
-func (a findingsHistoryArgs) signatureCheck(stderr io.Writer) (signatureCheck, error) {
+// and usable now, with a roster port over its file, or none when they name
+// none; done releases what the port holds.
+func (a findingsHistoryArgs) signatureCheck(ctx context.Context, stderr io.Writer) (signatureCheck, func(), error) {
 	if a.roster == "" {
-		return signatureCheck{}, nil
+		return signatureCheck{}, func() {}, nil
 	}
 	doc, err := readRoster(a.roster, a.rootKey, &rosterNote{w: stderr, command: findingsHistoryName})
 	if err != nil {
+		return signatureCheck{}, nil, err
+	}
+	root, err := readPublicKey("--root-key", a.rootKey)
+	if err != nil {
+		return signatureCheck{}, nil, err
+	}
+	floor, err := os.MkdirTemp("", "findings-history-floor-")
+	if err != nil {
+		return signatureCheck{}, nil, fmt.Errorf("a floor for the roster port: %w", err)
+	}
+	done := func() { _ = os.RemoveAll(floor) }
+	check, err := historyPort(ctx, doc, root, a.roster, filepath.Join(floor, "roster"))
+	if err != nil {
+		done()
+		return signatureCheck{}, nil, err
+	}
+	return check, done, nil
+}
+
+// historyPort is the check of doc, the roster file at path, through a roster
+// port over that file. A history judges under the roster given and never
+// under a plane's floor, so the port keeps a floor of its own at floorDir,
+// which starts at no serial.
+func historyPort(ctx context.Context, doc trust.Document, root ed25519.PublicKey, path, floorDir string) (signatureCheck, error) {
+	if err := policystate.InitAuthority(ctx, floorDir, doc.ID()); err != nil {
+		return signatureCheck{}, fmt.Errorf("a floor for the roster port: %w", err)
+	}
+	roster, err := openRoster(ctx, trust.Config{Kind: trust.KindFile, Root: root, RosterID: doc.ID(), Path: path, FloorDir: floorDir, Clock: time.Now})
+	if err != nil {
+		return signatureCheck{}, fmt.Errorf("--roster %s: %w", path, err)
+	}
+	authn, err := operators.NewAuthenticator("", roster, operators.Bounds{})
+	if err != nil {
 		return signatureCheck{}, err
 	}
-	return signatureCheck{roster: &doc}, nil
+	authz, err := operators.NewAuthorizer("", roster, operators.Bounds{})
+	if err != nil {
+		return signatureCheck{}, err
+	}
+	return signatureCheck{roster: &doc, authn: authn, authz: authz}, nil
 }
 
 // historyProblems is the failure of a history that printed unjudged reviews
@@ -125,7 +176,7 @@ func ofProject(findings []*findingv1alpha1.FindingRecord, tenant, project string
 // historyText is the reviews of c as findings judge them now and check
 // verifies their authors, how many name a target findings do not hold, and
 // how many signatures check did not verify.
-func historyText(dir string, c reviewlog.Committed, findings []*findingv1alpha1.FindingRecord, check signatureCheck) (string, int, int) {
+func historyText(ctx context.Context, dir string, c reviewlog.Committed, findings []*findingv1alpha1.FindingRecord, check signatureCheck) (string, int, int) {
 	var b strings.Builder
 	b.WriteString("reviews log " + oneLine(logName(dir)) + ", log " + oneLine(c.LogID) + ": tenant " + oneLine(c.Tenant) + " project " +
 		oneLine(c.Project) + ", " + strconv.Itoa(len(c.Lines)) + " review(s), each revision counted within this log")
@@ -137,6 +188,7 @@ func historyText(dir string, c reviewlog.Committed, findings []*findingv1alpha1.
 	for _, l := range c.Lines {
 		heads[l.Review.Target.ID()] = l.Review.Revision
 	}
+	bases := map[string]string{}
 	j := judge{findings: findings, groups: map[review.By]map[string]review.Group{}}
 	unjudged, unverified := 0, 0
 	for _, l := range c.Lines {
@@ -146,7 +198,8 @@ func historyText(dir string, c reviewlog.Committed, findings []*findingv1alpha1.
 			latest = " (latest)"
 		}
 		b.WriteString("review of " + targetText(r.Target) + " revision " + strconv.FormatInt(r.Revision, 10) + latest + ": " + stateText(r) + "\n")
-		author, verified := check.verdict(l)
+		author, verified := check.verdict(ctx, l, review.Binding{LogID: c.LogID, Base: bases[r.Target.ID()]})
+		bases[r.Target.ID()] = l.Digest
 		if !verified {
 			unverified++
 		}

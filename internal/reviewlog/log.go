@@ -68,6 +68,9 @@ type Config struct {
 	Dir string
 	// Tenant and Project bind the log and every review it takes.
 	Tenant, Project string
+	// LogID is the id a log Open makes is named by, as NewLogID draws one;
+	// empty draws one. A log that exists keeps its own.
+	LogID string
 	// SegmentBytes and MaxBytes bound a live segment before it is sealed and
 	// the whole log; both zero are the defaults.
 	SegmentBytes, MaxBytes int64
@@ -79,10 +82,16 @@ type Config struct {
 type Log struct {
 	mu              sync.Mutex
 	rl              recordlog.Log
-	heads           map[string]int64
+	heads           map[string]head
 	bound           binding
 	tenant, project string
 	failed          error
+}
+
+// head is a target's latest revision in a log and the digest of its line.
+type head struct {
+	revision int64
+	digest   string
 }
 
 // binding is the authority every review of a log is written under, as its
@@ -127,11 +136,11 @@ func Open(cfg Config) (*Log, error) {
 	if cfg.Dir == "" || cfg.Tenant == "" || cfg.Project == "" {
 		return nil, fmt.Errorf("%w: a reviews log is a directory bound to a tenant and a project", recordlog.ErrConfig)
 	}
-	id, err := newLogID()
+	id, err := logIDOf(cfg)
 	if err != nil {
 		return nil, err
 	}
-	v := &visitor{heads: map[string]int64{}, first: map[string]int64{}, tenant: cfg.Tenant, project: cfg.Project}
+	v := &visitor{heads: map[string]head{}, first: map[string]int64{}, tenant: cfg.Tenant, project: cfg.Project}
 	rc := recordConfig(cfg.Dir)
 	rc.Tenant, rc.Project, rc.LogID, rc.Visit, rc.Now = cfg.Tenant, cfg.Project, id, v.line, cfg.Now
 	rc.Bounds.SegmentBytes, rc.Bounds.MaxBytes = cfg.SegmentBytes, cfg.MaxBytes
@@ -163,7 +172,17 @@ func recordConfig(dir string) recordlog.Config {
 		Bounds: recordlog.Bounds{MaxLineBytes: review.MaxLineBytes}}
 }
 
-func newLogID() (string, error) {
+// logIDOf is the id cfg makes a new log with: its own, or one drawn now.
+func logIDOf(cfg Config) (string, error) {
+	if cfg.LogID != "" {
+		return cfg.LogID, nil
+	}
+	return NewLogID()
+}
+
+// NewLogID draws the id of a new reviews log: "log-" and 32 lowercase hex
+// digits of system randomness.
+func NewLogID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", fmt.Errorf("drawing the log id: %w", err)
@@ -179,7 +198,8 @@ func prunedAny(m recordlog.Manifest) bool {
 
 // visitor reads the lines of a log as its writer opens it.
 type visitor struct {
-	heads, first    map[string]int64
+	heads           map[string]head
+	first           map[string]int64
 	bound           binding
 	tenant, project string
 	number          int
@@ -207,15 +227,15 @@ func (v *visitor) judge(raw []byte) (review.Line, error) {
 	}
 	v.bound = bindingOf(l.Authority)
 	target := r.Target.ID()
-	head, known := v.heads[target]
+	h, known := v.heads[target]
 	switch {
-	case known && r.Revision != head+1:
+	case known && r.Revision != h.revision+1:
 		return review.Line{}, fmt.Errorf("%w: line %d makes revision %d of a target at revision %d",
-			ErrDamaged, v.number, r.Revision, head)
+			ErrDamaged, v.number, r.Revision, h.revision)
 	case !known:
 		v.first[target] = r.Revision
 	}
-	v.heads[target] = r.Revision
+	v.heads[target] = head{revision: r.Revision, digest: l.Digest}
 	return l, nil
 }
 
@@ -235,8 +255,21 @@ func (v *visitor) firstHold() error {
 func (l *Log) Head(target string) (int64, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	rev, ok := l.heads[target]
-	return rev, ok
+	h, ok := l.heads[target]
+	return h.revision, ok
+}
+
+// Base is the digest of the line revision rev of target is written over, as
+// review.LineDigest takes it, and empty for revision 1 of a target the log
+// holds no review of. It refuses a revision Append would refuse as
+// ErrConflict or ErrUnknownBase.
+func (l *Log) Base(target string, rev int64) (string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err := l.base(target, rev); err != nil {
+		return "", err
+	}
+	return l.heads[target].digest, nil
 }
 
 // Append appends one review's line, as review.MarshalLine writes it, in one
@@ -281,21 +314,21 @@ func (l *Log) Append(ctx context.Context, line []byte) (review.Line, error) {
 		}
 		return review.Line{}, err
 	}
-	l.heads[target] = r.Revision
+	l.heads[target] = head{revision: r.Revision, digest: parsed.Digest}
 	l.bound = bindingOf(parsed.Authority)
 	return parsed, nil
 }
 
 // base refuses revision rev of target unless the log holds its base.
 func (l *Log) base(target string, rev int64) error {
-	head, known := l.heads[target]
+	h, known := l.heads[target]
 	switch {
-	case known && rev == head+1:
+	case known && rev == h.revision+1:
 		return nil
-	case known && rev <= head:
-		return fmt.Errorf("%w: revision %d of %s, which is at revision %d", ErrConflict, rev, strconv.Quote(target), head)
+	case known && rev <= h.revision:
+		return fmt.Errorf("%w: revision %d of %s, which is at revision %d", ErrConflict, rev, strconv.Quote(target), h.revision)
 	case known:
-		return fmt.Errorf("%w: revision %d of %s, which is at revision %d", ErrUnknownBase, rev, strconv.Quote(target), head)
+		return fmt.Errorf("%w: revision %d of %s, which is at revision %d", ErrUnknownBase, rev, strconv.Quote(target), h.revision)
 	case rev == 1:
 		return nil
 	}

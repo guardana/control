@@ -91,6 +91,78 @@ func TestARevisionIsTakenOnlyOverItsBase(t *testing.T) {
 	wantRevisions(t, dir, 1, 2, 3, 1)
 }
 
+// TestBaseIsTheDigestOfTheTargetsLineBefore: a revision's base is the
+// digest of its target's latest line, not another target's or an earlier
+// one, before and after the log is opened again, and that of every line a
+// read gives; none for a first review, and a revision Append refuses is
+// refused.
+func TestBaseIsTheDigestOfTheTargetsLineBefore(t *testing.T) {
+	dir := newDir(t)
+	l := open(t, dir)
+	wantBase := func(target string, rev int64, want string, wantErr error) {
+		t.Helper()
+		got, err := l.Base(target, rev)
+		if got != want || wantErr == nil && err != nil || wantErr != nil && !errors.Is(err, wantErr) {
+			t.Fatalf("Base(%s, %d) = %q, %v; want %q, %v", target, rev, got, err, want, wantErr)
+		}
+	}
+	digest := func(raw []byte) string { return review.LineDigest(raw[:len(raw)-1]) }
+	wantBase("fnd-a", 1, "", nil)
+	a1, b1, a2 := line(t, "fnd-a", 1), line(t, "fnd-b", 1), line(t, "fnd-a", 2)
+	appendWants(t, l, a1, nil)
+	appendWants(t, l, b1, nil)
+	wantBase("fnd-a", 2, digest(a1), nil)
+	appendWants(t, l, a2, nil)
+	wantBase("fnd-a", 3, digest(a2), nil)
+	wantBase("fnd-b", 2, digest(b1), nil)
+	wantBase("fnd-a", 2, "", reviewlog.ErrConflict)
+	wantBase("fnd-a", 4, "", reviewlog.ErrUnknownBase)
+	wantBase("fnd-c", 2, "", reviewlog.ErrUnknownBase)
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	l = open(t, dir)
+	wantBase("fnd-a", 3, digest(a2), nil)
+	c, err := reviewlog.Read(dir)
+	if err != nil || len(c.Lines) != 3 {
+		t.Fatalf("read %d lines, %v", len(c.Lines), err)
+	}
+	for i, raw := range [][]byte{a1, b1, a2} {
+		if c.Lines[i].Digest != digest(raw) {
+			t.Errorf("line %d read with digest %q, want %q", i, c.Lines[i].Digest, digest(raw))
+		}
+	}
+}
+
+// TestALogIsMadeUnderTheIDGiven: a log made with a log id is named by it,
+// and one that exists keeps its own id whatever id it is opened with.
+func TestALogIsMadeUnderTheIDGiven(t *testing.T) {
+	dir := newDir(t)
+	id := "log-" + strings.Repeat("0a", 16)
+	l, err := reviewlog.Open(reviewlog.Config{Dir: dir, Tenant: "acme", Project: "orders", LogID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := l.Manifest().LogID; got != id {
+		t.Errorf("the log made with id %s is named %q", id, got)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	l, err = reviewlog.Open(reviewlog.Config{Dir: dir, Tenant: "acme", Project: "orders", LogID: "log-" + strings.Repeat("0b", 16)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	if got := l.Manifest().LogID; got != id {
+		t.Errorf("the log opened again with another id is named %q, want its own %s", got, id)
+	}
+	other, err := reviewlog.NewLogID()
+	if err != nil || len(other) != len(id) || !strings.HasPrefix(other, "log-") || other == id {
+		t.Errorf("NewLogID = %q, %v; want log- and 32 hex digits", other, err)
+	}
+}
+
 // wantRevisions reads the log in dir, of acme/orders, and requires its reviews to make the revisions want, in order.
 func wantRevisions(t *testing.T, dir string, want ...int64) {
 	t.Helper()
@@ -245,6 +317,42 @@ func TestAReviewOfAnotherProjectIsRefused(t *testing.T) {
 	}
 	if _, err := reviewlog.Open(reviewlog.Config{Dir: dir, Tenant: "acme", Project: "billing"}); !errors.Is(err, recordlog.ErrBinding) {
 		t.Errorf("the log opened for another project: %v, want recordlog.ErrBinding", err)
+	}
+}
+
+// TestALineOfAnotherTenantOrProjectIsDamage: a review of another tenant or
+// project, written past the writer, refuses the writer's open and a read.
+func TestALineOfAnotherTenantOrProjectIsDamage(t *testing.T) {
+	for name, edit := range map[string]func(*review.Review){
+		"another project": func(r *review.Review) { r.Project = "billing" },
+		"another tenant":  func(r *review.Review) { r.Tenant = "globex" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := newDir(t)
+			l := open(t, dir)
+			appendWants(t, l, line(t, "fnd-a", 1), nil)
+			if err := l.Close(); err != nil {
+				t.Fatal(err)
+			}
+			r := review.Review{Tenant: "acme", Project: "orders", Author: "alice", Revision: 1, ReviewedAt: at, State: review.StateInReview,
+				Target: review.Target{FindingID: "fnd-b", Verdict: "FINDING_VERDICT_SUSPECTED"}}
+			edit(&r)
+			body, err := r.Body()
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := review.MarshalLine(body, review.Authority{Kind: review.AuthorityClaim})
+			if err != nil {
+				t.Fatal(err)
+			}
+			writePast(t, dir, raw)
+			if _, err := reviewlog.Open(reviewlog.Config{Dir: dir, Tenant: "acme", Project: "orders"}); !errors.Is(err, reviewlog.ErrDamaged) || !errors.Is(err, reviewlog.ErrBinding) {
+				t.Errorf("open: %v, want ErrDamaged and ErrBinding", err)
+			}
+			if _, err := reviewlog.Read(dir); !errors.Is(err, reviewlog.ErrDamaged) || !errors.Is(err, reviewlog.ErrBinding) {
+				t.Errorf("read: %v, want ErrDamaged and ErrBinding", err)
+			}
+		})
 	}
 }
 

@@ -6,6 +6,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -103,11 +105,7 @@ func findingsReviewCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), reviewWait)
 	defer cancel()
-	line, err := a.sign(ctx, r, stderr)
-	if err != nil {
-		return fail(stderr, findingsReviewName, err)
-	}
-	written, err := appendReview(a.reviews, r, line)
+	written, err := appendReview(a.reviews, r, func(place review.Binding) ([]byte, error) { return a.sign(ctx, r, place, stderr) })
 	if err != nil {
 		return fail(stderr, findingsReviewName, err)
 	}
@@ -216,20 +214,45 @@ func groupTarget(r *review.Review, a findingsReviewArgs, last *findingv1alpha1.F
 		r.Target = review.Target{Group: grp}
 		return nil
 	}
+	// GroupFindings forms a group for every finding KeyOf keys, so only a
+	// disagreement between the two reaches this refusal.
 	return fmt.Errorf("refused: finding %s is in no group under %s", strconv.Quote(a.finding), by)
 }
 
-// appendReview appends line, r's, to the reviews log in dir of r's tenant
-// and project, making the log when the directory holds none.
-func appendReview(dir string, r review.Review, line []byte) (review.Line, error) {
-	l, err := reviewlog.Open(reviewlog.Config{Dir: dir, Tenant: r.Tenant, Project: r.Project})
+// signRefusal is a refusal of the signing of a review, which says itself
+// what was refused.
+type signRefusal struct{ error }
+
+func (e signRefusal) Unwrap() error { return e.error }
+
+// errLogMade is a reviews log another writer made at the name while a
+// first review was signed for a log not there yet.
+var errLogMade = errors.New("refused, nothing written: another writer made the reviews log while the review was signed; write it again")
+
+// appendReview appends to the reviews log in dir of r's tenant and project
+// the line sign makes of r for its place there: the log's id and the line of
+// r's target it is written over. The log is held from the place's reading to
+// the append, so no other writer moves the target in between. Where nothing
+// stands at dir yet, a first review is signed under a log id drawn before
+// the log is made, so a refused signature makes no log.
+func appendReview(dir string, r review.Review, sign func(review.Binding) ([]byte, error)) (review.Line, error) {
+	first, line, err := signFirst(dir, r, sign)
+	if err != nil {
+		return review.Line{}, err
+	}
+	l, err := reviewlog.Open(reviewlog.Config{Dir: dir, Tenant: r.Tenant, Project: r.Project, LogID: first.LogID})
 	if err != nil {
 		return review.Line{}, fmt.Errorf("--reviews %s: %w", logName(dir), err)
 	}
-	written, err := l.Append(context.Background(), line)
+	written, err := signAndAppend(l, r, first, line, sign)
 	head, held := l.Head(r.Target.ID())
 	cerr := l.Close()
+	var refusal signRefusal
 	switch {
+	case errors.As(err, &refusal):
+		return review.Line{}, errors.Join(refusal.error, cerr)
+	case errors.Is(err, errLogMade):
+		return review.Line{}, errors.Join(err, cerr)
 	case err == nil && cerr != nil:
 		return review.Line{}, fmt.Errorf("--reviews %s: %w; the review was written", logName(dir), cerr)
 	case errors.Is(err, reviewlog.ErrConflict), errors.Is(err, reviewlog.ErrUnknownBase):
@@ -248,6 +271,42 @@ func appendReview(dir string, r review.Review, line []byte) (review.Line, error)
 		return review.Line{}, fmt.Errorf("--reviews %s: %w", logName(dir), errors.Join(err, cerr))
 	}
 	return written, nil
+}
+
+// signFirst is the place of revision 1 in a reviews log not made yet at dir,
+// under a log id drawn now, and the line sign makes of r for it; it signs
+// nothing when something stands at dir or r is no revision 1.
+func signFirst(dir string, r review.Review, sign func(review.Binding) ([]byte, error)) (review.Binding, []byte, error) {
+	if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) || r.Revision != 1 {
+		return review.Binding{}, nil, nil
+	}
+	id, err := reviewlog.NewLogID()
+	if err != nil {
+		return review.Binding{}, nil, fmt.Errorf("--reviews %s: %w", logName(dir), err)
+	}
+	place := review.Binding{LogID: id}
+	line, err := sign(place)
+	return place, line, err
+}
+
+// signAndAppend appends to l the line sign makes of r for its place in l, or
+// line, signed for first, when l is the log first names with the place first
+// gives. A revision l would refuse is refused before sign is asked.
+func signAndAppend(l *reviewlog.Log, r review.Review, first review.Binding, line []byte, sign func(review.Binding) ([]byte, error)) (review.Line, error) {
+	base, err := l.Base(r.Target.ID(), r.Revision)
+	if err != nil {
+		return review.Line{}, err
+	}
+	place := review.Binding{LogID: l.Manifest().LogID, Base: base}
+	switch {
+	case line != nil && place != first:
+		return review.Line{}, errLogMade
+	case line == nil:
+		if line, err = sign(place); err != nil {
+			return review.Line{}, signRefusal{err}
+		}
+	}
+	return l.Append(context.Background(), line)
 }
 
 // reviewWritten is what a written review says on standard output.

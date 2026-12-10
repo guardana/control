@@ -134,13 +134,40 @@ func (r Review) Body() ([]byte, error) {
 	return r.canonical(r.Target.members())
 }
 
-// Statement is what an operator signs of the review: its body, except that a
-// group's members are replaced by members_seen_digest, a digest over them as
-// the body spells them, so a group of MaxGroupMembers members is signed
-// within the statement bound an authenticator holds. A statement of a group
-// review is no body ParseBody reads; one of a finding review is its body.
-func (r Review) Statement() ([]byte, error) {
+// Binding is what a review's statement binds besides the review: the
+// reviews log it is written to, the roster and serial its operator was
+// judged under when it was written, and the digest of its target's line of
+// the revision before it, as LineDigest takes it, empty for revision 1.
+type Binding struct {
+	LogID, RosterID string
+	RosterSerial    int64
+	Base            string
+}
+
+// check refuses, as ErrMalformed, a binding of a log or roster id that is no
+// identifier of at most MaxIDBytes, a serial outside 1 to policy.MaxSerial,
+// and a base that is no digest, or given for revision 1 or not for another.
+func (b Binding) check(revision int64) error {
+	switch {
+	case !boundID(b.LogID) || !boundID(b.RosterID) || b.RosterSerial < 1 || b.RosterSerial > policy.MaxSerial:
+		return ErrMalformed
+	case revision == 1 && b.Base != "", revision > 1 && !canon.ValidDigest(b.Base):
+		return ErrMalformed
+	}
+	return nil
+}
+
+// Statement is what an operator signs of the review under b: its body with
+// log_id, roster_id, roster_serial and, past revision 1, base_digest added,
+// and a group's members replaced by members_seen_digest, a digest over them
+// as the body spells them, so a group of MaxGroupMembers members is signed
+// within the statement bound an authenticator holds. A statement is no body
+// ParseBody reads.
+func (r Review) Statement(b Binding) ([]byte, error) {
 	if err := r.Check(); err != nil {
+		return nil, err
+	}
+	if err := b.check(r.Revision); err != nil {
 		return nil, err
 	}
 	target := r.Target.members()
@@ -153,10 +180,20 @@ func (r Review) Statement() ([]byte, error) {
 		delete(target, "members")
 		target["members_seen_digest"] = "sha256:" + hex.EncodeToString(sum[:])
 	}
-	return r.canonical(target)
+	m := r.bodyMap(target)
+	m["log_id"], m["roster_id"], m["roster_serial"] = b.LogID, b.RosterID, b.RosterSerial
+	if b.Base != "" {
+		m["base_digest"] = b.Base
+	}
+	return canon.Canonicalize(m)
 }
 
 func (r Review) canonical(target map[string]any) ([]byte, error) {
+	return canon.Canonicalize(r.bodyMap(target))
+}
+
+// bodyMap is every member of r's body, its target's being target.
+func (r Review) bodyMap(target map[string]any) map[string]any {
 	m := map[string]any{"kind": Kind, "tenant_id": r.Tenant, "project_id": r.Project, "target": target,
 		"state": string(r.State), "author": r.Author, "revision": r.Revision, "reviewed_at": r.ReviewedAt.UTC().Format(time.RFC3339)}
 	if r.Disposition != "" {
@@ -168,7 +205,7 @@ func (r Review) canonical(target map[string]any) ([]byte, error) {
 	if r.KeyID != "" {
 		m["alg"], m["keyId"] = r.Alg, r.KeyID
 	}
-	return canon.Canonicalize(m)
+	return m
 }
 
 func (t Target) members() map[string]any {

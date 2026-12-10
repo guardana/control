@@ -90,9 +90,10 @@ func TestNoReactionApprovalOrPlaneCodeReachesTheReviewsLog(t *testing.T) {
 }
 
 // reachRoots are the prefixes of the files of this command whose code may
-// not reach a review: react, the stop lists, approvals, and the plane's
+// not reach a review: react, the stop lists, approvals, the console, which
+// answers approvals and writes pauses, the hook and notices, and the plane's
 // pause, routes, runs and supervise.
-var reachRoots = []string{"react", "stops", "approvals", "pause", "route", "runs", "supervise"}
+var reachRoots = []string{"react", "stops", "approvals", "console", "hook", "notify", "pause", "route", "runs", "supervise"}
 
 func isReachRoot(name string) bool {
 	return slices.ContainsFunc(reachRoots, func(p string) bool { return strings.HasPrefix(name, p) })
@@ -153,14 +154,38 @@ type declaration struct {
 	node     ast.Decl
 }
 
+// reachingPackages is every package of this module this command imports,
+// directly or not, whose own dependencies include the reviews log; the
+// command itself is one of them.
+func reachingPackages(t *testing.T) map[string]bool {
+	t.Helper()
+	out, err := exec.Command("go", "list", "-deps", "-f", "{{.ImportPath}}{{range .Deps}} {{.}}{{end}}", ".").Output()
+	if err != nil {
+		t.Fatalf("go list -deps: %v", err)
+	}
+	reaching := map[string]bool{}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) > 0 && strings.HasPrefix(fields[0], brand.ModulePath+"/") && slices.ContainsFunc(fields[1:], isReviewsLog) {
+			reaching[fields[0]] = true
+		}
+	}
+	if !reaching[brand.ModulePath+"/cmd/"+brand.CLI] {
+		t.Fatalf("go list named no dependency of this command on the reviews log among %d package(s); nothing would be checked", len(reaching))
+	}
+	return reaching
+}
+
 // reviewReach follows, from every top-level declaration of a reach root's
-// file, the package's own objects each declaration uses, and returns each
-// path that ends in a declaration of a review file or in a use of the
-// reviews log. A call through an interface or a function value is followed
-// only to where the value is made.
-func reviewReach(fset *token.FileSet, files map[string]*ast.File, info *types.Info, pkg *types.Package) []string {
+// file, the package's own objects each declaration uses, and from a
+// package-level variable each declaration that assigns it, and returns each
+// path that ends in a declaration of a review file, in a use of the reviews
+// log or in a use of a package reaching names. A call through an interface
+// or a function value is followed only to where the value is made or
+// assigned.
+func reviewReach(fset *token.FileSet, files map[string]*ast.File, info *types.Info, pkg *types.Package, reaching map[string]bool) []string {
 	decls := topDeclarations(files)
-	edges, logUse := useGraph(decls, info, pkg)
+	edges, logUse := useGraph(decls, info, pkg, reaching)
 	from := make([]int, len(decls))
 	var queue []int
 	for i, d := range decls {
@@ -201,8 +226,10 @@ func topDeclarations(files map[string]*ast.File) []declaration {
 }
 
 // useGraph is, for each of decls, the other declarations of pkg whose
-// objects it uses, and an object of the reviews log it uses, if any.
-func useGraph(decls []declaration, info *types.Info, pkg *types.Package) ([][]int, []string) {
+// objects it uses or that assign a package-level variable it declares, and
+// an object of the reviews log or of a package reaching names that it uses,
+// if any.
+func useGraph(decls []declaration, info *types.Info, pkg *types.Package, reaching map[string]bool) ([][]int, []string) {
 	declOf := func(pos token.Pos) int {
 		return slices.IndexFunc(decls, func(d declaration) bool { return d.pos <= pos && pos < d.end })
 	}
@@ -210,13 +237,15 @@ func useGraph(decls []declaration, info *types.Info, pkg *types.Package) ([][]in
 	logUse := make([]string, len(decls))
 	for i, d := range decls {
 		ast.Inspect(d.node, func(n ast.Node) bool {
-			id, ok := n.(*ast.Ident)
-			if !ok || info.Uses[id] == nil || info.Uses[id].Pkg() == nil {
-				return true
+			for _, v := range assignedVars(n, info, pkg) {
+				if j := declOf(v.Pos()); j >= 0 && j != i {
+					edges[j] = append(edges[j], i)
+				}
 			}
-			obj := info.Uses[id]
+			obj := usedObject(n, info)
 			switch {
-			case isReviewsLog(obj.Pkg().Path()):
+			case obj == nil:
+			case isReviewsLog(obj.Pkg().Path()) || reaching[obj.Pkg().Path()]:
 				logUse[i] = obj.Pkg().Path() + "." + obj.Name()
 			case obj.Pkg() == pkg:
 				if j := declOf(obj.Pos()); j >= 0 && j != i {
@@ -227,6 +256,58 @@ func useGraph(decls []declaration, info *types.Info, pkg *types.Package) ([][]in
 		})
 	}
 	return edges, logUse
+}
+
+// usedObject is the object of a package that n, when it is an identifier,
+// uses, and nil for none.
+func usedObject(n ast.Node, info *types.Info) types.Object {
+	id, ok := n.(*ast.Ident)
+	if !ok || info.Uses[id] == nil || info.Uses[id].Pkg() == nil {
+		return nil
+	}
+	return info.Uses[id]
+}
+
+// assignedVars is every package-level variable of pkg that n, when it is an
+// assignment, stores into.
+func assignedVars(n ast.Node, info *types.Info, pkg *types.Package) []*types.Var {
+	assign, ok := n.(*ast.AssignStmt)
+	if !ok {
+		return nil
+	}
+	var vars []*types.Var
+	for _, lhs := range assign.Lhs {
+		if v := packageVar(lhs, info, pkg); v != nil {
+			vars = append(vars, v)
+		}
+	}
+	return vars
+}
+
+// packageVar is the package-level variable of pkg that the assigned
+// expression e stores into, through any selector, index or dereference, and
+// nil for none.
+func packageVar(e ast.Expr, info *types.Info, pkg *types.Package) *types.Var {
+	for {
+		switch x := e.(type) {
+		case *ast.ParenExpr:
+			e = x.X
+		case *ast.SelectorExpr:
+			e = x.X
+		case *ast.IndexExpr:
+			e = x.X
+		case *ast.StarExpr:
+			e = x.X
+		case *ast.Ident:
+			v, ok := info.Uses[x].(*types.Var)
+			if !ok || v.Pkg() != pkg || v.Parent() != pkg.Scope() {
+				return nil
+			}
+			return v
+		default:
+			return nil
+		}
+	}
 }
 
 func reachPath(fset *token.FileSet, decls []declaration, from []int, i int, use string) string {
@@ -274,7 +355,7 @@ func TestNoReachRootUsesTheReviewCode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("type-checking this command: %v", err)
 	}
-	for _, path := range reviewReach(fset, files, info, pkg) {
+	for _, path := range reviewReach(fset, files, info, pkg, reachingPackages(t)) {
 		t.Errorf("a reach root reaches the review code: %s", path)
 	}
 }
@@ -305,12 +386,68 @@ func TestTheReachCheckFollowsUsesNotImports(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		found := reviewReach(fset, files, info, pkg)
+		found := reviewReach(fset, files, info, pkg, nil)
 		if c.want && (len(found) != 1 || !strings.HasPrefix(found[0], "react.go:3:1 -> util.go:3:1 -> findings_history.go:")) {
 			t.Errorf("%s: found %q, want the path from react.go through util.go into findings_history.go", name, found)
 		}
 		if !c.want && len(found) != 0 {
 			t.Errorf("%s: found %q, want none", name, found)
 		}
+	}
+}
+
+// TestTheReachCheckFollowsAnAssignmentFromAReviewFile plants a function
+// variable declared in a neutral file, which an init of the history file
+// sets to a helper of the reviews log, and a react file that calls it; the
+// check finds the path through the assignment, and none without it.
+func TestTheReachCheckFollowsAnAssignmentFromAReviewFile(t *testing.T) {
+	export := exportData(t)
+	for name, c := range map[string]struct {
+		init string
+		want bool
+	}{
+		"an init of the history file sets the variable": {"func init() { hook = historyKind }\n", true},
+		"nothing sets the variable":                     {"", false},
+	} {
+		srcs := map[string]string{
+			"findings_history.go": "package main\n\nimport \"" + brand.ModulePath + "/internal/reviewlog\"\n\nfunc historyKind() string { return reviewlog.LogKind }\n\n" + c.init,
+			"util.go":             "package main\n\nvar hook func() string\n",
+			"react.go":            "package main\n\nfunc reactLabel() string { return hook() }\n",
+			"main.go":             "package main\n\nfunc main() { _ = historyKind() }\n",
+		}
+		fset, files, info, pkg, err := checkMain(export, srcs)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		found := reviewReach(fset, files, info, pkg, nil)
+		if c.want && (len(found) != 1 || !strings.HasPrefix(found[0], "react.go:3:1 -> util.go:3:1 -> findings_history.go:7:1")) {
+			t.Errorf("%s: found %q, want the path from react.go through the variable into the init of findings_history.go", name, found)
+		}
+		if !c.want && len(found) != 0 {
+			t.Errorf("%s: found %q, want none", name, found)
+		}
+	}
+}
+
+// TestTheReachCheckFollowsAUseOfAPackageThatReachesTheReviewsLog plants a
+// react file that uses a package of this module, which the case says
+// reaches the reviews log; the check finds the use, and none when the
+// package reaches nothing.
+func TestTheReachCheckFollowsAUseOfAPackageThatReachesTheReviewsLog(t *testing.T) {
+	export := exportData(t)
+	srcs := map[string]string{
+		"react.go": "package main\n\nimport \"" + brand.ModulePath + "/internal/brand\"\n\nfunc reactLabel() string { return brand.CLI }\n",
+		"main.go":  "package main\n\nfunc main() { _ = reactLabel() }\n",
+	}
+	fset, files, info, pkg, err := checkMain(export, srcs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := reviewReach(fset, files, info, pkg, map[string]bool{brand.ModulePath + "/internal/brand": true})
+	if len(found) != 1 || found[0] != "react.go:5:1 -> "+brand.ModulePath+"/internal/brand.CLI" {
+		t.Errorf("a use of a package that reaches the reviews log: found %q, want the path from react.go to its use", found)
+	}
+	if found := reviewReach(fset, files, info, pkg, map[string]bool{}); len(found) != 0 {
+		t.Errorf("a use of a package that reaches nothing: found %q, want none", found)
 	}
 }

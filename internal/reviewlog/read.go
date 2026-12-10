@@ -20,7 +20,7 @@ const movedTries = 3
 type Committed struct {
 	// LogID names the log: a review's revision is counted within one log.
 	Tenant, Project, LogID string
-	// Lines are the reviews of the log, in log order.
+	// Lines are the reviews of the log, in log order, each with its digest.
 	Lines []review.Line
 	// Tail is the bytes after the live segment's last line end: an append
 	// in flight, or what a crash left, which the next writer cuts.
@@ -54,7 +54,7 @@ func read(dir string) (Committed, error) {
 		return Committed{}, ErrPruned
 	}
 	c := Committed{Tenant: m.Tenant, Project: m.Project, LogID: m.LogID, Tail: m.Tail}
-	v := &visitor{heads: map[string]int64{}, first: map[string]int64{}, tenant: m.Tenant, project: m.Project}
+	v := &visitor{heads: map[string]head{}, first: map[string]int64{}, tenant: m.Tenant, project: m.Project}
 	for _, s := range append(m.Segments, m.Live) {
 		if s.Lines == 0 {
 			continue
