@@ -88,12 +88,13 @@ A review record carries `type`, `from`, `target`, `state`, `disposition`,
 key id, serial and digest as written. The export verifies neither the review
 signature nor the grant.
 
-The reader returns `ErrVersion` for another kind or version. It refuses unknown
-or duplicate members, out-of-order records, wrong trailer counts, inputs without
-the fields their state requires and records from unnamed or missing inputs. It
-requires `reaction_attempts` and `notification_delivery` to be stated missing.
-It accepts a `checkpoints` input stated complete. Each checkpoint record must be
-stated `not verified`.
+The reader returns `ErrVersion` for another kind or version. It refuses member
+names containing any character other than a lower-case letter, a digit or an
+underscore, unknown or duplicate members, out-of-order records, wrong trailer
+counts, inputs without the fields their state requires and records from unnamed
+or missing inputs. It requires `reaction_attempts` and `notification_delivery`
+to be stated missing. It accepts a `checkpoints` input stated complete. Each
+checkpoint record must be stated `not verified`.
 
 ## Presets
 
@@ -143,12 +144,12 @@ either bound causes `ErrBound` before the writer returns any bytes. Coverage
 input is at most 64 MiB and a preset is at most 64 KiB.
 
 This release's CLI reads no checkpoint envelopes. A `0.21` build has neither
-`incident export` nor `coverage --format`. There is no TypeScript reader for
-packages or coverage lines.
+`incident export` nor `coverage --format`. The TypeScript client reads packages
+in `clients/typescript/src/incident.ts` and has no reader for coverage lines.
 
 ## The conformance suite
 
-The suite holds 39 cases across twelve rules for reading a package. It has a Go
-runner. `scripts/process-ports.txt` lists the port under
-`incident-package/v1alpha1` as unpublished pending a runner in a second
-language. [Incident port cases](../../testdata/ports/incident/README.md)
+The suite holds 41 cases across twelve rules for reading a package. It has Go
+and TypeScript runners. `scripts/process-ports.txt` lists the port under
+`incident-package/v1alpha1` as published. [Incident port
+cases](../../testdata/ports/incident/README.md)
