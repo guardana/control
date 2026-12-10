@@ -211,7 +211,8 @@ at serial <code>0</code>, so an older descriptor that has not expired would be a
 again.</p>
 <p><code>state backup</code> copies neither the detector floor nor the detector-findings
 log: back up the floor directory with <code>cp -a</code> while no import runs, and the
-log with <code>log backup</code>.</p>
+log with <code>guardana-gateway log backup</code>
+(<a href="/docs/guides/back-up-and-restore-a-log">back up and restore a log</a>).</p>
 <h2 id="the-detector-findings-log-and-what-reads-it">The detector-findings log and what reads it</h2>
 <p>Imported findings go to their own segment log of kind <code>detector-findings</code> per
 tenant and project. It refuses built-in records, and <code>supervise</code>'s log refuses

@@ -101,7 +101,8 @@ again.
 
 `state backup` copies neither the detector floor nor the detector-findings
 log: back up the floor directory with `cp -a` while no import runs, and the
-log with `log backup`.
+log with `guardana-gateway log backup`
+([back up and restore a log](../guides/back-up-and-restore-a-log.md)).
 
 ## The detector-findings log and what reads it
 
