@@ -325,6 +325,7 @@ profile's statuses, <a href="/docs/extending/runtime-profiles">extending/runtime
   guardana-control coverage --inventory &lt;file&gt; [--plane &lt;config&gt; [--evidence &lt;export&gt;]]...
       [--source &lt;descriptor&gt; --log &lt;dir&gt;]...
       [--runs &lt;dir&gt; [--roster &lt;file&gt; --root-key &lt;file&gt; --tenant &lt;t&gt; --project &lt;p&gt;]]
+      [--format text|jsonl]
   guardana-control procedure lint &lt;file&gt;
   guardana-control procedure test &lt;cases&gt;
   guardana-control supervise --procedure &lt;file&gt; --runs &lt;dir&gt; --run &lt;run-id&gt; --findings &lt;dir&gt;
@@ -341,6 +342,10 @@ profile's statuses, <a href="/docs/extending/runtime-profiles">extending/runtime
       [--group-by &lt;key&gt;] --state &lt;state&gt; [--disposition &lt;d&gt;] [--note &lt;text&gt;] --base &lt;n&gt;
       (--author &lt;name&gt; | --key &lt;f&gt; --roster &lt;f&gt; --root-key &lt;f&gt; --roster-floor &lt;dir&gt;)
   guardana-control findings history --reviews &lt;dir&gt; --findings &lt;dir&gt;
+  guardana-control incident export --tenant &lt;t&gt; --project &lt;p&gt;
+      (--finding &lt;id&gt; | --group &lt;id&gt; | --run &lt;id&gt;) [--findings &lt;dir&gt;]...
+      [--reviews &lt;dir&gt;] [--evidence &lt;export&gt;] [--coverage &lt;lines&gt;]
+      [--stops &lt;dir&gt;] [--preset &lt;file&gt;]
   guardana-control detector sign --key &lt;file&gt; --out &lt;file&gt; [--roster &lt;f&gt; --root-key &lt;f&gt;]
       &lt;descriptor.json&gt;
   guardana-control route sign --key &lt;file&gt; --out &lt;file&gt; &lt;route.json&gt;

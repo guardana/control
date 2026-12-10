@@ -4,7 +4,8 @@
 // restore`, the `approvals` commands, the
 // `pause` commands, the `runs` commands, `observe`, `coverage`, the
 // `procedure` commands (lint and test), `supervise`, `notify`, the
-// `findings` commands (export, import, review and history), `detector sign`,
+// `findings` commands (export, import, review and history), `incident
+// export`, `detector sign`,
 // `route sign`, the `operators` commands (roster sign and floor init), the
 // `stops` commands (init, lift, list and floor init), `react`, and
 // `console`, the page that answers approvals and writes pauses, are the
@@ -155,6 +156,7 @@ var commands = []subcommand{
 	{"findings", "import", findingsImportForm, findingsImportFlagSet, findingsImportCommand, writes},
 	{"findings", "review", findingsReviewForm, findingsReviewFlagSet, findingsReviewCommand, writes},
 	{"findings", "history", findingsHistoryForm, findingsHistoryFlagSet, findingsHistoryCommand, inspects},
+	{"incident", "export", incidentExportForm, incidentExportFlagSet, incidentExportCommand, inspects},
 	{"detector", "sign", detectorSignForm, detectorSignFlagSet, detectorSignCommand, writes},
 	{"route", "sign", routeSignForm, routeSignFlagSet, routeSignCommand, writes},
 	{"operators", "roster sign", rosterSignForm, rosterSignFlagSet, rosterSignCommand, writes},

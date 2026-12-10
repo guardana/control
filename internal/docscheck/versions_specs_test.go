@@ -326,6 +326,15 @@ func versionSpecs() map[string]versionSpec {
 		"Finding review": {
 			cites: []versionCite{{"internal/reviewlog/review/review.go#Kind", writes | reads}},
 		},
+		"Coverage lines": {
+			cites: []versionCite{{"internal/coverage/jsonlines.go#LinesKind", writes | reads}},
+		},
+		"Incident package": {
+			cites: []versionCite{{"internal/incident/format.go#Kind", writes | reads}},
+		},
+		"Incident preset": {
+			cites: []versionCite{{"internal/incident/preset.go#PresetKind", reads}},
+		},
 		"Health answer": {
 			cites: []versionCite{{"cmd/" + brand.Gateway + "/health.go#healthSchema", writes}},
 		},

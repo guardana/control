@@ -192,6 +192,7 @@ usage:
   guardana-control coverage --inventory <file> [--plane <config> [--evidence <export>]]...
       [--source <descriptor> --log <dir>]...
       [--runs <dir> [--roster <file> --root-key <file> --tenant <t> --project <p>]]
+      [--format text|jsonl]
   guardana-control procedure lint <file>
   guardana-control procedure test <cases>
   guardana-control supervise --procedure <file> --runs <dir> --run <run-id> --findings <dir>
@@ -208,6 +209,10 @@ usage:
       [--group-by <key>] --state <state> [--disposition <d>] [--note <text>] --base <n>
       (--author <name> | --key <f> --roster <f> --root-key <f> --roster-floor <dir>)
   guardana-control findings history --reviews <dir> --findings <dir>
+  guardana-control incident export --tenant <t> --project <p>
+      (--finding <id> | --group <id> | --run <id>) [--findings <dir>]...
+      [--reviews <dir>] [--evidence <export>] [--coverage <lines>]
+      [--stops <dir>] [--preset <file>]
   guardana-control detector sign --key <file> --out <file> [--roster <f> --root-key <f>]
       <descriptor.json>
   guardana-control route sign --key <file> --out <file> <route.json>

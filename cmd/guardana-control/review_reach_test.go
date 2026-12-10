@@ -15,9 +15,10 @@ import (
 )
 
 // reviewReaders are the files of this command that may import the reviews
-// log: the review command and the history. A review grants nothing, so no
-// file of react, the stop lists, approvals, pause or a plane reads it.
-var reviewReaders = []string{"findings_review.go", "findings_review_sign.go", "findings_history.go"}
+// log: the review command, the history and the incident export's reading of
+// its inputs. A review grants nothing, so no file of react, the stop lists,
+// approvals, pause or a plane reads it.
+var reviewReaders = []string{"findings_review.go", "findings_review_sign.go", "findings_history.go", "incident_inputs.go"}
 
 // TestOnlyTheReviewCommandsImportTheReviewsLog parses every non-test file
 // of this command and refuses an import of the reviews log or its format

@@ -180,7 +180,10 @@ var ownRefusal = map[string]func(missing string) []string{
 	"findings review": func(m string) []string {
 		return []string{"--reviews", m, "--findings", m, "--finding", fid(1), "--state", "open", "--base", "0", "--author", "alice"}
 	},
-	"findings history":      func(m string) []string { return []string{"--reviews", m, "--findings", m} },
+	"findings history": func(m string) []string { return []string{"--reviews", m, "--findings", m} },
+	"incident export": func(m string) []string {
+		return []string{"--tenant", "acme", "--project", "orders", "--finding", fid(1), "--findings", m}
+	},
 	"detector sign":         func(m string) []string { return []string{"--key", m, "--out", m + ".descriptor", m} },
 	"route sign":            func(m string) []string { return []string{"--key", m, "--out", m + ".route", m} },
 	"operators roster sign": func(m string) []string { return []string{"--key", m, "--out", m + ".roster", m} },

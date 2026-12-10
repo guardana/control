@@ -252,6 +252,11 @@ func (st damagedState) inspections() map[string][]inspection {
 			says: []string{"review of finding " + fid(1) + " revision 1 (latest): in_review\n", "an unauthenticated claim", "byte(s) after the last whole line not read"}}},
 		"stops list": {{args: []string{"stops", "list", "--route", st.route, "--public-key", st.routePub, st.stops},
 			says: []string{"run " + st.stoppedRun + " finding "}}},
+		"incident export": {{args: []string{"incident", "export", "--tenant", "acme", "--project", "orders", "--run", st.stoppedRun,
+			"--findings", st.findings, "--reviews", st.reviews, "--stops", st.stops},
+			says: []string{`"kind":"incident-package/v1alpha1"`, `"type":"stop"`, `"input":"stops","file":"` + st.stops + `","state":"gapped"`,
+				`"input":"reviews","file":"` + st.reviews + `","state":"gapped"`},
+			free: []string{"a write no report closes"}, held: []string{"a write still open"}}},
 	}
 }
 

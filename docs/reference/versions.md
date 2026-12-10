@@ -59,6 +59,9 @@ version. [status.md](../status.md) is the inventory.
 | Detector descriptor (`kind`) | — | `detector-descriptor/v1alpha1` | `experimental` | [findings.md](findings.md#the-finding-record-and-its-log) |
 | Detector batch (`kind`) | — | `detector-batch/v1alpha1` | `experimental` | [findings.md](findings.md#the-finding-record-and-its-log) |
 | Finding review (`kind`) | `finding-review/v1alpha1` | `finding-review/v1alpha1` | `experimental` | [findings.md](findings.md#the-finding-record-and-its-log) |
+| Coverage lines (`kind`) | `coverage-lines/v1alpha1` | `coverage-lines/v1alpha1` | `experimental` | [cli.md](cli.md) |
+| Incident package (`kind`) | `incident-package/v1alpha1` | `incident-package/v1alpha1` | `experimental` | [cli.md](cli.md) |
+| Incident preset (`kind`) | — | `incident-preset/v1alpha1` | `experimental` | [cli.md](cli.md) |
 | Findings export (`guardana.control.findings-export`) | `0.3` | — | `experimental` | [findings.md](findings.md#findings-export) |
 | Enforcement API (`guardana.control.enforce.v1alpha1`) | `v1alpha1` | `v1alpha1` | `experimental` | [contracts.md](../contracts.md#the-enforcement-api) |
 | Reaction route (`kind`) | — | `reaction-route/v1alpha2`, `reaction-route/v1alpha3`, `reaction-route/v1alpha4` | `experimental` | [contracts.md](../contracts.md#the-route) |
@@ -69,9 +72,9 @@ version. [status.md](../status.md) is the inventory.
 | Policy case labels (`kind`) | — | `policy-case-labels/v1alpha1` | `experimental` | [policy-compare.md](policy-compare.md#the-labels-file) |
 
 The gateway's configuration file and a `policy test` case carry no version.
-Each refuses a key it does not know, so a file that names a key a later release
-added is refused, not read in part. Unversioned policy bundle, freshness
-statement, route and lift envelopes carry their signed payload type.
+Each refuses a key it does not know and is never read in part. Unversioned
+policy bundle, freshness statement, route and lift envelopes carry their
+signed payload type.
 Unversioned evidence spool segment frames have no cross-release readability
 guarantee. `notify`'s unversioned `--state` lists delivered alerts, one quoted
 key per line.
