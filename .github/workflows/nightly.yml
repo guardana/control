@@ -80,9 +80,9 @@ jobs:
     needs: [race, fuzz]
     # Only a scheduled run speaks for main; a pull request's or a manual run's
     # failure is read where it was started. A job that ran past its timeout or
-    # never got a runner ends cancelled, and failure() leaves it out, yet that
-    # night is red too.
-    if: ${{ !cancelled() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    # never got a runner ends cancelled, yet that night is red too: cancelled()
+    # is then true for the run, so only always() lets this job start.
+    if: ${{ always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

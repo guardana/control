@@ -17,8 +17,9 @@ const (
 	nightlyFuzzJob      = "fuzz"
 	nightlyFuzzCommand  = "/usr/bin/env -u MAKEFLAGS -u GNUMAKEFLAGS -u MFLAGS -u MAKEFILES make -f Makefile fuzz-smoke"
 	// nightlyReportIf is the report job's condition: a red scheduled night,
-	// a job cancelled by its timeout or for want of a runner included.
-	nightlyReportIf = "${{ !cancelled() && github.event_name == 'schedule' && " +
+	// a job cancelled by its timeout or for want of a runner included, which
+	// makes cancelled() true for the whole run.
+	nightlyReportIf = "${{ always() && github.event_name == 'schedule' && " +
 		"(contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}"
 	// nightlyGroup is the workflow's concurrency group. GitHub keeps one
 	// pending run per group and drops the one queued before it, so a manual
