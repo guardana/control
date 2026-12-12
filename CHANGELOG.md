@@ -11,6 +11,13 @@ verify one.
 
 ## [Unreleased]
 
+### Fixed
+
+- The nightly workflow now opens or updates an issue when a scheduled race job
+  never gets a runner and is cancelled. The old `!cancelled()` check left three
+  nights without macOS race tests unreported. A test in `internal/docscheck`
+  verifies that the condition starts with `always()`.
+
 ## [0.22.0] - 2026-12-11
 
 Upgrade every `guardana-gateway` and `guardana-control` binary together. Stop
