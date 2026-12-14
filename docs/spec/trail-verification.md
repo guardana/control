@@ -293,7 +293,7 @@ the version. `planes` must be a list of 1 to `MaxAnchorPlanes` planes. A
 plane must have exactly the members shown, `pruned_through` optional,
 each once and none null. The ids must be identifiers, spelled with no
 byte that is not UTF-8 and no escape of a lone surrogate, `sequence` a count
-from 1, `pruned_through` a count, and `envelopes` a list of 1 to
+from 1, `pruned_through` a count below `sequence`, and `envelopes` a list of 1 to
 `MaxAnchorEnvelopes` envelopes the envelope reader accepts. Members may
 come in any order, with JSON white space. The reader checks no signature
 and reads no payload.
@@ -695,8 +695,8 @@ by verdict, and the second without it.
     checkpoints of, let `t` be the anchor's `pruned_through` for the
     plane, unsigned, `a` the anchored sequence and `l` the lowest
     accepted sequence. When the anchor has no `pruned_through`, the range
-    starts at 1; when `t` is at or above `a` it is empty; otherwise it
-    starts at `t + 1`. The range ends at the smaller of `l - 1` and `a`
+    starts at 1; otherwise it starts at `t + 1`, and an anchor whose `t`
+    is at or above `a` was refused when it was read. The range ends at the smaller of `l - 1` and `a`
     and is empty when it would end before it starts. A range that is not
     empty names checkpoints the anchor's log held that the export no
     longer holds. Whatever its range, the verdict of step 15 stands.
@@ -822,9 +822,12 @@ differs.
   pruned is not covered at either sequence: an anchored sequence inside it
   reads `not_checkable`. A legitimate prune past the anchored sequence
   reads `not_checkable` too; the remedy is a new anchor taken on the
-  collector's host, never on the plane's. `anchor_gone` names checkpoints
-  the anchor saw below its sequence that are gone, from the anchor's
-  unsigned `pruned_through`, and cannot tell a prune from a removal.
+  collector's host, never on the plane's. `anchor_gone` names only the
+  checkpoints step 16 gives: past the anchor's unsigned `pruned_through`
+  and below the export's lowest checkpoint of the plane. It says nothing
+  of a plane the export holds no checkpoint of, leaves a gap above the
+  lowest to the chain check, and cannot tell a prune from a removal. An
+  anchor whose `pruned_through` is not below its sequence is refused.
 - `trail anchor` refuses a log whose verifying envelopes at one plane's
   anchored sequence are more than `MaxAnchorEnvelopes`, or a plane named
   that has no verifying envelope. It also refuses a log whose envelopes

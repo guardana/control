@@ -37,6 +37,20 @@ verify one.
   test` when a named test skips, fails, is absent or passes only as a subtest.
   ADR-0104 records the rule.
 
+- `guardana-gateway trail anchor <checkpoint log dir> --plane id=key...`
+  prints a `guardana.control.checkpoint-anchor` `1.0` document
+  (`experimental`): for each named plane, the highest sequence at which its
+  key verifies an envelope, every envelope that verifies there, and the log's
+  prune mark. Envelopes that do not verify are skipped and counted on standard
+  error; a named plane with none exits 2 and prints nothing. `trail verify
+  --anchor FILE` and the Python verifier's `--anchor` judge each plane
+  `matched`, `contradicted` or `not_checkable` by one rule of the trail
+  verification spec; only `matched` on every plane exits 0. Take the anchor on
+  the collector's host and keep it off both hosts. It vouches for the anchored
+  checkpoint and every checkpoint and event from it through the export's
+  newest; below it, the unsigned prune markers decide as without an anchor
+  (ADR-0108). Closes B29.
+
 ### Changed
 
 - `docs/reference/versions.md` adds an `Owner` column naming the status
@@ -84,6 +98,12 @@ verify one.
   The Go, TypeScript and Python clients and `guardana-control hook` say the
   plane serves another version. Upgrade the plane and every client together.
   `buf breaking` now compares the package (ADR-0107).
+- **Breaking:** The checkpoint payload moves from proto package
+  `guardana.control.evidence.v1alpha1` to `guardana.control.evidence.v1`. The
+  Go package `api/gen/go/guardana/control/evidence/v1alpha1` is gone. The
+  payload type and every signed byte stay the same, so checkpoints signed by
+  0.22 still verify and 0.22 reads a 0.23 checkpoint export. Only code that
+  imports the generated Go package changes (ADR-0108).
 
 ### Fixed
 

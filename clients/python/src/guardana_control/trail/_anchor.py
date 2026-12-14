@@ -115,6 +115,8 @@ def _plane(raw: str) -> AnchoredPlane:
     pruned = None
     if "pruned_through" in m:
         pruned = _members.count(m["pruned_through"], "pruned_through")
+        if pruned >= sequence:
+            raise InputError("pruned_through: not below the anchored sequence")
     envelopes = []
     for i, line in enumerate(_list(m["envelopes"], "envelopes", MAX_ANCHOR_ENVELOPES), start=1):
         try:

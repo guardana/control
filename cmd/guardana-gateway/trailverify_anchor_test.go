@@ -217,6 +217,12 @@ func tvAnchorRefusals(t *testing.T, untouched []byte, base [][]byte) []tvCase {
 	otherScope.Tenant = "other"
 	statedOther := tvAnchored("plane-a", 2, base[1])
 	statedOther.Tenant = "other"
+	marked := tvAnchored("plane-a", 2, base[1])
+	marked.HasPruneMark, marked.PrunedThrough = true, 1
+	past := bytes.Replace(tvAnchor(t, marked), []byte(`"pruned_through":1}`), []byte(`"pruned_through":2}`), 1)
+	if bytes.Equal(past, tvAnchor(t, marked)) {
+		t.Fatal("the prune mark is not in the anchor once")
+	}
 	return []tvCase{
 		tvAnchoredCase(tvOne("anchor-other-scope", "the anchor holds a checkpoint plane-a's key signed for another tenant, "+
 			"and says so", export, cps, 2, map[string]string{}), tvAnchor(t, otherScope), nil),
@@ -228,5 +234,7 @@ func tvAnchorRefusals(t *testing.T, untouched []byte, base [][]byte) []tvCase {
 			map[string]string{}), tvAnchor(t, tvAnchored("plane-a", 3, base[1])), nil),
 		tvAnchoredCase(tvOne("anchor-tenant-unsigned", "the anchor states tenant other beside checkpoint 2, signed for acme", export,
 			cps, 2, map[string]string{}), tvAnchor(t, statedOther), nil),
+		tvAnchoredCase(tvOne("anchor-pruned-through-its-sequence", "the anchor's unsigned prune mark reaches its own sequence 2",
+			export, cps, 2, map[string]string{}), past, nil),
 	}
 }

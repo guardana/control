@@ -3,6 +3,7 @@ package checkpointlog
 import (
 	"bufio"
 	"cmp"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -167,12 +168,14 @@ func (n *newestReader) bind(e Entry) error {
 
 // line keeps one envelope line its plane's key verifies when its sequence
 // is the plane's highest so far, dropping the lines of a lower sequence the
-// plane held.
+// plane held. A second signature over a payload already kept adds nothing,
+// and an anchor holding one payload twice is refused, so it is skipped.
 func (n *newestReader) line(raw []byte) error {
-	e, id, env, err := parseEnvelope(raw)
+	e, _, env, err := parseEnvelope(raw)
 	if err != nil {
 		return err
 	}
+	id := envelopeID(sha256.Sum256(env.Payload))
 	if !n.verified(e, env) {
 		return nil
 	}

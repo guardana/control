@@ -86,6 +86,11 @@ func TestAnAnchorWriterRefusesWhatItsReaderWould(t *testing.T) {
 		"a plane twice":       {anchorPlane("plane-a", 1, line), anchorPlane("plane-a", 2, line)},
 		"not an envelope":     {anchorPlane("plane-a", 1, []byte(`{"payloadType":"x"}`))},
 		"not an identifier":   {anchorPlane(" plane-a", 1, line)},
+		"a prune mark at its sequence": {func() checkpointfile.AnchorPlane {
+			p := anchorPlane("plane-a", 2, line)
+			p.PrunedThrough, p.HasPruneMark = 2, true
+			return p
+		}()},
 	}
 	for name, ps := range refused {
 		var buf bytes.Buffer
@@ -167,7 +172,7 @@ func TestAnAnchorReaderReadsEachFormItAllows(t *testing.T) {
 	d := newAnchorDoc(t)
 	for name, raw := range map[string]string{
 		"the valid anchor":  d.doc("1.0", d.good),
-		"with a prune mark": d.doc("1.0", d.plane(`"sequence":1,"envelopes":[`+d.line+`],"pruned_through":3`)),
+		"with a prune mark": d.doc("1.0", d.plane(`"sequence":4,"envelopes":[`+d.line+`],"pruned_through":3`)),
 		"the members in another order, with white space": `{ "planes" : [` + d.good + `] , "version":"1.0",` + "\n" +
 			`"format":"` + checkpointfile.AnchorFormat + `"}` + "\n\t ",
 		"planes at the bound":             d.doc("1.0", d.planes(checkpointfile.MaxAnchorPlanes)),
@@ -189,28 +194,29 @@ func TestAnAnchorReaderRefusesEachDeparture(t *testing.T) {
 	d := newAnchorDoc(t)
 	good, line, plane, valid := d.good, d.line, d.plane, d.doc("1.0", d.good)
 	for name, raw := range map[string]string{
-		"another major":           d.doc("2.0", good),
-		"a newer minor":           d.doc("1.1", good),
-		"no minor":                d.doc("1", good),
-		"a leading zero":          d.doc("01.0", good),
-		"another format":          strings.Replace(valid, checkpointfile.AnchorFormat, checkpointfile.ExportFormat, 1),
-		"an unknown member":       strings.Replace(valid, `{"format"`, `{"note":"x","format"`, 1),
-		"an unknown plane member": d.doc("1.0", plane(`"sequence":1,"envelopes":[`+line+`],"note":1`)),
-		"a null member":           strings.Replace(valid, `"version":"1.0"`, `"version":null`, 1),
-		"a member twice":          strings.Replace(valid, `{"format"`, `{"version":"1.0","format"`, 1),
-		"no planes":               d.doc("1.0", ""),
-		"planes past":             d.doc("1.0", d.planes(checkpointfile.MaxAnchorPlanes+1)),
-		"planes out of order":     d.doc("1.0", strings.Replace(good, "plane-a", "plane-b", 1)+","+good),
-		"a plane twice":           d.doc("1.0", good+","+good),
-		"no sequence":             d.doc("1.0", plane(`"envelopes":[`+line+`]`)),
-		"sequence 0":              d.doc("1.0", plane(`"sequence":0,"envelopes":[`+line+`]`)),
-		"sequence as a string":    d.doc("1.0", plane(`"sequence":"1","envelopes":[`+line+`]`)),
-		"a negative prune mark":   d.doc("1.0", plane(`"sequence":1,"envelopes":[`+line+`],"pruned_through":-1`)),
-		"no envelope":             d.doc("1.0", plane(`"sequence":1,"envelopes":[]`)),
-		"envelopes past":          d.envelopes(checkpointfile.MaxAnchorEnvelopes + 1),
-		"not an envelope":         d.doc("1.0", plane(`"sequence":1,"envelopes":[{"payloadType":"x"}]`)),
-		"not an identifier":       strings.Replace(valid, `"plane_id":"plane-a"`, `"plane_id":" plane-a"`, 1),
-		"a plane id not UTF-8":    strings.Replace(valid, `"plane_id":"plane-a"`, "\"plane_id\":\"plane-a\xff\"", 1),
+		"another major":                d.doc("2.0", good),
+		"a newer minor":                d.doc("1.1", good),
+		"no minor":                     d.doc("1", good),
+		"a leading zero":               d.doc("01.0", good),
+		"another format":               strings.Replace(valid, checkpointfile.AnchorFormat, checkpointfile.ExportFormat, 1),
+		"an unknown member":            strings.Replace(valid, `{"format"`, `{"note":"x","format"`, 1),
+		"an unknown plane member":      d.doc("1.0", plane(`"sequence":1,"envelopes":[`+line+`],"note":1`)),
+		"a prune mark at its sequence": d.doc("1.0", plane(`"sequence":1,"envelopes":[`+line+`],"pruned_through":1`)),
+		"a null member":                strings.Replace(valid, `"version":"1.0"`, `"version":null`, 1),
+		"a member twice":               strings.Replace(valid, `{"format"`, `{"version":"1.0","format"`, 1),
+		"no planes":                    d.doc("1.0", ""),
+		"planes past":                  d.doc("1.0", d.planes(checkpointfile.MaxAnchorPlanes+1)),
+		"planes out of order":          d.doc("1.0", strings.Replace(good, "plane-a", "plane-b", 1)+","+good),
+		"a plane twice":                d.doc("1.0", good+","+good),
+		"no sequence":                  d.doc("1.0", plane(`"envelopes":[`+line+`]`)),
+		"sequence 0":                   d.doc("1.0", plane(`"sequence":0,"envelopes":[`+line+`]`)),
+		"sequence as a string":         d.doc("1.0", plane(`"sequence":"1","envelopes":[`+line+`]`)),
+		"a negative prune mark":        d.doc("1.0", plane(`"sequence":1,"envelopes":[`+line+`],"pruned_through":-1`)),
+		"no envelope":                  d.doc("1.0", plane(`"sequence":1,"envelopes":[]`)),
+		"envelopes past":               d.envelopes(checkpointfile.MaxAnchorEnvelopes + 1),
+		"not an envelope":              d.doc("1.0", plane(`"sequence":1,"envelopes":[{"payloadType":"x"}]`)),
+		"not an identifier":            strings.Replace(valid, `"plane_id":"plane-a"`, `"plane_id":" plane-a"`, 1),
+		"a plane id not UTF-8":         strings.Replace(valid, `"plane_id":"plane-a"`, "\"plane_id\":\"plane-a\xff\"", 1),
 		"a tenant id escaping a lone high surrogate": strings.Replace(valid, `"acme"`, `"acme\ud800"`, 1),
 		"a project id escaping a lone low surrogate": strings.Replace(valid, `"orders"`, `"orders\udc00"`, 1),
 		"a high surrogate before another escape":     strings.Replace(valid, `"acme"`, `"acme\ud800\u0041"`, 1),

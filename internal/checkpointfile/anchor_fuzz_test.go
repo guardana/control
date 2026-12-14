@@ -35,7 +35,7 @@ func anchorSeeds(f *testing.F) []string {
 	}
 	var buf bytes.Buffer
 	if err := WriteAnchor(&buf, []AnchorPlane{{Plane: "plane-a", Tenant: "acme", Project: "orders", Sequence: 1,
-		Envelopes: [][]byte{line, line}, PrunedThrough: 2, HasPruneMark: true}}); err != nil {
+		Envelopes: [][]byte{line, line}, PrunedThrough: 0, HasPruneMark: true}}); err != nil {
 		f.Fatal(err)
 	}
 	valid := buf.String()
@@ -45,7 +45,7 @@ func anchorSeeds(f *testing.F) []string {
 		strings.Replace(valid, `"version":"1.0"`, `"version":"1.1"`, 1),
 		strings.Replace(valid, `{"format"`, `{"note":1,"format"`, 1),
 		strings.Replace(valid, `"sequence":1`, `"sequence":1.0`, 1),
-		strings.Replace(valid, `,"pruned_through":2`, ``, 1),
+		strings.Replace(valid, `,"pruned_through":0`, ``, 1),
 		strings.Replace(valid, `"plane_id":"plane-a"`, `"plane_id":"plane-é"`, 1),
 		`{"format":null}`,
 		`[]`,

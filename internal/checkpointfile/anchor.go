@@ -129,6 +129,9 @@ func writeAnchorPlane(buf *bytes.Buffer, p AnchorPlane) error {
 	}
 	buf.WriteByte(']')
 	if p.HasPruneMark {
+		if p.PrunedThrough >= p.Sequence {
+			return fmt.Errorf("%w: plane %s: pruned_through %d is not below its sequence %d", ErrAnchor, p.Plane, p.PrunedThrough, p.Sequence)
+		}
 		buf.WriteString(`,"pruned_through":` + strconv.FormatUint(p.PrunedThrough, 10))
 	}
 	buf.WriteByte('}')
@@ -233,6 +236,9 @@ func readAnchorPlane(raw []byte) (checkpoint.Anchored, error) {
 	if _, ok := m["pruned_through"]; ok {
 		if p.PrunedThrough, err = m.count("pruned_through"); err != nil {
 			return checkpoint.Anchored{}, err
+		}
+		if p.PrunedThrough >= p.Sequence {
+			return checkpoint.Anchored{}, errors.New("pruned_through: not below the anchored sequence")
 		}
 		p.HasPruneMark = true
 	}

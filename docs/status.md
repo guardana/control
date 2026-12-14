@@ -863,9 +863,10 @@ events they seal: removing or rolling them back reads `contradicted`. Below
 the anchored sequence the unsigned prune markers decide, exactly as without
 an anchor. A head those markers declare pruned is not covered at either
 sequence: an anchored sequence inside it reads `not_checkable`, and the
-checkpoints below the anchored one read as pruned. When the export no
-longer holds checkpoints the anchor's log held below the anchored sequence,
-`trail verify` names them, pruned or removed, without changing a verdict.
+checkpoints below the anchored one read as pruned. When the export holds
+checkpoints of the plane but its lowest lies above checkpoints the anchor's
+log held past its prune mark, `trail verify` names those, pruned or removed,
+without changing a verdict; a gap above the lowest is the chain's to report.
 The anchor cannot show the removal of checkpoints after the anchored
 sequence together with the events after them, and it shows nothing against
 whoever holds the plane host and its key: checkpoints signed after a
