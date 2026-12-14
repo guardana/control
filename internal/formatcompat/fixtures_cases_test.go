@@ -1,8 +1,10 @@
 package formatcompat
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -41,6 +43,28 @@ func plantedReader(path string) error {
 		case k == "kind" && (v == "mark/v1alpha1" || v == "mark/v1alpha2"):
 		default:
 			return fmt.Errorf("%w: %s %s", errPlantedValue, k, v)
+		}
+	}
+	return nil
+}
+
+// errPlantedKind is a sentinel a reader keeps for a kind refusal alone.
+var errPlantedKind = errors.New("planted: kind")
+
+// jsonReader reads one JSON object whose only member is name. Its refusal
+// names nothing of what it refuses.
+func jsonReader(path string) error {
+	b, err := os.ReadFile(path) //nolint:gosec // G304: a file the test planted
+	if err != nil {
+		return err
+	}
+	var m map[string]any
+	if json.Unmarshal(b, &m) != nil {
+		return errPlantedLine
+	}
+	for k := range m {
+		if k != "name" {
+			return errPlantedValue
 		}
 	}
 	return nil
@@ -276,6 +300,87 @@ func TestTheFixtureChecksRefuseWhatTheyMust(t *testing.T) {
 		"a NoTwin reason with no sentinel": {
 			reg:  with("Marks", func(f *format) { f.noTwin = map[string]string{"kind": "none"} }),
 			want: "has no twin and no sentinel of its own case",
+		},
+		"a key inserted beside a second insertion": {
+			change: func(t *testing.T, root string) {
+				plant(t, root, "tags/refuse-key-colour.yaml", "shade x\nname a\ncolour red")
+			},
+			want: `refuse-key-colour.yaml: is no read- fixture with only "colour" changed`,
+		},
+		"a key inserted that leaves JSON invalid": {
+			reg: with("Tags", func(f *format) {
+				f.read, f.nameless = jsonReader, map[string]string{"key": "the reader refuses every member alike"}
+			}),
+			change: func(t *testing.T, root string) {
+				plant(t, root, "tags/read.yaml", `{"name":"a"}`)
+				plant(t, root, "tags/refuse-key-colour.yaml", `{"name":"a","colour":}`)
+			},
+			want: `refuse-key-colour.yaml: is no read- fixture with only "colour" changed`,
+		},
+		"a nameless form": {
+			reg: with("Tags", func(f *format) { f.nameless = map[string]string{"form": "none"} }),
+			change: func(t *testing.T, root string) {
+				plant(t, root, "tags/refuse-form-pem.yaml", "-----\nname a\n-----")
+			},
+			want: `stands for a form, whose refusal must name it`,
+		},
+		"an exemption for a case no fixture is": {
+			reg:  with("Notes", func(f *format) { f.nameless = map[string]string{"kind": "none"} }),
+			want: `a nameless for "kind", a case no refuse- fixture is`,
+		},
+		"an empty nameless reason": {
+			reg:  with("Notes", func(f *format) { f.nameless = map[string]string{"major": " "} }),
+			want: `the nameless reason for "major" is empty`,
+		},
+		"an empty NoTwin reason": {
+			reg: with("Marks", func(f *format) {
+				f.noTwin, f.names = map[string]string{"kind": ""}, map[string]error{"kind": errPlantedValue}
+			}),
+			want: `the NoTwin reason for "kind" is empty`,
+		},
+		"a sentinel no refusal needs": {
+			reg:  with("Notes", func(f *format) { f.names = map[string]error{"major": errPlantedValue} }),
+			want: `every major refusal names its token; drop the case's sentinel`,
+		},
+		"a nameless reason where the member stands in": {
+			reg: with("Marks", func(f *format) {
+				f.read, f.member, f.nameless = pathReader, "planted", map[string]string{"kind": "none"}
+			}),
+			want: `is refused naming "planted", the format's member; drop its nameless reason`,
+		},
+		"a refusal of a file that is not there": {
+			reg: with("Tags", func(f *format) {
+				f.nameless = map[string]string{"key": "none"}
+				f.read = func(p string) error {
+					if plantedReader(p) != nil {
+						return fmt.Errorf("open %s.x: %w", p, fs.ErrNotExist)
+					}
+					return nil
+				}
+			}),
+			want: `refuse-key-colour.yaml: is refused as a file that is not there`,
+		},
+		"a sentinel of no twin that an empty document gets": {
+			reg: with("Marks", func(f *format) {
+				f.noTwin, f.names = map[string]string{"kind": "none"}, map[string]error{"kind": errPlantedKind}
+				f.read = func(p string) error {
+					b, err := os.ReadFile(p) //nolint:gosec // G304: a file the test staged
+					if err != nil {
+						return err
+					}
+					if strings.TrimSpace(string(b)) == "{}" {
+						return errPlantedKind
+					}
+					if err := pathReader(p); err != nil && strings.Contains(string(b), "kind") {
+						return fmt.Errorf("%w: %w", errPlantedKind, err)
+					}
+					return pathReader(p)
+				}
+			}),
+			change: func(t *testing.T, root string) {
+				plant(t, root, "marks/refuse-kind-v1alpha9.json", "name b\nkind mark/v1alpha9")
+			},
+			want: `which the reader returns for garbage too ("{}\n")`,
 		},
 		"a fixture directory of no row": {
 			change: func(t *testing.T, root string) { plant(t, root, "gone/read-1.0.json", "name a") },
