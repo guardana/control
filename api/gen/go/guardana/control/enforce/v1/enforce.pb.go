@@ -1,6 +1,6 @@
-// Unstable enforcement API contract, served as JSON over HTTP on a Unix
-// socket at /enforce/v1alpha1/admit, /complete and /abort. Outside the v1
-// promise: it may change without a major version. See ADR-0051.
+// Enforcement API contract, major 1, served as JSON over HTTP on a Unix
+// socket at /enforce/v1/admit, /complete and /abort. A field or enum value
+// keeps its name, number and type within the major. See ADR-0051.
 //
 // The JSON is the protobuf JSON mapping, decoded strictly. Every enum's zero
 // value is UNSPECIFIED. In a request, an unspecified value or a number the
@@ -11,9 +11,9 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: guardana/control/enforce/v1alpha1/enforce.proto
+// source: guardana/control/enforce/v1/enforce.proto
 
-package enforcev1alpha1
+package enforcev1
 
 import (
 	v1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
@@ -74,11 +74,11 @@ func (x Outcome) String() string {
 }
 
 func (Outcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_enumTypes[0].Descriptor()
+	return file_guardana_control_enforce_v1_enforce_proto_enumTypes[0].Descriptor()
 }
 
 func (Outcome) Type() protoreflect.EnumType {
-	return &file_guardana_control_enforce_v1alpha1_enforce_proto_enumTypes[0]
+	return &file_guardana_control_enforce_v1_enforce_proto_enumTypes[0]
 }
 
 func (x Outcome) Number() protoreflect.EnumNumber {
@@ -87,7 +87,7 @@ func (x Outcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Outcome.Descriptor instead.
 func (Outcome) EnumDescriptor() ([]byte, []int) {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP(), []int{0}
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP(), []int{0}
 }
 
 // What the client knows of the effect.
@@ -135,11 +135,11 @@ func (x CompletionStatus) String() string {
 }
 
 func (CompletionStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_enumTypes[1].Descriptor()
+	return file_guardana_control_enforce_v1_enforce_proto_enumTypes[1].Descriptor()
 }
 
 func (CompletionStatus) Type() protoreflect.EnumType {
-	return &file_guardana_control_enforce_v1alpha1_enforce_proto_enumTypes[1]
+	return &file_guardana_control_enforce_v1_enforce_proto_enumTypes[1]
 }
 
 func (x CompletionStatus) Number() protoreflect.EnumNumber {
@@ -148,7 +148,7 @@ func (x CompletionStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CompletionStatus.Descriptor instead.
 func (CompletionStatus) EnumDescriptor() ([]byte, []int) {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP(), []int{1}
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP(), []int{1}
 }
 
 // How an execution ended. Only RECORDED says the closing record landed;
@@ -195,11 +195,11 @@ func (x Ending) String() string {
 }
 
 func (Ending) Descriptor() protoreflect.EnumDescriptor {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_enumTypes[2].Descriptor()
+	return file_guardana_control_enforce_v1_enforce_proto_enumTypes[2].Descriptor()
 }
 
 func (Ending) Type() protoreflect.EnumType {
-	return &file_guardana_control_enforce_v1alpha1_enforce_proto_enumTypes[2]
+	return &file_guardana_control_enforce_v1_enforce_proto_enumTypes[2]
 }
 
 func (x Ending) Number() protoreflect.EnumNumber {
@@ -208,7 +208,7 @@ func (x Ending) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Ending.Descriptor instead.
 func (Ending) EnumDescriptor() ([]byte, []int) {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP(), []int{2}
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP(), []int{2}
 }
 
 // Why nothing was sent. Abort claims that no effect happened: a client that
@@ -253,11 +253,11 @@ func (x AbortCause) String() string {
 }
 
 func (AbortCause) Descriptor() protoreflect.EnumDescriptor {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_enumTypes[3].Descriptor()
+	return file_guardana_control_enforce_v1_enforce_proto_enumTypes[3].Descriptor()
 }
 
 func (AbortCause) Type() protoreflect.EnumType {
-	return &file_guardana_control_enforce_v1alpha1_enforce_proto_enumTypes[3]
+	return &file_guardana_control_enforce_v1_enforce_proto_enumTypes[3]
 }
 
 func (x AbortCause) Number() protoreflect.EnumNumber {
@@ -266,7 +266,7 @@ func (x AbortCause) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AbortCause.Descriptor instead.
 func (AbortCause) EnumDescriptor() ([]byte, []int) {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP(), []int{3}
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP(), []int{3}
 }
 
 // A refusal of the contract, answered before anything is written. Reason
@@ -327,11 +327,11 @@ func (x ErrorCode) String() string {
 }
 
 func (ErrorCode) Descriptor() protoreflect.EnumDescriptor {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_enumTypes[4].Descriptor()
+	return file_guardana_control_enforce_v1_enforce_proto_enumTypes[4].Descriptor()
 }
 
 func (ErrorCode) Type() protoreflect.EnumType {
-	return &file_guardana_control_enforce_v1alpha1_enforce_proto_enumTypes[4]
+	return &file_guardana_control_enforce_v1_enforce_proto_enumTypes[4]
 }
 
 func (x ErrorCode) Number() protoreflect.EnumNumber {
@@ -340,7 +340,7 @@ func (x ErrorCode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ErrorCode.Descriptor instead.
 func (ErrorCode) EnumDescriptor() ([]byte, []int) {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP(), []int{4}
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP(), []int{4}
 }
 
 // A tool's request to act. It names no effect, resource, identity or run:
@@ -363,7 +363,7 @@ type AdmitRequest struct {
 
 func (x *AdmitRequest) Reset() {
 	*x = AdmitRequest{}
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[0]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -375,7 +375,7 @@ func (x *AdmitRequest) String() string {
 func (*AdmitRequest) ProtoMessage() {}
 
 func (x *AdmitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[0]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -388,7 +388,7 @@ func (x *AdmitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdmitRequest.ProtoReflect.Descriptor instead.
 func (*AdmitRequest) Descriptor() ([]byte, []int) {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP(), []int{0}
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *AdmitRequest) GetTool() string {
@@ -421,7 +421,7 @@ func (x *AdmitRequest) GetTraceparent() string {
 
 type AdmitResponse struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
-	Outcome  Outcome                `protobuf:"varint,1,opt,name=outcome,proto3,enum=guardana.control.enforce.v1alpha1.Outcome" json:"outcome,omitempty"`
+	Outcome  Outcome                `protobuf:"varint,1,opt,name=outcome,proto3,enum=guardana.control.enforce.v1.Outcome" json:"outcome,omitempty"`
 	Decision *v1.Decision           `protobuf:"bytes,2,opt,name=decision,proto3" json:"decision,omitempty"`
 	// Set only with OUTCOME_EXECUTE.
 	Execution *Execution `protobuf:"bytes,3,opt,name=execution,proto3" json:"execution,omitempty"`
@@ -433,7 +433,7 @@ type AdmitResponse struct {
 
 func (x *AdmitResponse) Reset() {
 	*x = AdmitResponse{}
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[1]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -445,7 +445,7 @@ func (x *AdmitResponse) String() string {
 func (*AdmitResponse) ProtoMessage() {}
 
 func (x *AdmitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[1]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -458,7 +458,7 @@ func (x *AdmitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdmitResponse.ProtoReflect.Descriptor instead.
 func (*AdmitResponse) Descriptor() ([]byte, []int) {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP(), []int{1}
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *AdmitResponse) GetOutcome() Outcome {
@@ -506,7 +506,7 @@ type Execution struct {
 
 func (x *Execution) Reset() {
 	*x = Execution{}
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[2]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -518,7 +518,7 @@ func (x *Execution) String() string {
 func (*Execution) ProtoMessage() {}
 
 func (x *Execution) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[2]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -531,7 +531,7 @@ func (x *Execution) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Execution.ProtoReflect.Descriptor instead.
 func (*Execution) Descriptor() ([]byte, []int) {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP(), []int{2}
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Execution) GetHandle() string {
@@ -576,7 +576,7 @@ type Pending struct {
 
 func (x *Pending) Reset() {
 	*x = Pending{}
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[3]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -588,7 +588,7 @@ func (x *Pending) String() string {
 func (*Pending) ProtoMessage() {}
 
 func (x *Pending) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[3]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -601,7 +601,7 @@ func (x *Pending) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Pending.ProtoReflect.Descriptor instead.
 func (*Pending) Descriptor() ([]byte, []int) {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP(), []int{3}
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Pending) GetApprovalId() string {
@@ -637,7 +637,7 @@ type CompleteRequest struct {
 	Handle string                 `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
 	// The bytes that were sent, digested against the authorized envelope.
 	SentArguments          []byte                 `protobuf:"bytes,2,opt,name=sent_arguments,json=sentArguments,proto3" json:"sent_arguments,omitempty"`
-	Status                 CompletionStatus       `protobuf:"varint,3,opt,name=status,proto3,enum=guardana.control.enforce.v1alpha1.CompletionStatus" json:"status,omitempty"`
+	Status                 CompletionStatus       `protobuf:"varint,3,opt,name=status,proto3,enum=guardana.control.enforce.v1.CompletionStatus" json:"status,omitempty"`
 	StartedAt              *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
 	EndedAt                *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
 	ResultHash             string                 `protobuf:"bytes,6,opt,name=result_hash,json=resultHash,proto3" json:"result_hash,omitempty"`
@@ -648,7 +648,7 @@ type CompleteRequest struct {
 
 func (x *CompleteRequest) Reset() {
 	*x = CompleteRequest{}
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[4]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -660,7 +660,7 @@ func (x *CompleteRequest) String() string {
 func (*CompleteRequest) ProtoMessage() {}
 
 func (x *CompleteRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[4]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -673,7 +673,7 @@ func (x *CompleteRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteRequest.ProtoReflect.Descriptor instead.
 func (*CompleteRequest) Descriptor() ([]byte, []int) {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP(), []int{4}
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *CompleteRequest) GetHandle() string {
@@ -727,14 +727,14 @@ func (x *CompleteRequest) GetSideEffectConfirmation() string {
 
 type CompleteResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ending        Ending                 `protobuf:"varint,1,opt,name=ending,proto3,enum=guardana.control.enforce.v1alpha1.Ending" json:"ending,omitempty"`
+	Ending        Ending                 `protobuf:"varint,1,opt,name=ending,proto3,enum=guardana.control.enforce.v1.Ending" json:"ending,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CompleteResponse) Reset() {
 	*x = CompleteResponse{}
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[5]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -746,7 +746,7 @@ func (x *CompleteResponse) String() string {
 func (*CompleteResponse) ProtoMessage() {}
 
 func (x *CompleteResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[5]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -759,7 +759,7 @@ func (x *CompleteResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteResponse.ProtoReflect.Descriptor instead.
 func (*CompleteResponse) Descriptor() ([]byte, []int) {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP(), []int{5}
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CompleteResponse) GetEnding() Ending {
@@ -772,14 +772,14 @@ func (x *CompleteResponse) GetEnding() Ending {
 type AbortRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Handle        string                 `protobuf:"bytes,1,opt,name=handle,proto3" json:"handle,omitempty"`
-	Cause         AbortCause             `protobuf:"varint,2,opt,name=cause,proto3,enum=guardana.control.enforce.v1alpha1.AbortCause" json:"cause,omitempty"`
+	Cause         AbortCause             `protobuf:"varint,2,opt,name=cause,proto3,enum=guardana.control.enforce.v1.AbortCause" json:"cause,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AbortRequest) Reset() {
 	*x = AbortRequest{}
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[6]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -791,7 +791,7 @@ func (x *AbortRequest) String() string {
 func (*AbortRequest) ProtoMessage() {}
 
 func (x *AbortRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[6]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -804,7 +804,7 @@ func (x *AbortRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AbortRequest.ProtoReflect.Descriptor instead.
 func (*AbortRequest) Descriptor() ([]byte, []int) {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP(), []int{6}
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *AbortRequest) GetHandle() string {
@@ -823,14 +823,14 @@ func (x *AbortRequest) GetCause() AbortCause {
 
 type AbortResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Ending        Ending                 `protobuf:"varint,1,opt,name=ending,proto3,enum=guardana.control.enforce.v1alpha1.Ending" json:"ending,omitempty"`
+	Ending        Ending                 `protobuf:"varint,1,opt,name=ending,proto3,enum=guardana.control.enforce.v1.Ending" json:"ending,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AbortResponse) Reset() {
 	*x = AbortResponse{}
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[7]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -842,7 +842,7 @@ func (x *AbortResponse) String() string {
 func (*AbortResponse) ProtoMessage() {}
 
 func (x *AbortResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[7]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -855,7 +855,7 @@ func (x *AbortResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AbortResponse.ProtoReflect.Descriptor instead.
 func (*AbortResponse) Descriptor() ([]byte, []int) {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP(), []int{7}
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *AbortResponse) GetEnding() Ending {
@@ -867,17 +867,17 @@ func (x *AbortResponse) GetEnding() Ending {
 
 type Error struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
-	Code    ErrorCode              `protobuf:"varint,1,opt,name=code,proto3,enum=guardana.control.enforce.v1alpha1.ErrorCode" json:"code,omitempty"`
+	Code    ErrorCode              `protobuf:"varint,1,opt,name=code,proto3,enum=guardana.control.enforce.v1.ErrorCode" json:"code,omitempty"`
 	Message string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
 	// Set only with ERROR_CODE_HANDLE_SPENT.
-	Ending        Ending `protobuf:"varint,3,opt,name=ending,proto3,enum=guardana.control.enforce.v1alpha1.Ending" json:"ending,omitempty"`
+	Ending        Ending `protobuf:"varint,3,opt,name=ending,proto3,enum=guardana.control.enforce.v1.Ending" json:"ending,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Error) Reset() {
 	*x = Error{}
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[8]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -889,7 +889,7 @@ func (x *Error) String() string {
 func (*Error) ProtoMessage() {}
 
 func (x *Error) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes[8]
+	mi := &file_guardana_control_enforce_v1_enforce_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -902,7 +902,7 @@ func (x *Error) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Error.ProtoReflect.Descriptor instead.
 func (*Error) Descriptor() ([]byte, []int) {
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP(), []int{8}
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *Error) GetCode() ErrorCode {
@@ -926,22 +926,22 @@ func (x *Error) GetEnding() Ending {
 	return Ending_ENDING_UNSPECIFIED
 }
 
-var File_guardana_control_enforce_v1alpha1_enforce_proto protoreflect.FileDescriptor
+var File_guardana_control_enforce_v1_enforce_proto protoreflect.FileDescriptor
 
-const file_guardana_control_enforce_v1alpha1_enforce_proto_rawDesc = "" +
+const file_guardana_control_enforce_v1_enforce_proto_rawDesc = "" +
 	"\n" +
-	"/guardana/control/enforce/v1alpha1/enforce.proto\x12!guardana.control.enforce.v1alpha1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\"guardana/control/v1/decision.proto\"\x83\x01\n" +
+	")guardana/control/enforce/v1/enforce.proto\x12\x1bguardana.control.enforce.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\"guardana/control/v1/decision.proto\"\x83\x01\n" +
 	"\fAdmitRequest\x12\x12\n" +
 	"\x04tool\x18\x01 \x01(\tR\x04tool\x12\x1c\n" +
 	"\targuments\x18\x02 \x01(\fR\targuments\x12\x1f\n" +
 	"\vrequest_key\x18\x03 \x01(\tR\n" +
 	"requestKey\x12 \n" +
-	"\vtraceparent\x18\x04 \x01(\tR\vtraceparent\"\xa2\x02\n" +
-	"\rAdmitResponse\x12D\n" +
-	"\aoutcome\x18\x01 \x01(\x0e2*.guardana.control.enforce.v1alpha1.OutcomeR\aoutcome\x129\n" +
-	"\bdecision\x18\x02 \x01(\v2\x1d.guardana.control.v1.DecisionR\bdecision\x12J\n" +
-	"\texecution\x18\x03 \x01(\v2,.guardana.control.enforce.v1alpha1.ExecutionR\texecution\x12D\n" +
-	"\apending\x18\x04 \x01(\v2*.guardana.control.enforce.v1alpha1.PendingR\apending\"\xd4\x01\n" +
+	"\vtraceparent\x18\x04 \x01(\tR\vtraceparent\"\x90\x02\n" +
+	"\rAdmitResponse\x12>\n" +
+	"\aoutcome\x18\x01 \x01(\x0e2$.guardana.control.enforce.v1.OutcomeR\aoutcome\x129\n" +
+	"\bdecision\x18\x02 \x01(\v2\x1d.guardana.control.v1.DecisionR\bdecision\x12D\n" +
+	"\texecution\x18\x03 \x01(\v2&.guardana.control.enforce.v1.ExecutionR\texecution\x12>\n" +
+	"\apending\x18\x04 \x01(\v2$.guardana.control.enforce.v1.PendingR\apending\"\xd4\x01\n" +
 	"\tExecution\x12\x16\n" +
 	"\x06handle\x18\x01 \x01(\tR\x06handle\x129\n" +
 	"\n" +
@@ -955,28 +955,28 @@ const file_guardana_control_enforce_v1alpha1_enforce_proto_rawDesc = "" +
 	"\n" +
 	"expires_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12:\n" +
 	"\vretry_after\x18\x04 \x01(\v2\x19.google.protobuf.DurationR\n" +
-	"retryAfter\"\xea\x02\n" +
+	"retryAfter\"\xe4\x02\n" +
 	"\x0fCompleteRequest\x12\x16\n" +
 	"\x06handle\x18\x01 \x01(\tR\x06handle\x12%\n" +
-	"\x0esent_arguments\x18\x02 \x01(\fR\rsentArguments\x12K\n" +
-	"\x06status\x18\x03 \x01(\x0e23.guardana.control.enforce.v1alpha1.CompletionStatusR\x06status\x129\n" +
+	"\x0esent_arguments\x18\x02 \x01(\fR\rsentArguments\x12E\n" +
+	"\x06status\x18\x03 \x01(\x0e2-.guardana.control.enforce.v1.CompletionStatusR\x06status\x129\n" +
 	"\n" +
 	"started_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x125\n" +
 	"\bended_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\x12\x1f\n" +
 	"\vresult_hash\x18\x06 \x01(\tR\n" +
 	"resultHash\x128\n" +
-	"\x18side_effect_confirmation\x18\a \x01(\tR\x16sideEffectConfirmation\"U\n" +
-	"\x10CompleteResponse\x12A\n" +
-	"\x06ending\x18\x01 \x01(\x0e2).guardana.control.enforce.v1alpha1.EndingR\x06ending\"k\n" +
+	"\x18side_effect_confirmation\x18\a \x01(\tR\x16sideEffectConfirmation\"O\n" +
+	"\x10CompleteResponse\x12;\n" +
+	"\x06ending\x18\x01 \x01(\x0e2#.guardana.control.enforce.v1.EndingR\x06ending\"e\n" +
 	"\fAbortRequest\x12\x16\n" +
-	"\x06handle\x18\x01 \x01(\tR\x06handle\x12C\n" +
-	"\x05cause\x18\x02 \x01(\x0e2-.guardana.control.enforce.v1alpha1.AbortCauseR\x05cause\"R\n" +
-	"\rAbortResponse\x12A\n" +
-	"\x06ending\x18\x01 \x01(\x0e2).guardana.control.enforce.v1alpha1.EndingR\x06ending\"\xa6\x01\n" +
-	"\x05Error\x12@\n" +
-	"\x04code\x18\x01 \x01(\x0e2,.guardana.control.enforce.v1alpha1.ErrorCodeR\x04code\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\x12A\n" +
-	"\x06ending\x18\x03 \x01(\x0e2).guardana.control.enforce.v1alpha1.EndingR\x06ending*_\n" +
+	"\x06handle\x18\x01 \x01(\tR\x06handle\x12=\n" +
+	"\x05cause\x18\x02 \x01(\x0e2'.guardana.control.enforce.v1.AbortCauseR\x05cause\"L\n" +
+	"\rAbortResponse\x12;\n" +
+	"\x06ending\x18\x01 \x01(\x0e2#.guardana.control.enforce.v1.EndingR\x06ending\"\x9a\x01\n" +
+	"\x05Error\x12:\n" +
+	"\x04code\x18\x01 \x01(\x0e2&.guardana.control.enforce.v1.ErrorCodeR\x04code\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12;\n" +
+	"\x06ending\x18\x03 \x01(\x0e2#.guardana.control.enforce.v1.EndingR\x06ending*_\n" +
 	"\aOutcome\x12\x17\n" +
 	"\x13OUTCOME_UNSPECIFIED\x10\x00\x12\x13\n" +
 	"\x0fOUTCOME_EXECUTE\x10\x01\x12\x11\n" +
@@ -1009,60 +1009,60 @@ const file_guardana_control_enforce_v1alpha1_enforce_proto_rawDesc = "" +
 	"\x19ERROR_CODE_HANDLE_UNKNOWN\x10\x04\x12\x1b\n" +
 	"\x17ERROR_CODE_HANDLE_SPENT\x10\x05\x12 \n" +
 	"\x1cERROR_CODE_DUPLICATE_REQUEST\x10\x06\x12\x1a\n" +
-	"\x16ERROR_CODE_UNAVAILABLE\x10\aB\xb6\x02\n" +
-	"%com.guardana.control.enforce.v1alpha1B\fEnforceProtoP\x01ZXgithub.com/guardana/control/api/gen/go/guardana/control/enforce/v1alpha1;enforcev1alpha1\xa2\x02\x03GCE\xaa\x02!Guardana.Control.Enforce.V1alpha1\xca\x02!Guardana\\Control\\Enforce\\V1alpha1\xe2\x02-Guardana\\Control\\Enforce\\V1alpha1\\GPBMetadata\xea\x02$Guardana::Control::Enforce::V1alpha1b\x06proto3"
+	"\x16ERROR_CODE_UNAVAILABLE\x10\aB\x8c\x02\n" +
+	"\x1fcom.guardana.control.enforce.v1B\fEnforceProtoP\x01ZLgithub.com/guardana/control/api/gen/go/guardana/control/enforce/v1;enforcev1\xa2\x02\x03GCE\xaa\x02\x1bGuardana.Control.Enforce.V1\xca\x02\x1bGuardana\\Control\\Enforce\\V1\xe2\x02'Guardana\\Control\\Enforce\\V1\\GPBMetadata\xea\x02\x1eGuardana::Control::Enforce::V1b\x06proto3"
 
 var (
-	file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescOnce sync.Once
-	file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescData []byte
+	file_guardana_control_enforce_v1_enforce_proto_rawDescOnce sync.Once
+	file_guardana_control_enforce_v1_enforce_proto_rawDescData []byte
 )
 
-func file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescGZIP() []byte {
-	file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescOnce.Do(func() {
-		file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_guardana_control_enforce_v1alpha1_enforce_proto_rawDesc), len(file_guardana_control_enforce_v1alpha1_enforce_proto_rawDesc)))
+func file_guardana_control_enforce_v1_enforce_proto_rawDescGZIP() []byte {
+	file_guardana_control_enforce_v1_enforce_proto_rawDescOnce.Do(func() {
+		file_guardana_control_enforce_v1_enforce_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_guardana_control_enforce_v1_enforce_proto_rawDesc), len(file_guardana_control_enforce_v1_enforce_proto_rawDesc)))
 	})
-	return file_guardana_control_enforce_v1alpha1_enforce_proto_rawDescData
+	return file_guardana_control_enforce_v1_enforce_proto_rawDescData
 }
 
-var file_guardana_control_enforce_v1alpha1_enforce_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
-var file_guardana_control_enforce_v1alpha1_enforce_proto_goTypes = []any{
-	(Outcome)(0),                  // 0: guardana.control.enforce.v1alpha1.Outcome
-	(CompletionStatus)(0),         // 1: guardana.control.enforce.v1alpha1.CompletionStatus
-	(Ending)(0),                   // 2: guardana.control.enforce.v1alpha1.Ending
-	(AbortCause)(0),               // 3: guardana.control.enforce.v1alpha1.AbortCause
-	(ErrorCode)(0),                // 4: guardana.control.enforce.v1alpha1.ErrorCode
-	(*AdmitRequest)(nil),          // 5: guardana.control.enforce.v1alpha1.AdmitRequest
-	(*AdmitResponse)(nil),         // 6: guardana.control.enforce.v1alpha1.AdmitResponse
-	(*Execution)(nil),             // 7: guardana.control.enforce.v1alpha1.Execution
-	(*Pending)(nil),               // 8: guardana.control.enforce.v1alpha1.Pending
-	(*CompleteRequest)(nil),       // 9: guardana.control.enforce.v1alpha1.CompleteRequest
-	(*CompleteResponse)(nil),      // 10: guardana.control.enforce.v1alpha1.CompleteResponse
-	(*AbortRequest)(nil),          // 11: guardana.control.enforce.v1alpha1.AbortRequest
-	(*AbortResponse)(nil),         // 12: guardana.control.enforce.v1alpha1.AbortResponse
-	(*Error)(nil),                 // 13: guardana.control.enforce.v1alpha1.Error
+var file_guardana_control_enforce_v1_enforce_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_guardana_control_enforce_v1_enforce_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_guardana_control_enforce_v1_enforce_proto_goTypes = []any{
+	(Outcome)(0),                  // 0: guardana.control.enforce.v1.Outcome
+	(CompletionStatus)(0),         // 1: guardana.control.enforce.v1.CompletionStatus
+	(Ending)(0),                   // 2: guardana.control.enforce.v1.Ending
+	(AbortCause)(0),               // 3: guardana.control.enforce.v1.AbortCause
+	(ErrorCode)(0),                // 4: guardana.control.enforce.v1.ErrorCode
+	(*AdmitRequest)(nil),          // 5: guardana.control.enforce.v1.AdmitRequest
+	(*AdmitResponse)(nil),         // 6: guardana.control.enforce.v1.AdmitResponse
+	(*Execution)(nil),             // 7: guardana.control.enforce.v1.Execution
+	(*Pending)(nil),               // 8: guardana.control.enforce.v1.Pending
+	(*CompleteRequest)(nil),       // 9: guardana.control.enforce.v1.CompleteRequest
+	(*CompleteResponse)(nil),      // 10: guardana.control.enforce.v1.CompleteResponse
+	(*AbortRequest)(nil),          // 11: guardana.control.enforce.v1.AbortRequest
+	(*AbortResponse)(nil),         // 12: guardana.control.enforce.v1.AbortResponse
+	(*Error)(nil),                 // 13: guardana.control.enforce.v1.Error
 	(*v1.Decision)(nil),           // 14: guardana.control.v1.Decision
 	(*timestamppb.Timestamp)(nil), // 15: google.protobuf.Timestamp
 	(*v1.Obligation)(nil),         // 16: guardana.control.v1.Obligation
 	(*durationpb.Duration)(nil),   // 17: google.protobuf.Duration
 }
-var file_guardana_control_enforce_v1alpha1_enforce_proto_depIdxs = []int32{
-	0,  // 0: guardana.control.enforce.v1alpha1.AdmitResponse.outcome:type_name -> guardana.control.enforce.v1alpha1.Outcome
-	14, // 1: guardana.control.enforce.v1alpha1.AdmitResponse.decision:type_name -> guardana.control.v1.Decision
-	7,  // 2: guardana.control.enforce.v1alpha1.AdmitResponse.execution:type_name -> guardana.control.enforce.v1alpha1.Execution
-	8,  // 3: guardana.control.enforce.v1alpha1.AdmitResponse.pending:type_name -> guardana.control.enforce.v1alpha1.Pending
-	15, // 4: guardana.control.enforce.v1alpha1.Execution.expires_at:type_name -> google.protobuf.Timestamp
-	16, // 5: guardana.control.enforce.v1alpha1.Execution.obligations:type_name -> guardana.control.v1.Obligation
-	15, // 6: guardana.control.enforce.v1alpha1.Pending.expires_at:type_name -> google.protobuf.Timestamp
-	17, // 7: guardana.control.enforce.v1alpha1.Pending.retry_after:type_name -> google.protobuf.Duration
-	1,  // 8: guardana.control.enforce.v1alpha1.CompleteRequest.status:type_name -> guardana.control.enforce.v1alpha1.CompletionStatus
-	15, // 9: guardana.control.enforce.v1alpha1.CompleteRequest.started_at:type_name -> google.protobuf.Timestamp
-	15, // 10: guardana.control.enforce.v1alpha1.CompleteRequest.ended_at:type_name -> google.protobuf.Timestamp
-	2,  // 11: guardana.control.enforce.v1alpha1.CompleteResponse.ending:type_name -> guardana.control.enforce.v1alpha1.Ending
-	3,  // 12: guardana.control.enforce.v1alpha1.AbortRequest.cause:type_name -> guardana.control.enforce.v1alpha1.AbortCause
-	2,  // 13: guardana.control.enforce.v1alpha1.AbortResponse.ending:type_name -> guardana.control.enforce.v1alpha1.Ending
-	4,  // 14: guardana.control.enforce.v1alpha1.Error.code:type_name -> guardana.control.enforce.v1alpha1.ErrorCode
-	2,  // 15: guardana.control.enforce.v1alpha1.Error.ending:type_name -> guardana.control.enforce.v1alpha1.Ending
+var file_guardana_control_enforce_v1_enforce_proto_depIdxs = []int32{
+	0,  // 0: guardana.control.enforce.v1.AdmitResponse.outcome:type_name -> guardana.control.enforce.v1.Outcome
+	14, // 1: guardana.control.enforce.v1.AdmitResponse.decision:type_name -> guardana.control.v1.Decision
+	7,  // 2: guardana.control.enforce.v1.AdmitResponse.execution:type_name -> guardana.control.enforce.v1.Execution
+	8,  // 3: guardana.control.enforce.v1.AdmitResponse.pending:type_name -> guardana.control.enforce.v1.Pending
+	15, // 4: guardana.control.enforce.v1.Execution.expires_at:type_name -> google.protobuf.Timestamp
+	16, // 5: guardana.control.enforce.v1.Execution.obligations:type_name -> guardana.control.v1.Obligation
+	15, // 6: guardana.control.enforce.v1.Pending.expires_at:type_name -> google.protobuf.Timestamp
+	17, // 7: guardana.control.enforce.v1.Pending.retry_after:type_name -> google.protobuf.Duration
+	1,  // 8: guardana.control.enforce.v1.CompleteRequest.status:type_name -> guardana.control.enforce.v1.CompletionStatus
+	15, // 9: guardana.control.enforce.v1.CompleteRequest.started_at:type_name -> google.protobuf.Timestamp
+	15, // 10: guardana.control.enforce.v1.CompleteRequest.ended_at:type_name -> google.protobuf.Timestamp
+	2,  // 11: guardana.control.enforce.v1.CompleteResponse.ending:type_name -> guardana.control.enforce.v1.Ending
+	3,  // 12: guardana.control.enforce.v1.AbortRequest.cause:type_name -> guardana.control.enforce.v1.AbortCause
+	2,  // 13: guardana.control.enforce.v1.AbortResponse.ending:type_name -> guardana.control.enforce.v1.Ending
+	4,  // 14: guardana.control.enforce.v1.Error.code:type_name -> guardana.control.enforce.v1.ErrorCode
+	2,  // 15: guardana.control.enforce.v1.Error.ending:type_name -> guardana.control.enforce.v1.Ending
 	16, // [16:16] is the sub-list for method output_type
 	16, // [16:16] is the sub-list for method input_type
 	16, // [16:16] is the sub-list for extension type_name
@@ -1070,27 +1070,27 @@ var file_guardana_control_enforce_v1alpha1_enforce_proto_depIdxs = []int32{
 	0,  // [0:16] is the sub-list for field type_name
 }
 
-func init() { file_guardana_control_enforce_v1alpha1_enforce_proto_init() }
-func file_guardana_control_enforce_v1alpha1_enforce_proto_init() {
-	if File_guardana_control_enforce_v1alpha1_enforce_proto != nil {
+func init() { file_guardana_control_enforce_v1_enforce_proto_init() }
+func file_guardana_control_enforce_v1_enforce_proto_init() {
+	if File_guardana_control_enforce_v1_enforce_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_guardana_control_enforce_v1alpha1_enforce_proto_rawDesc), len(file_guardana_control_enforce_v1alpha1_enforce_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_guardana_control_enforce_v1_enforce_proto_rawDesc), len(file_guardana_control_enforce_v1_enforce_proto_rawDesc)),
 			NumEnums:      5,
 			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_guardana_control_enforce_v1alpha1_enforce_proto_goTypes,
-		DependencyIndexes: file_guardana_control_enforce_v1alpha1_enforce_proto_depIdxs,
-		EnumInfos:         file_guardana_control_enforce_v1alpha1_enforce_proto_enumTypes,
-		MessageInfos:      file_guardana_control_enforce_v1alpha1_enforce_proto_msgTypes,
+		GoTypes:           file_guardana_control_enforce_v1_enforce_proto_goTypes,
+		DependencyIndexes: file_guardana_control_enforce_v1_enforce_proto_depIdxs,
+		EnumInfos:         file_guardana_control_enforce_v1_enforce_proto_enumTypes,
+		MessageInfos:      file_guardana_control_enforce_v1_enforce_proto_msgTypes,
 	}.Build()
-	File_guardana_control_enforce_v1alpha1_enforce_proto = out.File
-	file_guardana_control_enforce_v1alpha1_enforce_proto_goTypes = nil
-	file_guardana_control_enforce_v1alpha1_enforce_proto_depIdxs = nil
+	File_guardana_control_enforce_v1_enforce_proto = out.File
+	file_guardana_control_enforce_v1_enforce_proto_goTypes = nil
+	file_guardana_control_enforce_v1_enforce_proto_depIdxs = nil
 }

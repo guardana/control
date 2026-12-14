@@ -3,22 +3,21 @@
 # The negative control of buf.yaml's breaking rules. buf.yaml, its comment
 # lines and blank lines aside, has to be exactly the text pinned below: one
 # module, the STANDARD lint rules with ignore comments in the protos refused,
-# the breaking rules `use: [FILE]` and `ignore: [the retired observation and
-# finding v1alpha1 paths, the enforcement package, the evidence checkpoint
-# package]`, no other rule, exception or
-# per-module override in any YAML spelling. The rules buf itself reads for the
+# the breaking rules `use: [FILE]` and `ignore: [the retired observation,
+# finding and enforcement v1alpha1 paths, the evidence checkpoint package]`, no
+# other rule, exception or per-module override in any YAML spelling. The rules buf itself reads for the
 # module have to be the pinned list of the FILE category, so a spelling the
 # text check missed still fails and a buf upgrade that changes the category is
 # noticed. The retired paths have to hold no file, since their ignore lines
 # would hide any change there. Then, in scratch copies of buf.yaml and
-# api/proto, one field of every file of the frozen v1, observe/v1 and
-# finding/v1 packages is renumbered, one file per copy, and buf breaking
+# api/proto, one field of every file of the frozen v1, observe/v1, finding/v1
+# and enforce/v1 packages is renumbered, one file per copy, and buf breaking
 # against the unchanged copy has to fail naming that field; a copy that does
 # not compile, or a failure that names something else, is not a detected
-# break. A field of every file of the unstable enforcement and evidence
-# checkpoint packages, which buf.yaml ignores (ADR-0051, ADR-0096), renumbered
-# the same way has to pass, and has to fail naming that field once that
-# package's ignore line is dropped from the copy's buf.yaml. A buf that is
+# break. A field of every file of the unstable evidence checkpoint package,
+# which buf.yaml ignores (ADR-0096), renumbered the same way has to pass, and
+# has to fail naming that field once its ignore line is dropped from the copy's
+# buf.yaml. A buf that is
 # missing, or a file holding no field this script can find to renumber, fails
 # it.
 set -euo pipefail
@@ -40,9 +39,10 @@ command -v buf >/dev/null 2>&1 || die "buf is not on PATH; nothing was probed"
 v1=guardana/control/v1
 observe=guardana/control/observe/v1
 finding=guardana/control/finding/v1
+enforce=guardana/control/enforce/v1
 retired_observe=guardana/control/observe/v1alpha1
 retired_finding=guardana/control/finding/v1alpha1
-enforce=guardana/control/enforce/v1alpha1
+retired_enforce=guardana/control/enforce/v1alpha1
 evidence=guardana/control/evidence/v1alpha1
 moved=4000
 
@@ -59,16 +59,16 @@ breaking:
   ignore:
     - api/proto/${retired_observe}
     - api/proto/${retired_finding}
-    - api/proto/${enforce}
+    - api/proto/${retired_enforce}
     - api/proto/${evidence}"
 # Only whole comment lines are dropped: with every other line pinned, none of
 # them can sit inside a scalar, and a trailing comment fails the comparison.
 got_config="$(sed -e '/^[[:space:]]*#/d' -e '/^[[:space:]]*$/d' buf.yaml)"
 if [[ "${got_config}" != "${want_config}" ]]; then
   diff <(printf '%s\n' "${want_config}") <(printf '%s\n' "${got_config}") >&2 || true
-  die "buf.yaml is not exactly the pinned module with lint ignore comments refused, the FILE rule and the retired observation and finding paths, the enforcement and evidence checkpoint packages ignored (< pinned, > buf.yaml)"
+  die "buf.yaml is not exactly the pinned module with lint ignore comments refused, the FILE rule and the retired observation, finding and enforcement paths and the evidence checkpoint package ignored (< pinned, > buf.yaml)"
 fi
-for retired in "${retired_observe}" "${retired_finding}"; do
+for retired in "${retired_observe}" "${retired_finding}" "${retired_enforce}"; do
   [[ ! -e "api/proto/${retired}" ]] || die "api/proto/${retired} exists, and buf.yaml ignores every change under it"
 done
 
@@ -180,6 +180,8 @@ compared "${observe}"
 observed="${compared_files}"
 compared "${finding}"
 findings="${compared_files}"
+compared "${enforce}"
+enforced="${compared_files}"
 
 # ignored checks every file of the unstable package $1, which buf.yaml ignores:
 # its first message field and its first enum value, each renumbered in a copy
@@ -225,9 +227,7 @@ ignored() {
   [[ ${messages} -gt 0 ]] || die "no file under api/proto/${pkg} holds a message field to renumber"
 }
 
-ignored "${enforce}"
-enforced="${ignored_files}"
 ignored "${evidence}"
 evidenced="${ignored_files}"
 
-printf 'proto-breaking-probe: v1 compared in %d file(s), observe/v1 in %d file(s), finding/v1 in %d file(s); enforce/v1alpha1 ignored in %d file(s), evidence/v1alpha1 in %d file(s); observe/v1alpha1 and finding/v1alpha1 empty\n' "${files}" "${observed}" "${findings}" "${enforced}" "${evidenced}"
+printf 'proto-breaking-probe: v1 compared in %d file(s), observe/v1 in %d file(s), finding/v1 in %d file(s), enforce/v1 in %d file(s); evidence/v1alpha1 ignored in %d file(s); observe/v1alpha1, finding/v1alpha1 and enforce/v1alpha1 empty\n' "${files}" "${observed}" "${findings}" "${enforced}" "${evidenced}"

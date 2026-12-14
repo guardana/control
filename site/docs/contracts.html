@@ -170,7 +170,7 @@ listed, as the compiled descriptor declares it, under
 <code>guardana.control.observe.v1</code> and <code>guardana.control.finding.v1</code> are described
 on <a href="/docs/reference/observations">reference/observations.md</a> and
 <a href="/docs/reference/findings">reference/findings.md</a>, and
-<code>guardana.control.enforce.v1alpha1</code>, outside the v1 promise, under
+<code>guardana.control.enforce.v1</code> under
 <a href="#the-enforcement-api">The enforcement API</a> below.</p>
 <h2 id="schema-versioning">Schema versioning</h2>
 <p><code>schema_version</code> is <code>1.0</code>. Five messages carry it: <code>ActionEnvelope</code>,
@@ -2099,11 +2099,11 @@ requests answered <code>401</code> since startup, and <code>principal_source</co
 unchanged.</p>
 <h2 id="the-enforcement-api">The enforcement API</h2>
 <p>How a tool outside MCP asks before it acts and reports what it did: the
-package <code>guardana.control.enforce.v1alpha1</code>, in
-<a href="https://github.com/guardana/control/blob/main/api/proto/guardana/control/enforce/v1alpha1/enforce.proto">api/proto</a>,
-outside the v1 promise and free to change without a major version.
-<code>buf breaking</code> does not compare it; it reuses the v1 <code>Decision</code> and
-<code>Obligation</code> and adds no field to any v1 message.
+package <code>guardana.control.enforce.v1</code>, in
+<a href="https://github.com/guardana/control/blob/main/api/proto/guardana/control/enforce/v1/enforce.proto">api/proto</a>. Its
+stability is on <a href="/docs/reference/versions">reference/versions.md</a>. <code>buf breaking</code>
+compares it; it reuses the v1 <code>Decision</code> and <code>Obligation</code> and adds no field to
+any v1 message.
 <a href="/docs/adr/0051-a-tool-outside-mcp-is-admitted-completed-and-aborted-through-an-enforcement-api">ADR-0051</a>
 records the receiver, <code>adapters/enforce</code>, and <a href="/docs/status">status.md</a> says
 whether it is built. The cases a client in any language is held to are files
@@ -2129,23 +2129,30 @@ can move the socket's directory aside.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>/<wbr/>enforce/<wbr/>v1alpha1/<wbr/>admit</code></td>
+<td><code>/<wbr/>enforce/<wbr/>v1/<wbr/>admit</code></td>
 <td><code>AdmitRequest</code></td>
 <td><code>AdmitResponse</code></td>
 </tr>
 <tr>
-<td><code>/<wbr/>enforce/<wbr/>v1alpha1/<wbr/>complete</code></td>
+<td><code>/<wbr/>enforce/<wbr/>v1/<wbr/>complete</code></td>
 <td><code>CompleteRequest</code></td>
 <td><code>CompleteResponse</code></td>
 </tr>
 <tr>
-<td><code>/<wbr/>enforce/<wbr/>v1alpha1/<wbr/>abort</code></td>
+<td><code>/<wbr/>enforce/<wbr/>v1/<wbr/>abort</code></td>
 <td><code>AbortRequest</code></td>
 <td><code>AbortResponse</code></td>
 </tr>
 </tbody>
 </table>
 </div>
+<p>The paths match exactly. Any other path, a <code>/enforce/v1alpha1/</code> one included,
+is answered 404 with <code>ERROR_CODE_UNSUPPORTED_VERSION</code> and the message
+<code>this receiver serves /enforce/v1/admit, complete and abort</code>. <code>Error</code> keeps the
+fields and enum values it had in <code>v1alpha1</code>, so a client built for <code>v1alpha1</code>
+reads that answer as a refusal and runs nothing. A client built for <code>v1</code> that
+meets a plane serving only <code>v1alpha1</code> gets the same refusal for its
+<code>/enforce/v1/</code> path, runs nothing, and says the plane serves another version.</p>
 <p>A request with no token, an unknown one, or one for a closed or expired run is
 refused with 401 before its body is decoded, and writes no trail.</p>
 <h3 id="the-json">The JSON</h3>

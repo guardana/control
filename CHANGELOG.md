@@ -73,6 +73,17 @@ verify one.
   damaged (its `observe export` counts the line as a gap): upgrade the plane
   before sensors and detectors. After the first `1.0` write, rolling back
   needs the pre-upgrade backup or a new log (ADR-0106).
+- **Breaking:** The enforcement API moves from
+  `guardana.control.enforce.v1alpha1` to `guardana.control.enforce.v1` with
+  the same messages, field numbers and enum values. The receiver serves `POST
+  /enforce/v1/admit`, `/enforce/v1/complete` and `/enforce/v1/abort`, matched
+  exactly. Other paths, including `/enforce/v1alpha1/`, and request targets
+  with a query or in absolute form get `404` and
+  `ERROR_CODE_UNSUPPORTED_VERSION`. Calls between 0.22 clients and 0.23
+  planes, or 0.23 clients and 0.22 planes, are refused. The tool never runs.
+  The Go, TypeScript and Python clients and `guardana-control hook` say the
+  plane serves another version. Upgrade the plane and every client together.
+  `buf breaking` now compares the package (ADR-0107).
 
 ### Fixed
 

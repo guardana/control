@@ -23,9 +23,9 @@ from guardana_control.enforce import Answer, Result
 
 TESTDATA = Path(__file__).resolve().parents[3] / "testdata" / "enforce"
 
-ADMIT = "/enforce/v1alpha1/admit"
-COMPLETE = "/enforce/v1alpha1/complete"
-ABORT = "/enforce/v1alpha1/abort"
+ADMIT = "/enforce/v1/admit"
+COMPLETE = "/enforce/v1/complete"
+ABORT = "/enforce/v1/abort"
 PATHS = {"admit": ADMIT, "complete": COMPLETE, "abort": ABORT}
 RECORDED = b'{"ending":"ENDING_RECORDED"}'
 UNSCRIPTED = b'{"code":"ERROR_CODE_MALFORMED","message":"unscripted request"}'

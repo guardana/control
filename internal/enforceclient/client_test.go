@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	enforcev1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/enforce/v1alpha1"
+	enforcev1 "github.com/guardana/control/api/gen/go/guardana/control/enforce/v1"
 	"github.com/guardana/control/internal/enforceclient"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -49,7 +49,7 @@ func untouched(t *testing.T) enforceclient.Exec {
 }
 
 func succeed(context.Context, []byte) (enforceclient.Result, error) {
-	return enforceclient.Result{Status: enforcev1alpha1.CompletionStatus_COMPLETION_STATUS_SUCCESS}, nil
+	return enforceclient.Result{Status: enforcev1.CompletionStatus_COMPLETION_STATUS_SUCCESS}, nil
 }
 
 func TestNewRefusesAnIncompleteConfiguration(t *testing.T) {
@@ -153,15 +153,15 @@ func TestAnExecuteTheClientCannotActOnSendsNothing(t *testing.T) {
 func TestAStatusIsReportedOnlyWhenTheToolCouldTell(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		status enforcev1alpha1.CompletionStatus
+		status enforcev1.CompletionStatus
 		err    error
 		want   string
 	}{
-		{"declared", enforcev1alpha1.CompletionStatus_COMPLETION_STATUS_CANCELLED, nil, "COMPLETION_STATUS_CANCELLED"},
+		{"declared", enforcev1.CompletionStatus_COMPLETION_STATUS_CANCELLED, nil, "COMPLETION_STATUS_CANCELLED"},
 		{"undeclared number", 42, nil, "COMPLETION_STATUS_UNKNOWN"},
 		{"unspecified", 0, nil, "COMPLETION_STATUS_UNKNOWN"},
-		{"success with an error", enforcev1alpha1.CompletionStatus_COMPLETION_STATUS_SUCCESS, errors.New("lost"), "COMPLETION_STATUS_UNKNOWN"},
-		{"timeout with an error", enforcev1alpha1.CompletionStatus_COMPLETION_STATUS_TIMEOUT, errors.New("lost"), "COMPLETION_STATUS_TIMEOUT"},
+		{"success with an error", enforcev1.CompletionStatus_COMPLETION_STATUS_SUCCESS, errors.New("lost"), "COMPLETION_STATUS_UNKNOWN"},
+		{"timeout with an error", enforcev1.CompletionStatus_COMPLETION_STATUS_TIMEOUT, errors.New("lost"), "COMPLETION_STATUS_TIMEOUT"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, r := scriptedClient(t, answer(enforceclient.PathAdmit, 200, execute), answer(enforceclient.PathComplete, 200, recorded))
@@ -183,12 +183,12 @@ func TestTheToolCannotChangeWhatCompleteReportsAsSent(t *testing.T) {
 	c, r := scriptedClient(t, answer(enforceclient.PathAdmit, 200, execute), answer(enforceclient.PathComplete, 200, recorded))
 	_, err := c.Call(context.Background(), "t", []byte(`{"a":1}`), func(_ context.Context, b []byte) (enforceclient.Result, error) {
 		copy(b, "XXXXXXX")
-		return enforceclient.Result{Status: enforcev1alpha1.CompletionStatus_COMPLETION_STATUS_SUCCESS}, nil
+		return enforceclient.Result{Status: enforcev1.CompletionStatus_COMPLETION_STATUS_SUCCESS}, nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var sent enforcev1alpha1.CompleteRequest
+	var sent enforcev1.CompleteRequest
 	if err := protojson.Unmarshal(r.requests()[1].body, &sent); err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +215,7 @@ func TestARefusedAbortStillReportsTheAbort(t *testing.T) {
 		answer(enforceclient.PathAbort, 404, `{"code":"ERROR_CODE_HANDLE_UNKNOWN"}`))
 	a, err := c.Call(context.Background(), "t", []byte(`{"a":1}`), untouched(t))
 	var refusal *enforceclient.RefusalError
-	if !errors.Is(err, enforceclient.ErrAborted) || !errors.As(err, &refusal) || refusal.Code != enforcev1alpha1.ErrorCode_ERROR_CODE_HANDLE_UNKNOWN || a.Ran || len(r.requests()) != 2 {
+	if !errors.Is(err, enforceclient.ErrAborted) || !errors.As(err, &refusal) || refusal.Code != enforcev1.ErrorCode_ERROR_CODE_HANDLE_UNKNOWN || a.Ran || len(r.requests()) != 2 {
 		t.Fatalf("ran %v, %d requests, %v", a.Ran, len(r.requests()), err)
 	}
 }
@@ -234,7 +234,7 @@ func TestOneClientServesConcurrentCalls(t *testing.T) {
 		body, _ := io.ReadAll(req.Body)
 		switch req.URL.Path {
 		case enforceclient.PathAdmit:
-			var in enforcev1alpha1.AdmitRequest
+			var in enforcev1.AdmitRequest
 			if err := protojson.Unmarshal(body, &in); err != nil {
 				w.WriteHeader(http.StatusBadRequest)
 				return
@@ -256,7 +256,7 @@ func TestOneClientServesConcurrentCalls(t *testing.T) {
 				if string(b) != want {
 					t.Errorf("call %d got %q", i, b)
 				}
-				return enforceclient.Result{Status: enforcev1alpha1.CompletionStatus_COMPLETION_STATUS_SUCCESS}, nil
+				return enforceclient.Result{Status: enforcev1.CompletionStatus_COMPLETION_STATUS_SUCCESS}, nil
 			})
 			if err != nil {
 				t.Errorf("call %d: %v", i, err)

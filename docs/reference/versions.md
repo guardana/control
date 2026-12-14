@@ -66,7 +66,7 @@ an `experimental` one may change in any release.
 | Incident preset (`kind`) | `finding-review` | — | `incident-preset/v1alpha1` | `experimental` | [incident.md](incident.md#presets) |
 | Findings export (`guardana.control.findings-export`) | `run-supervision` | `0.3` | — | `experimental` | [findings.md](findings.md#findings-export) |
 | Notifier (`notifier/v1alpha1`) | `run-supervision` | `notifier/v1alpha1` | `notifier/v1alpha1` | `experimental` | [notices.md](notices.md) |
-| Enforcement API (`guardana.control.enforce.v1alpha1`) | `enforce-receiver` | `v1alpha1` | `v1alpha1` | `experimental` | [contracts.md](../contracts.md#the-enforcement-api) |
+| Enforcement API (`guardana.control.enforce.v1`) | `enforce-receiver` | `v1` | `v1` | `experimental` | [contracts.md](../contracts.md#the-enforcement-api) |
 | Reaction route (`kind`) | `run-stop` | — | `reaction-route/v1alpha2`, `reaction-route/v1alpha3`, `reaction-route/v1alpha4` | `experimental` | [contracts.md](../contracts.md#the-route) |
 | Stop list (`version`) | `run-stop` | `3.0`, `4.0` | `2.0`, `3.0`, `4.0` | `experimental` | [contracts.md](../contracts.md#the-stop-list) |
 | Lift (`kind`) | `run-stop` | `reaction-lift/v1alpha3`, `reaction-lift/v1alpha4` | `reaction-lift/v1alpha2`, `reaction-lift/v1alpha3`, `reaction-lift/v1alpha4` | `experimental` | [contracts.md](../contracts.md#the-lift) |

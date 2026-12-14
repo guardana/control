@@ -1,6 +1,6 @@
-// Unstable enforcement API contract, served as JSON over HTTP on a Unix
-// socket at /enforce/v1alpha1/admit, /complete and /abort. Outside the v1
-// promise: it may change without a major version. See ADR-0051.
+// Enforcement API contract, major 1, served as JSON over HTTP on a Unix
+// socket at /enforce/v1/admit, /complete and /abort. A field or enum value
+// keeps its name, number and type within the major. See ADR-0051.
 //
 // The JSON is the protobuf JSON mapping, decoded strictly. Every enum's zero
 // value is UNSPECIFIED. In a request, an unspecified value or a number the
@@ -9,7 +9,7 @@
 
 syntax = "proto3";
 
-package guardana.control.enforce.v1alpha1;
+package guardana.control.enforce.v1;
 
 import "google/protobuf/duration.proto";
 import "google/protobuf/timestamp.proto";

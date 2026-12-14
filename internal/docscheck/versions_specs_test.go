@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	enforcev1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/enforce/v1alpha1"
+	enforcev1 "github.com/guardana/control/api/gen/go/guardana/control/enforce/v1"
 	findingv1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1"
 	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1"
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
@@ -275,7 +275,7 @@ func versionSpecs() map[string]versionSpec {
 		},
 		"Enforcement API": {
 			owner: "enforce-receiver",
-			name:  func() string { return protoPackage(&enforcev1alpha1.AdmitRequest{}) },
+			name:  func() string { return protoPackage(&enforcev1.AdmitRequest{}) },
 			cites: []versionCite{
 				{"adapters/enforce/adapter.go#APIVersion", writes | reads},
 				{"internal/enforceclient/client.go#APIVersion", writes | reads},

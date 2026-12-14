@@ -36,7 +36,7 @@ class Transport(Raw):
         self.assertEqual(
             head.split(b"\r\n"),
             [
-                b"POST /enforce/v1alpha1/admit HTTP/1.1",
+                b"POST /enforce/v1/admit HTTP/1.1",
                 b"Host: enforce",
                 b"Run-Token: tok",
                 b"Content-Type: application/json",
@@ -45,7 +45,7 @@ class Transport(Raw):
             ],
         )
         self.assertTrue(
-            self.receiver.requests[1].startswith(b"POST /enforce/v1alpha1/complete HTTP/1.1\r\n")
+            self.receiver.requests[1].startswith(b"POST /enforce/v1/complete HTTP/1.1\r\n")
         )
         self.assertIn(b"\r\nRun-Token: tok\r\n", self.receiver.requests[1])
         self.assertIn(b"\r\nContent-Type: application/json\r\n", self.receiver.requests[1])

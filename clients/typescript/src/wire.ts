@@ -1,10 +1,10 @@
-// The messages of the enforcement API (v1alpha1) and the strict reading of a
+// The messages of the enforcement API (v1) and the strict reading of a
 // receiver's answer.
 
 import { JsonError, parseJsonBytes } from "./json.ts";
 import { type Decoded, type Schema, ANSWER, ProtoJsonError, decodeMessage, enumType } from "./protojson.ts";
 
-export const API_VERSION = "v1alpha1";
+export const API_VERSION = "v1";
 export const PATH_ADMIT = `/enforce/${API_VERSION}/admit`;
 export const PATH_COMPLETE = `/enforce/${API_VERSION}/complete`;
 export const PATH_ABORT = `/enforce/${API_VERSION}/abort`;

@@ -123,7 +123,7 @@ class SecondClient:
         try:
             connection.request(
                 "POST",
-                f"/enforce/v1alpha1/{operation}",
+                f"/enforce/v1/{operation}",
                 json.dumps(body).encode("utf-8"),
                 {"Run-Token": self._token, "Content-Type": "application/json"},
             )
