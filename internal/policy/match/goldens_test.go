@@ -82,8 +82,9 @@ func goldenDiff(want, got []string) []string {
 
 // goldenLines evaluates every case: each case under its own document, and
 // each starter pack's case also under the pack's policy.json. A line is the
-// case, the document, the rule and its outcome, or the case, the document
-// and why the matcher never ran.
+// case, the document, the rule, its outcome and the verdict the document's
+// rules combine to, with and without the indeterminate ones; or the case,
+// the document and why the matcher never ran.
 func goldenLines(t *testing.T, root string) []string {
 	t.Helper()
 	files := slices.Clone(caseFiles)
@@ -176,13 +177,14 @@ func outcomes(name, source string, doc []byte, c goldenCase) []string {
 	if effective, err := delegation.Check(env.GetDelegation(), now); err == nil {
 		in.Delegated, in.Scopes = effective.Delegated, effective.Scopes
 	}
-	_, traces := program.Explain(env, in)
+	result, traces := program.Explain(env, in)
 	if traces == nil {
 		return []string{at + "\t-\tnot evaluated"}
 	}
+	verdict := fmt.Sprintf("verdict %s\tdeterminate %s", verdictName(result.Verdict), verdictName(result.Determinate))
 	out := make([]string, 0, len(traces))
 	for _, tr := range traces {
-		out = append(out, fmt.Sprintf("%s\t%s\t%s", at, tr.ID, valueName(tr.Value)))
+		out = append(out, fmt.Sprintf("%s\t%s\t%s\t%s", at, tr.ID, valueName(tr.Value), verdict))
 	}
 	return out
 }
@@ -199,6 +201,10 @@ func externalInput(name *string) match.External {
 		return match.ExternalDenies
 	}
 	return match.ExternalUnknown
+}
+
+func verdictName(v controlv1.Verdict) string {
+	return strings.TrimPrefix(v.String(), "VERDICT_")
 }
 
 func valueName(v match.Value) string {

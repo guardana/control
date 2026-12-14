@@ -123,6 +123,23 @@ func TestVersionsOwnersAndUnversionedRowsRefuseADisagreement(t *testing.T) {
 			},
 			want: "internal/notify/state.go#markerBody is no longer in the code",
 		},
+		"a stable format whose owner is experimental": {
+			page: edit("| Policy case labels (`kind`) | `candidate-policy` | — | `policy-case-labels/v1alpha1` | `experimental` |",
+				"| Policy case labels (`kind`) | `candidate-policy` | — | `policy-case-labels/v1alpha1` | `stable` |"),
+			specs: func(s map[string]versionSpec) {
+				spec := s["Policy case labels"]
+				spec.stable = true
+				s["Policy case labels"] = spec
+			},
+			want: `Policy case labels: stable, and its owner "candidate-policy" is labelled "experimental"`,
+		},
+		"a stable format whose owner loses its implemented label": {
+			facts: func(f *versionFacts) {
+				f.labels = maps.Clone(f.labels)
+				f.labels["policy-keys"] = "experimental"
+			},
+			want: `Public key line: stable, and its owner "policy-keys" is labelled "experimental"`,
+		},
 		"an unversioned format given a version": {
 			page: edit(configRow, "| Configuration file | `mcp-gateway` | `1.0` | `1.x` |"),
 			want: "Configuration file: the row spells versions, and versionSpecs names it unversioned",

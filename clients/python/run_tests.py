@@ -41,7 +41,8 @@ sys.path += [str(HERE / "src"), str(HERE)]
 # of the module's imports, the harness's independence, the rules no case file
 # holds, the reader's refusals, the transport's bounds, this gate's own
 # controls, the trail verifier's shared set, signature rules and bounds, and
-# the format fixtures it reads. A renamed, deleted or uncollected one fails the run.
+# the format fixtures it reads with the inventory of its readers. A renamed,
+# deleted or uncollected one fails the run.
 _CONSTRUCTION = "tests.test_rules_construction.Construction"
 _RETURNING = "tests.test_rules_returning.Returning"
 _ABORTING = "tests.test_rules_aborting.Aborting"
@@ -105,6 +106,7 @@ PROMISED = (
     "tests.test_trail_hostile.Nesting.test_a_deeply_nested_payload_is_malformed",
     "tests.test_imports.Imports.test_the_verifier_may_not_reach_the_network",
     "tests.test_formats.Fixtures.test_each_read_fixture_is_read_and_each_refuse_fixture_refused",
+    "tests.test_formats.Fixtures.test_every_reader_src_defines_is_in_the_inventory",
 )
 
 

@@ -20,9 +20,8 @@ func supervisionFormats() map[string]format {
 		"Procedure test cases": {readIn: "cmd/" + brand.CLI + "/formats_test.go"},
 		"Rule pack":            {writeOnly: "supervise writes the pack it was built with and nothing in the tree reads it back"},
 		"Detector descriptor": {
-			read:    bytesOf(func(b []byte) error { _, err := detector.ReadDescriptor(b); return err }),
-			unnamed: map[string]string{"kind": "detector: malformed"},
-			twin:    true,
+			read:     bytesOf(func(b []byte) error { _, err := detector.ReadDescriptor(b); return err }),
+			nameless: map[string]string{"kind": "the reader answers every descriptor it refuses with \"detector: malformed\" alone"},
 		},
 		"Finding review": {
 			read: bytesOf(func(b []byte) error {
@@ -33,14 +32,13 @@ func supervisionFormats() map[string]format {
 				_, err = review.ParseBody(l.Body)
 				return err
 			}),
-			names: map[string]error{"kind": review.ErrMalformed},
-			twin:  true,
+			nameless: map[string]string{"kind": "the reader answers every review it refuses with review.ErrMalformed alone"},
 		},
 		"Incident package": {
 			read:  bytesOf(func(b []byte) error { _, err := incident.Read(b); return err }),
 			names: map[string]error{"kind": incident.ErrVersion},
 		},
-		"Incident preset": {read: bytesOf(func(b []byte) error { _, err := incident.ReadPreset(b); return err }), member: "kind"},
+		"Incident preset": {read: bytesOf(func(b []byte) error { _, err := incident.ReadPreset(b); return err })},
 		"Findings export": {writeOnly: "findings export writes it and nothing in the tree reads it back"},
 		"Notifier": {
 			read:   bytesOf(func(b []byte) error { _, err := notify.ReadNotice(bytes.TrimSuffix(b, []byte("\n"))); return err }),

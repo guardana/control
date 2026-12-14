@@ -9,7 +9,8 @@ import (
 )
 
 // fixtureKey is the key called name that signed the signed fixtures, derived
-// from its name so that no key text stands in the tree.
+// from its name, so the tree holds no PEM text of a key; the private key
+// file fixture is the PKCS#8 form of the one called signer.
 func fixtureKey(name string) ed25519.PrivateKey {
 	seed := sha256.Sum256([]byte("formatcompat/" + name))
 	return ed25519.NewKeyFromSeed(seed[:])

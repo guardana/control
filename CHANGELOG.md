@@ -18,12 +18,15 @@ verify one.
   or kind still read, and files it must refuse (unsupported major, retired or
   unknown kind, unknown key). `internal/formatcompat` runs them through each
   reader and fails when a row has no fixtures, a version none, or a refusal
-  fails for a reason other than the one it plants. The TypeScript and Python
-  clients run the fixtures of formats they read. Golden outcomes in
-  `testdata/policy/goldens/` pin matcher decisions for every starter-pack rule
-  and `policy test` case under `agent-policy/v1alpha1`. The policy document,
-  freshness statement, signed envelope, private key file, public key line and
-  policy test case are now `stable`.
+  fails for a reason other than the one it plants: a refusal fixture is a read
+  fixture with only that version, kind or key changed, and its refusal names
+  it, carries an error its reader keeps for that refusal, or is listed as one
+  whose reader names nothing. The TypeScript and Python clients run the
+  fixtures of formats they read by the same rule. Golden outcomes in
+  `testdata/policy/goldens/` pin matcher decisions and verdicts for every
+  starter-pack rule and `policy test` case under `agent-policy/v1alpha1`. The
+  policy document, freshness statement, signed envelope, private key file,
+  public key line and policy test case are now `stable`.
 
 ### Changed
 

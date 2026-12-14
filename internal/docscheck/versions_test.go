@@ -113,7 +113,7 @@ func versionProblems(page []byte, facts versionFacts, specs map[string]versionSp
 			problems = append(problems, fmt.Sprintf("%s:%d: %q is a format this test does not know", versionsDoc, row.line, key))
 			continue
 		}
-		problems = append(problems, ownerProblems(row, spec, facts.ids)...)
+		problems = append(problems, ownerProblems(row, spec, facts.ids, facts.labels)...)
 		problems = append(problems, rowProblems(row, spec, facts)...)
 	}
 	return append(problems, uncitedProblems(facts.found, specs)...)

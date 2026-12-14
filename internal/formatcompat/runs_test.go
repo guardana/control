@@ -12,9 +12,9 @@ import (
 
 func runFormats() map[string]format {
 	return map[string]format{
-		"Runs directory marker and root state": {read: stagedDir(readRuns)},
-		"Run record":                           {read: stagedDir(readRuns)},
-		"Hook bridge handles":                  {read: stagedDir(readHandles), names: map[string]error{"major": hookbridge.ErrEntry}, twin: true},
+		"Runs directory marker and root state": {read: readRuns},
+		"Run record":                           {read: readRuns},
+		"Hook bridge handles":                  {read: readHandles, nameless: map[string]string{"major": "the store answers every entry it cannot take with hookbridge.ErrEntry alone"}},
 		"Hook profile": {
 			read:  func(path string) error { _, err := hookbridge.ReadProfileFile(path); return err },
 			names: map[string]error{"kind": hookbridge.ErrProfileVersion},

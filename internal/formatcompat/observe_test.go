@@ -23,8 +23,8 @@ func observeFormats() map[string]format {
 			read:  bytesOf(func(b []byte) error { _, err := ingest.ReadDescriptor(b); return err }),
 			names: map[string]error{"major": observe.ErrVersion, "version": observe.ErrVersion},
 		},
-		"OpenTelemetry GenAI spans, imported": {read: importWith(otelgenai.Import), member: "version"},
-		"Egress access log, imported":         {read: importWith(egresslog.Import), member: "format"},
+		"OpenTelemetry GenAI spans, imported": {read: importWith(otelgenai.Import)},
+		"Egress access log, imported":         {read: importWith(egresslog.Import)},
 		"Observation export":                  {writeOnly: "observe export writes it and nothing in the tree reads it back"},
 		"Coverage inventory": {
 			read:   bytesOf(func(b []byte) error { _, err := coverage.ReadInventory(b); return err }),

@@ -29,11 +29,9 @@ type formatRow struct {
 }
 
 var (
-	backticked  = regexp.MustCompile("`([^`]+)`")
-	anyMinor    = regexp.MustCompile(`^([0-9]+)\.x$`)
-	numberRE    = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
-	kindTokenRE = regexp.MustCompile(`^v[0-9]+((alpha|beta)[0-9]+)?$`)
-	notSlugRE   = regexp.MustCompile(`[^a-z0-9]+`)
+	backticked = regexp.MustCompile("`([^`]+)`")
+	anyMinor   = regexp.MustCompile(`^([0-9]+)\.x$`)
+	notSlugRE  = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
 // pageRows reads the format table: every line from the one after the header's
@@ -149,12 +147,6 @@ func anyMinorPlan(major string, written []string) readPlan {
 	return p
 }
 
-// The refusal cases a refuse- fixture may be: refuse-<case>-<what>, where
-// what is the version, kind token, key or other form the refusal names. A
-// form is another format in the file's place, the refusal of a format that
-// has no keys.
-var refuseCases = []string{"major", "version", "kind", "retired", "key", "form"}
-
 // requiredRefusal is the cases of which a class needs at least one fixture.
 func requiredRefusal(class string) []string {
 	switch class {
@@ -166,45 +158,6 @@ func requiredRefusal(class string) []string {
 		return []string{"key", "form"}
 	}
 	return refuseCases
-}
-
-// fixture is one entry of a format's directory, as its name reads. A read-
-// fixture of a file several versions describe at once, such as an input and
-// its convention, names each, joined by "+".
-type fixture struct {
-	file   string
-	read   bool
-	tokens []string
-	// refusal and names: the case of a refuse- fixture and what its
-	// refusal must name.
-	refusal, names string
-}
-
-// parseFixture reads an entry's name. A file's extension is left out; a
-// directory has none.
-func parseFixture(name string, dir bool) (fixture, bool) {
-	base := name
-	if !dir {
-		i := strings.LastIndex(name, ".")
-		if i <= 0 {
-			return fixture{}, false
-		}
-		base = name[:i]
-	}
-	f := fixture{file: name}
-	switch {
-	case base == "read":
-		f.read, f.tokens = true, []string{""}
-		return f, true
-	case strings.HasPrefix(base, "read-"):
-		f.read, f.tokens = true, strings.Split(strings.TrimPrefix(base, "read-"), "+")
-		return f, !slices.Contains(f.tokens, "")
-	case strings.HasPrefix(base, "refuse-"):
-		c, what, ok := strings.Cut(strings.TrimPrefix(base, "refuse-"), "-")
-		f.refusal, f.names = c, what
-		return f, ok && what != "" && slices.Contains(refuseCases, c)
-	}
-	return fixture{}, false
 }
 
 // allows says whether a read- fixture's token is one the plan names.

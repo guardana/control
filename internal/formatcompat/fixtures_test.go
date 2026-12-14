@@ -1,7 +1,6 @@
 package formatcompat
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -17,18 +16,14 @@ type format struct {
 	// returns its refusal.
 	read func(path string) error
 	// names holds, for a refusal case whose error does not quote what it
-	// refuses, the sentinel the refusal must wrap instead.
+	// refuses, the sentinel the reader wraps for that refusal alone.
 	names map[string]error
-	// unnamed holds, for a refusal case the reader answers with an error
-	// that names nothing of what it refuses, that error's exact text.
-	unnamed map[string]string
-	// member is the member that carries the version or kind, which a
-	// refusal other than of a key may name instead of the value.
+	// member is the member that carries the version or kind, which a major,
+	// version or kind refusal may name instead of the value.
 	member string
-	// twin says the reader's refusal names nothing of what it refuses, so a
-	// refuse- fixture of a version or kind must be a read- fixture with only
-	// that token changed: what the reader refused is then that token.
-	twin bool
+	// noTwin and nameless hold, per refusal case, why no twin of a read-
+	// fixture can be built, and why the reader's refusal names nothing.
+	noTwin, nameless map[string]string
 	// readIn is the test file that reads the fixtures, where the reader
 	// lives in a package no other package imports.
 	readIn string
@@ -38,6 +33,10 @@ type format struct {
 	// cell the gap was stated for: a row that reads anything else needs its
 	// fixtures.
 	gap, gapRead string
+}
+
+func (f format) reader() Reader {
+	return Reader{Read: f.read, Sentinels: f.names, Member: f.member, NoTwin: f.noTwin, Nameless: f.nameless}
 }
 
 // registry is every format's reader, keyed by its row's name.
@@ -73,21 +72,45 @@ func TestEveryFormatRowHasFixtures(t *testing.T) {
 }
 
 // Every read- fixture is read and every refuse- fixture refused, by an error
-// that names what it refuses.
+// that names what it refuses, as Run judges it.
 func TestFixturesReadAndRefuse(t *testing.T) {
 	root := repoRoot(t)
 	reg := registry(t)
+	formats := 0
 	for _, r := range readPage(t, root) {
 		f, ok := reg[r.name]
 		if !ok || f.read == nil {
 			continue
 		}
+		formats++
 		t.Run(slug(r.name), func(t *testing.T) {
 			for _, p := range runProblems(f, filepath.Join(root, fixturesDir, slug(r.name))) {
 				t.Error(p)
 			}
 		})
 	}
+	if formats == 0 {
+		t.Fatal("no format's fixtures ran")
+	}
+	for _, name := range slices.Sorted(maps.Keys(reg)) {
+		for c, why := range reg[name].nameless {
+			t.Logf("%s: a %s refusal names nothing of what it refuses: %s", name, c, why)
+		}
+	}
+}
+
+// runProblems runs every fixture of dir with f, and requires each entry to
+// have run.
+func runProblems(f format, dir string) []string {
+	problems, ran := Run(dir, f.reader())
+	entries, err := os.ReadDir(dir)
+	switch {
+	case err != nil:
+		problems = append(problems, err.Error())
+	case ran != len(entries) || ran == 0:
+		problems = append(problems, fmt.Sprintf("%s: %d of %d entries ran", dir, ran, len(entries)))
+	}
+	return problems
 }
 
 // coverageProblems holds the page's rows, the registry and the fixture tree
@@ -109,6 +132,9 @@ func coverageProblems(rows []formatRow, reg map[string]format, root string) []st
 			continue
 		}
 		if plan.class == classWriteOnly {
+			if r.stability == "`stable`" {
+				problems = append(problems, fmt.Sprintf("%s: stable, and nothing reads it, so it has no fixtures", at))
+			}
 			continue
 		}
 		if f.gap != "" {
@@ -211,114 +237,4 @@ func dirProblems(at string, plan readPlan, dir string) []string {
 		problems = append(problems, fmt.Sprintf("%s: no refuse- fixture of a case in %v", at, need))
 	}
 	return problems
-}
-
-// runProblems reads every fixture of dir with f.
-func runProblems(f format, dir string) []string {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return []string{err.Error()}
-	}
-	var problems []string
-	for _, e := range entries {
-		fx, ok := parseFixture(e.Name(), e.IsDir())
-		if !ok {
-			problems = append(problems, e.Name()+" is not a fixture name")
-			continue
-		}
-		if p := fixtureProblem(f, dir, fx, entries); p != "" {
-			problems = append(problems, p)
-		}
-	}
-	return problems
-}
-
-// fixtureProblem reads one fixture of dir with f and says what is wrong with
-// the outcome, or nothing.
-func fixtureProblem(f format, dir string, fx fixture, entries []os.DirEntry) string {
-	err := f.read(filepath.Join(dir, fx.file))
-	switch {
-	case fx.read && err != nil:
-		return fmt.Sprintf("%s is refused: %v", fx.file, err)
-	case fx.read:
-		return ""
-	case err == nil:
-		return fmt.Sprintf("%s is read, and its reader must refuse it", fx.file)
-	case !namesRefusal(f, fx, err):
-		return fmt.Sprintf("%s is refused by %q, which does not name %q", fx.file, err, fx.names)
-	case !f.twin || fx.refusal == "key" || fx.refusal == "form":
-		return ""
-	}
-	ok, err := isTwin(dir, fx, entries)
-	switch {
-	case err != nil:
-		return fmt.Sprintf("%s: %v", fx.file, err)
-	case !ok:
-		return fmt.Sprintf("%s is no read- fixture with only %q changed", fx.file, fx.names)
-	}
-	return ""
-}
-
-// isTwin says whether the refuse- fixture fx, with what it names spelled as
-// the token of some read- fixture, is that fixture, names and bytes alike.
-func isTwin(dir string, fx fixture, entries []os.DirEntry) (bool, error) {
-	refused, err := treeOf(filepath.Join(dir, fx.file))
-	if err != nil {
-		return false, err
-	}
-	for _, e := range entries {
-		rf, ok := parseFixture(e.Name(), e.IsDir())
-		if !ok || !rf.read || len(rf.tokens) != 1 || rf.tokens[0] == "" {
-			continue
-		}
-		read, err := treeOf(filepath.Join(dir, e.Name()))
-		if err != nil {
-			return false, err
-		}
-		swapped := map[string]string{}
-		for rel, b := range refused {
-			swapped[strings.ReplaceAll(rel, fx.names, rf.tokens[0])] = strings.ReplaceAll(b, fx.names, rf.tokens[0])
-		}
-		if maps.Equal(swapped, read) {
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
-// treeOf is a fixture's files by their path below it, a file fixture's one
-// file under the empty path.
-func treeOf(path string) (map[string]string, error) {
-	out := map[string]string{}
-	err := filepath.WalkDir(path, func(p string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		b, err := os.ReadFile(p) //nolint:gosec // G304: a fixture of this repository
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(path, p)
-		if rel == "." {
-			rel = ""
-		}
-		out[rel] = string(b)
-		return err
-	})
-	return out, err
-}
-
-// namesRefusal says whether a refusal names what the fixture refuses: by the
-// sentinel the format declares for the case, or else in its text, by value
-// or, for a version or kind, by the member that carries it.
-func namesRefusal(f format, fx fixture, err error) bool {
-	if s, ok := f.names[fx.refusal]; ok {
-		return errors.Is(err, s)
-	}
-	if s, ok := f.unnamed[fx.refusal]; ok {
-		return err.Error() == s
-	}
-	text := err.Error()
-	byMember := f.member != "" && fx.refusal != "key" && strings.Contains(text, f.member)
-	return strings.Contains(text, fx.names) || byMember
 }

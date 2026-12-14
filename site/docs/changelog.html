@@ -161,12 +161,15 @@ verify one.</p>
 or kind still read, and files it must refuse (unsupported major, retired or
 unknown kind, unknown key). <code>internal/formatcompat</code> runs them through each
 reader and fails when a row has no fixtures, a version none, or a refusal
-fails for a reason other than the one it plants. The TypeScript and Python
-clients run the fixtures of formats they read. Golden outcomes in
-<code>testdata/policy/goldens/</code> pin matcher decisions for every starter-pack rule
-and <code>policy test</code> case under <code>agent-policy/v1alpha1</code>. The policy document,
-freshness statement, signed envelope, private key file, public key line and
-policy test case are now <code>stable</code>.</li>
+fails for a reason other than the one it plants: a refusal fixture is a read
+fixture with only that version, kind or key changed, and its refusal names
+it, carries an error its reader keeps for that refusal, or is listed as one
+whose reader names nothing. The TypeScript and Python clients run the
+fixtures of formats they read by the same rule. Golden outcomes in
+<code>testdata/policy/goldens/</code> pin matcher decisions and verdicts for every
+starter-pack rule and <code>policy test</code> case under <code>agent-policy/v1alpha1</code>. The
+policy document, freshness statement, signed envelope, private key file,
+public key line and policy test case are now <code>stable</code>.</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>

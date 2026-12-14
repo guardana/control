@@ -19,14 +19,15 @@ import (
 func reactionFormats() map[string]format {
 	return map[string]format{
 		"Reaction route": {
-			read:  bytesOf(readRoute),
-			names: map[string]error{"kind": reaction.ErrRouteKind, "retired": reaction.ErrRouteRetired},
+			read:   bytesOf(readRoute),
+			names:  map[string]error{"kind": reaction.ErrRouteKind, "retired": reaction.ErrRouteRetired},
+			noTwin: map[string]string{"retired": "a retired route has members no route this build reads has"},
 		},
 		"Stop list": {
 			read:  bytesOf(func(b []byte) error { _, err := stopLines(b); return err }),
 			names: map[string]error{"major": reaction.ErrLineVersion, "retired": reaction.ErrListRetired},
 		},
-		"Lift":          {read: readLift, member: "kind"},
+		"Lift":          {read: readLift, names: map[string]error{"kind": reaction.ErrLiftKind}},
 		"Health answer": {writeOnly: "the gateway's health socket answers it and nothing in the tree reads it back"},
 	}
 }
