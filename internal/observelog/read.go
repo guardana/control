@@ -313,8 +313,10 @@ func unreadVersionOf(line []byte) (unreadVersion, bool) {
 // unreadTail refuses the bytes of f from end to size, those after its last
 // newline, when they are a whole line of a version this build does not
 // read: a crash leaves a line short of its newline, but such a line may be
-// a later writer's whole write, which is not this writer's to cut.
-func unreadTail(f io.ReaderAt, end, size int64) error {
+// a later writer's whole write, which is not this writer's to cut. A later
+// minor's line of another tenant or project than bound is damage there as
+// it is before the last newline.
+func unreadTail(f io.ReaderAt, end, size int64, bound *binding) error {
 	if end >= size {
 		return nil
 	}
@@ -322,9 +324,13 @@ func unreadTail(f io.ReaderAt, end, size int64) error {
 	if _, err := f.ReadAt(tail, end); err != nil {
 		return err
 	}
-	if u, ok := unreadVersionOf(tail); ok {
-		u.offset = end
-		return u
+	u, ok := unreadVersionOf(tail)
+	switch {
+	case !ok:
+		return nil
+	case bound.refusesLater(u):
+		return fmt.Errorf("%w: %w: the line after the last newline, at byte %d", ErrDamaged, ErrBinding, end)
 	}
-	return nil
+	u.offset = end
+	return u
 }

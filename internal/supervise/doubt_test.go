@@ -307,23 +307,25 @@ func TestAnObservationAndASourceInDoubtAreBothNamed(t *testing.T) {
 
 // TestAFindingOnARunInDoubtIsIndeterminate: drop_table, reported by s1 alone
 // for the run, is a call outside the procedure. While s1's imports refused a
-// copy of the run, or of no run, the finding stands, indeterminate, since
-// the refused copy may be the call that was made; a refused copy of another
-// run leaves it suspected.
+// copy of the run, or of no run, or s1's log holds a line of a version this
+// build does not read, the finding stands, indeterminate, since the refused
+// copy or the unread line may be the call that was made; a refused copy of
+// another run leaves it suspected.
 func TestAFindingOnARunInDoubtIsIndeterminate(t *testing.T) {
 	p := procWith(t)
 	for name, c := range map[string]struct {
 		src     supervise.Source
 		verdict controlv1.FindingVerdict
 	}{
-		"nothing refused":        {doubting(false), suspected},
-		"a copy of another run":  {doubting(false, childRun), suspected},
-		"a copy of the run":      {doubting(false, childRun, runID), indetermin},
-		"a copy claiming no run": {doubting(true), indetermin},
+		"nothing refused":         {doubting(false), suspected},
+		"a copy of another run":   {doubting(false, childRun), suspected},
+		"a copy of the run":       {doubting(false, childRun, runID), indetermin},
+		"a copy claiming no run":  {doubting(true), indetermin},
+		"a line of a later minor": {supervise.Source{Newer: 1}, indetermin},
 	} {
 		t.Run(name, func(t *testing.T) {
 			src := source(ob{id: "obs-1", name: "drop_table", span: "1000000000000001", at: 40 * time.Second})
-			src.EveryRunDoubted, src.DoubtedRuns = c.src.EveryRunDoubted, c.src.DoubtedRuns
+			src.EveryRunDoubted, src.DoubtedRuns, src.Newer = c.src.EveryRunDoubted, c.src.DoubtedRuns, c.src.Newer
 			res := evaluate(t, supervise.Input{Procedure: p, Exports: []supervise.Export{export(conforming()...)},
 				Sources: []supervise.Source{src}})
 			sameFindings(t, res.Findings, want(p, "STEP_OUTSIDE_PROCEDURE", medium, alert, c.verdict,

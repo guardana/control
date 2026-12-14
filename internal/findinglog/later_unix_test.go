@@ -50,6 +50,7 @@ func TestALineThatOnlyNamesALaterMinorIsDamage(t *testing.T) {
 		"a proto name of another member": strings.Replace(later, `"tenantId"`, `"tenant_id"`, 1) + "\n" + report10(t, 1),
 		"an unnamed member twice":        strings.Replace(later, `"laterMember":1`, `"laterMember":1,"laterMember":2`, 1) + "\n" + report10(t, 1),
 		"an unnamed member null":         strings.Replace(later, `"laterMember":1`, `"laterMember":null`, 1) + "\n" + report10(t, 1),
+		"a member at its default":        strings.TrimSuffix(later, "}}") + `,"supervisedRunId":""}}` + "\n" + report10(t, 1),
 	} {
 		seg := logDir(t)
 		rawLive(t, seg, line(t, findingRecord(finding0()))+line(t, writtenReport(1))+write)
@@ -120,6 +121,28 @@ func TestALaterMinorOfAnotherTenantIsDamage(t *testing.T) {
 }
 
 func finding0() *findingv1.FindingRecord { return finding(idA, confirmed, "repeated_denial") }
+
+// TestALaterMinorOfAnotherTenantAfterTheLastNewlineIsDamage: a whole 1.1
+// finding after the last newline holds to the log's binding as the same
+// line before it does, and the writer leaves every byte.
+func TestALaterMinorOfAnotherTenantAfterTheLastNewlineIsDamage(t *testing.T) {
+	head := line(t, findingRecord(finding0())) + line(t, writtenReport(1))
+	for name, tail := range map[string]string{
+		"another tenant":  laterFinding(t, "tenant-b", "project-a"),
+		"another project": laterFinding(t, "tenant-a", "project-b"),
+	} {
+		dir := logDir(t)
+		rawLive(t, dir, head+tail)
+		before := contents(t, livePath(dir))
+		err := openLogAndClose(dir)
+		if after := contents(t, livePath(dir)); !bytes.Equal(after, before) {
+			t.Errorf("%s: the file went from %d to %d bytes", name, len(before), len(after))
+		}
+		if !errors.Is(err, ErrDamaged) || !errors.Is(err, ErrBinding) || errors.Is(err, ErrVersion) {
+			t.Errorf("%s: Open = %v; want ErrDamaged of the binding, not ErrVersion", name, err)
+		}
+	}
+}
 
 // TestTheWriterLeavesALaterWritersWholeLineAfterTheLastNewline: a whole
 // line of a version this build does not read after the last newline is no

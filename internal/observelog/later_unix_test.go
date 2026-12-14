@@ -61,6 +61,36 @@ func TestALineThatOnlyNamesALaterMinorIsDamage(t *testing.T) {
 
 func second[T any](_ T, err error) error { return err }
 
+// TestALineWithNoVersionOrAnUnknownAlphaMinorIsMalformed: no release writes
+// a record without its version or at a 0.x minor outside the table, so each
+// such line is damage to the reader and a malformed gap to the export, of
+// the log's tenant or another, never a version this build does not read.
+func TestALineWithNoVersionOrAnUnknownAlphaMinorIsMalformed(t *testing.T) {
+	own := string(observationLine(t, at10(observation(spanB, "write_file", "2026-10-04T11:00:00Z"))))
+	o := observation(spanB, "write_file", "2026-10-04T11:00:00Z")
+	o.TenantId = "tenant-b"
+	o.ObservationId = observe.ObservationID("tenant-b", "project-a", "agent-runtime", traceID, spanB)
+	other := string(observationLine(t, o))
+	for name, c := range map[string]struct{ line, from, to string }{
+		"1.0 with no version":                    {own, `"schemaVersion":"1.0",`, ``},
+		"an alpha minor not in the table":        {own, `"schemaVersion":"1.0"`, `"schemaVersion":"0.9"`},
+		"another tenant's with no version":       {other, `"schemaVersion":"0.1",`, ``},
+		"another tenant's alpha minor not known": {other, `"schemaVersion":"0.1"`, `"schemaVersion":"0.9"`},
+	} {
+		mid := strings.Replace(c.line, c.from, c.to, 1)
+		if mid == c.line {
+			t.Fatalf("%s: %q is not in the line", name, c.from)
+		}
+		dir := logAround(t, mid)
+		if _, err := ReadLog(dir); !errors.Is(err, ErrDamaged) || errors.Is(err, ErrVersion) {
+			t.Errorf("%s: ReadLog = %v; want ErrDamaged", name, err)
+		}
+		if gaps, records := exportGaps(t, dir); !reflect.DeepEqual(gaps, []string{gapMalformed}) || records != 3 {
+			t.Errorf("%s: the export's gaps %v and %d records, want one %s and the 3 records around it", name, gaps, records, gapMalformed)
+		}
+	}
+}
+
 // laterOf is laterLine of an observation of tenant and project, its id
 // theirs.
 func laterOf(t *testing.T, tenant, project string) string {
@@ -101,6 +131,29 @@ func TestALaterMinorOfAnotherTenantIsDamage(t *testing.T) {
 	own := logDir(t)
 	handSealed(t, own, string(importReportLine(t, olderReport()))+laterLine(t, "1.1")+string(importReportLine(t, report("2026-10-04T11:00:00Z"))), "")
 	refusedAsVersion(t, "the log's own 1.1 line in a sealed segment: Open", openLogAndClose(own), "1.1")
+}
+
+// TestALaterMinorOfAnotherTenantAfterTheLastNewlineIsDamage: a whole 1.1
+// line after the last newline holds to the log's binding as the same line
+// before it does, and the writer leaves every byte.
+func TestALaterMinorOfAnotherTenantAfterTheLastNewlineIsDamage(t *testing.T) {
+	head := string(observationLine(t, observation(spanA, "read_file", "2026-10-04T10:05:00Z"))) +
+		string(importReportLine(t, olderReport()))
+	for name, tail := range map[string]string{
+		"another tenant":  strings.TrimSuffix(laterOf(t, "tenant-b", "project-a"), "\n"),
+		"another project": strings.TrimSuffix(laterOf(t, "tenant-a", "project-b"), "\n"),
+	} {
+		dir := logDir(t)
+		rawLive(t, dir, head+tail)
+		before := contents(t, livePath(dir))
+		err := openLogAndClose(dir)
+		if after := contents(t, livePath(dir)); !bytes.Equal(after, before) {
+			t.Errorf("%s: the file went from %d to %d bytes", name, len(before), len(after))
+		}
+		if !errors.Is(err, ErrDamaged) || !errors.Is(err, ErrBinding) || errors.Is(err, ErrVersion) {
+			t.Errorf("%s: Open = %v; want ErrDamaged of the binding, not ErrVersion", name, err)
+		}
+	}
 }
 
 // TestTheWriterLeavesALaterWritersWholeLineAfterTheLastNewline: a whole

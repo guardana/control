@@ -120,14 +120,6 @@ func OtherMajor(v string) bool {
 	return ok && versionNumber(major) && versionNumber(minor) && !known
 }
 
-// PastAlpha reports a version whose major is a number other than the 0.x
-// tables', which those tables do not judge.
-func PastAlpha(v string) bool {
-	major, _, _ := strings.Cut(v, ".")
-	alpha, _, _ := strings.Cut(SchemaVersion, ".")
-	return versionNumber(major) && major != alpha
-}
-
 // versionNumber reports a decimal number without a sign or a leading zero.
 func versionNumber(s string) bool {
 	if s == "" || len(s) > 9 || (len(s) > 1 && s[0] == '0') {

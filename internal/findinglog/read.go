@@ -299,8 +299,9 @@ func prefixOfOneValue(b []byte) bool {
 // those after its last newline, when they are a whole line of a version
 // this build does not read: a crash leaves a line short of its newline, but
 // such a line may be a later writer's whole write, which is not this
-// writer's to cut.
-func unreadTail(k logKind, f io.ReaderAt, end, size int64) error {
+// writer's to cut. A later minor's line of another tenant or project than
+// bound is damage there as it is before the last newline.
+func unreadTail(k logKind, f io.ReaderAt, end, size int64, bound *binding) error {
 	if end >= size {
 		return nil
 	}
@@ -308,8 +309,12 @@ func unreadTail(k logKind, f io.ReaderAt, end, size int64) error {
 	if _, err := f.ReadAt(tail, end); err != nil {
 		return err
 	}
-	if u, ok := unreadVersionOf(k, tail); ok {
-		return fmt.Errorf("%w: the line after the last newline, at byte %d: %w", ErrVersion, end, u)
+	u, ok := unreadVersionOf(k, tail)
+	switch {
+	case !ok:
+		return nil
+	case bound.refusesLater(u):
+		return fmt.Errorf("%w: %w: the line after the last newline, at byte %d", ErrDamaged, ErrBinding, end)
 	}
-	return nil
+	return fmt.Errorf("%w: the line after the last newline, at byte %d: %w", ErrVersion, end, u)
 }

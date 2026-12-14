@@ -86,7 +86,7 @@ func (l *liveFile) claim() error {
 	}
 	end, err := lastLineEnd(l.f, size)
 	if err == nil {
-		err = unreadTail(l.f, end, size)
+		err = unreadTail(l.f, end, size, &l.bound)
 	}
 	if err != nil {
 		return err

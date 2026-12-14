@@ -151,6 +151,41 @@ func TestALineOfALaterMinorIsCountedAndNeverDamage(t *testing.T) {
 	}
 }
 
+// TestAReportOfALaterMinorClosesItsWrite: a 1.1 import report a counting
+// reader skips still closes the write before it, so that write's records
+// are read and only what follows the report is unclosed.
+func TestAReportOfALaterMinorClosesItsWrite(t *testing.T) {
+	report11 := strings.Replace(string(importReportLine(t, report("2026-10-04T11:00:00Z"))), `"schemaVersion":"1.0"`, `"schemaVersion":"1.1"`, 1)
+	cut := string(observationLine(t, at10(observation(spanC, "read_file", "2026-10-04T12:00:00Z"))))
+	for name, c := range map[string]struct {
+		after    string
+		unclosed bool
+	}{
+		"the last write":       {"", false},
+		"a write cut after it": {cut, true},
+	} {
+		dir := logDir(t)
+		rawLive(t, dir, string(observationLine(t, observation(spanA, "read_file", "2026-10-04T10:05:00Z")))+
+			string(importReportLine(t, olderReport()))+
+			string(observationLine(t, at10(observation(spanB, "write_file", "2026-10-04T11:00:00Z"))))+
+			report11+c.after)
+		for what, read := range map[string]func() (Committed, error){
+			"ReadLog":       func() (Committed, error) { return ReadLog(dir) },
+			"ReadCommitted": func() (Committed, error) { return ReadCommitted(livePath(dir)) },
+		} {
+			got, err := read()
+			if err != nil || got.Newer != 1 || len(got.Records) != 3 || got.Unclosed != c.unclosed {
+				t.Errorf("%s: %s = %d records, newer %d, unclosed %t, %v; want 3 records, one newer line, unclosed %t",
+					name, what, len(got.Records), got.Newer, got.Unclosed, err, c.unclosed)
+				continue
+			}
+			if id := got.Records[2].GetObservation().GetObservationId(); id != observe.ObservationID("tenant-a", "project-a", "agent-runtime", traceID, spanB) {
+				t.Errorf("%s: %s's third record is %v, want spanB's observation", name, what, got.Records[2])
+			}
+		}
+	}
+}
+
 // TestALineOfAnotherMajorIsRefusedNamingIt: a 2.0 line is refused by every
 // reader and the writer as of a version this build does not read, naming
 // it; the export makes it the gap it makes of any version it does not read.

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1"
 	"github.com/guardana/control/internal/observe"
 )
 
@@ -18,6 +19,13 @@ func lineAt(t *testing.T, v string, report bool) string {
 	if report {
 		r = reportRecord(fixtureReport())
 	}
+	return lineOf(t, r, v)
+}
+
+// lineOf is the writer's line of r, its version then set to v by its bytes
+// alone.
+func lineOf(t *testing.T, r *observev1.Record, v string) string {
+	t.Helper()
 	line, err := observe.MarshalLine(r)
 	if err != nil {
 		t.Fatal(err)
@@ -40,6 +48,10 @@ func TestALineOfALaterVersionIsJudgedBeforeItIsCalledOne(t *testing.T) {
 	l11, r11, l10 := lineAt(t, "1.1", false), lineAt(t, "1.1", true), lineAt(t, "1.0", false)
 	_, members10 := inner(l10)
 	_, members11 := inner(l11)
+	orphan := fixtureObservation()
+	orphan.Correlation.ParentSpanId = ""
+	l11orphan := lineOf(t, obsRecord(orphan), "1.1")
+	span := `"spanId":"` + fixtureSpanID + `"`
 	for name, c := range map[string]struct {
 		line    string
 		version string // "" when the line is damage
@@ -72,6 +84,8 @@ func TestALineOfALaterVersionIsJudgedBeforeItIsCalledOne(t *testing.T) {
 		"an alpha minor not in the table":              {lineAt(t, "0.6", false), "", false},
 		"1.0 itself":                                   {strings.Replace(l10, `"tenantId"`, `"laterMember":1,"tenantId"`, 1), "", false},
 		"a 1.1 body 1.0 refuses":                       {strings.Replace(l11, `"observationId":"`, `"observationId":"x`, 1), "", false},
+		"a 1.1 observation of no parent span":          {l11orphan, "1.1", false},
+		"a member spelled at its default":              {strings.Replace(l11orphan, span, span+`,"parentSpanId":""`, 1), "", false},
 	} {
 		if _, err := observe.UnmarshalLine([]byte(c.line)); err == nil {
 			t.Errorf("%s: the strict codec reads it", name)

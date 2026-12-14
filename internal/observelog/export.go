@@ -3,7 +3,6 @@ package observelog
 import (
 	"bytes"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -400,9 +399,6 @@ func judgeRecord(l lineexport.Line) (lineexport.Verdict, *observev1.Record) {
 		if u, ok := observe.UnreadLine(l.Bytes); ok {
 			return lineexport.Verdict{Type: lineexport.Gap, Reason: gapVersion}, u.Record
 		}
-		if alphaVersion(l.Body(), err) {
-			return lineexport.Verdict{Type: lineexport.Gap, Reason: gapVersion}, nil
-		}
 		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapMalformed}, nil
 	}
 	switch {
@@ -420,28 +416,4 @@ func judgeRecord(l lineexport.Line) (lineexport.Verdict, *observev1.Record) {
 		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapMalformed}, nil
 	}
 	return lineexport.Verdict{Type: typeObservation, ID: o.GetObservationId(), Content: content}, r
-}
-
-// alphaVersion reports a line the strict codec refused for its version, or
-// naming as its one record's schema_version, in either spelling, a version
-// outside the table that is no number of a major past 0. An alpha minor's
-// line keeps that gap whatever else it holds; a line of a later major is one
-// only as observe.UnreadLine judges it.
-func alphaVersion(body []byte, err error) bool {
-	var outer map[string]map[string]json.RawMessage
-	if json.Unmarshal(body, &outer) != nil || len(outer) != 1 {
-		return false
-	}
-	for kind, inner := range outer {
-		if kind != "observation" && kind != "importReport" && kind != "import_report" {
-			return false
-		}
-		for _, name := range []string{"schemaVersion", "schema_version"} {
-			var v string
-			if raw, ok := inner[name]; ok && json.Unmarshal(raw, &v) == nil {
-				return !observe.PastAlpha(v) && observe.CheckVersion(v) != nil
-			}
-		}
-	}
-	return errors.Is(err, observe.ErrVersion)
 }
