@@ -1,14 +1,14 @@
-// Unstable finding contract; a finding record's schema_version is "0.1",
-// "0.2" or "0.4", a supervise report's is one report.proto names, and an
-// import report's is "0.4". See report.proto
-// for the version and enum rules, ADR-0045 and ADR-0047.
+// Finding contract, major 1; every record is written at schema_version
+// "1.0", and the 0.1 to 0.4 records earlier releases wrote are still read as
+// written. See report.proto for the version and enum rules, ADR-0045 and
+// ADR-0047.
 
 syntax = "proto3";
 
-package guardana.control.finding.v1alpha1;
+package guardana.control.finding.v1;
 
 import "google/protobuf/timestamp.proto";
-import "guardana/control/finding/v1alpha1/report.proto";
+import "guardana/control/finding/v1/report.proto";
 import "guardana/control/v1/finding.proto";
 
 // Whether a finding is handed to a notifier. Unspecified reads as inform,

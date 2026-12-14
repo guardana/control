@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 
-	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1alpha1"
+	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1"
 	"github.com/guardana/control/internal/brand"
 	"github.com/guardana/control/internal/lineexport"
 	"github.com/guardana/control/internal/observe"
@@ -391,14 +391,21 @@ func (b *binding) judge(l lineexport.Line) lineexport.Verdict {
 	return v
 }
 
-// judgeRecord is judge's verdict and, for a line that is a record, the record.
+// judgeRecord is judge's verdict and, for a line that is a record, the
+// record. A line of a later minor is returned with its record as far as this
+// build reads it, so a binding judges it as it judges any other.
 func judgeRecord(l lineexport.Line) (lineexport.Verdict, *observev1.Record) {
 	r, err := observe.UnmarshalLine(l.Bytes)
-	switch {
-	case err != nil && (errors.Is(err, observe.ErrVersion) || unreadVersion(l.Body())):
-		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapVersion}, nil
-	case err != nil:
+	if err != nil {
+		if u, ok := observe.UnreadLine(l.Bytes); ok {
+			return lineexport.Verdict{Type: lineexport.Gap, Reason: gapVersion}, u.Record
+		}
+		if alphaVersion(l.Body(), err) {
+			return lineexport.Verdict{Type: lineexport.Gap, Reason: gapVersion}, nil
+		}
 		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapMalformed}, nil
+	}
+	switch {
 	case bytes.IndexByte(l.Bytes, '\r') >= 0:
 		return lineexport.Verdict{Type: lineexport.Gap, Reason: gapCR}, nil
 	case observe.CheckLineForm(l.Bytes) != nil:
@@ -415,11 +422,12 @@ func judgeRecord(l lineexport.Line) (lineexport.Verdict, *observev1.Record) {
 	return lineexport.Verdict{Type: typeObservation, ID: o.GetObservationId(), Content: content}, r
 }
 
-// unreadVersion reports a line the strict codec refused that names, as its
-// one record's schema_version, a version outside the table. A later minor may
-// add a member this build cannot name, and its line is then a version this
-// build does not read rather than a malformed one.
-func unreadVersion(body []byte) bool {
+// alphaVersion reports a line the strict codec refused for its version, or
+// naming as its one record's schema_version, in either spelling, a version
+// outside the table that is no number of a major past 0. An alpha minor's
+// line keeps that gap whatever else it holds; a line of a later major is one
+// only as observe.UnreadLine judges it.
+func alphaVersion(body []byte, err error) bool {
 	var outer map[string]map[string]json.RawMessage
 	if json.Unmarshal(body, &outer) != nil || len(outer) != 1 {
 		return false
@@ -431,9 +439,9 @@ func unreadVersion(body []byte) bool {
 		for _, name := range []string{"schemaVersion", "schema_version"} {
 			var v string
 			if raw, ok := inner[name]; ok && json.Unmarshal(raw, &v) == nil {
-				return observe.CheckVersion(v) != nil
+				return !observe.PastAlpha(v) && observe.CheckVersion(v) != nil
 			}
 		}
 	}
-	return false
+	return errors.Is(err, observe.ErrVersion)
 }

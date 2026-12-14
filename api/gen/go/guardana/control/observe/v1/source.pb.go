@@ -1,7 +1,7 @@
-// Unstable observation contract. Outside the v1 promise: a reader takes
-// exactly the minors it knows. A source descriptor is "0.3" exactly when it
-// carries host_process_events, "0.2" exactly when it carries
-// egress_access_log, and "0.1" otherwise. See ADR-0039 and ADR-0040.
+// Observation contract, major 1. A source descriptor keeps its own version:
+// "0.3" exactly when it carries host_process_events, "0.2" exactly when it
+// carries egress_access_log, and "0.1" otherwise, and a reader takes exactly
+// the versions it knows. See ADR-0039 and ADR-0040.
 //
 // An unspecified enum, or a number a reader does not know, reads as its most
 // restrictive meaning, written beside each enum.
@@ -10,9 +10,9 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: guardana/control/observe/v1alpha1/source.proto
+// source: guardana/control/observe/v1/source.proto
 
-package observev1alpha1
+package observev1
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -71,11 +71,11 @@ func (x Trust) String() string {
 }
 
 func (Trust) Descriptor() protoreflect.EnumDescriptor {
-	return file_guardana_control_observe_v1alpha1_source_proto_enumTypes[0].Descriptor()
+	return file_guardana_control_observe_v1_source_proto_enumTypes[0].Descriptor()
 }
 
 func (Trust) Type() protoreflect.EnumType {
-	return &file_guardana_control_observe_v1alpha1_source_proto_enumTypes[0]
+	return &file_guardana_control_observe_v1_source_proto_enumTypes[0]
 }
 
 func (x Trust) Number() protoreflect.EnumNumber {
@@ -84,7 +84,7 @@ func (x Trust) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Trust.Descriptor instead.
 func (Trust) EnumDescriptor() ([]byte, []int) {
-	return file_guardana_control_observe_v1alpha1_source_proto_rawDescGZIP(), []int{0}
+	return file_guardana_control_observe_v1_source_proto_rawDescGZIP(), []int{0}
 }
 
 // Whether a source passes on everything it sees. Unspecified reads as
@@ -122,11 +122,11 @@ func (x Sampling) String() string {
 }
 
 func (Sampling) Descriptor() protoreflect.EnumDescriptor {
-	return file_guardana_control_observe_v1alpha1_source_proto_enumTypes[1].Descriptor()
+	return file_guardana_control_observe_v1_source_proto_enumTypes[1].Descriptor()
 }
 
 func (Sampling) Type() protoreflect.EnumType {
-	return &file_guardana_control_observe_v1alpha1_source_proto_enumTypes[1]
+	return &file_guardana_control_observe_v1_source_proto_enumTypes[1]
 }
 
 func (x Sampling) Number() protoreflect.EnumNumber {
@@ -135,7 +135,7 @@ func (x Sampling) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Sampling.Descriptor instead.
 func (Sampling) EnumDescriptor() ([]byte, []int) {
-	return file_guardana_control_observe_v1alpha1_source_proto_rawDescGZIP(), []int{1}
+	return file_guardana_control_observe_v1_source_proto_rawDescGZIP(), []int{1}
 }
 
 // How a proxy's access log knows who made a connection. It comes from the
@@ -179,11 +179,11 @@ func (x CallerBasis) String() string {
 }
 
 func (CallerBasis) Descriptor() protoreflect.EnumDescriptor {
-	return file_guardana_control_observe_v1alpha1_source_proto_enumTypes[2].Descriptor()
+	return file_guardana_control_observe_v1_source_proto_enumTypes[2].Descriptor()
 }
 
 func (CallerBasis) Type() protoreflect.EnumType {
-	return &file_guardana_control_observe_v1alpha1_source_proto_enumTypes[2]
+	return &file_guardana_control_observe_v1_source_proto_enumTypes[2]
 }
 
 func (x CallerBasis) Number() protoreflect.EnumNumber {
@@ -192,7 +192,7 @@ func (x CallerBasis) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CallerBasis.Descriptor instead.
 func (CallerBasis) EnumDescriptor() ([]byte, []int) {
-	return file_guardana_control_observe_v1alpha1_source_proto_rawDescGZIP(), []int{2}
+	return file_guardana_control_observe_v1_source_proto_rawDescGZIP(), []int{2}
 }
 
 // How the destination member of an access log line names the host.
@@ -232,11 +232,11 @@ func (x DestinationForm) String() string {
 }
 
 func (DestinationForm) Descriptor() protoreflect.EnumDescriptor {
-	return file_guardana_control_observe_v1alpha1_source_proto_enumTypes[3].Descriptor()
+	return file_guardana_control_observe_v1_source_proto_enumTypes[3].Descriptor()
 }
 
 func (DestinationForm) Type() protoreflect.EnumType {
-	return &file_guardana_control_observe_v1alpha1_source_proto_enumTypes[3]
+	return &file_guardana_control_observe_v1_source_proto_enumTypes[3]
 }
 
 func (x DestinationForm) Number() protoreflect.EnumNumber {
@@ -245,7 +245,7 @@ func (x DestinationForm) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DestinationForm.Descriptor instead.
 func (DestinationForm) EnumDescriptor() ([]byte, []int) {
-	return file_guardana_control_observe_v1alpha1_source_proto_rawDescGZIP(), []int{3}
+	return file_guardana_control_observe_v1_source_proto_rawDescGZIP(), []int{3}
 }
 
 // How a time member of a log line is spelled. Unspecified names no
@@ -286,11 +286,11 @@ func (x TimeFormat) String() string {
 }
 
 func (TimeFormat) Descriptor() protoreflect.EnumDescriptor {
-	return file_guardana_control_observe_v1alpha1_source_proto_enumTypes[4].Descriptor()
+	return file_guardana_control_observe_v1_source_proto_enumTypes[4].Descriptor()
 }
 
 func (TimeFormat) Type() protoreflect.EnumType {
-	return &file_guardana_control_observe_v1alpha1_source_proto_enumTypes[4]
+	return &file_guardana_control_observe_v1_source_proto_enumTypes[4]
 }
 
 func (x TimeFormat) Number() protoreflect.EnumNumber {
@@ -299,7 +299,7 @@ func (x TimeFormat) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TimeFormat.Descriptor instead.
 func (TimeFormat) EnumDescriptor() ([]byte, []int) {
-	return file_guardana_control_observe_v1alpha1_source_proto_rawDescGZIP(), []int{4}
+	return file_guardana_control_observe_v1_source_proto_rawDescGZIP(), []int{4}
 }
 
 // An outside convention the data was written under, pinned to one version.
@@ -313,7 +313,7 @@ type Convention struct {
 
 func (x *Convention) Reset() {
 	*x = Convention{}
-	mi := &file_guardana_control_observe_v1alpha1_source_proto_msgTypes[0]
+	mi := &file_guardana_control_observe_v1_source_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -325,7 +325,7 @@ func (x *Convention) String() string {
 func (*Convention) ProtoMessage() {}
 
 func (x *Convention) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_observe_v1alpha1_source_proto_msgTypes[0]
+	mi := &file_guardana_control_observe_v1_source_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -338,7 +338,7 @@ func (x *Convention) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Convention.ProtoReflect.Descriptor instead.
 func (*Convention) Descriptor() ([]byte, []int) {
-	return file_guardana_control_observe_v1alpha1_source_proto_rawDescGZIP(), []int{0}
+	return file_guardana_control_observe_v1_source_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *Convention) GetName() string {
@@ -361,7 +361,7 @@ func (x *Convention) GetVersion() string {
 type EgressFields struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Time       string                 `protobuf:"bytes,1,opt,name=time,proto3" json:"time,omitempty"`
-	TimeFormat TimeFormat             `protobuf:"varint,2,opt,name=time_format,json=timeFormat,proto3,enum=guardana.control.observe.v1alpha1.TimeFormat" json:"time_format,omitempty"`
+	TimeFormat TimeFormat             `protobuf:"varint,2,opt,name=time_format,json=timeFormat,proto3,enum=guardana.control.observe.v1.TimeFormat" json:"time_format,omitempty"`
 	// The host the connection was made to.
 	Destination   string `protobuf:"bytes,3,opt,name=destination,proto3" json:"destination,omitempty"`
 	Port          string `protobuf:"bytes,4,opt,name=port,proto3" json:"port,omitempty"`
@@ -373,14 +373,14 @@ type EgressFields struct {
 	// How destination names the host. Under DESTINATION_FORM_AUTHORITY its port
 	// is the connection's when port maps nothing or the line leaves it unset;
 	// a port given both ways must agree.
-	DestinationForm DestinationForm `protobuf:"varint,10,opt,name=destination_form,json=destinationForm,proto3,enum=guardana.control.observe.v1alpha1.DestinationForm" json:"destination_form,omitempty"`
+	DestinationForm DestinationForm `protobuf:"varint,10,opt,name=destination_form,json=destinationForm,proto3,enum=guardana.control.observe.v1.DestinationForm" json:"destination_form,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *EgressFields) Reset() {
 	*x = EgressFields{}
-	mi := &file_guardana_control_observe_v1alpha1_source_proto_msgTypes[1]
+	mi := &file_guardana_control_observe_v1_source_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -392,7 +392,7 @@ func (x *EgressFields) String() string {
 func (*EgressFields) ProtoMessage() {}
 
 func (x *EgressFields) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_observe_v1alpha1_source_proto_msgTypes[1]
+	mi := &file_guardana_control_observe_v1_source_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -405,7 +405,7 @@ func (x *EgressFields) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EgressFields.ProtoReflect.Descriptor instead.
 func (*EgressFields) Descriptor() ([]byte, []int) {
-	return file_guardana_control_observe_v1alpha1_source_proto_rawDescGZIP(), []int{1}
+	return file_guardana_control_observe_v1_source_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *EgressFields) GetTime() string {
@@ -486,14 +486,14 @@ type EgressAccessLog struct {
 	Format string        `protobuf:"bytes,1,opt,name=format,proto3" json:"format,omitempty"`
 	Fields *EgressFields `protobuf:"bytes,2,opt,name=fields,proto3" json:"fields,omitempty"`
 	// What the mapped caller rests on; taken from here, never from the data.
-	CallerBasis   CallerBasis `protobuf:"varint,3,opt,name=caller_basis,json=callerBasis,proto3,enum=guardana.control.observe.v1alpha1.CallerBasis" json:"caller_basis,omitempty"`
+	CallerBasis   CallerBasis `protobuf:"varint,3,opt,name=caller_basis,json=callerBasis,proto3,enum=guardana.control.observe.v1.CallerBasis" json:"caller_basis,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EgressAccessLog) Reset() {
 	*x = EgressAccessLog{}
-	mi := &file_guardana_control_observe_v1alpha1_source_proto_msgTypes[2]
+	mi := &file_guardana_control_observe_v1_source_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -505,7 +505,7 @@ func (x *EgressAccessLog) String() string {
 func (*EgressAccessLog) ProtoMessage() {}
 
 func (x *EgressAccessLog) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_observe_v1alpha1_source_proto_msgTypes[2]
+	mi := &file_guardana_control_observe_v1_source_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -518,7 +518,7 @@ func (x *EgressAccessLog) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EgressAccessLog.ProtoReflect.Descriptor instead.
 func (*EgressAccessLog) Descriptor() ([]byte, []int) {
-	return file_guardana_control_observe_v1alpha1_source_proto_rawDescGZIP(), []int{2}
+	return file_guardana_control_observe_v1_source_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *EgressAccessLog) GetFormat() string {
@@ -549,7 +549,7 @@ func (x *EgressAccessLog) GetCallerBasis() CallerBasis {
 type ProcessFields struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
 	Time       string                 `protobuf:"bytes,1,opt,name=time,proto3" json:"time,omitempty"`
-	TimeFormat TimeFormat             `protobuf:"varint,2,opt,name=time_format,json=timeFormat,proto3,enum=guardana.control.observe.v1alpha1.TimeFormat" json:"time_format,omitempty"`
+	TimeFormat TimeFormat             `protobuf:"varint,2,opt,name=time_format,json=timeFormat,proto3,enum=guardana.control.observe.v1.TimeFormat" json:"time_format,omitempty"`
 	Pid        string                 `protobuf:"bytes,3,opt,name=pid,proto3" json:"pid,omitempty"`
 	Ppid       string                 `protobuf:"bytes,4,opt,name=ppid,proto3" json:"ppid,omitempty"`
 	// The executable's absolute path.
@@ -561,7 +561,7 @@ type ProcessFields struct {
 
 func (x *ProcessFields) Reset() {
 	*x = ProcessFields{}
-	mi := &file_guardana_control_observe_v1alpha1_source_proto_msgTypes[3]
+	mi := &file_guardana_control_observe_v1_source_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -573,7 +573,7 @@ func (x *ProcessFields) String() string {
 func (*ProcessFields) ProtoMessage() {}
 
 func (x *ProcessFields) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_observe_v1alpha1_source_proto_msgTypes[3]
+	mi := &file_guardana_control_observe_v1_source_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -586,7 +586,7 @@ func (x *ProcessFields) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcessFields.ProtoReflect.Descriptor instead.
 func (*ProcessFields) Descriptor() ([]byte, []int) {
-	return file_guardana_control_observe_v1alpha1_source_proto_rawDescGZIP(), []int{3}
+	return file_guardana_control_observe_v1_source_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ProcessFields) GetTime() string {
@@ -644,7 +644,7 @@ type HostProcessEvents struct {
 
 func (x *HostProcessEvents) Reset() {
 	*x = HostProcessEvents{}
-	mi := &file_guardana_control_observe_v1alpha1_source_proto_msgTypes[4]
+	mi := &file_guardana_control_observe_v1_source_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -656,7 +656,7 @@ func (x *HostProcessEvents) String() string {
 func (*HostProcessEvents) ProtoMessage() {}
 
 func (x *HostProcessEvents) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_observe_v1alpha1_source_proto_msgTypes[4]
+	mi := &file_guardana_control_observe_v1_source_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -669,7 +669,7 @@ func (x *HostProcessEvents) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HostProcessEvents.ProtoReflect.Descriptor instead.
 func (*HostProcessEvents) Descriptor() ([]byte, []int) {
-	return file_guardana_control_observe_v1alpha1_source_proto_rawDescGZIP(), []int{4}
+	return file_guardana_control_observe_v1_source_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *HostProcessEvents) GetFormat() string {
@@ -697,7 +697,7 @@ type Selector struct {
 
 func (x *Selector) Reset() {
 	*x = Selector{}
-	mi := &file_guardana_control_observe_v1alpha1_source_proto_msgTypes[5]
+	mi := &file_guardana_control_observe_v1_source_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -709,7 +709,7 @@ func (x *Selector) String() string {
 func (*Selector) ProtoMessage() {}
 
 func (x *Selector) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_observe_v1alpha1_source_proto_msgTypes[5]
+	mi := &file_guardana_control_observe_v1_source_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -722,7 +722,7 @@ func (x *Selector) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Selector.ProtoReflect.Descriptor instead.
 func (*Selector) Descriptor() ([]byte, []int) {
-	return file_guardana_control_observe_v1alpha1_source_proto_rawDescGZIP(), []int{5}
+	return file_guardana_control_observe_v1_source_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Selector) GetServiceName() string {
@@ -743,14 +743,14 @@ type SourceDescriptor struct {
 	// the members below the descriptor carries; a member of another kind is
 	// refused.
 	Kind  string `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
-	Trust Trust  `protobuf:"varint,4,opt,name=trust,proto3,enum=guardana.control.observe.v1alpha1.Trust" json:"trust,omitempty"`
+	Trust Trust  `protobuf:"varint,4,opt,name=trust,proto3,enum=guardana.control.observe.v1.Trust" json:"trust,omitempty"`
 	// convention, otlp_version, select and run_attribute are owned by kind
 	// "otel-genai-traces".
 	Convention *Convention `protobuf:"bytes,5,opt,name=convention,proto3" json:"convention,omitempty"`
 	// The OTLP version whose JSON encoding the input is read under.
 	OtlpVersion string    `protobuf:"bytes,6,opt,name=otlp_version,json=otlpVersion,proto3" json:"otlp_version,omitempty"`
 	Select      *Selector `protobuf:"bytes,7,opt,name=select,proto3" json:"select,omitempty"`
-	Sampling    Sampling  `protobuf:"varint,8,opt,name=sampling,proto3,enum=guardana.control.observe.v1alpha1.Sampling" json:"sampling,omitempty"`
+	Sampling    Sampling  `protobuf:"varint,8,opt,name=sampling,proto3,enum=guardana.control.observe.v1.Sampling" json:"sampling,omitempty"`
 	// A source silent for longer than this is unknown, never quiet.
 	HeartbeatSeconds uint32 `protobuf:"varint,9,opt,name=heartbeat_seconds,json=heartbeatSeconds,proto3" json:"heartbeat_seconds,omitempty"`
 	TenantId         string `protobuf:"bytes,10,opt,name=tenant_id,json=tenantId,proto3" json:"tenant_id,omitempty"`
@@ -767,7 +767,7 @@ type SourceDescriptor struct {
 
 func (x *SourceDescriptor) Reset() {
 	*x = SourceDescriptor{}
-	mi := &file_guardana_control_observe_v1alpha1_source_proto_msgTypes[6]
+	mi := &file_guardana_control_observe_v1_source_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -779,7 +779,7 @@ func (x *SourceDescriptor) String() string {
 func (*SourceDescriptor) ProtoMessage() {}
 
 func (x *SourceDescriptor) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_observe_v1alpha1_source_proto_msgTypes[6]
+	mi := &file_guardana_control_observe_v1_source_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -792,7 +792,7 @@ func (x *SourceDescriptor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceDescriptor.ProtoReflect.Descriptor instead.
 func (*SourceDescriptor) Descriptor() ([]byte, []int) {
-	return file_guardana_control_observe_v1alpha1_source_proto_rawDescGZIP(), []int{6}
+	return file_guardana_control_observe_v1_source_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *SourceDescriptor) GetSchemaVersion() string {
@@ -893,18 +893,18 @@ func (x *SourceDescriptor) GetHostProcessEvents() *HostProcessEvents {
 	return nil
 }
 
-var File_guardana_control_observe_v1alpha1_source_proto protoreflect.FileDescriptor
+var File_guardana_control_observe_v1_source_proto protoreflect.FileDescriptor
 
-const file_guardana_control_observe_v1alpha1_source_proto_rawDesc = "" +
+const file_guardana_control_observe_v1_source_proto_rawDesc = "" +
 	"\n" +
-	".guardana/control/observe/v1alpha1/source.proto\x12!guardana.control.observe.v1alpha1\":\n" +
+	"(guardana/control/observe/v1/source.proto\x12\x1bguardana.control.observe.v1\":\n" +
 	"\n" +
 	"Convention\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
-	"\aversion\x18\x02 \x01(\tR\aversion\"\x95\x03\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\"\x89\x03\n" +
 	"\fEgressFields\x12\x12\n" +
-	"\x04time\x18\x01 \x01(\tR\x04time\x12N\n" +
-	"\vtime_format\x18\x02 \x01(\x0e2-.guardana.control.observe.v1alpha1.TimeFormatR\n" +
+	"\x04time\x18\x01 \x01(\tR\x04time\x12H\n" +
+	"\vtime_format\x18\x02 \x01(\x0e2'.guardana.control.observe.v1.TimeFormatR\n" +
 	"timeFormat\x12 \n" +
 	"\vdestination\x18\x03 \x01(\tR\vdestination\x12\x12\n" +
 	"\x04port\x18\x04 \x01(\tR\x04port\x12\x16\n" +
@@ -913,47 +913,47 @@ const file_guardana_control_observe_v1alpha1_source_proto_rawDesc = "" +
 	"\n" +
 	"bytes_sent\x18\a \x01(\tR\tbytesSent\x12%\n" +
 	"\x0ebytes_received\x18\b \x01(\tR\rbytesReceived\x12\x16\n" +
-	"\x06caller\x18\t \x01(\tR\x06caller\x12]\n" +
+	"\x06caller\x18\t \x01(\tR\x06caller\x12W\n" +
 	"\x10destination_form\x18\n" +
-	" \x01(\x0e22.guardana.control.observe.v1alpha1.DestinationFormR\x0fdestinationForm\"\xc5\x01\n" +
+	" \x01(\x0e2,.guardana.control.observe.v1.DestinationFormR\x0fdestinationForm\"\xb9\x01\n" +
 	"\x0fEgressAccessLog\x12\x16\n" +
-	"\x06format\x18\x01 \x01(\tR\x06format\x12G\n" +
-	"\x06fields\x18\x02 \x01(\v2/.guardana.control.observe.v1alpha1.EgressFieldsR\x06fields\x12Q\n" +
-	"\fcaller_basis\x18\x03 \x01(\x0e2..guardana.control.observe.v1alpha1.CallerBasisR\vcallerBasis\"\xcd\x01\n" +
+	"\x06format\x18\x01 \x01(\tR\x06format\x12A\n" +
+	"\x06fields\x18\x02 \x01(\v2).guardana.control.observe.v1.EgressFieldsR\x06fields\x12K\n" +
+	"\fcaller_basis\x18\x03 \x01(\x0e2(.guardana.control.observe.v1.CallerBasisR\vcallerBasis\"\xc7\x01\n" +
 	"\rProcessFields\x12\x12\n" +
-	"\x04time\x18\x01 \x01(\tR\x04time\x12N\n" +
-	"\vtime_format\x18\x02 \x01(\x0e2-.guardana.control.observe.v1alpha1.TimeFormatR\n" +
+	"\x04time\x18\x01 \x01(\tR\x04time\x12H\n" +
+	"\vtime_format\x18\x02 \x01(\x0e2'.guardana.control.observe.v1.TimeFormatR\n" +
 	"timeFormat\x12\x10\n" +
 	"\x03pid\x18\x03 \x01(\tR\x03pid\x12\x12\n" +
 	"\x04ppid\x18\x04 \x01(\tR\x04ppid\x12\x1e\n" +
 	"\n" +
 	"executable\x18\x05 \x01(\tR\n" +
 	"executable\x12\x12\n" +
-	"\x04user\x18\x06 \x01(\tR\x04user\"u\n" +
+	"\x04user\x18\x06 \x01(\tR\x04user\"o\n" +
 	"\x11HostProcessEvents\x12\x16\n" +
-	"\x06format\x18\x01 \x01(\tR\x06format\x12H\n" +
-	"\x06fields\x18\x02 \x01(\v20.guardana.control.observe.v1alpha1.ProcessFieldsR\x06fields\"-\n" +
+	"\x06format\x18\x01 \x01(\tR\x06format\x12B\n" +
+	"\x06fields\x18\x02 \x01(\v2*.guardana.control.observe.v1.ProcessFieldsR\x06fields\"-\n" +
 	"\bSelector\x12!\n" +
-	"\fservice_name\x18\x01 \x01(\tR\vserviceName\"\xfe\x05\n" +
+	"\fservice_name\x18\x01 \x01(\tR\vserviceName\"\xda\x05\n" +
 	"\x10SourceDescriptor\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\tR\rschemaVersion\x12\x1b\n" +
 	"\tsource_id\x18\x02 \x01(\tR\bsourceId\x12\x12\n" +
-	"\x04kind\x18\x03 \x01(\tR\x04kind\x12>\n" +
-	"\x05trust\x18\x04 \x01(\x0e2(.guardana.control.observe.v1alpha1.TrustR\x05trust\x12M\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x128\n" +
+	"\x05trust\x18\x04 \x01(\x0e2\".guardana.control.observe.v1.TrustR\x05trust\x12G\n" +
 	"\n" +
-	"convention\x18\x05 \x01(\v2-.guardana.control.observe.v1alpha1.ConventionR\n" +
+	"convention\x18\x05 \x01(\v2'.guardana.control.observe.v1.ConventionR\n" +
 	"convention\x12!\n" +
-	"\fotlp_version\x18\x06 \x01(\tR\votlpVersion\x12C\n" +
-	"\x06select\x18\a \x01(\v2+.guardana.control.observe.v1alpha1.SelectorR\x06select\x12G\n" +
-	"\bsampling\x18\b \x01(\x0e2+.guardana.control.observe.v1alpha1.SamplingR\bsampling\x12+\n" +
+	"\fotlp_version\x18\x06 \x01(\tR\votlpVersion\x12=\n" +
+	"\x06select\x18\a \x01(\v2%.guardana.control.observe.v1.SelectorR\x06select\x12A\n" +
+	"\bsampling\x18\b \x01(\x0e2%.guardana.control.observe.v1.SamplingR\bsampling\x12+\n" +
 	"\x11heartbeat_seconds\x18\t \x01(\rR\x10heartbeatSeconds\x12\x1b\n" +
 	"\ttenant_id\x18\n" +
 	" \x01(\tR\btenantId\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\v \x01(\tR\tprojectId\x12#\n" +
-	"\rrun_attribute\x18\f \x01(\tR\frunAttribute\x12^\n" +
-	"\x11egress_access_log\x18\r \x01(\v22.guardana.control.observe.v1alpha1.EgressAccessLogR\x0fegressAccessLog\x12d\n" +
-	"\x13host_process_events\x18\x0e \x01(\v24.guardana.control.observe.v1alpha1.HostProcessEventsR\x11hostProcessEvents*b\n" +
+	"\rrun_attribute\x18\f \x01(\tR\frunAttribute\x12X\n" +
+	"\x11egress_access_log\x18\r \x01(\v2,.guardana.control.observe.v1.EgressAccessLogR\x0fegressAccessLog\x12^\n" +
+	"\x13host_process_events\x18\x0e \x01(\v2..guardana.control.observe.v1.HostProcessEventsR\x11hostProcessEvents*b\n" +
 	"\x05Trust\x12\x15\n" +
 	"\x11TRUST_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13TRUST_SELF_REPORTED\x10\x01\x12\x12\n" +
@@ -977,50 +977,50 @@ const file_guardana_control_observe_v1alpha1_source_proto_rawDesc = "" +
 	"\x17TIME_FORMAT_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13TIME_FORMAT_RFC3339\x10\x01\x12\x1c\n" +
 	"\x18TIME_FORMAT_UNIX_SECONDS\x10\x02\x12!\n" +
-	"\x1dTIME_FORMAT_UNIX_MILLISECONDS\x10\x03B\xb5\x02\n" +
-	"%com.guardana.control.observe.v1alpha1B\vSourceProtoP\x01ZXgithub.com/guardana/control/api/gen/go/guardana/control/observe/v1alpha1;observev1alpha1\xa2\x02\x03GCO\xaa\x02!Guardana.Control.Observe.V1alpha1\xca\x02!Guardana\\Control\\Observe\\V1alpha1\xe2\x02-Guardana\\Control\\Observe\\V1alpha1\\GPBMetadata\xea\x02$Guardana::Control::Observe::V1alpha1b\x06proto3"
+	"\x1dTIME_FORMAT_UNIX_MILLISECONDS\x10\x03B\x8b\x02\n" +
+	"\x1fcom.guardana.control.observe.v1B\vSourceProtoP\x01ZLgithub.com/guardana/control/api/gen/go/guardana/control/observe/v1;observev1\xa2\x02\x03GCO\xaa\x02\x1bGuardana.Control.Observe.V1\xca\x02\x1bGuardana\\Control\\Observe\\V1\xe2\x02'Guardana\\Control\\Observe\\V1\\GPBMetadata\xea\x02\x1eGuardana::Control::Observe::V1b\x06proto3"
 
 var (
-	file_guardana_control_observe_v1alpha1_source_proto_rawDescOnce sync.Once
-	file_guardana_control_observe_v1alpha1_source_proto_rawDescData []byte
+	file_guardana_control_observe_v1_source_proto_rawDescOnce sync.Once
+	file_guardana_control_observe_v1_source_proto_rawDescData []byte
 )
 
-func file_guardana_control_observe_v1alpha1_source_proto_rawDescGZIP() []byte {
-	file_guardana_control_observe_v1alpha1_source_proto_rawDescOnce.Do(func() {
-		file_guardana_control_observe_v1alpha1_source_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_guardana_control_observe_v1alpha1_source_proto_rawDesc), len(file_guardana_control_observe_v1alpha1_source_proto_rawDesc)))
+func file_guardana_control_observe_v1_source_proto_rawDescGZIP() []byte {
+	file_guardana_control_observe_v1_source_proto_rawDescOnce.Do(func() {
+		file_guardana_control_observe_v1_source_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_guardana_control_observe_v1_source_proto_rawDesc), len(file_guardana_control_observe_v1_source_proto_rawDesc)))
 	})
-	return file_guardana_control_observe_v1alpha1_source_proto_rawDescData
+	return file_guardana_control_observe_v1_source_proto_rawDescData
 }
 
-var file_guardana_control_observe_v1alpha1_source_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_guardana_control_observe_v1alpha1_source_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
-var file_guardana_control_observe_v1alpha1_source_proto_goTypes = []any{
-	(Trust)(0),                // 0: guardana.control.observe.v1alpha1.Trust
-	(Sampling)(0),             // 1: guardana.control.observe.v1alpha1.Sampling
-	(CallerBasis)(0),          // 2: guardana.control.observe.v1alpha1.CallerBasis
-	(DestinationForm)(0),      // 3: guardana.control.observe.v1alpha1.DestinationForm
-	(TimeFormat)(0),           // 4: guardana.control.observe.v1alpha1.TimeFormat
-	(*Convention)(nil),        // 5: guardana.control.observe.v1alpha1.Convention
-	(*EgressFields)(nil),      // 6: guardana.control.observe.v1alpha1.EgressFields
-	(*EgressAccessLog)(nil),   // 7: guardana.control.observe.v1alpha1.EgressAccessLog
-	(*ProcessFields)(nil),     // 8: guardana.control.observe.v1alpha1.ProcessFields
-	(*HostProcessEvents)(nil), // 9: guardana.control.observe.v1alpha1.HostProcessEvents
-	(*Selector)(nil),          // 10: guardana.control.observe.v1alpha1.Selector
-	(*SourceDescriptor)(nil),  // 11: guardana.control.observe.v1alpha1.SourceDescriptor
+var file_guardana_control_observe_v1_source_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_guardana_control_observe_v1_source_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_guardana_control_observe_v1_source_proto_goTypes = []any{
+	(Trust)(0),                // 0: guardana.control.observe.v1.Trust
+	(Sampling)(0),             // 1: guardana.control.observe.v1.Sampling
+	(CallerBasis)(0),          // 2: guardana.control.observe.v1.CallerBasis
+	(DestinationForm)(0),      // 3: guardana.control.observe.v1.DestinationForm
+	(TimeFormat)(0),           // 4: guardana.control.observe.v1.TimeFormat
+	(*Convention)(nil),        // 5: guardana.control.observe.v1.Convention
+	(*EgressFields)(nil),      // 6: guardana.control.observe.v1.EgressFields
+	(*EgressAccessLog)(nil),   // 7: guardana.control.observe.v1.EgressAccessLog
+	(*ProcessFields)(nil),     // 8: guardana.control.observe.v1.ProcessFields
+	(*HostProcessEvents)(nil), // 9: guardana.control.observe.v1.HostProcessEvents
+	(*Selector)(nil),          // 10: guardana.control.observe.v1.Selector
+	(*SourceDescriptor)(nil),  // 11: guardana.control.observe.v1.SourceDescriptor
 }
-var file_guardana_control_observe_v1alpha1_source_proto_depIdxs = []int32{
-	4,  // 0: guardana.control.observe.v1alpha1.EgressFields.time_format:type_name -> guardana.control.observe.v1alpha1.TimeFormat
-	3,  // 1: guardana.control.observe.v1alpha1.EgressFields.destination_form:type_name -> guardana.control.observe.v1alpha1.DestinationForm
-	6,  // 2: guardana.control.observe.v1alpha1.EgressAccessLog.fields:type_name -> guardana.control.observe.v1alpha1.EgressFields
-	2,  // 3: guardana.control.observe.v1alpha1.EgressAccessLog.caller_basis:type_name -> guardana.control.observe.v1alpha1.CallerBasis
-	4,  // 4: guardana.control.observe.v1alpha1.ProcessFields.time_format:type_name -> guardana.control.observe.v1alpha1.TimeFormat
-	8,  // 5: guardana.control.observe.v1alpha1.HostProcessEvents.fields:type_name -> guardana.control.observe.v1alpha1.ProcessFields
-	0,  // 6: guardana.control.observe.v1alpha1.SourceDescriptor.trust:type_name -> guardana.control.observe.v1alpha1.Trust
-	5,  // 7: guardana.control.observe.v1alpha1.SourceDescriptor.convention:type_name -> guardana.control.observe.v1alpha1.Convention
-	10, // 8: guardana.control.observe.v1alpha1.SourceDescriptor.select:type_name -> guardana.control.observe.v1alpha1.Selector
-	1,  // 9: guardana.control.observe.v1alpha1.SourceDescriptor.sampling:type_name -> guardana.control.observe.v1alpha1.Sampling
-	7,  // 10: guardana.control.observe.v1alpha1.SourceDescriptor.egress_access_log:type_name -> guardana.control.observe.v1alpha1.EgressAccessLog
-	9,  // 11: guardana.control.observe.v1alpha1.SourceDescriptor.host_process_events:type_name -> guardana.control.observe.v1alpha1.HostProcessEvents
+var file_guardana_control_observe_v1_source_proto_depIdxs = []int32{
+	4,  // 0: guardana.control.observe.v1.EgressFields.time_format:type_name -> guardana.control.observe.v1.TimeFormat
+	3,  // 1: guardana.control.observe.v1.EgressFields.destination_form:type_name -> guardana.control.observe.v1.DestinationForm
+	6,  // 2: guardana.control.observe.v1.EgressAccessLog.fields:type_name -> guardana.control.observe.v1.EgressFields
+	2,  // 3: guardana.control.observe.v1.EgressAccessLog.caller_basis:type_name -> guardana.control.observe.v1.CallerBasis
+	4,  // 4: guardana.control.observe.v1.ProcessFields.time_format:type_name -> guardana.control.observe.v1.TimeFormat
+	8,  // 5: guardana.control.observe.v1.HostProcessEvents.fields:type_name -> guardana.control.observe.v1.ProcessFields
+	0,  // 6: guardana.control.observe.v1.SourceDescriptor.trust:type_name -> guardana.control.observe.v1.Trust
+	5,  // 7: guardana.control.observe.v1.SourceDescriptor.convention:type_name -> guardana.control.observe.v1.Convention
+	10, // 8: guardana.control.observe.v1.SourceDescriptor.select:type_name -> guardana.control.observe.v1.Selector
+	1,  // 9: guardana.control.observe.v1.SourceDescriptor.sampling:type_name -> guardana.control.observe.v1.Sampling
+	7,  // 10: guardana.control.observe.v1.SourceDescriptor.egress_access_log:type_name -> guardana.control.observe.v1.EgressAccessLog
+	9,  // 11: guardana.control.observe.v1.SourceDescriptor.host_process_events:type_name -> guardana.control.observe.v1.HostProcessEvents
 	12, // [12:12] is the sub-list for method output_type
 	12, // [12:12] is the sub-list for method input_type
 	12, // [12:12] is the sub-list for extension type_name
@@ -1028,27 +1028,27 @@ var file_guardana_control_observe_v1alpha1_source_proto_depIdxs = []int32{
 	0,  // [0:12] is the sub-list for field type_name
 }
 
-func init() { file_guardana_control_observe_v1alpha1_source_proto_init() }
-func file_guardana_control_observe_v1alpha1_source_proto_init() {
-	if File_guardana_control_observe_v1alpha1_source_proto != nil {
+func init() { file_guardana_control_observe_v1_source_proto_init() }
+func file_guardana_control_observe_v1_source_proto_init() {
+	if File_guardana_control_observe_v1_source_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_guardana_control_observe_v1alpha1_source_proto_rawDesc), len(file_guardana_control_observe_v1alpha1_source_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_guardana_control_observe_v1_source_proto_rawDesc), len(file_guardana_control_observe_v1_source_proto_rawDesc)),
 			NumEnums:      5,
 			NumMessages:   7,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_guardana_control_observe_v1alpha1_source_proto_goTypes,
-		DependencyIndexes: file_guardana_control_observe_v1alpha1_source_proto_depIdxs,
-		EnumInfos:         file_guardana_control_observe_v1alpha1_source_proto_enumTypes,
-		MessageInfos:      file_guardana_control_observe_v1alpha1_source_proto_msgTypes,
+		GoTypes:           file_guardana_control_observe_v1_source_proto_goTypes,
+		DependencyIndexes: file_guardana_control_observe_v1_source_proto_depIdxs,
+		EnumInfos:         file_guardana_control_observe_v1_source_proto_enumTypes,
+		MessageInfos:      file_guardana_control_observe_v1_source_proto_msgTypes,
 	}.Build()
-	File_guardana_control_observe_v1alpha1_source_proto = out.File
-	file_guardana_control_observe_v1alpha1_source_proto_goTypes = nil
-	file_guardana_control_observe_v1alpha1_source_proto_depIdxs = nil
+	File_guardana_control_observe_v1_source_proto = out.File
+	file_guardana_control_observe_v1_source_proto_goTypes = nil
+	file_guardana_control_observe_v1_source_proto_depIdxs = nil
 }

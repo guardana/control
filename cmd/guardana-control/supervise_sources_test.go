@@ -37,7 +37,7 @@ func TestSuperviseSaysWhatOfASourceItRead(t *testing.T) {
 		!strings.Contains(stdout, want) || !strings.Contains(stdout, "not checked: source "+descriptor+" absent\n") {
 		t.Errorf("exit %d, stderr %q, stdout\n%s\nwant 1, %q and the source not checked", code, stderr, stdout, want)
 	}
-	want := []string{"0.2 SOURCE_STATE_NEVER_HEARD:agent-runtime:300", "0.2 SOURCE_STATE_NOT_READ::0"}
+	want := []string{"1.0 SOURCE_STATE_NEVER_HEARD:agent-runtime:300", "1.0 SOURCE_STATE_NOT_READ::0"}
 	if got := loggedReports(t, tr.findings); !slices.Equal(got, want) {
 		t.Errorf("the findings log and its export hold the reports %q, want %q", got, want)
 	}
@@ -123,9 +123,9 @@ func TestSuperviseASilentSourceIsNotAPass(t *testing.T) {
 			if silent := strings.Contains(stdout, "not checked: source agent-runtime silent\n"); silent != (c.code == 1) {
 				t.Errorf("stdout names the source silent: %v, want %v:\n%s", silent, c.code == 1, stdout)
 			}
-			want := []string{"0.1"}
+			want := []string{"1.0"}
 			if c.code == 1 {
-				want = []string{"0.2 SOURCE_STATE_SILENT:agent-runtime:300"}
+				want = []string{"1.0 SOURCE_STATE_SILENT:agent-runtime:300"}
 			}
 			if got := loggedReports(t, tr.findings); !slices.Equal(got, want) {
 				t.Errorf("the findings log and its export hold the reports %q, want %q", got, want)

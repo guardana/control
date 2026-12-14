@@ -53,6 +53,25 @@ verify one.
   B16, B25, B37, B39, B41, B42, B44 and B45 move to the backlog's new "After
   1.0" section. The status legend and `RELEASING.md` name the checklist.
 
+- **Breaking:** Observation and finding records move to the proto packages
+  `guardana.control.observe.v1` and `guardana.control.finding.v1`, with the
+  same field numbers; the `v1alpha1` packages are gone. Writers set
+  `schema_version` to `1.0`. Readers still accept observations `0.1` to `0.5`
+  and findings `0.1` to `0.4`, and refuse other majors. A line of a later
+  `1.x` minor is never read as `1.0` and never reported as damage: both
+  exports count it as an `unsupported_version` gap, `supervise` puts its
+  source's runs in doubt, and `observe import`, `coverage`, the findings
+  readers and the log writers refuse the log, naming the version. A damaged
+  line is never taken for a later minor, and a log writer never cuts a
+  complete line of a version it does not read from the log's tail. Content
+  digests leave out `schema_version`, so a `1.0` copy of a 0.22 record is a
+  duplicate, not a conflict. The TypeScript sensor and detector builders write
+  `1.0`, and both port suites add `1.0` cases beside the older ones. 0.22
+  refuses a `1.0` sensor line or detector batch, and refuses a log holding a
+  `1.0` line as damaged (its `observe export` counts the line as a gap):
+  upgrade the plane before sensors and detectors. After the first `1.0` write,
+  rolling back needs the pre-upgrade backup or a new log (ADR-0106).
+
 ### Fixed
 
 - The nightly workflow now opens or updates an issue when a scheduled race job

@@ -1,7 +1,12 @@
-// Unstable finding contract; schema_version is "0.1", "0.2" or "0.3". Outside
-// the v1 promise: a reader takes exactly the minors it knows, and a record is
-// of the latest minor that added a member it carries, or "0.1". See ADR-0045,
-// ADR-0047 and ADR-0094.
+// Finding contract, major 1. A record written before 1.0 keeps the latest
+// minor that added a member it carries, or "0.1". A line of a later 1.x minor
+// of a record kind this build knows is never read under 1.0's meaning and
+// never called damage: the findings export counts it as an
+// unsupported_version gap, and every other reader refuses the log naming the
+// version. Such a line is damage unless it holds to 1.0's rules once the
+// members this build cannot name are left out. A record kind this build does
+// not know is damage, so a new record kind needs a new major; any other
+// major is refused naming it. See ADR-0045, ADR-0047 and ADR-0094.
 //
 // An unspecified enum, or a number a reader does not know, reads as its most
 // restrictive meaning, written beside each enum.
@@ -10,9 +15,9 @@
 // versions:
 // 	protoc-gen-go v1.36.12
 // 	protoc        (unknown)
-// source: guardana/control/finding/v1alpha1/report.proto
+// source: guardana/control/finding/v1/report.proto
 
-package findingv1alpha1
+package findingv1
 
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
@@ -71,11 +76,11 @@ func (x RuleState) String() string {
 }
 
 func (RuleState) Descriptor() protoreflect.EnumDescriptor {
-	return file_guardana_control_finding_v1alpha1_report_proto_enumTypes[0].Descriptor()
+	return file_guardana_control_finding_v1_report_proto_enumTypes[0].Descriptor()
 }
 
 func (RuleState) Type() protoreflect.EnumType {
-	return &file_guardana_control_finding_v1alpha1_report_proto_enumTypes[0]
+	return &file_guardana_control_finding_v1_report_proto_enumTypes[0]
 }
 
 func (x RuleState) Number() protoreflect.EnumNumber {
@@ -84,7 +89,7 @@ func (x RuleState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RuleState.Descriptor instead.
 func (RuleState) EnumDescriptor() ([]byte, []int) {
-	return file_guardana_control_finding_v1alpha1_report_proto_rawDescGZIP(), []int{0}
+	return file_guardana_control_finding_v1_report_proto_rawDescGZIP(), []int{0}
 }
 
 // How a supervision treated the supervised run's children. Unspecified, as in
@@ -126,11 +131,11 @@ func (x ChildrenMode) String() string {
 }
 
 func (ChildrenMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_guardana_control_finding_v1alpha1_report_proto_enumTypes[1].Descriptor()
+	return file_guardana_control_finding_v1_report_proto_enumTypes[1].Descriptor()
 }
 
 func (ChildrenMode) Type() protoreflect.EnumType {
-	return &file_guardana_control_finding_v1alpha1_report_proto_enumTypes[1]
+	return &file_guardana_control_finding_v1_report_proto_enumTypes[1]
 }
 
 func (x ChildrenMode) Number() protoreflect.EnumNumber {
@@ -139,7 +144,7 @@ func (x ChildrenMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ChildrenMode.Descriptor instead.
 func (ChildrenMode) EnumDescriptor() ([]byte, []int) {
-	return file_guardana_control_finding_v1alpha1_report_proto_rawDescGZIP(), []int{1}
+	return file_guardana_control_finding_v1_report_proto_rawDescGZIP(), []int{1}
 }
 
 // Why a supervision could not rely on a source it was given. Unspecified, or
@@ -183,11 +188,11 @@ func (x SourceState) String() string {
 }
 
 func (SourceState) Descriptor() protoreflect.EnumDescriptor {
-	return file_guardana_control_finding_v1alpha1_report_proto_enumTypes[2].Descriptor()
+	return file_guardana_control_finding_v1_report_proto_enumTypes[2].Descriptor()
 }
 
 func (SourceState) Type() protoreflect.EnumType {
-	return &file_guardana_control_finding_v1alpha1_report_proto_enumTypes[2]
+	return &file_guardana_control_finding_v1_report_proto_enumTypes[2]
 }
 
 func (x SourceState) Number() protoreflect.EnumNumber {
@@ -196,7 +201,7 @@ func (x SourceState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SourceState.Descriptor instead.
 func (SourceState) EnumDescriptor() ([]byte, []int) {
-	return file_guardana_control_finding_v1alpha1_report_proto_rawDescGZIP(), []int{2}
+	return file_guardana_control_finding_v1_report_proto_rawDescGZIP(), []int{2}
 }
 
 // A source given to a supervision that it could not rely on: what that
@@ -206,7 +211,7 @@ type SourceInDoubt struct {
 	// The descriptor's source id; empty when not read, since the path given is
 	// the only name it has and the report does not repeat it.
 	SourceId string      `protobuf:"bytes,1,opt,name=source_id,json=sourceId,proto3" json:"source_id,omitempty"`
-	State    SourceState `protobuf:"varint,2,opt,name=state,proto3,enum=guardana.control.finding.v1alpha1.SourceState" json:"state,omitempty"`
+	State    SourceState `protobuf:"varint,2,opt,name=state,proto3,enum=guardana.control.finding.v1.SourceState" json:"state,omitempty"`
 	// The descriptor's heartbeat; 0 when not read.
 	HeartbeatSeconds uint32 `protobuf:"varint,3,opt,name=heartbeat_seconds,json=heartbeatSeconds,proto3" json:"heartbeat_seconds,omitempty"`
 	unknownFields    protoimpl.UnknownFields
@@ -215,7 +220,7 @@ type SourceInDoubt struct {
 
 func (x *SourceInDoubt) Reset() {
 	*x = SourceInDoubt{}
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[0]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -227,7 +232,7 @@ func (x *SourceInDoubt) String() string {
 func (*SourceInDoubt) ProtoMessage() {}
 
 func (x *SourceInDoubt) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[0]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -240,7 +245,7 @@ func (x *SourceInDoubt) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceInDoubt.ProtoReflect.Descriptor instead.
 func (*SourceInDoubt) Descriptor() ([]byte, []int) {
-	return file_guardana_control_finding_v1alpha1_report_proto_rawDescGZIP(), []int{0}
+	return file_guardana_control_finding_v1_report_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *SourceInDoubt) GetSourceId() string {
@@ -277,7 +282,7 @@ type RunTreeMember struct {
 
 func (x *RunTreeMember) Reset() {
 	*x = RunTreeMember{}
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[1]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -289,7 +294,7 @@ func (x *RunTreeMember) String() string {
 func (*RunTreeMember) ProtoMessage() {}
 
 func (x *RunTreeMember) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[1]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -302,7 +307,7 @@ func (x *RunTreeMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RunTreeMember.ProtoReflect.Descriptor instead.
 func (*RunTreeMember) Descriptor() ([]byte, []int) {
-	return file_guardana_control_finding_v1alpha1_report_proto_rawDescGZIP(), []int{1}
+	return file_guardana_control_finding_v1_report_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *RunTreeMember) GetRunId() string {
@@ -332,7 +337,7 @@ type ProcedureRef struct {
 
 func (x *ProcedureRef) Reset() {
 	*x = ProcedureRef{}
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[2]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -344,7 +349,7 @@ func (x *ProcedureRef) String() string {
 func (*ProcedureRef) ProtoMessage() {}
 
 func (x *ProcedureRef) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[2]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -357,7 +362,7 @@ func (x *ProcedureRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProcedureRef.ProtoReflect.Descriptor instead.
 func (*ProcedureRef) Descriptor() ([]byte, []int) {
-	return file_guardana_control_finding_v1alpha1_report_proto_rawDescGZIP(), []int{2}
+	return file_guardana_control_finding_v1_report_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ProcedureRef) GetProcedureId() string {
@@ -406,7 +411,7 @@ type ReadCounts struct {
 
 func (x *ReadCounts) Reset() {
 	*x = ReadCounts{}
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[3]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -418,7 +423,7 @@ func (x *ReadCounts) String() string {
 func (*ReadCounts) ProtoMessage() {}
 
 func (x *ReadCounts) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[3]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -431,7 +436,7 @@ func (x *ReadCounts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadCounts.ProtoReflect.Descriptor instead.
 func (*ReadCounts) Descriptor() ([]byte, []int) {
-	return file_guardana_control_finding_v1alpha1_report_proto_rawDescGZIP(), []int{3}
+	return file_guardana_control_finding_v1_report_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *ReadCounts) GetEventsTaken() uint64 {
@@ -488,7 +493,7 @@ type RuleResult struct {
 	state       protoimpl.MessageState `protogen:"open.v1"`
 	RuleId      string                 `protobuf:"bytes,1,opt,name=rule_id,json=ruleId,proto3" json:"rule_id,omitempty"`
 	RuleVersion string                 `protobuf:"bytes,2,opt,name=rule_version,json=ruleVersion,proto3" json:"rule_version,omitempty"`
-	State       RuleState              `protobuf:"varint,3,opt,name=state,proto3,enum=guardana.control.finding.v1alpha1.RuleState" json:"state,omitempty"`
+	State       RuleState              `protobuf:"varint,3,opt,name=state,proto3,enum=guardana.control.finding.v1.RuleState" json:"state,omitempty"`
 	// Why the rule was not checked or is off; empty when it was checked.
 	Why           string `protobuf:"bytes,4,opt,name=why,proto3" json:"why,omitempty"`
 	unknownFields protoimpl.UnknownFields
@@ -497,7 +502,7 @@ type RuleResult struct {
 
 func (x *RuleResult) Reset() {
 	*x = RuleResult{}
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[4]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -509,7 +514,7 @@ func (x *RuleResult) String() string {
 func (*RuleResult) ProtoMessage() {}
 
 func (x *RuleResult) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[4]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -522,7 +527,7 @@ func (x *RuleResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RuleResult.ProtoReflect.Descriptor instead.
 func (*RuleResult) Descriptor() ([]byte, []int) {
-	return file_guardana_control_finding_v1alpha1_report_proto_rawDescGZIP(), []int{4}
+	return file_guardana_control_finding_v1_report_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *RuleResult) GetRuleId() string {
@@ -569,7 +574,7 @@ type SuperviseReport struct {
 	// Finding records this supervision appended to the log.
 	FindingsWritten uint64 `protobuf:"varint,8,opt,name=findings_written,json=findingsWritten,proto3" json:"findings_written,omitempty"`
 	// Set in the report of every "0.2" procedure, so never in a "0.1" report.
-	Children ChildrenMode `protobuf:"varint,9,opt,name=children,proto3,enum=guardana.control.finding.v1alpha1.ChildrenMode" json:"children,omitempty"`
+	Children ChildrenMode `protobuf:"varint,9,opt,name=children,proto3,enum=guardana.control.finding.v1.ChildrenMode" json:"children,omitempty"`
 	// The supervised run first, then each other member after its parent. Under
 	// inherit the first is the root and the list is its whole tree; under
 	// separate the rest are its children, none of them judged. Set exactly
@@ -589,7 +594,7 @@ type SuperviseReport struct {
 
 func (x *SuperviseReport) Reset() {
 	*x = SuperviseReport{}
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[5]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -601,7 +606,7 @@ func (x *SuperviseReport) String() string {
 func (*SuperviseReport) ProtoMessage() {}
 
 func (x *SuperviseReport) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[5]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -614,7 +619,7 @@ func (x *SuperviseReport) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SuperviseReport.ProtoReflect.Descriptor instead.
 func (*SuperviseReport) Descriptor() ([]byte, []int) {
-	return file_guardana_control_finding_v1alpha1_report_proto_rawDescGZIP(), []int{5}
+	return file_guardana_control_finding_v1_report_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *SuperviseReport) GetSchemaVersion() string {
@@ -725,7 +730,7 @@ type EgressOfRun struct {
 
 func (x *EgressOfRun) Reset() {
 	*x = EgressOfRun{}
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[6]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -737,7 +742,7 @@ func (x *EgressOfRun) String() string {
 func (*EgressOfRun) ProtoMessage() {}
 
 func (x *EgressOfRun) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[6]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -750,7 +755,7 @@ func (x *EgressOfRun) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EgressOfRun.ProtoReflect.Descriptor instead.
 func (*EgressOfRun) Descriptor() ([]byte, []int) {
-	return file_guardana_control_finding_v1alpha1_report_proto_rawDescGZIP(), []int{6}
+	return file_guardana_control_finding_v1_report_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *EgressOfRun) GetSourceId() string {
@@ -808,7 +813,7 @@ type AttributedConnection struct {
 
 func (x *AttributedConnection) Reset() {
 	*x = AttributedConnection{}
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[7]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -820,7 +825,7 @@ func (x *AttributedConnection) String() string {
 func (*AttributedConnection) ProtoMessage() {}
 
 func (x *AttributedConnection) ProtoReflect() protoreflect.Message {
-	mi := &file_guardana_control_finding_v1alpha1_report_proto_msgTypes[7]
+	mi := &file_guardana_control_finding_v1_report_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -833,7 +838,7 @@ func (x *AttributedConnection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttributedConnection.ProtoReflect.Descriptor instead.
 func (*AttributedConnection) Descriptor() ([]byte, []int) {
-	return file_guardana_control_finding_v1alpha1_report_proto_rawDescGZIP(), []int{7}
+	return file_guardana_control_finding_v1_report_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *AttributedConnection) GetObservationId() string {
@@ -864,14 +869,14 @@ func (x *AttributedConnection) GetEventTime() *timestamppb.Timestamp {
 	return nil
 }
 
-var File_guardana_control_finding_v1alpha1_report_proto protoreflect.FileDescriptor
+var File_guardana_control_finding_v1_report_proto protoreflect.FileDescriptor
 
-const file_guardana_control_finding_v1alpha1_report_proto_rawDesc = "" +
+const file_guardana_control_finding_v1_report_proto_rawDesc = "" +
 	"\n" +
-	".guardana/control/finding/v1alpha1/report.proto\x12!guardana.control.finding.v1alpha1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9f\x01\n" +
+	"(guardana/control/finding/v1/report.proto\x12\x1bguardana.control.finding.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x99\x01\n" +
 	"\rSourceInDoubt\x12\x1b\n" +
-	"\tsource_id\x18\x01 \x01(\tR\bsourceId\x12D\n" +
-	"\x05state\x18\x02 \x01(\x0e2..guardana.control.finding.v1alpha1.SourceStateR\x05state\x12+\n" +
+	"\tsource_id\x18\x01 \x01(\tR\bsourceId\x12>\n" +
+	"\x05state\x18\x02 \x01(\x0e2(.guardana.control.finding.v1.SourceStateR\x05state\x12+\n" +
 	"\x11heartbeat_seconds\x18\x03 \x01(\rR\x10heartbeatSeconds\"J\n" +
 	"\rRunTreeMember\x12\x15\n" +
 	"\x06run_id\x18\x01 \x01(\tR\x05runId\x12\"\n" +
@@ -879,16 +884,16 @@ const file_guardana_control_finding_v1alpha1_report_proto_rawDesc = "" +
 	"\fProcedureRef\x12!\n" +
 	"\fprocedure_id\x18\x01 \x01(\tR\vprocedureId\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x16\n" +
-	"\x06digest\x18\x03 \x01(\tR\x06digest\"\xc2\x05\n" +
+	"\x06digest\x18\x03 \x01(\tR\x06digest\"\xb0\x05\n" +
 	"\n" +
 	"ReadCounts\x12!\n" +
-	"\fevents_taken\x18\x01 \x01(\x04R\veventsTaken\x12h\n" +
-	"\x0fevents_left_out\x18\x02 \x03(\v2@.guardana.control.finding.v1alpha1.ReadCounts.EventsLeftOutEntryR\reventsLeftOut\x12-\n" +
-	"\x12observations_taken\x18\x03 \x01(\x04R\x11observationsTaken\x12z\n" +
-	"\x15observations_left_out\x18\x04 \x03(\v2F.guardana.control.finding.v1alpha1.ReadCounts.ObservationsLeftOutEntryR\x13observationsLeftOut\x12#\n" +
+	"\fevents_taken\x18\x01 \x01(\x04R\veventsTaken\x12b\n" +
+	"\x0fevents_left_out\x18\x02 \x03(\v2:.guardana.control.finding.v1.ReadCounts.EventsLeftOutEntryR\reventsLeftOut\x12-\n" +
+	"\x12observations_taken\x18\x03 \x01(\x04R\x11observationsTaken\x12t\n" +
+	"\x15observations_left_out\x18\x04 \x03(\v2@.guardana.control.finding.v1.ReadCounts.ObservationsLeftOutEntryR\x13observationsLeftOut\x12#\n" +
 	"\rexports_whole\x18\x05 \x01(\x04R\fexportsWhole\x12*\n" +
-	"\x11exports_not_whole\x18\x06 \x01(\x04R\x0fexportsNotWhole\x12a\n" +
-	"\fplane_blocks\x18\a \x03(\v2>.guardana.control.finding.v1alpha1.ReadCounts.PlaneBlocksEntryR\vplaneBlocks\x1a@\n" +
+	"\x11exports_not_whole\x18\x06 \x01(\x04R\x0fexportsNotWhole\x12[\n" +
+	"\fplane_blocks\x18\a \x03(\v28.guardana.control.finding.v1.ReadCounts.PlaneBlocksEntryR\vplaneBlocks\x1a@\n" +
 	"\x12EventsLeftOutEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\x1aF\n" +
@@ -897,31 +902,31 @@ const file_guardana_control_finding_v1alpha1_report_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\x1a>\n" +
 	"\x10PlaneBlocksEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\"\x9e\x01\n" +
+	"\x05value\x18\x02 \x01(\x04R\x05value:\x028\x01\"\x98\x01\n" +
 	"\n" +
 	"RuleResult\x12\x17\n" +
 	"\arule_id\x18\x01 \x01(\tR\x06ruleId\x12!\n" +
-	"\frule_version\x18\x02 \x01(\tR\vruleVersion\x12B\n" +
-	"\x05state\x18\x03 \x01(\x0e2,.guardana.control.finding.v1alpha1.RuleStateR\x05state\x12\x10\n" +
-	"\x03why\x18\x04 \x01(\tR\x03why\"\xcb\x05\n" +
+	"\frule_version\x18\x02 \x01(\tR\vruleVersion\x12<\n" +
+	"\x05state\x18\x03 \x01(\x0e2&.guardana.control.finding.v1.RuleStateR\x05state\x12\x10\n" +
+	"\x03why\x18\x04 \x01(\tR\x03why\"\xa1\x05\n" +
 	"\x0fSuperviseReport\x12%\n" +
 	"\x0eschema_version\x18\x01 \x01(\tR\rschemaVersion\x12\x1b\n" +
 	"\ttenant_id\x18\x02 \x01(\tR\btenantId\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x03 \x01(\tR\tprojectId\x12\x15\n" +
-	"\x06run_id\x18\x04 \x01(\tR\x05runId\x12M\n" +
-	"\tprocedure\x18\x05 \x01(\v2/.guardana.control.finding.v1alpha1.ProcedureRefR\tprocedure\x12A\n" +
-	"\x04read\x18\x06 \x01(\v2-.guardana.control.finding.v1alpha1.ReadCountsR\x04read\x12C\n" +
-	"\x05rules\x18\a \x03(\v2-.guardana.control.finding.v1alpha1.RuleResultR\x05rules\x12)\n" +
-	"\x10findings_written\x18\b \x01(\x04R\x0ffindingsWritten\x12K\n" +
-	"\bchildren\x18\t \x01(\x0e2/.guardana.control.finding.v1alpha1.ChildrenModeR\bchildren\x12K\n" +
+	"\x06run_id\x18\x04 \x01(\tR\x05runId\x12G\n" +
+	"\tprocedure\x18\x05 \x01(\v2).guardana.control.finding.v1.ProcedureRefR\tprocedure\x12;\n" +
+	"\x04read\x18\x06 \x01(\v2'.guardana.control.finding.v1.ReadCountsR\x04read\x12=\n" +
+	"\x05rules\x18\a \x03(\v2'.guardana.control.finding.v1.RuleResultR\x05rules\x12)\n" +
+	"\x10findings_written\x18\b \x01(\x04R\x0ffindingsWritten\x12E\n" +
+	"\bchildren\x18\t \x01(\x0e2).guardana.control.finding.v1.ChildrenModeR\bchildren\x12E\n" +
 	"\brun_tree\x18\n" +
-	" \x03(\v20.guardana.control.finding.v1alpha1.RunTreeMemberR\arunTree\x12Z\n" +
-	"\x10sources_in_doubt\x18\v \x03(\v20.guardana.control.finding.v1alpha1.SourceInDoubtR\x0esourcesInDoubt\x12F\n" +
-	"\x06egress\x18\f \x03(\v2..guardana.control.finding.v1alpha1.EgressOfRunR\x06egress\"\x87\x02\n" +
+	" \x03(\v2*.guardana.control.finding.v1.RunTreeMemberR\arunTree\x12T\n" +
+	"\x10sources_in_doubt\x18\v \x03(\v2*.guardana.control.finding.v1.SourceInDoubtR\x0esourcesInDoubt\x12@\n" +
+	"\x06egress\x18\f \x03(\v2(.guardana.control.finding.v1.EgressOfRunR\x06egress\"\x81\x02\n" +
 	"\vEgressOfRun\x12\x1b\n" +
-	"\tsource_id\x18\x01 \x01(\tR\bsourceId\x12Y\n" +
-	"\vconnections\x18\x02 \x03(\v27.guardana.control.finding.v1alpha1.AttributedConnectionR\vconnections\x12\x1e\n" +
+	"\tsource_id\x18\x01 \x01(\tR\bsourceId\x12S\n" +
+	"\vconnections\x18\x02 \x03(\v21.guardana.control.finding.v1.AttributedConnectionR\vconnections\x12\x1e\n" +
 	"\n" +
 	"attributed\x18\x03 \x01(\x04R\n" +
 	"attributed\x12%\n" +
@@ -948,55 +953,55 @@ const file_guardana_control_finding_v1alpha1_report_proto_rawDesc = "" +
 	"\x18SOURCE_STATE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15SOURCE_STATE_NOT_READ\x10\x01\x12\x1c\n" +
 	"\x18SOURCE_STATE_NEVER_HEARD\x10\x02\x12\x17\n" +
-	"\x13SOURCE_STATE_SILENT\x10\x03B\xb5\x02\n" +
-	"%com.guardana.control.finding.v1alpha1B\vReportProtoP\x01ZXgithub.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1;findingv1alpha1\xa2\x02\x03GCF\xaa\x02!Guardana.Control.Finding.V1alpha1\xca\x02!Guardana\\Control\\Finding\\V1alpha1\xe2\x02-Guardana\\Control\\Finding\\V1alpha1\\GPBMetadata\xea\x02$Guardana::Control::Finding::V1alpha1b\x06proto3"
+	"\x13SOURCE_STATE_SILENT\x10\x03B\x8b\x02\n" +
+	"\x1fcom.guardana.control.finding.v1B\vReportProtoP\x01ZLgithub.com/guardana/control/api/gen/go/guardana/control/finding/v1;findingv1\xa2\x02\x03GCF\xaa\x02\x1bGuardana.Control.Finding.V1\xca\x02\x1bGuardana\\Control\\Finding\\V1\xe2\x02'Guardana\\Control\\Finding\\V1\\GPBMetadata\xea\x02\x1eGuardana::Control::Finding::V1b\x06proto3"
 
 var (
-	file_guardana_control_finding_v1alpha1_report_proto_rawDescOnce sync.Once
-	file_guardana_control_finding_v1alpha1_report_proto_rawDescData []byte
+	file_guardana_control_finding_v1_report_proto_rawDescOnce sync.Once
+	file_guardana_control_finding_v1_report_proto_rawDescData []byte
 )
 
-func file_guardana_control_finding_v1alpha1_report_proto_rawDescGZIP() []byte {
-	file_guardana_control_finding_v1alpha1_report_proto_rawDescOnce.Do(func() {
-		file_guardana_control_finding_v1alpha1_report_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_guardana_control_finding_v1alpha1_report_proto_rawDesc), len(file_guardana_control_finding_v1alpha1_report_proto_rawDesc)))
+func file_guardana_control_finding_v1_report_proto_rawDescGZIP() []byte {
+	file_guardana_control_finding_v1_report_proto_rawDescOnce.Do(func() {
+		file_guardana_control_finding_v1_report_proto_rawDescData = protoimpl.X.CompressGZIP(unsafe.Slice(unsafe.StringData(file_guardana_control_finding_v1_report_proto_rawDesc), len(file_guardana_control_finding_v1_report_proto_rawDesc)))
 	})
-	return file_guardana_control_finding_v1alpha1_report_proto_rawDescData
+	return file_guardana_control_finding_v1_report_proto_rawDescData
 }
 
-var file_guardana_control_finding_v1alpha1_report_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_guardana_control_finding_v1alpha1_report_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
-var file_guardana_control_finding_v1alpha1_report_proto_goTypes = []any{
-	(RuleState)(0),                // 0: guardana.control.finding.v1alpha1.RuleState
-	(ChildrenMode)(0),             // 1: guardana.control.finding.v1alpha1.ChildrenMode
-	(SourceState)(0),              // 2: guardana.control.finding.v1alpha1.SourceState
-	(*SourceInDoubt)(nil),         // 3: guardana.control.finding.v1alpha1.SourceInDoubt
-	(*RunTreeMember)(nil),         // 4: guardana.control.finding.v1alpha1.RunTreeMember
-	(*ProcedureRef)(nil),          // 5: guardana.control.finding.v1alpha1.ProcedureRef
-	(*ReadCounts)(nil),            // 6: guardana.control.finding.v1alpha1.ReadCounts
-	(*RuleResult)(nil),            // 7: guardana.control.finding.v1alpha1.RuleResult
-	(*SuperviseReport)(nil),       // 8: guardana.control.finding.v1alpha1.SuperviseReport
-	(*EgressOfRun)(nil),           // 9: guardana.control.finding.v1alpha1.EgressOfRun
-	(*AttributedConnection)(nil),  // 10: guardana.control.finding.v1alpha1.AttributedConnection
-	nil,                           // 11: guardana.control.finding.v1alpha1.ReadCounts.EventsLeftOutEntry
-	nil,                           // 12: guardana.control.finding.v1alpha1.ReadCounts.ObservationsLeftOutEntry
-	nil,                           // 13: guardana.control.finding.v1alpha1.ReadCounts.PlaneBlocksEntry
+var file_guardana_control_finding_v1_report_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_guardana_control_finding_v1_report_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_guardana_control_finding_v1_report_proto_goTypes = []any{
+	(RuleState)(0),                // 0: guardana.control.finding.v1.RuleState
+	(ChildrenMode)(0),             // 1: guardana.control.finding.v1.ChildrenMode
+	(SourceState)(0),              // 2: guardana.control.finding.v1.SourceState
+	(*SourceInDoubt)(nil),         // 3: guardana.control.finding.v1.SourceInDoubt
+	(*RunTreeMember)(nil),         // 4: guardana.control.finding.v1.RunTreeMember
+	(*ProcedureRef)(nil),          // 5: guardana.control.finding.v1.ProcedureRef
+	(*ReadCounts)(nil),            // 6: guardana.control.finding.v1.ReadCounts
+	(*RuleResult)(nil),            // 7: guardana.control.finding.v1.RuleResult
+	(*SuperviseReport)(nil),       // 8: guardana.control.finding.v1.SuperviseReport
+	(*EgressOfRun)(nil),           // 9: guardana.control.finding.v1.EgressOfRun
+	(*AttributedConnection)(nil),  // 10: guardana.control.finding.v1.AttributedConnection
+	nil,                           // 11: guardana.control.finding.v1.ReadCounts.EventsLeftOutEntry
+	nil,                           // 12: guardana.control.finding.v1.ReadCounts.ObservationsLeftOutEntry
+	nil,                           // 13: guardana.control.finding.v1.ReadCounts.PlaneBlocksEntry
 	(*timestamppb.Timestamp)(nil), // 14: google.protobuf.Timestamp
 }
-var file_guardana_control_finding_v1alpha1_report_proto_depIdxs = []int32{
-	2,  // 0: guardana.control.finding.v1alpha1.SourceInDoubt.state:type_name -> guardana.control.finding.v1alpha1.SourceState
-	11, // 1: guardana.control.finding.v1alpha1.ReadCounts.events_left_out:type_name -> guardana.control.finding.v1alpha1.ReadCounts.EventsLeftOutEntry
-	12, // 2: guardana.control.finding.v1alpha1.ReadCounts.observations_left_out:type_name -> guardana.control.finding.v1alpha1.ReadCounts.ObservationsLeftOutEntry
-	13, // 3: guardana.control.finding.v1alpha1.ReadCounts.plane_blocks:type_name -> guardana.control.finding.v1alpha1.ReadCounts.PlaneBlocksEntry
-	0,  // 4: guardana.control.finding.v1alpha1.RuleResult.state:type_name -> guardana.control.finding.v1alpha1.RuleState
-	5,  // 5: guardana.control.finding.v1alpha1.SuperviseReport.procedure:type_name -> guardana.control.finding.v1alpha1.ProcedureRef
-	6,  // 6: guardana.control.finding.v1alpha1.SuperviseReport.read:type_name -> guardana.control.finding.v1alpha1.ReadCounts
-	7,  // 7: guardana.control.finding.v1alpha1.SuperviseReport.rules:type_name -> guardana.control.finding.v1alpha1.RuleResult
-	1,  // 8: guardana.control.finding.v1alpha1.SuperviseReport.children:type_name -> guardana.control.finding.v1alpha1.ChildrenMode
-	4,  // 9: guardana.control.finding.v1alpha1.SuperviseReport.run_tree:type_name -> guardana.control.finding.v1alpha1.RunTreeMember
-	3,  // 10: guardana.control.finding.v1alpha1.SuperviseReport.sources_in_doubt:type_name -> guardana.control.finding.v1alpha1.SourceInDoubt
-	9,  // 11: guardana.control.finding.v1alpha1.SuperviseReport.egress:type_name -> guardana.control.finding.v1alpha1.EgressOfRun
-	10, // 12: guardana.control.finding.v1alpha1.EgressOfRun.connections:type_name -> guardana.control.finding.v1alpha1.AttributedConnection
-	14, // 13: guardana.control.finding.v1alpha1.AttributedConnection.event_time:type_name -> google.protobuf.Timestamp
+var file_guardana_control_finding_v1_report_proto_depIdxs = []int32{
+	2,  // 0: guardana.control.finding.v1.SourceInDoubt.state:type_name -> guardana.control.finding.v1.SourceState
+	11, // 1: guardana.control.finding.v1.ReadCounts.events_left_out:type_name -> guardana.control.finding.v1.ReadCounts.EventsLeftOutEntry
+	12, // 2: guardana.control.finding.v1.ReadCounts.observations_left_out:type_name -> guardana.control.finding.v1.ReadCounts.ObservationsLeftOutEntry
+	13, // 3: guardana.control.finding.v1.ReadCounts.plane_blocks:type_name -> guardana.control.finding.v1.ReadCounts.PlaneBlocksEntry
+	0,  // 4: guardana.control.finding.v1.RuleResult.state:type_name -> guardana.control.finding.v1.RuleState
+	5,  // 5: guardana.control.finding.v1.SuperviseReport.procedure:type_name -> guardana.control.finding.v1.ProcedureRef
+	6,  // 6: guardana.control.finding.v1.SuperviseReport.read:type_name -> guardana.control.finding.v1.ReadCounts
+	7,  // 7: guardana.control.finding.v1.SuperviseReport.rules:type_name -> guardana.control.finding.v1.RuleResult
+	1,  // 8: guardana.control.finding.v1.SuperviseReport.children:type_name -> guardana.control.finding.v1.ChildrenMode
+	4,  // 9: guardana.control.finding.v1.SuperviseReport.run_tree:type_name -> guardana.control.finding.v1.RunTreeMember
+	3,  // 10: guardana.control.finding.v1.SuperviseReport.sources_in_doubt:type_name -> guardana.control.finding.v1.SourceInDoubt
+	9,  // 11: guardana.control.finding.v1.SuperviseReport.egress:type_name -> guardana.control.finding.v1.EgressOfRun
+	10, // 12: guardana.control.finding.v1.EgressOfRun.connections:type_name -> guardana.control.finding.v1.AttributedConnection
+	14, // 13: guardana.control.finding.v1.AttributedConnection.event_time:type_name -> google.protobuf.Timestamp
 	14, // [14:14] is the sub-list for method output_type
 	14, // [14:14] is the sub-list for method input_type
 	14, // [14:14] is the sub-list for extension type_name
@@ -1004,27 +1009,27 @@ var file_guardana_control_finding_v1alpha1_report_proto_depIdxs = []int32{
 	0,  // [0:14] is the sub-list for field type_name
 }
 
-func init() { file_guardana_control_finding_v1alpha1_report_proto_init() }
-func file_guardana_control_finding_v1alpha1_report_proto_init() {
-	if File_guardana_control_finding_v1alpha1_report_proto != nil {
+func init() { file_guardana_control_finding_v1_report_proto_init() }
+func file_guardana_control_finding_v1_report_proto_init() {
+	if File_guardana_control_finding_v1_report_proto != nil {
 		return
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
-			RawDescriptor: unsafe.Slice(unsafe.StringData(file_guardana_control_finding_v1alpha1_report_proto_rawDesc), len(file_guardana_control_finding_v1alpha1_report_proto_rawDesc)),
+			RawDescriptor: unsafe.Slice(unsafe.StringData(file_guardana_control_finding_v1_report_proto_rawDesc), len(file_guardana_control_finding_v1_report_proto_rawDesc)),
 			NumEnums:      3,
 			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
-		GoTypes:           file_guardana_control_finding_v1alpha1_report_proto_goTypes,
-		DependencyIndexes: file_guardana_control_finding_v1alpha1_report_proto_depIdxs,
-		EnumInfos:         file_guardana_control_finding_v1alpha1_report_proto_enumTypes,
-		MessageInfos:      file_guardana_control_finding_v1alpha1_report_proto_msgTypes,
+		GoTypes:           file_guardana_control_finding_v1_report_proto_goTypes,
+		DependencyIndexes: file_guardana_control_finding_v1_report_proto_depIdxs,
+		EnumInfos:         file_guardana_control_finding_v1_report_proto_enumTypes,
+		MessageInfos:      file_guardana_control_finding_v1_report_proto_msgTypes,
 	}.Build()
-	File_guardana_control_finding_v1alpha1_report_proto = out.File
-	file_guardana_control_finding_v1alpha1_report_proto_goTypes = nil
-	file_guardana_control_finding_v1alpha1_report_proto_depIdxs = nil
+	File_guardana_control_finding_v1_report_proto = out.File
+	file_guardana_control_finding_v1_report_proto_goTypes = nil
+	file_guardana_control_finding_v1_report_proto_depIdxs = nil
 }

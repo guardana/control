@@ -114,3 +114,4 @@ request with `Status: proposed`, and set it to `accepted` when it merges.
 | [0103](0103-an-incident-package-states-what-it-holds-and-what-it-does-not.md) | An incident package states what it holds and what it does not |
 | [0104](0104-a-component-is-promoted-by-a-checklist-whose-evidence-the-gate-resolves.md) | A component is promoted by a checklist whose evidence the gate resolves |
 | [0105](0105-every-format-names-its-owner-its-class-and-the-rule-an-upgrade-reads-it-by.md) | Every format names its owner, its class and the rule an upgrade reads it by |
+| [0106](0106-the-observation-and-finding-contracts-move-to-v1-and-0x-records-stay-readable.md) | The observation and finding contracts move to v1, and 0.x records stay readable |

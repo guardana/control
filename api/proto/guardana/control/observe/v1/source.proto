@@ -1,14 +1,14 @@
-// Unstable observation contract. Outside the v1 promise: a reader takes
-// exactly the minors it knows. A source descriptor is "0.3" exactly when it
-// carries host_process_events, "0.2" exactly when it carries
-// egress_access_log, and "0.1" otherwise. See ADR-0039 and ADR-0040.
+// Observation contract, major 1. A source descriptor keeps its own version:
+// "0.3" exactly when it carries host_process_events, "0.2" exactly when it
+// carries egress_access_log, and "0.1" otherwise, and a reader takes exactly
+// the versions it knows. See ADR-0039 and ADR-0040.
 //
 // An unspecified enum, or a number a reader does not know, reads as its most
 // restrictive meaning, written beside each enum.
 
 syntax = "proto3";
 
-package guardana.control.observe.v1alpha1;
+package guardana.control.observe.v1;
 
 // How far a source is from the agent it reports on. It comes from the
 // operator's descriptor, never from the data. Unspecified reads as

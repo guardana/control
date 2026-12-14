@@ -16,8 +16,8 @@ import (
 	"time"
 
 	enforcev1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/enforce/v1alpha1"
-	findingv1alpha1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1alpha1"
-	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1alpha1"
+	findingv1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1"
+	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1"
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/approvals"
 	"github.com/guardana/control/internal/attempts"
@@ -285,12 +285,15 @@ func versionSpecs() map[string]versionSpec {
 			owner: "observations",
 			name:  func() string { return protoPackage(&observev1.Record{}) },
 			cites: []versionCite{
-				{"internal/observe/version.go#SchemaVersion", writes | reads},
-				{"internal/observe/version.go#SchemaVersion02", writes | reads},
-				{"internal/observe/version.go#SchemaVersion03", writes | reads},
-				{"internal/observe/version.go#SchemaVersion04", writes | reads},
-				{"internal/observe/version.go#SchemaVersion05", writes | reads},
-				{"internal/observe/version.go#checkVersion/major", readsMajor},
+				{"internal/observe/version.go#SchemaVersion", reads},
+				{"internal/observe/version.go#SchemaVersion02", reads},
+				{"internal/observe/version.go#SchemaVersion03", reads},
+				{"internal/observe/version.go#SchemaVersion04", reads},
+				{"internal/observe/version.go#SchemaVersion05", reads},
+				{"internal/observe/version.go#SchemaVersion10", writes | reads},
+				// The major whose minors table the reader keeps; the reader
+				// takes two majors, so the probe checks what it reads.
+				{"internal/observe/version.go#NewerMinor/major", 0},
 			},
 			refuses: func(v string) (bool, error) { return errors.Is(observe.CheckVersion(v), observe.ErrVersion), nil },
 		},
@@ -300,7 +303,6 @@ func versionSpecs() map[string]versionSpec {
 				{"internal/observe/version.go#descriptorSchema01", reads},
 				{"internal/observe/version.go#descriptorSchema02", reads},
 				{"internal/observe/version.go#descriptorSchema03", reads},
-				{"internal/observe/version.go#checkVersion/major", readsMajor},
 			},
 			refuses: func(v string) (bool, error) {
 				_, err := ingest.ReadDescriptor([]byte(`{"schema_version":` + strconv.Quote(v) + `}`))
@@ -348,16 +350,18 @@ func versionSpecs() map[string]versionSpec {
 		},
 		"Finding records and log": {
 			owner: "run-supervision",
-			name:  func() string { return protoPackage(&findingv1alpha1.Record{}) },
+			name:  func() string { return protoPackage(&findingv1.Record{}) },
 			cites: []versionCite{
 				{"internal/supervise/evaluate.go#RecordSchemaVersion", writes},
-				{"internal/supervise/record.go#recordSchema04", writes},
-				{"internal/supervise/report.go#reportSchema02", writes},
-				{"internal/supervise/egress.go#reportSchema03", writes},
 				{"internal/findinglog/check.go#SchemaVersion01", reads},
-				{"internal/findinglog/check.go#SchemaVersion02", writes | reads},
+				{"internal/findinglog/check.go#SchemaVersion02", reads},
 				{"internal/findinglog/check.go#SchemaVersion03", reads},
 				{"internal/findinglog/check.go#SchemaVersion04", reads},
+				{"internal/findinglog/version.go#SchemaVersion10", writes | reads},
+				// The majors the reader tells apart: major 1's minors table
+				// and the majors it refuses by name.
+				{"internal/findinglog/version.go#NewerMinor/major", 0},
+				{"internal/findinglog/version.go#otherMajor/major", 0},
 			},
 		},
 		"Rule pack": {

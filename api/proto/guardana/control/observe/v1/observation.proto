@@ -1,16 +1,20 @@
-// Unstable observation contract. A record is "0.5" exactly when its source is
-// of kind observation-records, "0.4" when it carries process or is an import
-// report naming kind host-process-events, "0.3" when it carries connection,
-// refused_by, callers_dropped or a source's kind and is not 0.4 or 0.5, "0.2"
-// when it carries a member of 0.2 and no later one, and "0.1" otherwise. See
-// source.proto for the enum rules, ADR-0040 and ADR-0058.
+// Observation contract, major 1. Every record is written at schema_version
+// "1.0"; the 0.1 to 0.5 records earlier releases wrote are still read as
+// written. A line of a later 1.x minor of a record kind this build knows is
+// never read under 1.0's meaning and never called damage: the export counts
+// it as an unsupported_version gap, supervise puts its source's runs in
+// doubt, and every other reader refuses the log naming the version. Such a
+// line is damage unless it holds to 1.0's rules once the members this build
+// cannot name are left out. A record kind this build does not know is
+// damage, so a new record kind needs a new major; any other major is refused
+// naming it. See source.proto for the enum rules, ADR-0040 and ADR-0058.
 
 syntax = "proto3";
 
-package guardana.control.observe.v1alpha1;
+package guardana.control.observe.v1;
 
 import "google/protobuf/timestamp.proto";
-import "guardana/control/observe/v1alpha1/source.proto";
+import "guardana/control/observe/v1/source.proto";
 
 // Where an action stood when the source saw it. Unspecified reads as unknown,
 // never as completed.

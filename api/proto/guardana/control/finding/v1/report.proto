@@ -1,14 +1,19 @@
-// Unstable finding contract; schema_version is "0.1", "0.2" or "0.3". Outside
-// the v1 promise: a reader takes exactly the minors it knows, and a record is
-// of the latest minor that added a member it carries, or "0.1". See ADR-0045,
-// ADR-0047 and ADR-0094.
+// Finding contract, major 1. A record written before 1.0 keeps the latest
+// minor that added a member it carries, or "0.1". A line of a later 1.x minor
+// of a record kind this build knows is never read under 1.0's meaning and
+// never called damage: the findings export counts it as an
+// unsupported_version gap, and every other reader refuses the log naming the
+// version. Such a line is damage unless it holds to 1.0's rules once the
+// members this build cannot name are left out. A record kind this build does
+// not know is damage, so a new record kind needs a new major; any other
+// major is refused naming it. See ADR-0045, ADR-0047 and ADR-0094.
 //
 // An unspecified enum, or a number a reader does not know, reads as its most
 // restrictive meaning, written beside each enum.
 
 syntax = "proto3";
 
-package guardana.control.finding.v1alpha1;
+package guardana.control.finding.v1;
 
 import "google/protobuf/timestamp.proto";
 

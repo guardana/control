@@ -272,3 +272,4 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [ADR-0103: An incident package states what it holds and what it does not](adr/0103-an-incident-package-states-what-it-holds-and-what-it-does-not.md): accepted
 - [ADR-0104: A component is promoted by a checklist whose evidence the gate resolves](adr/0104-a-component-is-promoted-by-a-checklist-whose-evidence-the-gate-resolves.md): proposed
 - [ADR-0105: Every format names its owner, its class and the rule an upgrade reads it by](adr/0105-every-format-names-its-owner-its-class-and-the-rule-an-upgrade-reads-it-by.md): proposed
+- [ADR-0106: The observation and finding contracts move to v1, and 0.x records stay readable](adr/0106-the-observation-and-finding-contracts-move-to-v1-and-0x-records-stay-readable.md): proposed
