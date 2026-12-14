@@ -116,3 +116,4 @@ request with `Status: proposed`, and set it to `accepted` when it merges.
 | [0105](0105-every-format-names-its-owner-its-class-and-the-rule-an-upgrade-reads-it-by.md) | Every format names its owner, its class and the rule an upgrade reads it by |
 | [0106](0106-the-observation-and-finding-contracts-move-to-v1-and-0x-records-stay-readable.md) | The observation and finding contracts move to v1, and 0.x records stay readable |
 | [0107](0107-the-enforcement-api-moves-to-v1-with-the-same-messages-and-the-same-refusal.md) | The enforcement API moves to v1 with the same messages and the same refusal |
+| [0108](0108-the-newest-checkpoint-is-anchored-by-a-copy-kept-off-the-collectors-host.md) | The newest checkpoint is anchored by a copy kept off the collector's host |

@@ -29,6 +29,7 @@ an `experimental` one may change in any release.
 | Wire messages (`guardana.control.v1`, `schema_version`) | `wire-contracts` | `1.0` | `1.x` | `stable` | [contracts.md](../contracts.md#schema-versioning) |
 | Evidence export (`guardana.control.evidence-export`) | `evidence-export` | `1.1` | `1.x` | `experimental` | [contracts.md](../contracts.md#the-evidence-export) |
 | Checkpoint export (`guardana.control.checkpoint-export`) | `trail-checkpoints` | `0.1` | `0.x` | `experimental` | [trail verification](../spec/trail-verification.md#the-checkpoint-export) |
+| Checkpoint anchor (`guardana.control.checkpoint-anchor`) | `trail-checkpoints` | `1.0` | `1.0` | `experimental` | [trail verification](../spec/trail-verification.md#the-checkpoint-anchor) |
 | Segment manifest (`guardana.control.segments`) | `trail-collector` | `0.1`, `0.2` | `0.1`, `0.2` | `experimental` | [ADR-0092](../adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project.md) |
 | Policy document (`apiVersion`) | `policy-matcher` | — | `agent-policy/v1alpha1` | `stable` | [policy-format.md](policy-format.md#the-document) |
 | Freshness statement (`kind`) | `policy-matcher` | `agent-policy-freshness/v1alpha1` | `agent-policy-freshness/v1alpha1` | `stable` | [ADR-0038](../adr/0038-a-signed-freshness-statement-and-a-serial-floor.md) |

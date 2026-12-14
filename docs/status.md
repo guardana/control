@@ -849,11 +849,27 @@ line (`prev_event_digest`). When configured, the plane signs checkpoints
 checkpoints ([trail verification](spec/trail-verification.md)). Anyone with
 the plane's public key can detect alteration, deletion or reordering of an
 event a signed checkpoint seals. The claim excludes events the plane never
-wrote or wrote falsely, events after the newest checkpoint, tampering by
-whoever controls the plane host and its key, and, in the absence of an outside
-anchor, removal of the newest checkpoints together with the events after them
+wrote or wrote falsely, events after the newest checkpoint, and tampering by
+whoever controls the plane host and its key
 ([ADR-0096](
 adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md)).
+Without an anchor it also excludes removal of the newest checkpoints together
+with the events after them. `guardana-gateway trail anchor` writes an anchor
+of the checkpoint log for the planes named, from the envelopes their keys
+verify, and `trail verify --anchor` holds an export to it. An anchor copied
+off the collector host before a change vouches for the anchored checkpoint
+and for every checkpoint between it and the export's newest, and for the
+events they seal: removing or rolling them back reads `contradicted`. Below
+the anchored sequence the unsigned prune markers decide, exactly as without
+an anchor. A head those markers declare pruned is not covered at either
+sequence: an anchored sequence inside it reads `not_checkable`, and the
+checkpoints below the anchored one read as pruned. When the export no
+longer holds checkpoints the anchor's log held below the anchored sequence,
+`trail verify` names them, pruned or removed, without changing a verdict.
+The anchor cannot show the removal of checkpoints after the anchored
+sequence together with the events after them, and it shows nothing against
+whoever holds the plane host and its key: checkpoints signed after a
+compromise anchor the fake.
 
 Promotion checklist:
 

@@ -10,10 +10,9 @@ lint:
 breaking:
   use:
     - FILE
-  # The evidence checkpoint package is unstable (ADR-0096); every other
-  # package is still compared. The observation, finding and enforcement
-  # v1alpha1 paths must stay empty: their lines keep the removed packages from
-  # counting as a break against a release that still had them.
+  # Every package is compared. The observation, finding, enforcement and
+  # evidence v1alpha1 paths must stay empty: their lines keep the removed
+  # packages from counting as a break against a release that still had them.
   # scripts/proto-breaking-probe.sh proves all of it.
   ignore:
     - api/proto/guardana/control/observe/v1alpha1

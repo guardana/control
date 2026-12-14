@@ -1,12 +1,12 @@
-// Unstable checkpoint contract, outside the v1 promise. A plane signs each
+// Checkpoint contract, major 1, under the v1 promise. A plane signs each
 // checkpoint over DSSE under the payload type
 // application/vnd.agent-checkpoint+json; the payload is the protobuf JSON
-// mapping of Checkpoint, compacted, with the evidence line's escapes. See
-// ADR-0096.
+// mapping of Checkpoint, compacted, with the evidence line's escapes, so the
+// package name is in no signed byte. See ADR-0096.
 
 syntax = "proto3";
 
-package guardana.control.evidence.v1alpha1;
+package guardana.control.evidence.v1;
 
 import "google/protobuf/timestamp.proto";
 

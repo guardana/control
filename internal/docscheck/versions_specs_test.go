@@ -88,6 +88,15 @@ func versionSpecs() map[string]versionSpec {
 			},
 			refuses: checkpointExportRefuses,
 		},
+		"Checkpoint anchor": {
+			owner: "trail-checkpoints",
+			name:  func() string { return checkpointfile.AnchorFormat },
+			cites: []versionCite{
+				{"internal/checkpointfile/anchor.go#AnchorVersion", writes | reads},
+				{"internal/checkpointfile/anchor.go#anchorMajor", readsMajor},
+			},
+			refuses: checkpointAnchorRefuses,
+		},
 		"Segment manifest": {
 			owner: "trail-collector",
 			name:  func() string { return segmentlog.ManifestFormat },
@@ -516,6 +525,26 @@ func checkpointExportRefuses(v string) (bool, error) {
 	_, _, _, err := checkpointfile.ReadExport(bytes.NewReader(header), 1)
 	return err != nil, nil
 }
+
+// checkpointAnchorRefuses reads a one-plane anchor whose version is v, the
+// only member changed.
+func checkpointAnchorRefuses(v string) (bool, error) {
+	raw, err := fs.ReadFile(os.DirFS(versionsRepoRoot()), versionsAnchorGolden)
+	if err != nil {
+		return false, err
+	}
+	const written = `"version":"` + checkpointfile.AnchorVersion + `"`
+	if bytes.Count(raw, []byte(written)) != 1 {
+		return false, errors.New(versionsAnchorGolden + ": the anchor does not name the written version once")
+	}
+	if _, err := checkpointfile.ReadAnchor(raw); err != nil {
+		return false, fmt.Errorf("%s does not read as written: %w", versionsAnchorGolden, err)
+	}
+	_, err = checkpointfile.ReadAnchor(bytes.Replace(raw, []byte(written), []byte(`"version":`+strconv.Quote(v)), 1))
+	return err != nil, nil
+}
+
+const versionsAnchorGolden = "testdata/trail-verify/anchor-at-the-newest/anchor.json"
 
 // egressFormatRefuses reads the Envoy fixture's descriptor with its format
 // set to v. The format is the only member changed, so a refusal is the
