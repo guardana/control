@@ -11,6 +11,20 @@ verify one.
 
 ## [Unreleased]
 
+### Added
+
+- `testdata/formats/` holds fixtures for formats in
+  `docs/reference/versions.md`: a file the real reader must read per version
+  or kind still read, and files it must refuse (unsupported major, retired or
+  unknown kind, unknown key). `internal/formatcompat` runs them through each
+  reader and fails when a row has no fixtures, a version none, or a refusal
+  fails for a reason other than the one it plants. The TypeScript and Python
+  clients run the fixtures of formats they read. Golden outcomes in
+  `testdata/policy/goldens/` pin matcher decisions for every starter-pack rule
+  and `policy test` case under `agent-policy/v1alpha1`. The policy document,
+  freshness statement, signed envelope, private key file, public key line and
+  policy test case are now `stable`.
+
 ### Changed
 
 - `docs/reference/versions.md` adds an `Owner` column naming the status

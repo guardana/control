@@ -67,11 +67,14 @@ gap.
    - An `experimental` format may change in any release. Each change gets a
      changelog line and an upgrade guide entry. Readers still refuse forms
      outside the ones they list.
-   - Every format, `stable` or `experimental`, keeps an upgrade-read fixture
-     for each version its reader still reads and a fixture its reader must
-     refuse: an unsupported major, a retired kind or, for an unversioned
-     format, an unknown key. The fixtures run in Go and in each other language
-     whose client reads the format.
+   - A format nothing in the tree reads (one it only writes) has no fixtures.
+     Every other format keeps an upgrade-read fixture per version its reader
+     still reads and a fixture its reader must refuse: unsupported major,
+     retired kind or, for an unversioned format, unknown key. Fixtures run in
+     Go and each other language whose client reads the format. A `stable`
+     format never goes without them. An `experimental` format may do so only
+     under a reason the harness names and ties to its current Read cell, so
+     changing its version fails until fixtures exist.
 
 4. Promote a component under ADR-0104 only when every format it owns is
    `stable`. If it reads an `experimental` format owned by another component,

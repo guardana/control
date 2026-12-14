@@ -102,7 +102,7 @@ func TestVersionsOwnersAndUnversionedRowsRefuseADisagreement(t *testing.T) {
 			want: "an unversioned format spells both unversioned",
 		},
 		"a format moved to another component by the page alone": {
-			page: edit("| `policy-keys` | unversioned | unversioned | `experimental` | [contracts.md]", "| `web-ui` | unversioned | unversioned | `experimental` | [contracts.md]"),
+			page: edit("| `policy-keys` | unversioned | unversioned | `stable` | [contracts.md]", "| `web-ui` | unversioned | unversioned | `stable` | [contracts.md]"),
 			want: `Signed envelope: owner "web-ui", and versionSpecs pins "policy-keys"`,
 		},
 		"a versioned format moved to another component by the page alone": {

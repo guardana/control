@@ -123,10 +123,10 @@ func unversionedSpecs() map[string]versionSpec {
 			"internal/gatewayconfig/load.go#Load",
 			"internal/gatewayconfig/yaml.go#parseYAML",
 		}},
-		"Policy test case": {owner: "policy-cli", code: []string{
+		"Policy test case": {owner: "policy-cli", stable: true, code: []string{
 			"cmd/" + brand.CLI + "/testcase.go#readCaseExpecting",
 		}},
-		"Signed envelope": {owner: "policy-keys", code: []string{
+		"Signed envelope": {owner: "policy-keys", stable: true, code: []string{
 			"internal/policykey/statement.go#ParseEnvelope",
 			"internal/policykey/statement.go#ParseStatement",
 			"internal/policykey/statement.go#MarshalEnvelope",
@@ -143,11 +143,11 @@ func unversionedSpecs() map[string]versionSpec {
 			"internal/checkpointfile/envelope.go#ParseEnvelope",
 			"internal/checkpointfile/envelope.go#marshalEnvelope",
 		}},
-		"Private key file": {owner: "policy-keys", code: []string{
+		"Private key file": {owner: "policy-keys", stable: true, code: []string{
 			"internal/policykey/private.go#MarshalPrivate",
 			"internal/policykey/private.go#ParsePrivate",
 		}},
-		"Public key line": {owner: "policy-keys", code: []string{
+		"Public key line": {owner: "policy-keys", stable: true, code: []string{
 			"internal/policykey/key.go#FormatPublic",
 			"internal/policykey/key.go#ParsePublic",
 		}},

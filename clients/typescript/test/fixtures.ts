@@ -14,6 +14,10 @@ export function testdata(): string {
 
 export const digestDir = () => join(testdata(), "digest");
 export const enforceDir = () => join(testdata(), "enforce");
+export const formatsDir = () => join(testdata(), "formats");
+
+// The fixture directories of testdata/formats whose format this client reads.
+export const FORMAT_READERS: readonly string[] = ["notifier", "incident-package", "stop-list", "reaction-route", "signed-envelope"];
 
 // A fixture document read strictly: a repeated member name is refused.
 export interface Doc {
@@ -256,8 +260,9 @@ export function portLines(suite: string): string[][] {
 }
 
 // requiredTests names every test a run must pass: one per digest golden,
-// arguments hash and binding, one per literal, case and vector, and one per
-// case of each process port's suite.
+// arguments hash and binding, one per literal, case and vector, one per
+// case of each process port's suite, and one per format fixture directory
+// it reads.
 export function requiredTests(): string[] {
   const names: string[] = [];
   for (const f of digestFiles()) {
@@ -295,5 +300,10 @@ export function requiredTests(): string[] {
   names.push("reaction: the suite's about states the rules, lifetimes, entry id and digests this judge holds");
   names.push("reaction: the suite's order and names_member speak of its refusals");
   for (const c of portCases(REACTION_SUITE, "reaction", REACTION_KEYS, REACTION_FREE)) names.push(`reaction ${c.rule}/${c.case}`);
+  for (const f of FORMAT_READERS) {
+    list(join(formatsDir(), f));
+    names.push(`formats ${f}`);
+  }
+  names.push("the formats this runner reads are the ones the inventory requires");
   return names;
 }

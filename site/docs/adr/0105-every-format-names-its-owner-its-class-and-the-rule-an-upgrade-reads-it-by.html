@@ -211,11 +211,14 @@ minor release.</li>
 <li>An <code>experimental</code> format may change in any release. Each change gets a
 changelog line and an upgrade guide entry. Readers still refuse forms
 outside the ones they list.</li>
-<li>Every format, <code>stable</code> or <code>experimental</code>, keeps an upgrade-read fixture
-for each version its reader still reads and a fixture its reader must
-refuse: an unsupported major, a retired kind or, for an unversioned
-format, an unknown key. The fixtures run in Go and in each other language
-whose client reads the format.</li>
+<li>A format nothing in the tree reads (one it only writes) has no fixtures.
+Every other format keeps an upgrade-read fixture per version its reader
+still reads and a fixture its reader must refuse: unsupported major,
+retired kind or, for an unversioned format, unknown key. Fixtures run in
+Go and each other language whose client reads the format. A <code>stable</code>
+format never goes without them. An <code>experimental</code> format may do so only
+under a reason the harness names and ties to its current Read cell, so
+changing its version fails until fixtures exist.</li>
 </ul>
 </li>
 <li>
