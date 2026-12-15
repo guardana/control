@@ -127,37 +127,53 @@ func with(name string, change func(*format)) func(map[string]format) {
 	}
 }
 
-// Each change below, to the page, the registry or the fixtures, is one the
-// two checks must refuse; the planted base passes both.
-func TestTheFixtureChecksRefuseWhatTheyMust(t *testing.T) {
-	check := func(t *testing.T, page string, reg map[string]format, root string) []string {
-		t.Helper()
-		rows, err := pageRows(page)
-		if err != nil {
-			t.Fatal(err)
-		}
-		problems := coverageProblems(rows, reg, root)
-		for _, r := range rows {
-			if f := reg[r.name]; f.read != nil && f.gap == "" {
-				problems = append(problems, runProblems(f, filepath.Join(root, fixturesDir, slug(r.name)))...)
-			}
-		}
-		return problems
+// fixtureCase is one change, to the page, the registry or the fixtures, of
+// the planted base; want is the problem the two checks must report for it.
+type fixtureCase struct {
+	page   func(string) string
+	reg    func(map[string]format)
+	change func(t *testing.T, root string)
+	want   string
+}
+
+// problems applies the case to the planted base and runs both checks.
+func (c fixtureCase) problems(t *testing.T) []string {
+	t.Helper()
+	page, reg, root := plantedPage, plantedRegistry(), plantedTree(t)
+	if c.page != nil {
+		page = c.page(page)
 	}
+	if c.reg != nil {
+		c.reg(reg)
+	}
+	if c.change != nil {
+		c.change(t, root)
+	}
+	rows, err := pageRows(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	problems := coverageProblems(rows, reg, root)
+	for _, r := range rows {
+		if f := reg[r.name]; f.read != nil && f.gap == "" {
+			problems = append(problems, runProblems(f, filepath.Join(root, fixturesDir, slug(r.name)))...)
+		}
+	}
+	return problems
+}
+
+// Each change below is one the two checks must refuse; the planted base
+// passes both.
+func TestTheFixtureChecksRefuseWhatTheyMust(t *testing.T) {
 	t.Run("the planted base", func(t *testing.T) {
-		if p := check(t, plantedPage, plantedRegistry(), plantedTree(t)); len(p) != 0 {
+		if p := (fixtureCase{}).problems(t); len(p) != 0 {
 			t.Fatalf("the base does not pass: %v", p)
 		}
 	})
 	stable := func(p string) string {
 		return strings.Replace(p, "| `1.x` | `experimental` |", "| `1.x` | `stable` |", 1)
 	}
-	cases := map[string]struct {
-		page   func(string) string
-		reg    func(map[string]format)
-		change func(t *testing.T, root string)
-		want   string
-	}{
+	cases := map[string]fixtureCase{
 		"a row with no fixtures": {
 			page: func(p string) string {
 				return strings.Replace(p, "\n\nafter", "\n| Pins (`version`) | `notes` | `1.0` | `1.x` | `experimental` | [x](x.md) |\n\nafter", 1)
@@ -413,17 +429,7 @@ func TestTheFixtureChecksRefuseWhatTheyMust(t *testing.T) {
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			page, reg, root := plantedPage, plantedRegistry(), plantedTree(t)
-			if c.page != nil {
-				page = c.page(page)
-			}
-			if c.reg != nil {
-				c.reg(reg)
-			}
-			if c.change != nil {
-				c.change(t, root)
-			}
-			problems := check(t, page, reg, root)
+			problems := c.problems(t)
 			if !slices.ContainsFunc(problems, func(p string) bool { return strings.Contains(p, c.want) }) {
 				t.Errorf("no problem says %q; got %v", c.want, problems)
 			}

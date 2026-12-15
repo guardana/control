@@ -221,21 +221,43 @@ func namingProblem(dir string, r Reader, fx fixture, got outcome) string {
 	_, noTwin := r.NoTwin[fx.refusal]
 	_, hasSentinel := r.Sentinels[fx.refusal]
 	named := namedBy(fx, got.text)
+	if nameless {
+		// A nameless reason beside a NoTwin reason is refused here, so the
+		// NoTwin check below never meets a nameless reason.
+		if p := namelessProblem(r, fx, got, reason, named, noTwin || hasSentinel); p != "" {
+			return p
+		}
+	}
 	switch {
-	case nameless && fx.refusal == "form":
-		return fmt.Sprintf("its nameless reason %q stands for a form, whose refusal must name it", reason)
-	case nameless && r.Member != "" && slices.Contains([]string{"major", "version", "kind"}, fx.refusal) && names(got.text, r.Member):
-		return fmt.Sprintf("is refused naming %q, the format's member; drop its nameless reason", r.Member)
-	case nameless && (noTwin || hasSentinel):
-		return fmt.Sprintf("its nameless reason %q stands beside a sentinel or a NoTwin reason", reason)
 	case noTwin && !hasSentinel:
 		return "has no twin and no sentinel of its own case"
-	case nameless && named:
-		return fmt.Sprintf("is refused by %q, which names %q after all; drop its nameless reason", got.text, fx.names)
 	case named && !noTwin:
 		return ""
 	}
 	return standInProblem(dir, r, fx, got, nameless, noTwin)
+}
+
+// namelessProblem holds a refusal's nameless reason to the cases it may not
+// stand for: a form, a refusal naming the member, one beside a sentinel or a
+// NoTwin reason, one that names the token after all.
+func namelessProblem(r Reader, fx fixture, got outcome, reason string, named, besideOther bool) string {
+	switch {
+	case fx.refusal == "form":
+		return fmt.Sprintf("its nameless reason %q stands for a form, whose refusal must name it", reason)
+	case namesMember(r, fx, got.text):
+		return fmt.Sprintf("is refused naming %q, the format's member; drop its nameless reason", r.Member)
+	case besideOther:
+		return fmt.Sprintf("its nameless reason %q stands beside a sentinel or a NoTwin reason", reason)
+	case named:
+		return fmt.Sprintf("is refused by %q, which names %q after all; drop its nameless reason", got.text, fx.names)
+	}
+	return ""
+}
+
+// namesMember says whether a version or kind refusal names the format's
+// member instead of the token.
+func namesMember(r Reader, fx fixture, text string) bool {
+	return r.Member != "" && slices.Contains([]string{"major", "version", "kind"}, fx.refusal) && names(text, r.Member)
 }
 
 // standInProblem holds a refusal that does not name its token to the
@@ -252,7 +274,7 @@ func standInProblem(dir string, r Reader, fx fixture, got outcome, nameless, noT
 		return garbageProblem(dir, r, fx, shapes, func(g outcome) bool { return errors.Is(g.err, sentinel) },
 			fmt.Sprintf("wraps %q, which the reader returns for garbage too", sentinel))
 	}
-	if r.Member != "" && slices.Contains([]string{"major", "version", "kind"}, fx.refusal) && names(got.text, r.Member) {
+	if namesMember(r, fx, got.text) {
 		return garbageProblem(dir, r, fx, shapes, func(g outcome) bool { return names(g.text, r.Member) },
 			fmt.Sprintf("is refused naming %q, which the reader names for garbage too", r.Member))
 	}
