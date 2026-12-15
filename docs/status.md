@@ -1487,13 +1487,15 @@ is refused as named. The documentation check judges every
 page's frontmatter, type, `covers`, budget and diagrams and pins every rendered
 page and block to its generator
 ([ADR-0015](adr/0015-documentation-structure-and-checks.md)); `make docs-impact`
-names the pages a change makes suspect.
+names the pages a change makes suspect. `internal/formatcompat/` fails unless
+every row of `docs/reference/versions.md` has fixtures and each reader reads
+and refuses them as planted.
 
 Promotion checklist:
 
-- adversarial: `internal/testreport` `TestSummarizeRefusesWhatDoesNotProveAPass`; `internal/docscheck` `TestEvidenceGateRefusesWhatProvesNothing`
+- adversarial: `internal/testreport` `TestSummarizeRefusesWhatDoesNotProveAPass`; `internal/docscheck` `TestEvidenceGateRefusesWhatProvesNothing`; `internal/formatcompat` `TestFixturesReadAndRefuse`
 - bounds: n/a: the gate holds no bound of its own
-- fail-closed: `internal/core` `TestReadersRefuseShapesTheyDoNotKnow`; `internal/testreport` `TestSummarizeRunsRefusesAnEmptyList`; `internal/docscheck` `TestImplementedRowsCarryTheirEvidence`
+- fail-closed: `internal/core` `TestReadersRefuseShapesTheyDoNotKnow`; `internal/testreport` `TestSummarizeRunsRefusesAnEmptyList`; `internal/docscheck` `TestImplementedRowsCarryTheirEvidence`; `internal/formatcompat` `TestEveryFormatRowHasFixtures`
 - formats: n/a: owns no versioned format
 - docs: [a change is gated on its pull request](adr/0052-a-change-is-gated-on-its-pull-request.md); [the dependency rule](concepts/architecture.md#layers-and-the-dependency-rule)
 - qualification: n/a: no qualification run applies here

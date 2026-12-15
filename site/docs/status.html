@@ -1850,12 +1850,14 @@ is refused as named. The documentation check judges every
 page's frontmatter, type, <code>covers</code>, budget and diagrams and pins every rendered
 page and block to its generator
 (<a href="/docs/adr/0015-documentation-structure-and-checks">ADR-0015</a>); <code>make docs-impact</code>
-names the pages a change makes suspect.</p>
+names the pages a change makes suspect. <code>internal/formatcompat/</code> fails unless
+every row of <code>docs/reference/versions.md</code> has fixtures and each reader reads
+and refuses them as planted.</p>
 <p>Promotion checklist:</p>
 <ul>
-<li>adversarial: <code>internal/testreport</code> <code>TestSummarizeRefusesWhatDoesNotProveAPass</code>; <code>internal/docscheck</code> <code>TestEvidenceGateRefusesWhatProvesNothing</code></li>
+<li>adversarial: <code>internal/testreport</code> <code>TestSummarizeRefusesWhatDoesNotProveAPass</code>; <code>internal/docscheck</code> <code>TestEvidenceGateRefusesWhatProvesNothing</code>; <code>internal/formatcompat</code> <code>TestFixturesReadAndRefuse</code></li>
 <li>bounds: n/a: the gate holds no bound of its own</li>
-<li>fail-closed: <code>internal/core</code> <code>TestReadersRefuseShapesTheyDoNotKnow</code>; <code>internal/testreport</code> <code>TestSummarizeRunsRefusesAnEmptyList</code>; <code>internal/docscheck</code> <code>TestImplementedRowsCarryTheirEvidence</code></li>
+<li>fail-closed: <code>internal/core</code> <code>TestReadersRefuseShapesTheyDoNotKnow</code>; <code>internal/testreport</code> <code>TestSummarizeRunsRefusesAnEmptyList</code>; <code>internal/docscheck</code> <code>TestImplementedRowsCarryTheirEvidence</code>; <code>internal/formatcompat</code> <code>TestEveryFormatRowHasFixtures</code></li>
 <li>formats: n/a: owns no versioned format</li>
 <li>docs: <a href="/docs/adr/0052-a-change-is-gated-on-its-pull-request">a change is gated on its pull request</a>; <a href="/docs/concepts/architecture#layers-and-the-dependency-rule">the dependency rule</a></li>
 <li>qualification: n/a: no qualification run applies here</li>
