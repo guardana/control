@@ -117,8 +117,25 @@ func writeAnchorPlane(buf *bytes.Buffer, p AnchorPlane) error {
 			return err
 		}
 	}
-	buf.WriteString(`,"sequence":` + strconv.FormatUint(p.Sequence, 10) + `,"envelopes":[`)
-	for i, line := range p.Envelopes {
+	buf.WriteString(`,"sequence":` + strconv.FormatUint(p.Sequence, 10) + `,"envelopes":`)
+	if err := writeEnvelopes(buf, p.Envelopes); err != nil {
+		return err
+	}
+	if p.HasPruneMark {
+		if p.PrunedThrough >= p.Sequence {
+			return fmt.Errorf("%w: plane %s: pruned_through %d is not below its sequence %d", ErrAnchor, p.Plane, p.PrunedThrough, p.Sequence)
+		}
+		buf.WriteString(`,"pruned_through":` + strconv.FormatUint(p.PrunedThrough, 10))
+	}
+	buf.WriteByte('}')
+	return nil
+}
+
+// writeEnvelopes writes envelope lines as a JSON list, refusing one that does
+// not parse.
+func writeEnvelopes(buf *bytes.Buffer, lines [][]byte) error {
+	buf.WriteByte('[')
+	for i, line := range lines {
 		if _, err := ParseEnvelope(line); err != nil {
 			return fmt.Errorf("envelope %d: %w", i+1, err)
 		}
@@ -128,13 +145,6 @@ func writeAnchorPlane(buf *bytes.Buffer, p AnchorPlane) error {
 		buf.Write(line)
 	}
 	buf.WriteByte(']')
-	if p.HasPruneMark {
-		if p.PrunedThrough >= p.Sequence {
-			return fmt.Errorf("%w: plane %s: pruned_through %d is not below its sequence %d", ErrAnchor, p.Plane, p.PrunedThrough, p.Sequence)
-		}
-		buf.WriteString(`,"pruned_through":` + strconv.FormatUint(p.PrunedThrough, 10))
-	}
-	buf.WriteByte('}')
 	return nil
 }
 
