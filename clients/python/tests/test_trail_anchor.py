@@ -47,7 +47,7 @@ class Anchors(unittest.TestCase):
             [(p.plane, p.sequence, len(p.envelopes)) for p in anchor.planes], [("plane-a", 2, 2)]
         )
         marked = read_anchor(
-            _doc(_plane(f'"sequence":1,"envelopes":[{self.line}],"pruned_through":3'))
+            _doc(_plane(f'"sequence":4,"envelopes":[{self.line}],"pruned_through":3'))
         )
         self.assertEqual(
             (
