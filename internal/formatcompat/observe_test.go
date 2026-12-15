@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
-	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1alpha1"
+	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1"
 	"github.com/guardana/control/internal/coverage"
 	"github.com/guardana/control/internal/ingest"
 	"github.com/guardana/control/internal/ingest/egresslog"
@@ -18,11 +18,8 @@ import (
 
 func observeFormats() map[string]format {
 	return map[string]format{
-		"Observation records and log": {read: readObservationLines, names: map[string]error{"major": observe.ErrVersion}},
-		"Source descriptor": {
-			read:  bytesOf(func(b []byte) error { _, err := ingest.ReadDescriptor(b); return err }),
-			names: map[string]error{"major": observe.ErrVersion},
-		},
+		"Observation records and log":         {read: readObservationLines},
+		"Source descriptor":                   {read: bytesOf(func(b []byte) error { _, err := ingest.ReadDescriptor(b); return err })},
 		"OpenTelemetry GenAI spans, imported": {read: importWith(otelgenai.Import)},
 		"Egress access log, imported":         {read: importWith(egresslog.Import)},
 		"Observation export":                  {writeOnly: "observe export writes it and nothing in the tree reads it back"},
