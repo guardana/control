@@ -162,6 +162,10 @@ export class Client {
       result.error = { kind: "blocked", message: "the call was blocked" };
       return { result };
     }
+    if (m.decision === undefined) {
+      result.error = { kind: "malformed_answer", message: "an EXECUTE answer with no decision" };
+      return { result };
+    }
     const ex = (m.execution as Decoded | undefined) ?? {};
     const handle = (ex.handle as string | undefined) ?? "";
     if (handle === "") {

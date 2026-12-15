@@ -64,6 +64,9 @@ func (c *Client) Admit(ctx context.Context, tool string, args []byte, key string
 	default:
 		return ans, Admission{}, none, ErrBlocked
 	}
+	if ans.Decision == nil {
+		return ans, Admission{}, none, fmt.Errorf("%w: an EXECUTE answer with no decision", ErrMalformedAnswer)
+	}
 	ex := resp.GetExecution()
 	if ex.GetHandle() == "" {
 		return ans, Admission{}, none, fmt.Errorf("%w: an EXECUTE answer with no handle", ErrMalformedAnswer)

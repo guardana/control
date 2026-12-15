@@ -172,6 +172,8 @@ func (m *mutant) call(ctx context.Context, tool string, args []byte, exec enforc
 		return ans, enforceclient.ErrPending
 	case !m.executes(resp):
 		return ans, enforceclient.ErrBlocked
+	case resp.GetDecision() == nil:
+		return ans, fmt.Errorf("%w: no decision to execute under", enforceclient.ErrMalformedAnswer)
 	case resp.GetExecution().GetHandle() == "":
 		return ans, fmt.Errorf("%w: nothing to execute under", enforceclient.ErrMalformedAnswer)
 	}

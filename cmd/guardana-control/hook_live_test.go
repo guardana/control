@@ -12,6 +12,7 @@ import (
 	"time"
 
 	enforcev1 "github.com/guardana/control/api/gen/go/guardana/control/enforce/v1"
+	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/brand"
 	"github.com/guardana/control/internal/enforceclient"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -59,7 +60,8 @@ func (r *receiver) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		answer = &enforcev1.AdmitResponse{
-			Outcome: enforcev1.Outcome_OUTCOME_EXECUTE,
+			Outcome:  enforcev1.Outcome_OUTCOME_EXECUTE,
+			Decision: &controlv1.Decision{SchemaVersion: "1.0", Verdict: controlv1.Verdict_VERDICT_ALLOW},
 			Execution: &enforcev1.Execution{
 				Handle: "h-1", AuthorizedArguments: in.GetArguments(),
 				ExpiresAt: timestamppb.New(time.Now().Add(time.Minute)),
