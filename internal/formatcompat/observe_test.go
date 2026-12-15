@@ -3,6 +3,8 @@ package formatcompat
 import (
 	"bufio"
 	"bytes"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -40,17 +42,23 @@ func readObservationLines(path string) error {
 	}
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	sc.Buffer(make([]byte, observe.MaxLineBytes+1), observe.MaxLineBytes+1)
-	for sc.Scan() {
+	lines := 0
+	for ; sc.Scan(); lines++ {
 		if _, err := observe.UnmarshalLine(sc.Bytes()); err != nil {
 			return err
 		}
 	}
-	return sc.Err()
+	if err := sc.Err(); err != nil || lines > 0 {
+		return err
+	}
+	return errors.New("no line to read")
 }
 
 // importWith imports a fixture directory's input.jsonl under its
-// descriptor.json as observe import does.
-func importWith[B any](imp func(io.Reader, *observev1.SourceDescriptor, string, time.Time) (B, error)) func(string) error {
+// descriptor.json as observe import does. An importer counts a line it
+// refuses instead of failing, so a batch that refused a line, or holds no
+// observation, is a refusal too.
+func importWith[B egresslog.Batch | otelgenai.Batch](imp func(io.Reader, *observev1.SourceDescriptor, string, time.Time) (B, error)) func(string) error {
 	return func(dir string) error {
 		raw, err := os.ReadFile(filepath.Join(dir, "descriptor.json")) //nolint:gosec // G304: a fixture of this repository
 		if err != nil {
@@ -64,7 +72,21 @@ func importWith[B any](imp func(io.Reader, *observev1.SourceDescriptor, string, 
 		if err != nil {
 			return err
 		}
-		_, err = imp(bytes.NewReader(in), desc, observe.DescriptorSHA256(raw), time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC))
-		return err
+		b, err := imp(bytes.NewReader(in), desc, observe.DescriptorSHA256(raw), time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC))
+		if err != nil {
+			return err
+		}
+		return imported(ingest.Batch(b))
 	}
+}
+
+// imported refuses a batch that refused a line or holds no observation.
+func imported(b ingest.Batch) error {
+	switch refused := b.Report.GetCounts().GetRefused(); {
+	case refused != 0:
+		return fmt.Errorf("the import refused %d line(s)", refused)
+	case len(b.Observations) == 0:
+		return errors.New("the import holds no observation")
+	}
+	return nil
 }

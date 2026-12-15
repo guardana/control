@@ -3,6 +3,7 @@ package findinglog
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -38,10 +39,14 @@ func readRecordLines(path string) error {
 	}
 	sc := bufio.NewScanner(bytes.NewReader(b))
 	sc.Buffer(make([]byte, MaxLineBytes+1), MaxLineBytes+1)
-	for sc.Scan() {
+	lines := 0
+	for ; sc.Scan(); lines++ {
 		if _, err := unmarshalLine(sc.Bytes()); err != nil {
 			return err
 		}
 	}
-	return sc.Err()
+	if err := sc.Err(); err != nil || lines > 0 {
+		return err
+	}
+	return errors.New("no line to read")
 }
