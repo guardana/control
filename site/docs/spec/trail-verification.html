@@ -460,7 +460,7 @@ the version. <code>planes</code> must be a list of 1 to <code>MaxAnchorPlanes</c
 plane must have exactly the members shown, <code>pruned_through</code> optional,
 each once and none null. The ids must be identifiers, spelled with no
 byte that is not UTF-8 and no escape of a lone surrogate, <code>sequence</code> a count
-from 1, <code>pruned_through</code> a count, and <code>envelopes</code> a list of 1 to
+from 1, <code>pruned_through</code> a count below <code>sequence</code>, and <code>envelopes</code> a list of 1 to
 <code>MaxAnchorEnvelopes</code> envelopes the envelope reader accepts. Members may
 come in any order, with JSON white space. The reader checks no signature
 and reads no payload.</p>
@@ -949,8 +949,8 @@ expected plane the anchor holds and the export holds accepted
 checkpoints of, let <code>t</code> be the anchor's <code>pruned_through</code> for the
 plane, unsigned, <code>a</code> the anchored sequence and <code>l</code> the lowest
 accepted sequence. When the anchor has no <code>pruned_through</code>, the range
-starts at 1; when <code>t</code> is at or above <code>a</code> it is empty; otherwise it
-starts at <code>t + 1</code>. The range ends at the smaller of <code>l - 1</code> and <code>a</code>
+starts at 1; otherwise it starts at <code>t + 1</code>, and an anchor whose <code>t</code>
+is at or above <code>a</code> was refused when it was read. The range ends at the smaller of <code>l - 1</code> and <code>a</code>
 and is empty when it would end before it starts. A range that is not
 empty names checkpoints the anchor's log held that the export no
 longer holds. Whatever its range, the verdict of step 15 stands.</p>
@@ -1135,9 +1135,12 @@ markers decide, as without an anchor. A head those markers declare
 pruned is not covered at either sequence: an anchored sequence inside it
 reads <code>not_checkable</code>. A legitimate prune past the anchored sequence
 reads <code>not_checkable</code> too; the remedy is a new anchor taken on the
-collector's host, never on the plane's. <code>anchor_gone</code> names checkpoints
-the anchor saw below its sequence that are gone, from the anchor's
-unsigned <code>pruned_through</code>, and cannot tell a prune from a removal.</p>
+collector's host, never on the plane's. <code>anchor_gone</code> names only the
+checkpoints step 16 gives: past the anchor's unsigned <code>pruned_through</code>
+and below the export's lowest checkpoint of the plane. It says nothing
+of a plane the export holds no checkpoint of, leaves a gap above the
+lowest to the chain check, and cannot tell a prune from a removal. An
+anchor whose <code>pruned_through</code> is not below its sequence is refused.</p>
 </li>
 <li>
 <p><code>trail anchor</code> refuses a log whose verifying envelopes at one plane's
