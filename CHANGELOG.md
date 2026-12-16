@@ -22,11 +22,16 @@ verify one.
   fixture with only that version, kind or key changed, and its refusal names
   it, carries an error its reader keeps for that refusal, or is listed as one
   whose reader names nothing. The TypeScript and Python clients run the
-  fixtures of formats they read by the same rule. Golden outcomes in
-  `testdata/policy/goldens/` pin matcher decisions and verdicts for every
-  starter-pack rule and `policy test` case under `agent-policy/v1alpha1`. The
-  policy document, freshness statement, signed envelope, private key file,
-  public key line and policy test case are now `stable`.
+  fixtures of formats they read by the same rule. A read fixture must hold a
+  record and name each version or kind its file name gives, and an import
+  fixture must import with no refused line. Each numbered format has an
+  unsupported-major fixture: the procedure, procedure test cases, coverage
+  inventory, segment manifest and OpenTelemetry GenAI spans rows gain one.
+  Golden outcomes in `testdata/policy/goldens/` pin matcher decisions and
+  verdicts for every starter-pack rule and `policy test` case under
+  `agent-policy/v1alpha1`. The policy document, freshness statement, signed
+  envelope, private key file, public key line and policy test case are now
+  `stable`.
 - Each `implemented` row in `docs/status.md` carries a `Promotion checklist:`
   block naming evidence for adversarial, bounds, fail-closed, formats, docs,
   qualification and limits. An `internal/docscheck` test resolves named tests,
@@ -37,7 +42,7 @@ verify one.
   test` when a named test skips, fails, is absent or passes only as a subtest.
   ADR-0104 records the rule.
 
-- `guardana-gateway trail anchor <checkpoint log dir> --plane id=key...`
+- `guardana-gateway trail anchor --plane id=key... <checkpoint log dir>`
   prints a `guardana.control.checkpoint-anchor` `1.0` document
   (`experimental`): for each named plane, the highest sequence at which its
   key verifies an envelope, every envelope that verifies there, and the log's
@@ -111,6 +116,18 @@ verify one.
   never gets a runner and is cancelled. The old `!cancelled()` check left three
   nights without macOS race tests unreported. A test in `internal/docscheck`
   verifies that the condition starts with `always()`.
+- The Go (`internal/enforceclient`), Python and TypeScript enforcement
+  clients now treat an `EXECUTE` answer with no decision as malformed and run
+  nothing, as they do for an `EXECUTE` with no handle. ADR-0051 requires the
+  decision on `EXECUTE`. The shared answer vectors gain this case, and every
+  client now refuses a `null` decision.
+- The TypeScript client reads a decision `schema_version` whose minor has
+  leading zeros even when that minor exceeds ten digits, such as
+  `1.0000000000001`, as the Go and Python clients do.
+- `make security` scans the repository with osv-scanner and refuses a
+  lockfile the scanner reads as holding no package. A zero-package line now
+  fails the check even when extracting that file's name fails, and
+  `scripts/scan-repo-files-probe.sh` plants a failing extraction.
 
 ## [0.22.0] - 2026-12-11
 

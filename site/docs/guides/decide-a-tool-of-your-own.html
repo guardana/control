@@ -222,6 +222,8 @@ which differ from yours when a rewriting obligation applied. Keep
 <code>guardana-control approvals approve</code>; send the same tool and arguments again
 after <code>pending.retryAfter</code>.</li>
 </ul>
+<p>An <code>OUTCOME_EXECUTE</code> answer with no <code>decision</code> or no <code>execution.handle</code> is
+malformed; run nothing.</p>
 <p>An obligation you do not know is a reason to abort, never to run.</p>
 <h3 id="4-report-how-it-ended">4. Report how it ended</h3>
 <p>Send <code>complete</code> to <code>/enforce/v1/complete</code> with the handle, the bytes you

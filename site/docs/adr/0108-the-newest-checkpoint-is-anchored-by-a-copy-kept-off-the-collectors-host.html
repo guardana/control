@@ -172,7 +172,7 @@ the maintainer chose the collector on a second host as the anchor.</p>
 <h2 id="decision">Decision</h2>
 <ol>
 <li>
-<p><strong>Write an anchor.</strong> <code>guardana-gateway trail anchor &lt;checkpoint log dir&gt; --plane id=key...</code> writes an anchor in the
+<p><strong>Write an anchor.</strong> <code>guardana-gateway trail anchor --plane id=key... &lt;checkpoint log dir&gt;</code> writes an anchor in the
 <code>guardana.control.checkpoint-anchor</code> format, version <code>1.0</code>, <code>experimental</code>
 under ADR-0105. For each named plane, the anchor records the plane ID,
 tenant, project, the highest sequence at which an envelope verifies under

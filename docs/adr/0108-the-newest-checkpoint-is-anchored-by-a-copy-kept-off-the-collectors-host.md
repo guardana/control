@@ -31,8 +31,8 @@ the maintainer chose the collector on a second host as the anchor.
 
 ## Decision
 
-1. **Write an anchor.** `guardana-gateway trail anchor <checkpoint log dir>
-   --plane id=key...` writes an anchor in the
+1. **Write an anchor.** `guardana-gateway trail anchor --plane id=key...
+   <checkpoint log dir>` writes an anchor in the
    `guardana.control.checkpoint-anchor` format, version `1.0`, `experimental`
    under ADR-0105. For each named plane, the anchor records the plane ID,
    tenant, project, the highest sequence at which an envelope verifies under
