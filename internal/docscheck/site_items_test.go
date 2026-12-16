@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/guardana/control/internal/brand"
 )
 
 // siteItem pairs a tied element's heading with the row or the task it names:
@@ -40,7 +42,7 @@ var landingItems = []siteItem{
 	{"What you download", "status: releases"},
 	{"Watch a run as a graph. Change the rule beside it.", "backlog: B39"},
 	{"The record itself", "status: trail-checkpoints"},
-	{"guardana-gateway trail anchor writes an anchor (experimental). trail verify --anchor checks an export against it. Below the anchored sequence, unsigned prune markers can yield pruned. A filtered result can still exit 0. The anchor cannot show removal of checkpoints and events after the anchored sequence. Whoever controls the plane's host and key can sign false checkpoints.", "status: trail-checkpoints"},
+	{brand.Gateway + " trail anchor writes an anchor (experimental). trail verify --anchor checks an export against it. Below the anchored sequence, unsigned prune markers can yield pruned. A filtered result can still exit 0. The anchor cannot show removal of checkpoints and events after the anchored sequence. Whoever controls the plane's host and key can sign false checkpoints.", "status: trail-checkpoints"},
 	{"The bundled demo saves its call records on your machine (experimental).", "status: dev-mode"},
 	{"Which tools check AI agent tool calls against policy before they run?", "status: mcp-gateway"},
 	{"Does supervision run on its own?", "backlog: B28"},
