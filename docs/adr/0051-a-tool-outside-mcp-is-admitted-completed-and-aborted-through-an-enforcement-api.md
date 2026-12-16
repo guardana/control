@@ -314,3 +314,7 @@ effect.
   executing, and a timeout reported after a possible effect.
 - `scripts/proto-breaking-probe.sh` fails when the new package is left out of
   its pinned configuration, and `buf breaking` still examines v1.
+
+**2026-12-15 correction.** The enforcement API also records
+`side_effect_confirmation` verbatim even with content capture off. This field
+is for an opaque receipt reference of at most 1,024 bytes.

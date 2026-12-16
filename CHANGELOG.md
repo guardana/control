@@ -11,6 +11,10 @@ verify one.
 
 ## [Unreleased]
 
+Upgrade the plane and every enforcement client together. Upgrade the plane
+before sensors and detectors that write `1.0` records. See [upgrade a plane
+from 0.22](docs/guides/upgrade-a-plane-from-0-22.md).
+
 ### Added
 
 - `testdata/formats/` holds fixtures for formats in

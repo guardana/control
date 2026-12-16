@@ -25,6 +25,7 @@ var landingItems = []siteItem{
 	{"Downloads", "status: releases"},
 	{"Rules in front of every call", "status: mcp-gateway"},
 	{"A person signs off the risky ones", "status: approval-binding"},
+	{"The approval page does not yet show the call's arguments (planned, B38).", "backlog: B38"},
 	{"Catch what went around the rules", "status: run-supervision"},
 	{"Why was that call allowed?", "status: evidence-spool"},
 	{"What did we not see?", "status: coverage-map"},
@@ -39,14 +40,13 @@ var landingItems = []siteItem{
 	{"What you download", "status: releases"},
 	{"Watch a run as a graph. Change the rule beside it.", "backlog: B39"},
 	{"The record itself", "status: trail-checkpoints"},
-	{"The evidence trail shows tampering only for events a signed checkpoint seals; an outside anchor is planned (B29).", "backlog: B29"},
+	{"guardana-gateway trail anchor writes an anchor (experimental). trail verify --anchor checks an export against it. Below the anchored sequence, unsigned prune markers can yield pruned. A filtered result can still exit 0. The anchor cannot show removal of checkpoints and events after the anchored sequence. Whoever controls the plane's host and key can sign false checkpoints.", "status: trail-checkpoints"},
 	{"The bundled demo saves its call records on your machine (experimental).", "status: dev-mode"},
 	{"Which tools check AI agent tool calls against policy before they run?", "status: mcp-gateway"},
 	{"Does supervision run on its own?", "backlog: B28"},
 }
 
-// minLandingTasks is the number of distinct backlog tasks the landing page
-// ties: B28, B29 and B39.
+// The landing page ties B28, B38 and B39.
 const minLandingTasks = 3
 
 var itemHeadings = map[string]bool{"h1": true, "h2": true, "h3": true, "h4": true, "b": true, "summary": true}
