@@ -149,6 +149,9 @@
 <h1 id="adr-0051-a-tool-outside-mcp-is-admitted-completed-and-aborted-through-an-enforcement-api">ADR-0051: A tool outside MCP is admitted, completed and aborted through an enforcement API</h1>
 <p>Status: accepted
 Date: 2026-10-10</p>
+<p>Corrected in 0.23: with content capture off, the enforcement API still records
+<code>side_effect_confirmation</code> as sent. It is meant for an opaque receipt reference
+of at most 1024 bytes.</p>
 <p>Builds on <a href="/docs/adr/0013-mcp-interception-approvals-and-modes">ADR-0013</a>,
 <a href="/docs/adr/0016-approval-providers-and-the-lost-hold">ADR-0016</a>,
 <a href="/docs/adr/0021-a-run-carries-what-it-took-in">ADR-0021</a>,
@@ -434,9 +437,6 @@ executing, and a timeout reported after a possible effect.</li>
 <li><code>scripts/proto-breaking-probe.sh</code> fails when the new package is left out of
 its pinned configuration, and <code>buf breaking</code> still examines v1.</li>
 </ul>
-<p><strong>2026-12-15 correction.</strong> The enforcement API also records
-<code>side_effect_confirmation</code> verbatim even with content capture off. This field
-is for an opaque receipt reference of at most 1,024 bytes.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0051-a-tool-outside-mcp-is-admitted-completed-and-aborted-through-an-enforcement-api.md">docs/adr/0051-a-tool-outside-mcp-is-admitted-completed-and-aborted-through-an-enforcement-api.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.22.0, and <a href="https://github.com/guardana/control/tree/v0.22.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">

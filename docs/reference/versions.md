@@ -17,8 +17,8 @@ including new major versions, without fallback
 ## The formats
 
 Owner is the [status.md](../status.md) component whose code defines the
-format. Written is what the Go code writes, `—` where it writes none; the
-TypeScript client also writes detector batches. Read is what this tree accepts: `1.x` is any minor of major 1, and
+format. Written is what this tree writes, `—` where only the operator or its
+detector writes the file. Read is what this tree accepts: `1.x` is any minor of major 1, and
 `—` means nothing here reads the format back. Both read unversioned where a
 format carries no version. A `stable` format keeps its class rule below;
 an `experimental` one may change in any release.
@@ -146,8 +146,8 @@ The classes ([ADR-0105](../adr/0105-every-format-names-its-owner-its-class-and-t
 
 - **Evidence export, runs directory marker and root states, hold journal,
   spent ledger and floor directories.** Any minor of major `1` is read.
-  This includes floors for bundles, signers, trust rosters, routes and
-  signed pause files.
+  This includes floors for bundles, signers, trust rosters, routes, signed
+  pause files and stop lists.
 - **Stop list.** See its row above.
 - **Approvals directory.** Any minor of major 2 is read. A 2.1 record names
   the authority holding it and the call's tenant and project; a 2.0 record

@@ -176,18 +176,18 @@ plane, or a 0.23 client and a 0.22 plane, gets
 for exit <code>0</code>. Start the collector, then the plane.</p>
 <h3 id="2-update-record-consumers-then-sensors-and-detectors">2. Update record consumers, then sensors and detectors</h3>
 <p>Observation and finding records move to <code>guardana.control.observe.v1</code> and
-<code>guardana.control.finding.v1</code>. Writers set <code>schema_version</code> to <code>1.0</code>. The
+<code>guardana.control.finding.v1</code>. Writers set <code>schemaVersion</code> to <code>1.0</code>. The
 0.23 log readers still accept observation records <code>0.1</code> through <code>0.5</code> and
 finding records <code>0.1</code> through <code>0.4</code>. The content digests of observations and
-findings leave out <code>schema_version</code> (ADR-0106).</p>
+findings leave out <code>schemaVersion</code> (ADR-0106).</p>
 <p>Update <code>observe export</code> and <code>findings export</code> consumers to read <code>1.0</code> records
 alongside the older records. The export versions are <code>0.2</code> for observations
 and <code>0.3</code> for findings. Update Go imports to the generated packages in
 <code>api/gen/go/guardana/control/observe/v1</code> and
 <code>api/gen/go/guardana/control/finding/v1</code>.</p>
 <p>Upgrade outside sensors and detectors after the plane and its import
-commands. The 0.23 importers accept <code>0.5</code> sensor lines and detector batches
-with <code>0.4</code> findings. The 0.22 <code>observe import</code> refuses a <code>1.0</code> sensor line.
+commands. The 0.23 importers also accept <code>0.5</code> sensor lines and <code>0.4</code> batch
+findings. The 0.22 <code>observe import</code> refuses a <code>1.0</code> sensor line.
 The 0.22 <code>findings import</code> refuses a batch containing a <code>1.0</code> finding.</p>
 <h3 id="3-update-checkpoint-imports">3. Update checkpoint imports</h3>
 <p>The checkpoint payload moves to <code>guardana.control.evidence.v1</code>. Every

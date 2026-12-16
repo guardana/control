@@ -787,9 +787,8 @@ than the proposed ones or an obligation left for the bridge to apply are denied,
 a held call is denied with its approval named. One built-in profile,
 [for one runtime](reference/claude-code-hooks.md), decided with failure gaps:
 its fixtures are written from the runtime's documentation and run through the
-bridge against a plane in `make test`. The profile was exercised headless
-against a plane on two releases. Per-case results are in the profile's
-`qualification/` directory. The disabled-hooks case on `2.1.310` is `unknown`
+bridge against a plane in `make test`. The profile's headless results
+against a plane on two releases are in its `qualification/` directory. The disabled-hooks case on `2.1.310` is `unknown`
 because the run lacked a positive control. The profile's page lists its gaps.
 
 ### connect-filesystem

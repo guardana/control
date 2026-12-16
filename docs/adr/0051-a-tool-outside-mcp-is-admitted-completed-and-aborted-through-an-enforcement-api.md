@@ -3,6 +3,10 @@
 Status: accepted
 Date: 2026-10-10
 
+Corrected in 0.23: with content capture off, the enforcement API still records
+`side_effect_confirmation` as sent. It is meant for an opaque receipt reference
+of at most 1024 bytes.
+
 Builds on [ADR-0013](0013-mcp-interception-approvals-and-modes.md),
 [ADR-0016](0016-approval-providers-and-the-lost-hold.md),
 [ADR-0021](0021-a-run-carries-what-it-took-in.md),
@@ -314,7 +318,3 @@ effect.
   executing, and a timeout reported after a possible effect.
 - `scripts/proto-breaking-probe.sh` fails when the new package is left out of
   its pinned configuration, and `buf breaking` still examines v1.
-
-**2026-12-15 correction.** The enforcement API also records
-`side_effect_confirmation` verbatim even with content capture off. This field
-is for an opaque receipt reference of at most 1,024 bytes.

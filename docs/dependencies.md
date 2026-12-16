@@ -71,7 +71,7 @@ page is wrong.
   v1.1.3 (MIT), its JSON encoder and that encoder's assembly kernels;
   `github.com/yosida95/uritemplate/v3` v3.0.2 (BSD-3-Clause, the text in its
   `LICENSE` file), which expands resource templates; `golang.org/x/oauth2`
-  v0.35.0, `golang.org/x/sync` v0.23.0, `golang.org/x/sys` `v0.51.0`, also a
+  v0.35.0, `golang.org/x/sync` v0.23.0, `golang.org/x/sys` v0.51.0, also a
   direct dependency below, and `golang.org/x/time` v0.15.0 (all
   BSD-3-Clause), for the bearer-token middleware, the transports'
   concurrency helpers, system calls and its rate limiter. They sit in the request path with the module that brings them, and a
@@ -114,7 +114,7 @@ imported outside that part, by the adapter and by the gateway's command.
 - Request path: yes. It is the filesystem the gateway runs on, so a digest
   bump is read, as a dependency bump is, rather than merged on a green gate.
 
-### `golang.org/x/sys` `v0.51.0`
+### `golang.org/x/sys` v0.51.0
 
 - Problem it solves: naming the account on the other end of a Unix socket,
   `SO_PEERCRED` on Linux and `LOCAL_PEERCRED` on macOS, which the plane reads

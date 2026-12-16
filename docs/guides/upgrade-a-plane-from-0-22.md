@@ -44,10 +44,10 @@ for exit `0`. Start the collector, then the plane.
 ### 2. Update record consumers, then sensors and detectors
 
 Observation and finding records move to `guardana.control.observe.v1` and
-`guardana.control.finding.v1`. Writers set `schema_version` to `1.0`. The
+`guardana.control.finding.v1`. Writers set `schemaVersion` to `1.0`. The
 0.23 log readers still accept observation records `0.1` through `0.5` and
 finding records `0.1` through `0.4`. The content digests of observations and
-findings leave out `schema_version` (ADR-0106).
+findings leave out `schemaVersion` (ADR-0106).
 
 Update `observe export` and `findings export` consumers to read `1.0` records
 alongside the older records. The export versions are `0.2` for observations
@@ -56,8 +56,8 @@ and `0.3` for findings. Update Go imports to the generated packages in
 `api/gen/go/guardana/control/finding/v1`.
 
 Upgrade outside sensors and detectors after the plane and its import
-commands. The 0.23 importers accept `0.5` sensor lines and detector batches
-with `0.4` findings. The 0.22 `observe import` refuses a `1.0` sensor line.
+commands. The 0.23 importers also accept `0.5` sensor lines and `0.4` batch
+findings. The 0.22 `observe import` refuses a `1.0` sensor line.
 The 0.22 `findings import` refuses a batch containing a `1.0` finding.
 
 ### 3. Update checkpoint imports

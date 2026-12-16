@@ -154,8 +154,8 @@ including new major versions, without fallback
 (invariant 3 in <a href="https://github.com/guardana/control/blob/main/AGENTS.md">AGENTS.md</a>).</p>
 <h2 id="the-formats">The formats</h2>
 <p>Owner is the <a href="/docs/status">status.md</a> component whose code defines the
-format. Written is what the Go code writes, <code>—</code> where it writes none; the
-TypeScript client also writes detector batches. Read is what this tree accepts: <code>1.x</code> is any minor of major 1, and
+format. Written is what this tree writes, <code>—</code> where only the operator or its
+detector writes the file. Read is what this tree accepts: <code>1.x</code> is any minor of major 1, and
 <code>—</code> means nothing here reads the format back. Both read unversioned where a
 format carries no version. A <code>stable</code> format keeps its class rule below;
 an <code>experimental</code> one may change in any release.
@@ -710,8 +710,8 @@ refused, a removed one naming its replacement.</li>
 <ul>
 <li><strong>Evidence export, runs directory marker and root states, hold journal,
 spent ledger and floor directories.</strong> Any minor of major <code>1</code> is read.
-This includes floors for bundles, signers, trust rosters, routes and
-signed pause files.</li>
+This includes floors for bundles, signers, trust rosters, routes, signed
+pause files and stop lists.</li>
 <li><strong>Stop list.</strong> See its row above.</li>
 <li><strong>Approvals directory.</strong> Any minor of major 2 is read. A 2.1 record names
 the authority holding it and the call's tenant and project; a 2.0 record
