@@ -81,5 +81,5 @@ The 1.0 release notes record an outside threat-model review, trials with new
 users and new approvers' understanding as `not met`; a model reading a page is
 a simulation with zero human participants. The rest is met by the project's own evidence
 ([ADR-0085](docs/adr/0085-the-1-0-bar-is-met-by-own-evidence-and-what-needs-outside-people-stays-not-met.md)).
-The remaining tasks are B06, B11, B23, B32 to B34, B38 and B43. The
+The remaining tasks are B06, B11, B23, B32 to B34, B38, B43 and B46. The
 [backlog](docs/backlog.md#release-bar-for-10) gives each its disposition.
