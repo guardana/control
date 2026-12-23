@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/guardana/control/internal/evidence"
 	"github.com/guardana/control/internal/files"
 )
 
@@ -27,6 +28,17 @@ const (
 type options struct {
 	maxEntries    int
 	maxEntryBytes int
+	owner         *owner
+}
+
+// owner is the tenant and project whose entries a journal hands back.
+type owner struct{ tenant, project string }
+
+// owns reports whether ids name o. A journal opened for no owner hands back
+// every entry, and an owner missing a name owns none.
+func (o *owner) owns(ids evidence.IDs) bool {
+	return o == nil ||
+		o.tenant != "" && o.project != "" && ids.TenantID == o.tenant && ids.ProjectID == o.project
 }
 
 // Option configures a journal at Open.
@@ -51,6 +63,16 @@ func WithMaxEntryBytes(n int) Option {
 			return fmt.Errorf("%w: max entry bytes %d is not positive", ErrInvalidOption, n)
 		}
 		o.maxEntryBytes = n
+		return nil
+	}
+}
+
+// WithOwner names the tenant and project of the plane reading the journal. A
+// listing then counts an entry of any other as foreign and never hands it
+// back. An empty tenant or project owns nothing: it is no name to match on.
+func WithOwner(tenant, project string) Option {
+	return func(o *options) error {
+		o.owner = &owner{tenant: tenant, project: project}
 		return nil
 	}
 }

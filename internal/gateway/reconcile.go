@@ -28,7 +28,13 @@ type Reconciliation struct {
 	// Unreadable is the entries the journal could not decode. Unmeasured,
 	// never skipped.
 	Unreadable int
-	// Complete is false when the bound stopped the pass, an entry could not
+	// Foreign is the entries of another tenant or project, left as they were
+	// and counted nowhere else.
+	Foreign int
+	// ForeignBound says the journal's bound on such entries stopped the pass,
+	// so a hold of this plane's own may stand unread.
+	ForeignBound bool
+	// Complete is false when a bound stopped the pass, an entry could not
 	// be decoded, the journal could not be read, or there was no journal to
 	// read: what this report says is then a floor, not a total. A pass that
 	// did not read every hold may not say it is done.
@@ -51,7 +57,9 @@ type Reconciliation struct {
 // ledger as not resumed and never spent, so the next identical call is held
 // anew rather than told that an action ran. Entries in any other
 // state, entries that will not decode, and entries whose approval is not one
-// the plane minted, are counted and left untouched.
+// the plane minted, are counted and left untouched. So are entries of another
+// tenant or project, apart from the rest: their trails are for the plane that
+// opened them to close.
 //
 // The closings carry this plane's mode, because what they state is that the
 // call was never run, not that this plane enforced anything. A plane with no
@@ -69,8 +77,13 @@ func (p *Pipeline) Reconcile(ctx context.Context) Reconciliation {
 		return r
 	}
 	r.Interrupted, r.Unreadable = listing.Interrupted, listing.Unreadable
-	r.Complete = listing.Complete && r.Unreadable == 0
+	r.Foreign, r.ForeignBound = listing.Foreign, listing.ForeignBound
+	r.Complete = listing.Complete && r.Unreadable == 0 && !r.ForeignBound
 	for _, entry := range listing.Held {
+		if !p.owns(entry.IDs) {
+			r.Foreign++
+			continue
+		}
 		// The plane writes its own approval onto the trail it closes, so an
 		// entry whose approval is not one it minted is one it cannot speak for.
 		if !mintedPending(entry.Approval) {
@@ -87,6 +100,13 @@ func (p *Pipeline) Reconcile(ctx context.Context) Reconciliation {
 	}
 	p.counts.reconciled(r)
 	return r
+}
+
+// owns reports whether ids name this plane's own tenant and project. An empty
+// name is no name to match on, so a plane missing either owns nothing.
+func (p *Pipeline) owns(ids evidence.IDs) bool {
+	return p.cfg.TenantID != "" && p.cfg.ProjectID != "" &&
+		ids.TenantID == p.cfg.TenantID && ids.ProjectID == p.cfg.ProjectID
 }
 
 // reconcileMax is the bound on one pass: the configured one, or a bound of
@@ -286,6 +306,9 @@ func (c *counters) reconciled(r Reconciliation) {
 	defer c.mu.Unlock()
 	if unmeasured := r.Unclosed + r.Interrupted + r.Unreadable; unmeasured > 0 {
 		c.stats.HoldsUnmeasured += uint64(unmeasured)
+	}
+	if r.Foreign > 0 {
+		c.stats.HoldsForeign += uint64(r.Foreign)
 	}
 	if !r.Complete {
 		c.stats.ReconcileIncomplete = true

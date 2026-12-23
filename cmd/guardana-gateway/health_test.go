@@ -232,10 +232,12 @@ func TestApprovalCountersReadEachKeyFromItsOwnField(t *testing.T) {
 		HeldTrailsLeftOpen: 23, MultiUseRefused: 29, Mismatches: 31, ReadsUnrecorded: 37,
 		SinkFailuresBeforeEffect: 41, SinkFailuresAfterEffect: 43, Pending: 47, Executed: 53,
 		Open: 59, Held: 61, HoldJournal: true, ReconcileIncomplete: true,
+		HoldsForeign: 67, GiveUpsUnconfirmed: 71,
 	})
 	for key, want := range map[string]uint64{
 		"holds_closed": 11, "holds_unmeasured": 13, "unheld_records": 17,
 		"journal_refusals": 19, "held_trails_left_open": 23,
+		"holds_foreign": 67, "give_ups_unconfirmed": 71,
 	} {
 		if got, ok := out[key].(uint64); !ok || got != want {
 			t.Errorf("%s is %v, want %d", key, out[key], want)

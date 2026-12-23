@@ -107,7 +107,11 @@ type Config struct {
 	// would and closes no hold it loses to a restart, which Stats reports
 	// rather than leaves to be discovered.
 	Journal HoldJournal
-	// ReconcileMax bounds the journal entries one Reconcile reads; zero takes
+	// TenantID and ProjectID are the tenant and project the adapter puts on
+	// every envelope. Reconcile closes no entry of another; where either is
+	// empty the plane owns no entry at all.
+	TenantID, ProjectID string
+	// ReconcileMax bounds the plane's own entries one Reconcile reads; zero takes
 	// a bound of its own, and a negative one is refused. A bound that bites
 	// makes that pass unmeasured rather than done.
 	ReconcileMax int

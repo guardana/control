@@ -103,6 +103,14 @@ type Stats struct {
 	// reserved until the plane restarts, and the next start's reconciliation
 	// reports it where a journal kept its entry.
 	HeldTrailsLeftOpen uint64
+	// HoldsForeign counts journal entries of another tenant or project a
+	// reconciliation left as they were. They are in no other count here.
+	HoldsForeign uint64
+	// GiveUpsUnconfirmed counts expired holds the sweep took whose approval
+	// the ledger confirmed neither given up nor spent, by an error or by an
+	// answer it does not document. Each was closed as an ordinary expiry, or
+	// is in HeldTrailsLeftOpen too.
+	GiveUpsUnconfirmed uint64
 	// HoldJournal says whether this plane keeps a durable record of its own
 	// holds. Without one, a hold lost to a restart is never closed.
 	HoldJournal bool
