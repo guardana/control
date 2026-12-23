@@ -340,7 +340,7 @@ guardana-control supervise --procedure refund.procedure.json --runs state/runs \
 <p>Lift the stop and close the run (<code>experimental</code>).</p>
 <pre><code class="language-sh">guardana-control stops lift --route state/route.signed.json --public-key state/route.pub \
     --key ../../keys/lift/signing.key --run &#34;$RUN_ID&#34; state/stops
-guardana-control runs close state/runs &#34;$RUN_ID&#34;
+guardana-control runs close --tenant acme --project refunds state/runs &#34;$RUN_ID&#34;
 </code></pre>
 <p>Press Ctrl-C in the plane and collector terminals. Remove <code>$WORK</code> if it was only for this test.</p>
 <h2 id="what-this-guide-does-not-show">What this guide does not show</h2>
