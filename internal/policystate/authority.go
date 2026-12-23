@@ -95,7 +95,7 @@ func InitAuthority(ctx context.Context, dir, rosterID string) (err error) {
 		return err
 	}
 	name := authorityName(rosterID)
-	if err := files.CreateNoReplaceIn(d.root, name, body, 0o600); err != nil {
+	if err := createIn(d.root, name, body, 0o600); err != nil {
 		if errors.Is(err, files.ErrExists) {
 			return fmt.Errorf("%w: %s", ErrExists, name)
 		}
@@ -143,7 +143,7 @@ func (d *dir) writeAuthorityMarker(ids []string, create bool) error {
 		return err
 	}
 	if create {
-		err = files.CreateNoReplaceIn(d.root, authorityMarkerFile, body, 0o600)
+		err = createIn(d.root, authorityMarkerFile, body, 0o600)
 	} else {
 		err = replaceIn(d.root, authorityMarkerFile, body, 0o600)
 	}

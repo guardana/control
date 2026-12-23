@@ -33,6 +33,10 @@ var effectiveUID = os.Geteuid
 // crash would.
 var replaceIn = files.ReplaceIn
 
+// createIn makes a file whole under a name nothing holds yet; a test swaps
+// it as it swaps replaceIn.
+var createIn = files.CreateNoReplaceIn
+
 // fileID is what a directory or a file is judged by: which one it is, who
 // owns it, and its permission bits.
 type fileID struct {

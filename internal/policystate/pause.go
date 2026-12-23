@@ -89,10 +89,10 @@ func InitPause(ctx context.Context, dir, tenant, project string) (err error) {
 	if err := d.refuseInitOver(); err != nil {
 		return err
 	}
-	if err := files.CreateNoReplaceIn(d.root, pauseMarkerFile, marker, 0o600); err != nil {
+	if err := createIn(d.root, pauseMarkerFile, marker, 0o600); err != nil {
 		return fmt.Errorf("%w: the marker: %w", ErrNotStateDir, err)
 	}
-	if err := files.CreateNoReplaceIn(d.root, pauseFloorFile, body, 0o600); err != nil {
+	if err := createIn(d.root, pauseFloorFile, body, 0o600); err != nil {
 		if errors.Is(err, files.ErrExists) {
 			return fmt.Errorf("%w: %s", ErrExists, pauseFloorFile)
 		}
