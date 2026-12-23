@@ -111,7 +111,8 @@ func cloneKeys(keys []ed25519.PublicKey) []ed25519.PublicKey {
 // file again and takes a roster only when it verifies, is usable at the
 // clock, names the configured roster id, and its serial is at least the
 // held one's and the floor's. A roster it cannot take leaves the one held,
-// which answers until its own expiry.
+// which answers until its own expiry, at each lookup only while the floor
+// read then does not refuse it.
 type fileRoster struct {
 	kind     Kind
 	rosterID string
@@ -125,8 +126,11 @@ type fileRoster struct {
 	turn    chan struct{}
 	held    *Document
 	heldRaw []byte
-	last    Cause
-	counts  map[Cause]uint64
+	// heldFloor is what the floor read at the last lookup said of the roster
+	// held; any cause but CauseNone keeps it from answering.
+	heldFloor Cause
+	last      Cause
+	counts    map[Cause]uint64
 }
 
 func (f *fileRoster) Lookup(ctx context.Context, keyID string) Answer {
@@ -140,7 +144,7 @@ func (f *fileRoster) Lookup(ctx context.Context, keyID string) Answer {
 	}
 	defer func() { f.turn <- struct{}{} }()
 	f.note(f.refresh(ctx, f.clock()))
-	if f.held == nil {
+	if f.held == nil || f.heldFloor != CauseNone {
 		return Unavailable(f.last)
 	}
 	// Read again: the refresh can wait on the floor's lock past the expiry.
@@ -166,19 +170,26 @@ func (f *fileRoster) note(c Cause) {
 	}
 }
 
-// refresh reads the file and takes the roster it holds when it may, and
-// returns what it met. A read-only port judges the roster it holds against
-// the floor again each time and lets it go once the floor refuses it, since
-// a writer can raise the floor while the roster file stays the same.
+// refresh reads the file and takes the roster it holds when it may, then
+// judges the roster held against the floor, which another writer can raise
+// while the roster file stays the same, and returns what it met. A port that
+// writes keeps a roster the floor refuses: without it, an older roster would
+// be taken once the floor is lowered. A read-only port lets it go.
 func (f *fileRoster) refresh(ctx context.Context, now time.Time) Cause {
 	cause := f.take(ctx, now)
-	if f.readOnly && f.held != nil {
-		if held := readFloor(f.floorDir, *f.held); held != CauseNone {
-			f.held, f.heldRaw = nil, nil
-			return held
-		}
+	f.heldFloor = CauseNone
+	if f.held == nil {
+		return cause
 	}
-	return cause
+	refused := readFloor(f.floorDir, *f.held)
+	if refused == CauseNone {
+		return cause
+	}
+	f.heldFloor = refused
+	if f.readOnly {
+		f.held, f.heldRaw = nil, nil
+	}
+	return refused
 }
 
 // take reads the file and takes the roster it holds when it may, and returns
@@ -296,7 +307,7 @@ func (f *fileRoster) Status(ctx context.Context) Status {
 	s := Status{Kind: f.kind, Last: f.last, Counts: maps.Clone(f.counts)}
 	if f.held != nil {
 		s.RosterID, s.Serial, s.Digest, s.ExpiresAt = f.held.id, f.held.serial, f.held.digest, f.held.expiresAt
-		if f.held.UsableAt(f.clock()) == nil {
+		if f.heldFloor == CauseNone && f.held.UsableAt(f.clock()) == nil {
 			s.Health = HealthUsable
 		}
 	}
