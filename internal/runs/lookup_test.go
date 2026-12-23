@@ -22,7 +22,7 @@ func TestLookupReadsARunWithoutItsSecret(t *testing.T) {
 	_, closedToken := openRoot(t, a)
 	closed := idOf(t, closedToken)
 	closedAt := opened.Add(time.Minute)
-	if err := a.CloseRun(t.Context(), closed, closedAt); err != nil {
+	if err := a.CloseRun(t.Context(), closed, ofAlice, closedAt); err != nil {
 		t.Fatal(err)
 	}
 	expires := time.Date(2026, time.March, 1, 13, 0, 0, 0, time.UTC)

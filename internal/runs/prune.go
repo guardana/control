@@ -16,6 +16,9 @@ import (
 
 // PruneRequest is a prune the operator asks for.
 type PruneRequest struct {
+	// Scope is the tenant and the project whose trees go. A tree of another
+	// is left.
+	Scope Scope
 	// ExpiredBefore is the cutoff: a tree goes when every run in it expired
 	// before it. It may not be after Now.
 	ExpiredBefore time.Time
@@ -34,6 +37,9 @@ type Pruned struct {
 	// Runs the records that went with them.
 	Trees []string
 	Runs  int
+	// Foreign is how many trees the cutoff reached that hold no run of the
+	// scope, each left whole.
+	Foreign int
 	// Refused is every tree the cutoff reached that the prune left whole.
 	Refused []RefusedTree
 }
@@ -44,14 +50,16 @@ type RefusedTree struct {
 	Err  error
 }
 
-// Prune removes the run trees whose every run expired before the cutoff,
-// each only after its records and its state are copied into the archive and
-// forced to disk, under the directory's lock. A tree with a run that did not
-// expire before the cutoff, one whose root has no record or whose parents do
-// not reach it, one whose state or lock file cannot be read, and one whose
-// state lock a plane holds is refused and named, and the others go on. A
-// record anywhere that does not decode refuses the whole prune before
-// anything is written: it may belong to any tree.
+// Prune removes the run trees of the scope whose every run expired before the
+// cutoff, each only after its records and its state are copied into the
+// archive and forced to disk, under the directory's lock. A tree with a run
+// that did not expire before the cutoff, one whose root has no record or whose
+// parents do not reach it, one whose state or lock file cannot be read, one
+// whose state lock a plane holds, and one that mixes runs of the scope with
+// another's is refused and named, and the others go on. A tree with no run of
+// the scope is left and counted. A record anywhere that does not decode
+// refuses the whole prune before anything is written: it may belong to any
+// tree.
 //
 // A run expires at its expiry; a closed run counts by its expiry too. Trees
 // go one at a time, children first and the root's record before its state, so
@@ -92,7 +100,15 @@ func (a *Admin) prune(ctx context.Context, req PruneRequest, archived func() err
 		if !reached(root, members, req.ExpiredBefore) {
 			continue
 		}
-		n, err := a.d.pruneTree(root, members, req.ExpiredBefore, archive, archived)
+		own, err := req.Scope.owns(members)
+		if !own {
+			out.Foreign++
+			continue
+		}
+		n := 0
+		if err == nil {
+			n, err = a.d.pruneTree(root, members, req.ExpiredBefore, archive, archived)
+		}
 		var refused *treeRefusal
 		switch {
 		case errors.As(err, &refused):
@@ -107,6 +123,18 @@ func (a *Admin) prune(ctx context.Context, req PruneRequest, archived func() err
 	return out, nil
 }
 
+// owns reports whether any run of members is of the scope, and refuses a tree
+// in which another run is not.
+func (s Scope) owns(members []Record) (bool, error) {
+	if !slices.ContainsFunc(members, func(r Record) bool { return s.Holds(r.Who) }) {
+		return false, nil
+	}
+	if i := slices.IndexFunc(members, func(r Record) bool { return !s.Holds(r.Who) }); i >= 0 {
+		return true, refuseTree("%w: %s", ErrOtherScope, members[i].ID)
+	}
+	return true, nil
+}
+
 // reached reports whether the cutoff reaches the tree of root: its root
 // expired before it, or, with no root record to say, any run did. A child
 // never outlives its parent when it opens, so a live root with an expired
@@ -119,6 +147,9 @@ func reached(root string, members []Record, cutoff time.Time) bool {
 }
 
 func (req PruneRequest) check() error {
+	if err := req.Scope.check(); err != nil {
+		return err
+	}
 	switch {
 	case req.Now.IsZero() || req.ExpiredBefore.IsZero():
 		return fmt.Errorf("%w: a zero time", ErrPruneTime)

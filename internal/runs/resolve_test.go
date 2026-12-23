@@ -38,7 +38,7 @@ func TestResolveRefusesEachCauseInOrder(t *testing.T) {
 	_, a, p := setup(t)
 	_, token := openRoot(t, a)
 	closedRec, closedToken := openRoot(t, a)
-	if err := a.CloseRun(t.Context(), closedRec.ID, opened.Add(time.Minute)); err != nil {
+	if err := a.CloseRun(t.Context(), closedRec.ID, ofAlice, opened.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	id, secret, _ := strings.Cut(token, ".")

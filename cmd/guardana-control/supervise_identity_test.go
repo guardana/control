@@ -66,7 +66,7 @@ func TestSuperviseRefusesEvidenceOfAnotherProject(t *testing.T) {
 	billing.ProjectID = "billing"
 	tr.run = openRun(t, tr.runs, billing, "1h").runID
 	x := tr.export(t, tr.run, supBase, conformingCalls()...)
-	tr.closeRun(t, tr.run)
+	tr.closeRunOf(t, tr.run, billing)
 	supRefused(t, tr.args("--evidence", x), `an event of the run is of project "orders", the run's record of project "billing"`)
 	if entries, err := os.ReadDir(tr.findings); err != nil || len(entries) != 0 {
 		t.Fatalf("findings directory holds %d entries, %v; want none", len(entries), err)

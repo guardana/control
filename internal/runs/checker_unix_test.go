@@ -89,7 +89,7 @@ func TestCheckerAnswersEachToken(t *testing.T) {
 	_, token := openRoot(t, a)
 	closed, closedToken := openRoot(t, a)
 	_, childToken := openUnder(t, a, closed.ID, alice)
-	if err := a.CloseRun(t.Context(), closed.ID, opened.Add(time.Minute)); err != nil {
+	if err := a.CloseRun(t.Context(), closed.ID, ofAlice, opened.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	c := openChecker(t, dir)
@@ -312,7 +312,7 @@ func newBusyLayout(t *testing.T, signed bool) busyLayout {
 	closeRun := func(id string) {
 		if signed {
 			closeSigned(t, a, id, opened.Add(time.Minute))
-		} else if err := a.CloseRun(t.Context(), id, opened.Add(time.Minute)); err != nil {
+		} else if err := a.CloseRun(t.Context(), id, ofAlice, opened.Add(time.Minute)); err != nil {
 			t.Fatal(err)
 		}
 	}

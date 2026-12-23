@@ -36,7 +36,7 @@ func TestRunsPruneArchivesAndRemovesAnExpiredTree(t *testing.T) {
 	live := openRun(t, dir, who, "2h")
 	archive := filepath.Join(t.TempDir(), "archive")
 	cutoff := time.Now().Add(-30 * time.Minute).UTC().Format(time.RFC3339)
-	code, stdout, stderr := invoke(t, "runs", "prune", "--expired-before", cutoff, "--archive", archive, dir)
+	code, stdout, stderr := invoke(t, "runs", "prune", "--tenant", who.TenantID, "--project", who.ProjectID, "--expired-before", cutoff, "--archive", archive, dir)
 	if code != exitOK || stderr != "" || !strings.HasPrefix(stdout, "pruned "+gone.ID+"\n1 tree(s), 1 run(s), archived in ") {
 		t.Errorf("prune answered %d, %q, %q", code, stdout, stderr)
 	}
@@ -73,7 +73,7 @@ func TestRunsPruneLeavesALiveTreeAndSucceeds(t *testing.T) {
 	if child.ID == root.runID {
 		child = l.Records[1]
 	}
-	req := runs.PruneRequest{ExpiredBefore: cutoff, Archive: filepath.Join(t.TempDir(), "archive"), Now: cutoff}
+	req := runs.PruneRequest{Scope: runs.Scope{TenantID: who.TenantID, ProjectID: who.ProjectID}, ExpiredBefore: cutoff, Archive: filepath.Join(t.TempDir(), "archive"), Now: cutoff}
 	if !child.ExpiresAt.Before(cutoff) {
 		t.Fatalf("the child expires at %s, after the cutoff %s, so the case examines nothing", child.ExpiresAt, cutoff)
 	}
@@ -98,18 +98,18 @@ func TestRunsPruneRefusals(t *testing.T) {
 	gone := expiredRun(t, dir)
 	archive := filepath.Join(t.TempDir(), "archive")
 	future := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
-	if code, _, stderr := invoke(t, "runs", "prune", "--expired-before", future, "--archive", archive, dir); code != exitFail ||
-		!strings.Contains(stderr, "no later than now") {
-		t.Errorf("a future cutoff answered %d, %q", code, stderr)
+	if code, stdout, stderr := invoke(t, "runs", "prune", "--tenant", who.TenantID, "--project", who.ProjectID, "--expired-before", future, "--archive", archive, dir); code != exitFail ||
+		!strings.Contains(stderr, "no later than now") || strings.Contains(stdout, "left in place") {
+		t.Errorf("a future cutoff answered %d, %q, %q; want it refused and no tree counted", code, stdout, stderr)
 	}
 	if _, err := os.Lstat(archive); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a refused prune made its archive: %v", err)
 	}
 	for _, args := range [][]string{
-		{"runs", "prune", "--archive", archive, dir},
-		{"runs", "prune", "--expired-before", "yesterday", "--archive", archive, dir},
-		{"runs", "prune", "--expired-before", future, dir},
-		{"runs", "prune", "--expired-before", future, "--archive", archive},
+		{"runs", "prune", "--tenant", "acme", "--project", "orders", "--archive", archive, dir},
+		{"runs", "prune", "--tenant", "acme", "--project", "orders", "--expired-before", "yesterday", "--archive", archive, dir},
+		{"runs", "prune", "--tenant", "acme", "--project", "orders", "--expired-before", future, dir},
+		{"runs", "prune", "--tenant", "acme", "--project", "orders", "--expired-before", future, "--archive", archive},
 	} {
 		if code, _, _ := invoke(t, args...); code != exitUsage {
 			t.Errorf("%q answered %d, want %d", args, code, exitUsage)
@@ -130,7 +130,7 @@ func TestRunsPruneNamesATreeItKeeps(t *testing.T) {
 		"parent": root.ID, "expires_at": time.Now().Add(time.Hour).UTC().Format(time.RFC3339Nano),
 	})
 	cutoff := time.Now().Add(-30 * time.Minute).UTC().Format(time.RFC3339)
-	code, stdout, stderr := invoke(t, "runs", "prune", "--expired-before", cutoff, "--archive", filepath.Join(t.TempDir(), "archive"), dir)
+	code, stdout, stderr := invoke(t, "runs", "prune", "--tenant", who.TenantID, "--project", who.ProjectID, "--expired-before", cutoff, "--archive", filepath.Join(t.TempDir(), "archive"), dir)
 	if code != exitFail || !strings.Contains(stderr, root.ID+" is kept") || !strings.HasPrefix(stdout, "0 tree(s), 0 run(s)") {
 		t.Errorf("prune of a tree with a live child answered %d, %q, %q", code, stdout, stderr)
 	}
@@ -146,7 +146,7 @@ func TestRunsPruneOfASignedLayout(t *testing.T) {
 	id := openRunOK(t, s, tenantP1)
 	inState := filepath.Join(s.dir, runs.StateDir, "archive")
 	now := time.Now().UTC().Format(time.RFC3339)
-	code, _, stderr := invoke(t, "runs", "prune", "--expired-before", now, "--archive", inState, s.dir)
+	code, _, stderr := invoke(t, "runs", "prune", "--tenant", "t1", "--project", "p1", "--expired-before", now, "--archive", inState, s.dir)
 	if code != exitFail || !strings.Contains(stderr, "under the runs directory") || !strings.Contains(stderr, inState) {
 		t.Errorf("an archive in state/ answered %d, %q; want it refused by name", code, stderr)
 	}
@@ -159,7 +159,7 @@ func TestRunsPruneOfASignedLayout(t *testing.T) {
 	}
 	archive := filepath.Join(t.TempDir(), "archive")
 	cut := time.Now().Add(2 * time.Hour)
-	got, err := admin.Prune(t.Context(), runs.PruneRequest{ExpiredBefore: cut, Archive: archive, Now: cut})
+	got, err := admin.Prune(t.Context(), runs.PruneRequest{Scope: runs.Scope{TenantID: "t1", ProjectID: "p1"}, ExpiredBefore: cut, Archive: archive, Now: cut})
 	if err = errors.Join(err, admin.Close()); err != nil || len(got.Trees) != 1 {
 		t.Fatalf("Prune = %+v, %v", got, err)
 	}

@@ -195,7 +195,7 @@ func TestADirectoryLoosenedAfterOpenRefusesEveryCall(t *testing.T) {
 	if _, _, err := a.Open(t.Context(), runs.OpenRequest{Who: alice, TTL: time.Hour, Now: opened}); !errors.Is(err, runs.ErrDirectoryChanged) {
 		t.Errorf("Open: %v", err)
 	}
-	if err := a.CloseRun(t.Context(), rec.ID, opened); !errors.Is(err, runs.ErrDirectoryChanged) {
+	if err := a.CloseRun(t.Context(), rec.ID, ofAlice, opened); !errors.Is(err, runs.ErrDirectoryChanged) {
 		t.Errorf("CloseRun: %v", err)
 	}
 	if _, err := a.List(t.Context(), 10); !errors.Is(err, runs.ErrDirectoryChanged) {

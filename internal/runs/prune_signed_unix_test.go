@@ -32,7 +32,7 @@ func TestASignedArchiveReadsAsASignedLayoutNoPlaneOpens(t *testing.T) {
 	before := readAll(t, filepath.Join(dir, "records"), kept)
 	archive := filepath.Join(t.TempDir(), "archive")
 	cut := opened.Add(2 * time.Hour)
-	if got, err := a.Prune(t.Context(), runs.PruneRequest{ExpiredBefore: cut, Archive: archive, Now: cut}); err != nil || got.Runs != 2 {
+	if got, err := a.Prune(t.Context(), runs.PruneRequest{Scope: ofAlice, ExpiredBefore: cut, Archive: archive, Now: cut}); err != nil || got.Runs != 2 {
 		t.Fatalf("Prune = %+v, %v; want the tree of 2 runs", got, err)
 	}
 	expectRecordsAlone(t, archive, kept, before)
@@ -107,14 +107,14 @@ func TestASignedPruneRefusesAnArchiveUnderTheLayout(t *testing.T) {
 		"beside records/ past a link": toState + "/../archive",
 		"the layout itself":           dir,
 	} {
-		_, err := a.Prune(t.Context(), runs.PruneRequest{ExpiredBefore: cut, Archive: archive, Now: cut})
+		_, err := a.Prune(t.Context(), runs.PruneRequest{Scope: ofAlice, ExpiredBefore: cut, Archive: archive, Now: cut})
 		want := fmt.Sprintf("%q is under the runs directory %q", archive, dir)
 		if !errors.Is(err, runs.ErrArchive) || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: Prune = %v, want ErrArchive saying %s", name, err, want)
 		}
 	}
 	long := longestPath(t, filepath.Join(dir, "state"))
-	if _, err := a.Prune(t.Context(), runs.PruneRequest{ExpiredBefore: cut, Archive: long, Now: cut}); !errors.Is(err, runs.ErrArchive) {
+	if _, err := a.Prune(t.Context(), runs.PruneRequest{Scope: ofAlice, ExpiredBefore: cut, Archive: long, Now: cut}); !errors.Is(err, runs.ErrArchive) {
 		t.Errorf("an archive in state/ at the kernel's path bound: Prune = %v, want ErrArchive", err)
 	}
 	if names := namesIn(t, filepath.Join(dir, "state")); len(names) != 0 {
@@ -134,7 +134,7 @@ func TestAnArchiveWhosePlaceCannotBeJudgedIsRefused(t *testing.T) {
 	rec, _ := openSignedRoot(t, a, "alice")
 	long := longestPath(t, t.TempDir())
 	cut := opened.Add(2 * time.Hour)
-	if _, err := a.Prune(t.Context(), runs.PruneRequest{ExpiredBefore: cut, Archive: long, Now: cut}); !errors.Is(err, runs.ErrArchive) || !errors.Is(err, syscall.ENAMETOOLONG) {
+	if _, err := a.Prune(t.Context(), runs.PruneRequest{Scope: ofAlice, ExpiredBefore: cut, Archive: long, Now: cut}); !errors.Is(err, runs.ErrArchive) || !errors.Is(err, syscall.ENAMETOOLONG) {
 		t.Errorf("Prune = %v, want ErrArchive for a path too long to judge", err)
 	}
 	if _, err := os.Lstat(long); !errors.Is(err, fs.ErrNotExist) {

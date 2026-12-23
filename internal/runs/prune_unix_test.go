@@ -43,7 +43,7 @@ func (r pruneRig) treeNames() []string {
 
 func (r pruneRig) prune(t *testing.T, cutoff time.Time, archive string) (runs.Pruned, error) {
 	t.Helper()
-	return r.admin.Prune(t.Context(), runs.PruneRequest{ExpiredBefore: cutoff, Archive: archive, Now: cutoff})
+	return r.admin.Prune(t.Context(), runs.PruneRequest{Scope: ofAlice, ExpiredBefore: cutoff, Archive: archive, Now: cutoff})
 }
 
 // namesIn is every name in dir, sorted.
@@ -151,7 +151,7 @@ func TestPruneCutsOffBeforeTheCutoffAndNoLaterThanNow(t *testing.T) {
 	if got, err := r.prune(t, at, filepath.Join(t.TempDir(), "a")); err != nil || len(got.Trees) != 0 || len(got.Refused) != 0 {
 		t.Errorf("a cutoff at the expiry = %+v, %v; want nothing reached", got, err)
 	}
-	future := runs.PruneRequest{ExpiredBefore: at.Add(2 * time.Nanosecond), Archive: filepath.Join(t.TempDir(), "b"), Now: at.Add(time.Nanosecond)}
+	future := runs.PruneRequest{Scope: ofAlice, ExpiredBefore: at.Add(2 * time.Nanosecond), Archive: filepath.Join(t.TempDir(), "b"), Now: at.Add(time.Nanosecond)}
 	if _, err := r.admin.Prune(t.Context(), future); !errors.Is(err, runs.ErrPruneTime) {
 		t.Errorf("a cutoff after now: %v, want ErrPruneTime", err)
 	}
@@ -210,7 +210,7 @@ func TestAPruneStoppedAfterTheArchiveLeavesTheTree(t *testing.T) {
 	r := newPruneRig(t)
 	killed := errors.New("killed")
 	first := filepath.Join(t.TempDir(), "first")
-	req := runs.PruneRequest{ExpiredBefore: opened.Add(2 * time.Hour), Archive: first, Now: opened.Add(2 * time.Hour)}
+	req := runs.PruneRequest{Scope: ofAlice, ExpiredBefore: opened.Add(2 * time.Hour), Archive: first, Now: opened.Add(2 * time.Hour)}
 	if _, err := r.admin.PruneStoppedAfterArchive(t.Context(), req, func() error { return killed }); !errors.Is(err, killed) {
 		t.Fatalf("a stopped prune: %v, want the stop", err)
 	}
@@ -282,7 +282,7 @@ func TestPruneLeavesALiveRootWithAnExpiredChild(t *testing.T) {
 	if !child.ExpiresAt.Before(cutoff) || root.ExpiresAt.Before(cutoff) {
 		t.Fatalf("the child expires at %s and the root at %s, so the case examines nothing", child.ExpiresAt, root.ExpiresAt)
 	}
-	got, err := a.Prune(t.Context(), runs.PruneRequest{ExpiredBefore: cutoff, Archive: filepath.Join(t.TempDir(), "a"), Now: cutoff})
+	got, err := a.Prune(t.Context(), runs.PruneRequest{Scope: ofAlice, ExpiredBefore: cutoff, Archive: filepath.Join(t.TempDir(), "a"), Now: cutoff})
 	if err != nil || len(got.Trees) != 0 || len(got.Refused) != 0 {
 		t.Errorf("Prune = %+v, %v; want nothing removed and nothing refused", got, err)
 	}

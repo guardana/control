@@ -22,8 +22,9 @@ const (
 	runsListName  = "runs list"
 	runsPruneName = "runs prune"
 	runsOpenForm  = "--project --tenant --principal-type --principal --agent\n      --ttl [--parent] [--key --roster --root-key] <dir>"
-	runsCloseForm = "[--key --roster --root-key --tenant --project] <dir> <run-id>"
-	runsPruneForm = "--expired-before <time> --archive <dir> <dir>"
+	runsCloseForm = "--tenant <t> --project <p> [--key --roster --root-key] <dir> <run-id>"
+	runsListForm  = "[--tenant <t> --project <p>] <dir>"
+	runsPruneForm = "--tenant <t> --project <p> --expired-before <time> --archive <dir>\n      <dir>"
 )
 
 // runsAuthority is what the help and docs/reference/cli.md both say about who
@@ -31,9 +32,6 @@ const (
 const runsAuthority = "Write access to the runs directory is the authority to open and to close a run;\n" +
 	"under approvals.authority signed, only a record an operator signed with --key counts.\n" +
 	"A token acts as its run until it expires or is closed, and runs open prints it once."
-
-// runsListBound is the most records runs list prints.
-const runsListBound = 1000
 
 // openRuns opens a runs directory with open, waiting at most runsLockWait for
 // another operator command's lock.
@@ -79,34 +77,44 @@ func runsOpenFlagSet(command string, out io.Writer) *flag.FlagSet {
 	return flags
 }
 
-// closeFlagValues is what a signed close is told: the signing flags, and the
-// plane's tenant and project, which the record it signs over has to be of.
-type closeFlagValues struct {
-	sign            runSignFlags
-	tenant, project string
+// runsScopeFlags declares --tenant and --project into scope, each saying what
+// of the command it holds.
+func runsScopeFlags(flags *flag.FlagSet, scope *runs.Scope, holds string) {
+	flags.StringVar(&scope.TenantID, "tenant", "", "the tenant "+holds)
+	flags.StringVar(&scope.ProjectID, "project", "", "the project "+holds)
 }
 
-// problem says what is wrong with the flags together: --tenant and
-// --project go with the signing flags, and a signed close needs both.
+// scopeProblem says what is wrong with the scope of a command that changes
+// runs: each half is required, and an empty one is a missing one.
+func scopeProblem(scope runs.Scope) string {
+	if scope.TenantID == "" || scope.ProjectID == "" {
+		return "--tenant and --project are both required: the command changes no run of another tenant or project"
+	}
+	return ""
+}
+
+// closeFlagValues is what runs close is told: the tenant and project the run
+// has to be of, which under a signed close are the plane's, and the signing
+// flags.
+type closeFlagValues struct {
+	scope runs.Scope
+	sign  runSignFlags
+}
+
+// problem says whether the close is signed and what is wrong with the flags
+// together.
 func (v closeFlagValues) problem() (bool, string) {
 	signed, problem := v.sign.given()
-	switch {
-	case problem != "":
-		return signed, problem
-	case !signed && v.tenant+v.project != "":
-		return signed, "--tenant and --project judge a signed close, with " + runsSignHint
-	case signed && (v.tenant == "" || v.project == ""):
-		return signed, "a signed close names the plane's --tenant and --project, which the run it closes has to be of"
+	if problem == "" {
+		problem = scopeProblem(v.scope)
 	}
-	return signed, ""
+	return signed, problem
 }
 
-// runsCloseFlags declares the flags of a signed close.
 func runsCloseFlags(command string, out io.Writer) (*flag.FlagSet, *closeFlagValues) {
 	flags := commandFlags(command, out)
 	v := closeFlagValues{sign: runsSignFlags(flags)}
-	flags.StringVar(&v.tenant, "tenant", "", "with --key: the plane's tenant, which the run closed has to be of")
-	flags.StringVar(&v.project, "project", "", "with --key: the plane's project, which the run closed has to be of")
+	runsScopeFlags(flags, &v.scope, "the run closed has to be of; with --key, the plane's")
 	return flags, &v
 }
 
@@ -214,7 +222,7 @@ func runsCloseCommand(args []string, stdout, stderr io.Writer) int {
 	if signed {
 		status = closeSignedAndPrint(admin, flags.Arg(1), *v, stdout, stderr)
 	} else {
-		status = closeAndPrint(admin, flags.Arg(1), stdout, stderr)
+		status = closeAndPrint(admin, flags.Arg(1), v.scope, stdout, stderr)
 	}
 	if err := admin.Close(); err != nil && status == exitOK {
 		return fail(stderr, runsCloseName, err)
@@ -222,10 +230,10 @@ func runsCloseCommand(args []string, stdout, stderr io.Writer) int {
 	return status
 }
 
-func closeAndPrint(admin *runs.Admin, id string, stdout, stderr io.Writer) int {
+func closeAndPrint(admin *runs.Admin, id string, scope runs.Scope, stdout, stderr io.Writer) int {
 	ctx, cancel := context.WithTimeout(context.Background(), runsLockWait)
 	defer cancel()
-	if err := admin.CloseRun(ctx, id, time.Now()); err != nil {
+	if err := admin.CloseRun(ctx, id, scope, time.Now()); err != nil {
 		return fail(stderr, runsCloseName, runsHint(withheldRunID(err, "the argument")))
 	}
 	if _, err := io.WriteString(stdout, "closed "+id+"\n"); err != nil {
@@ -240,7 +248,7 @@ func closeAndPrint(admin *runs.Admin, id string, stdout, stderr io.Writer) int {
 func closeSignedAndPrint(admin *runs.Admin, id string, v closeFlagValues, stdout, stderr io.Writer) int {
 	ctx, cancel := context.WithTimeout(context.Background(), runsLockWait)
 	defer cancel()
-	signer, judge, release, err := v.sign.authority(v.tenant, v.project, &rosterNote{w: stderr, command: runsCloseName})
+	signer, judge, release, err := v.sign.authority(v.scope.TenantID, v.scope.ProjectID, &rosterNote{w: stderr, command: runsCloseName})
 	if err != nil {
 		return fail(stderr, runsCloseName, err)
 	}
@@ -267,89 +275,44 @@ func withheldRunID(err error, what string) error {
 	return err
 }
 
-// runsListCommand prints one line per run, never its secret or the secret's
-// hash. A listing the bound stopped fails after the lines it printed: it is
-// neither the whole directory nor an empty one.
-func runsListCommand(args []string, stdout, stderr io.Writer) int {
-	admin, err := openRuns(runs.OpenAdmin, args[0])
-	if err != nil {
-		return fail(stderr, runsListName, err)
-	}
-	status := printRuns(admin, stdout, stderr)
-	if err := admin.Close(); err != nil && status == exitOK {
-		return fail(stderr, runsListName, err)
-	}
-	return status
+// pruneFlagValues is what runs prune is told: whose trees go, the cutoff and
+// the archive.
+type pruneFlagValues struct {
+	scope           runs.Scope
+	cutoff, archive string
 }
 
-func printRuns(admin *runs.Admin, stdout, stderr io.Writer) int {
-	ctx, cancel := context.WithTimeout(context.Background(), runsLockWait)
-	defer cancel()
-	l, err := admin.List(ctx, runsListBound)
-	if err != nil {
-		return fail(stderr, runsListName, err)
-	}
-	now := time.Now()
-	var b strings.Builder
-	for _, r := range l.Records {
-		fmt.Fprintf(&b, "%s %s root %s project_id %s tenant_id %s principal_type %s principal_id %s agent_id %s opened_at %s expires_at %s\n",
-			oneLine(r.ID), runState(r, now), oneLine(r.Root), oneLine(r.Who.ProjectID), oneLine(r.Who.TenantID), oneLine(r.Who.PrincipalType),
-			oneLine(r.Who.PrincipalID), oneLine(r.Who.AgentID), stampOf(r.OpenedAt), stampOf(r.ExpiresAt))
-	}
-	if len(l.Records) == 0 {
-		b.WriteString("no runs\n")
-	}
-	if _, err := io.WriteString(stdout, b.String()); err != nil {
-		return fail(stderr, runsListName, fmt.Errorf("writing to standard output: %w", err))
-	}
-	if !l.Complete {
-		return fail(stderr, runsListName, fmt.Errorf("%w; it stops at %d runs", errIncomplete, runsListBound))
-	}
-	return exitOK
-}
-
-// runState is the state a token for the run meets at now: a closed run stays
-// closed whatever its expiry, and a run expires at its expiry, not after it.
-func runState(r runs.Record, now time.Time) string {
-	switch {
-	case r.Closed():
-		return "closed"
-	case !now.Before(r.ExpiresAt):
-		return "expired"
-	}
-	return "open"
-}
-
-// stampOf is a time as the runs directory records it, in UTC.
-func stampOf(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
-
-// runsPruneFlags declares what runs prune is told: the cutoff and the archive.
-func runsPruneFlags(command string, out io.Writer) (*flag.FlagSet, *string, *string) {
+func runsPruneFlags(command string, out io.Writer) (*flag.FlagSet, *pruneFlagValues) {
 	flags := commandFlags(command, out)
-	cutoff := flags.String("expired-before", "", "remove the trees whose every run expired before this RFC 3339 `time`, which may not be in the future")
-	archive := flags.String("archive", "", "the new `dir` the removed trees' records and states are copied into first")
-	return flags, cutoff, archive
+	var v pruneFlagValues
+	runsScopeFlags(flags, &v.scope, "whose trees are removed; another's are left and counted")
+	flags.StringVar(&v.cutoff, "expired-before", "", "remove the trees whose every run expired before this RFC 3339 `time`, which may not be in the future")
+	flags.StringVar(&v.archive, "archive", "", "the new `dir` the removed trees' records and states are copied into first")
+	return flags, &v
 }
 
 func runsPruneFlagSet(command string, out io.Writer) *flag.FlagSet {
-	flags, _, _ := runsPruneFlags(command, out)
+	flags, _ := runsPruneFlags(command, out)
 	return flags
 }
 
-// runsPruneCommand archives and removes the expired trees of a runs
-// directory, and fails after it prints them when it refused any tree.
+// runsPruneCommand archives and removes the expired trees of one tenant's
+// project from a runs directory, and fails after it prints them when it
+// refused any tree.
 func runsPruneCommand(args []string, stdout, stderr io.Writer) int {
-	flags, cutoff, archive := runsPruneFlags(runsPruneName, stderr)
+	flags, v := runsPruneFlags(runsPruneName, stderr)
 	if err := flags.Parse(args); err != nil {
 		return exitUsage
 	}
 	switch {
 	case flags.NArg() != 1:
 		return usageError(stderr, runsPruneName, "takes the runs directory, with every flag before it")
-	case *cutoff == "" || *archive == "":
+	case scopeProblem(v.scope) != "":
+		return usageError(stderr, runsPruneName, scopeProblem(v.scope))
+	case v.cutoff == "" || v.archive == "":
 		return usageError(stderr, runsPruneName, "--expired-before and --archive are both required")
 	}
-	before, err := time.Parse(time.RFC3339Nano, *cutoff)
+	before, err := time.Parse(time.RFC3339Nano, v.cutoff)
 	if err != nil {
 		return usageError(stderr, runsPruneName, "--expired-before is not an RFC 3339 time")
 	}
@@ -357,7 +320,8 @@ func runsPruneCommand(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, runsPruneName, err)
 	}
-	status := pruneAndPrint(admin, runs.PruneRequest{ExpiredBefore: before, Archive: *archive, Now: time.Now()}, stdout, stderr)
+	req := runs.PruneRequest{Scope: v.scope, ExpiredBefore: before, Archive: v.archive, Now: time.Now()}
+	status := pruneAndPrint(admin, req, stdout, stderr)
 	if err := admin.Close(); err != nil && status == exitOK {
 		return fail(stderr, runsPruneName, err)
 	}
@@ -373,6 +337,10 @@ func pruneAndPrint(admin *runs.Admin, req runs.PruneRequest, stdout, stderr io.W
 		b.WriteString("pruned " + root + "\n")
 	}
 	fmt.Fprintf(&b, "%d tree(s), %d run(s), archived in %s\n", len(p.Trees), p.Runs, oneLine(req.Archive))
+	if err == nil {
+		// A prune that stopped did not judge every tree, so its count is not one.
+		fmt.Fprintf(&b, "%d expired tree(s) of another tenant or project left in place\n", p.Foreign)
+	}
 	if _, werr := io.WriteString(stdout, b.String()); werr != nil && err == nil {
 		err = fmt.Errorf("writing to standard output: %w; the trees above were pruned", werr)
 	}

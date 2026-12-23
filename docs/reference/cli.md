@@ -182,9 +182,10 @@ usage:
   guardana-control pause floor init --tenant <t> --project <p> <dir>
   guardana-control runs open --project --tenant --principal-type --principal --agent
       --ttl [--parent] [--key --roster --root-key] <dir>
-  guardana-control runs close [--key --roster --root-key --tenant --project] <dir> <run-id>
-  guardana-control runs list <dir>
-  guardana-control runs prune --expired-before <time> --archive <dir> <dir>
+  guardana-control runs close --tenant <t> --project <p> [--key --roster --root-key] <dir> <run-id>
+  guardana-control runs list [--tenant <t> --project <p>] <dir>
+  guardana-control runs prune --tenant <t> --project <p> --expired-before <time> --archive <dir>
+      <dir>
   guardana-control runs check-token --dir <runs> --tenant <t> --project <p>
       [--roster <file> --root-key <file> --roster-id <id> --floor-dir <dir>]
   guardana-control observe import --source <file> --log <dir> <file>
