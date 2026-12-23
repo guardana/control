@@ -388,9 +388,9 @@ lift line 3 run run-9d9ad942e8427a0e36f6abd3fa8ced08 through line 2
 </code></pre>
 <p>Close both runs, stop the plane and the collector with Ctrl-C, and remove
 <code>$WORK</code>:</p>
-<pre><code>$ guardana-control runs close state/runs run-9d9ad942e8427a0e36f6abd3fa8ced08
+<pre><code>$ guardana-control runs close --tenant acme --project refunds state/runs run-9d9ad942e8427a0e36f6abd3fa8ced08
 closed run-9d9ad942e8427a0e36f6abd3fa8ced08
-$ guardana-control runs close state/runs run-ccb6fca62cbadb0bfbea3143ec9d407c
+$ guardana-control runs close --tenant acme --project refunds state/runs run-ccb6fca62cbadb0bfbea3143ec9d407c
 closed run-ccb6fca62cbadb0bfbea3143ec9d407c
 </code></pre>
 <h2 id="what-this-guide-does-not-show">What this guide does not show</h2>

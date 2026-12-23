@@ -287,8 +287,9 @@ anything. A kept retry stop of an agent or a principal needs a
 <h3 id="2-the-runs-directory">2. The runs directory</h3>
 <p>A signed plane refuses to start, and <code>doctor</code> fails, while <code>records/</code> holds
 more than the 65,536 records a start reads to carry their closes. As the
-operators' account, archive the trees whose every run expired:</p>
-<pre><code>guardana-control runs prune --expired-before 2026-11-01T00:00:00Z --archive /srv/runs-archive /srv/plane/runs
+operators' account, once per project in it, archive the trees whose every run
+expired:</p>
+<pre><code>guardana-control runs prune --tenant &lt;tenant&gt; --project &lt;project&gt; --expired-before 2026-11-01T00:00:00Z --archive /srv/runs-archive-&lt;project&gt; /srv/plane/runs
 </code></pre>
 <p><code>react</code> under a signed route reads only a signed <code>--runs</code> directory: give it
 the plane's, with <code>--tenant</code> and <code>--project</code>

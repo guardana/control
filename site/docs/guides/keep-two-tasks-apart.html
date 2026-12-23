@@ -210,10 +210,12 @@ guardana-gateway run --config gateway.yaml --run-token-file task-1.token
 </code></pre>
 <p>A plane started again with the same token reaches the same state.</p>
 <h3 id="5-close-a-run-when-its-task-ends">5. Close a run when its task ends</h3>
-<pre><code>guardana-control runs close /var/lib/guardana/runs &lt;run id&gt;
+<pre><code>guardana-control runs close --tenant acme --project orders /var/lib/guardana/runs &lt;run id&gt;
 </code></pre>
-<p>Its token is refused from the next request on. <code>runs list</code> shows up to 1000
-runs, failing past that, and whether each is open, closed or expired.</p>
+<p>Its token is refused from the next request on. A run of another tenant or
+project is refused, so name the run's own. <code>runs list</code> shows up to 1000 runs,
+failing past that, and whether each is open, closed or expired; <code>--tenant</code> and
+<code>--project</code> together filter it.</p>
 <h2 id="verify">Verify</h2>
 <ul>
 <li><code>doctor</code>'s <code>runs</code> line is <code>ok</code> and says <code>opened in /var/lib/guardana/runs</code>.</li>
