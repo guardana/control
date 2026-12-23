@@ -276,3 +276,4 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [ADR-0106: The observation and finding contracts move to v1, and 0.x records stay readable](adr/0106-the-observation-and-finding-contracts-move-to-v1-and-0x-records-stay-readable.md): accepted
 - [ADR-0107: The enforcement API moves to v1 with the same messages and the same refusal](adr/0107-the-enforcement-api-moves-to-v1-with-the-same-messages-and-the-same-refusal.md): accepted
 - [ADR-0108: The newest checkpoint is anchored by a copy kept off the collector's host](adr/0108-the-newest-checkpoint-is-anchored-by-a-copy-kept-off-the-collectors-host.md): accepted
+- [ADR-0111: The 1.0 candidate reruns the scripted attempts with their controls, and model-driven attempts follow 1.0](adr/0111-the-1-0-candidate-reruns-the-scripted-attempts-and-model-driven-attempts-follow-1-0.md): accepted
