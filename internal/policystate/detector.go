@@ -9,7 +9,6 @@ import (
 	"strconv"
 
 	"github.com/guardana/control/internal/canon"
-	"github.com/guardana/control/internal/files"
 	"github.com/guardana/control/internal/policy"
 	"github.com/guardana/control/internal/policy/strictjson"
 )
@@ -108,10 +107,10 @@ func InitDetector(ctx context.Context, dir string, scope DetectorScope) (err err
 		}
 		return fmt.Errorf("%w: %s; a detector floor is made again only in a new directory", ErrFloorRemoved, detectorFloorFile)
 	}
-	if err := files.CreateNoReplaceIn(d.root, detectorMarkerFile, marker, 0o600); err != nil {
+	if err := createIn(d.root, detectorMarkerFile, marker, 0o600); err != nil {
 		return fmt.Errorf("%w: the marker: %w", ErrNotStateDir, err)
 	}
-	return files.CreateNoReplaceIn(d.root, detectorFloorFile, body, 0o600)
+	return createIn(d.root, detectorFloorFile, body, 0o600)
 }
 
 // ReadDetector reads the detector floor of scope from dir under the

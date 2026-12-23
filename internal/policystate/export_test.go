@@ -22,6 +22,13 @@ func SetReplace(replace func(root *os.Root, name string, body []byte, perm fs.Fi
 	return func() { replaceIn = saved }
 }
 
+// SetCreate is SetReplace for the way a file is made where none stands.
+func SetCreate(create func(root *os.Root, name string, body []byte, perm fs.FileMode) error) (restore func()) {
+	saved := createIn
+	createIn = create
+	return func() { createIn = saved }
+}
+
 // WritersWaiting is how many writers of this process wait for or hold the
 // lock of the directory at path.
 func WritersWaiting(path string) (int, error) {
