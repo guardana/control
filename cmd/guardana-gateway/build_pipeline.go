@@ -35,6 +35,8 @@ func (p *plane) pipelineConfig(adapter gateway.Adapter, mode controlv1.Enforceme
 		AuthorityKind:        p.authorityKind,
 		Ledger:               planeLedger(p.holds),
 		Journal:              p.holds,
+		TenantID:             p.cfg.TenantID,
+		ProjectID:            p.cfg.ProjectID,
 		ReconcileMax:         p.cfg.Approvals.ReconcileMax,
 		Clock:                time.Now,
 		NewID:                newID,

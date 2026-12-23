@@ -78,6 +78,7 @@ func approvalCounters(authority map[string]any, s gateway.Stats) map[string]any 
 		"holds_closed":         s.HoldsClosed, "holds_unmeasured": s.HoldsUnmeasured,
 		"unheld_records": s.UnheldRecords, "journal_refusals": s.JournalRefusals,
 		"held_trails_left_open": s.HeldTrailsLeftOpen,
+		"holds_foreign":         s.HoldsForeign, "give_ups_unconfirmed": s.GiveUpsUnconfirmed,
 	}
 	if !s.HoldJournal {
 		out["limits"] = []string{"a hold this plane loses to a restart is never closed: no hold journal is configured"}

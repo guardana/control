@@ -263,9 +263,11 @@ func holdState(s holdjournal.State) gateway.HoldState {
 // what the pass could not say is as much of the report as what it read.
 func holdListing(listing holdjournal.Listing) gateway.HoldListing {
 	out := gateway.HoldListing{
-		Interrupted: listing.Interrupted,
-		Unreadable:  listing.Unreadable,
-		Complete:    listing.Complete,
+		Interrupted:  listing.Interrupted,
+		Unreadable:   listing.Unreadable,
+		Foreign:      listing.Foreign,
+		ForeignBound: listing.ForeignBound,
+		Complete:     listing.Complete,
 	}
 	for _, e := range listing.Held {
 		out.Held = append(out.Held, gateway.HoldEntry{
@@ -320,9 +322,7 @@ func openJournal(cfg *gatewayconfig.Config) (gateway.HoldJournal, *holdjournal.J
 	if cfg.Approvals.HoldJournalDir == "" {
 		return nil, nil, nil
 	}
-	j, err := holdjournal.Open(cfg.Resolve(cfg.Approvals.HoldJournalDir),
-		holdjournal.WithMaxEntries(cfg.Approvals.MaxRecords),
-		holdjournal.WithMaxEntryBytes(cfg.Approvals.MaxRecordBytes))
+	j, err := holdjournal.Open(cfg.Resolve(cfg.Approvals.HoldJournalDir), journalOptions(cfg)...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("approvals.hold_journal_dir: %w", err)
 	}
@@ -331,6 +331,16 @@ func openJournal(cfg *gatewayconfig.Config) (gateway.HoldJournal, *holdjournal.J
 		return nil, nil, errors.Join(fmt.Errorf("approvals.hold_journal_dir: %w", err), j.Close())
 	}
 	return &holdJournal{journal: j, ledger: ledger}, j, nil
+}
+
+// journalOptions are the bounds and the owner cfg gives its hold journal, as
+// run opens it and doctor reads it.
+func journalOptions(cfg *gatewayconfig.Config) []holdjournal.Option {
+	return []holdjournal.Option{
+		holdjournal.WithMaxEntries(cfg.Approvals.MaxRecords),
+		holdjournal.WithMaxEntryBytes(cfg.Approvals.MaxRecordBytes),
+		holdjournal.WithOwner(cfg.TenantID, cfg.ProjectID),
+	}
 }
 
 // openLedger opens the ledger beside the journal and forgets the marks older

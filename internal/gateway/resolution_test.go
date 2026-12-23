@@ -72,6 +72,9 @@ func (l *fakeLedger) Settle(ctx context.Context, b approval.Binding, req, appr s
 	l.afterSettle = nil
 	l.mu.Unlock()
 	if fail != nil || blank {
+		if then != nil {
+			then()
+		}
 		return gateway.ResolutionUnspecified, fail
 	}
 	res, err := l.MemoryLedger.Settle(ctx, b, req, appr, now)

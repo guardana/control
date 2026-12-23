@@ -273,6 +273,8 @@ func validConfig(t *testing.T) gateway.Config {
 		MaxHeld:       16,
 		MaxOpen:       16,
 		MaxRuns:       16,
+		TenantID:      "tenant-1",
+		ProjectID:     "proj-1",
 	}
 }
 
@@ -309,6 +311,8 @@ func build(t *testing.T, mode controlv1.EnforcementMode, snap *policy.Snapshot, 
 		MaxHeld:       16,
 		MaxOpen:       16,
 		MaxRuns:       16,
+		TenantID:      "tenant-1",
+		ProjectID:     "proj-1",
 	}
 	for _, m := range mut {
 		m(&cfg)

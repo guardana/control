@@ -111,13 +111,17 @@ restarted plane's mode and report that the call did not run. They make no
 enforcement claim. The close explains why an approver whose answer arrives
 after restart must answer again.
 
-The plane reports three outcomes and counts each on `/healthz`:
+The plane reports four outcomes and counts each on `/healthz`:
 
 | What a pass met | What it does | Where it shows |
 | --- | --- | --- |
 | an entry left `resuming` or `closing` by a plane that stopped mid-close | nothing: what landed on that trail is not something this plane can say | `holds_unmeasured`, and `doctor` names it |
 | an entry that will not decode | nothing, and the pass is not complete | `holds_unmeasured`, `reconcile_incomplete` |
 | more journal entries than `approvals.reconcile_max` | the pass stops and reports itself unmeasured rather than done | `reconcile_incomplete` |
+| an entry of another tenant or project | nothing: it stays for the plane that wrote it, outside `approvals.reconcile_max` | `holds_foreign`; the start and `doctor` name the count and the directory |
+
+More such entries than `approvals.max_records` stop the pass, which says that
+an own hold may stand unread.
 
 A held trail stays open if its close fails or its journal entry may stand and
 cannot be moved out of `held` before hand-out. The plane keeps any journal
@@ -254,10 +258,9 @@ The plane marks spends and give-ups in `ledger/` inside
 `approvals.hold_journal_dir`. A refused close, a swept expiry and a restart
 closing a lost hold each try to mark the approval `not resumed`. A spent
 mark or a ledger refusal stops the give-up. A failed give-up leaves the hold
-open on a refused close and blocks `INDETERMINATE`. The sweep closes without
-a new mark, and the restart closes and counts the record as unheld.
-One compare-and-swap lets either the spend or give-up
-land. No approvals directory file says an approval was spent. A lost ledger
+open on a refused close and blocks `INDETERMINATE`. The sweep closes unmarked
+and counts it in `give_ups_unconfirmed`; the restart closes and counts the
+record as unheld. One compare-and-swap lets either the spend or give-up land. No approvals directory file says an approval was spent. A lost ledger
 only turns `APPROVAL_ALREADY_USED` into a new hold.
 
 ## Bounds
@@ -270,9 +273,9 @@ only turns `APPROVAL_ALREADY_USED` into a new hold.
 | `approvals.max_held_per_run` | unexpired holds per opened run, 16 by default, read only with `runs.dir`, below `approvals.max_held` | hold refused with `EVIDENCE_UNAVAILABLE` |
 | `approvals.max_open` | unclosed executions handed out | fresh and resumed calls block `EVIDENCE_UNAVAILABLE` |
 | `maxSweep` | expired holds one call closes on entry. The sweep tries to give up each approval before closing its hold. A spent approval stays spent and the hold closes `DENY`, `APPROVAL_NOT_RESUMED`. If the ledger refuses the give-up, the hold closes `DENY`, `APPROVAL_EXPIRED`, without a mark. | the rest wait for the next call |
-| `approvals.max_records` | separate counts for directory records, journal entries and `ledger/` marks. The ledger needs room for spends and a mark per hold ending within one approval lifetime. | a hold is refused and a listing reports it is incomplete. With a full ledger, a spend or refused close blocks `INDETERMINATE`, `EVIDENCE_UNAVAILABLE`. The hold stands until the sweep closes it at expiry without a mark. |
+| `approvals.max_records` | separate counts for directory records, journal entries and `ledger/` marks. The ledger needs room for spends and a mark per hold ending within one approval lifetime. | a hold is refused and a listing reports it is incomplete. With a full ledger, a spend or refused close blocks `INDETERMINATE`, `EVIDENCE_UNAVAILABLE`. The hold stands until its expiry. |
 | `approvals.max_record_bytes` | one record or journal entry body | refused in either direction |
-| `approvals.reconcile_max` | journal entries read per start | the pass stops and reports itself unmeasured |
+| `approvals.reconcile_max` | the plane's own journal entries read per start | the pass stops and reports itself unmeasured |
 
 Each bound must be positive for the plane to start.
 

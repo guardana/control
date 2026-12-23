@@ -28,6 +28,10 @@ type journalDouble struct {
 	refuseRecord bool
 	refuseMark   bool
 	unreadable   int
+	// foreign and foreignBound are what a journal opened for one plane says
+	// of the entries of others.
+	foreign      int
+	foreignBound bool
 	listErr      error
 	// maybeRecord answers Record with errMaybeRecorded, after filing the
 	// entry when fileOnMaybe says it was linked.
@@ -80,6 +84,7 @@ func (j *journalDouble) List(ctx context.Context, bound int) (gateway.HoldListin
 	}
 	listing, err := j.MemoryHoldJournal.List(ctx, bound)
 	listing.Unreadable += unreadable
+	listing.Foreign, listing.ForeignBound = j.foreign, j.foreignBound
 	return listing, err
 }
 

@@ -10,6 +10,7 @@ import (
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/approvals"
 	"github.com/guardana/control/internal/core"
+	"github.com/guardana/control/internal/core/approval"
 	"github.com/guardana/control/internal/gateway"
 )
 
@@ -347,5 +348,137 @@ func TestARejectionTheLedgerCannotMarkWaitsForTheSweep(t *testing.T) {
 	expectClosedLostHold(t, h, kindApprovalExpired, verdictDeny, codeApprovalExpired)
 	if s := h.p.Stats(); s.Executed != 0 || s.Held != 0 || s.Blocks[codeApprovalExpired] != 1 || s.Blocks[codeApprovalRejected] != 0 || h.spent() != 0 {
 		t.Errorf("Stats = %+v; want nothing spent or run and the hold closed as expired", s)
+	}
+	if got := h.p.Stats().GiveUpsUnconfirmed; got != 1 {
+		t.Errorf("Stats().GiveUpsUnconfirmed = %d; want the refused give-up counted once, by the sweep alone", got)
+	}
+}
+
+// TestTheSweepCountsAGiveUpTheLedgerDidNotConfirm: the ledger's answer to the
+// sweep's give-up decides the counter and nothing else. A mark written, and an
+// approval answered spent, are confirmed; an error, and a nil error that names
+// no resolution, are counted.
+func TestTheSweepCountsAGiveUpTheLedgerDidNotConfirm(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setUp func(t *testing.T, r *lapseRig)
+		code  string
+		want  uint64
+	}{
+		{"an ordinary expiry", func(*testing.T, *lapseRig) {}, codeApprovalExpired, 0},
+		{"a spent approval", func(t *testing.T, r *lapseRig) {
+			a := approvalOfHold(t, r.harness.store, r.first)
+			if _, err := r.ledger.MemoryLedger.Spend(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), "alice", base()); err != nil {
+				t.Fatal(err)
+			}
+		}, codeApprovalNotResumed, 0},
+		{"a ledger at its bound", func(_ *testing.T, r *lapseRig) { r.ledger.settleErr = errLedgerFull }, codeApprovalExpired, 1},
+		{"a blank answer with no error", func(_ *testing.T, r *lapseRig) { r.ledger.blankSettle = true }, codeApprovalExpired, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := lapsing(t)
+			tc.setUp(t, r)
+			r.clock.set(base().Add(lapseTTL))
+			sweepBy(r.harness, "req-read-1")
+			sweepBy(r.harness, "req-read-2")
+
+			expectClosedLostHold(t, r.harness, kindApprovalExpired, verdictDeny, tc.code)
+			if s := r.p.Stats(); s.GiveUpsUnconfirmed != tc.want || s.Blocks[tc.code] != 1 || s.Executed != 0 {
+				t.Errorf("Stats = %+v; want %d give-up(s) unconfirmed and the one close as %s", s, tc.want, tc.code)
+			}
+		})
+	}
+}
+
+// answeringLedger answers every give-up with res and err, and writes no mark.
+type answeringLedger struct {
+	gateway.Ledger
+	res gateway.Resolution
+	err error
+}
+
+func (l answeringLedger) Settle(context.Context, approval.Binding, string, string, time.Time) (gateway.Resolution, error) {
+	return l.res, l.err
+}
+
+// TestAnAnswerTheLedgerDoesNotDocumentIsUnconfirmed: only a mark with no
+// error, and spent beside its own error, confirm a give-up. Each half alone
+// does not, and the hold closes as an ordinary expiry.
+func TestAnAnswerTheLedgerDoesNotDocumentIsUnconfirmed(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		res  gateway.Resolution
+		err  error
+	}{
+		{"spent with no error", gateway.ResolutionConsumed, nil},
+		{"given up beside an error", gateway.ResolutionNotResumed, errLedger},
+		{"the spent error naming no resolution", gateway.ResolutionUnspecified, gateway.ErrApprovalConsumed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := lapsingUnder(t, snapshot(t, approveRefunds), func(cfg *gateway.Config) {
+				cfg.Ledger = answeringLedger{Ledger: cfg.Ledger, res: tc.res, err: tc.err}
+			})
+			r.clock.set(base().Add(lapseTTL))
+			sweepBy(r.harness, "req-read")
+			expectClosedLostHold(t, r.harness, kindApprovalExpired, verdictDeny, codeApprovalExpired)
+			if got := r.p.Stats().GiveUpsUnconfirmed; got != 1 {
+				t.Errorf("Stats().GiveUpsUnconfirmed = %d, want 1", got)
+			}
+		})
+	}
+}
+
+// TestTwoSweepsOfOneHoldCountOneUnconfirmedGiveUp: a second sweep runs while
+// the first waits on a give-up the ledger refuses. The one that takes the hold
+// counts its own answer: one where the ledger refused both, none where it
+// confirmed the taker's.
+func TestTwoSweepsOfOneHoldCountOneUnconfirmedGiveUp(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		takerFails bool
+		want       uint64
+	}{{"both refused", true, 1}, {"the taker's confirmed", false, 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := lapsing(t)
+			r.clock.set(base().Add(lapseTTL))
+			r.ledger.mu.Lock()
+			r.ledger.settleErr = errLedgerFull
+			r.ledger.afterSettle = func() {
+				if !tc.takerFails {
+					r.ledger.mu.Lock()
+					r.ledger.settleErr = nil
+					r.ledger.mu.Unlock()
+				}
+				sweepBy(r.harness, "req-read-2")
+			}
+			r.ledger.mu.Unlock()
+			sweepBy(r.harness, "req-read-1")
+
+			expectOneChain(t, r.harness, []controlv1.EventKind{kindProposed, kindDecided, kindApprovalRequested, kindApprovalExpired, kindBlocked})
+			if _, settles := r.ledger.asked(); settles != 2 {
+				t.Fatalf("the ledger was asked for %d give-up(s); two sweeps have to reach it", settles)
+			}
+			if got := r.p.Stats().GiveUpsUnconfirmed; got != tc.want {
+				t.Errorf("Stats().GiveUpsUnconfirmed = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAnUnconfirmedGiveUpIsCountedWhereTheCloseFailsToo: the ledger refuses
+// the give-up and the journal then refuses the flip, so the trail stays open.
+// Each failure has its own counter.
+func TestAnUnconfirmedGiveUpIsCountedWhereTheCloseFailsToo(t *testing.T) {
+	j := &journalDouble{}
+	h := build(t, modeEnforce, snapshot(t, approveRefunds), func(cfg *gateway.Config) { cfg.Journal = j })
+	pending := hold(t, h)
+	h.ledger.mu.Lock()
+	h.ledger.settleErr = errLedgerFull
+	h.ledger.mu.Unlock()
+	j.refuse(false, true)
+	h.clock.set(pending.Pending.ExpiresAt)
+	sweepBy(h, "req-read")
+	if s := h.p.Stats(); s.GiveUpsUnconfirmed != 1 || s.HeldTrailsLeftOpen != 1 || s.Blocks[codeApprovalExpired] != 0 {
+		t.Errorf("Stats = %+v; want one give-up unconfirmed and one trail left open", s)
 	}
 }

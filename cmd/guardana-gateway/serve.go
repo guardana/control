@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -118,6 +119,10 @@ func (p *plane) closeReporting(stderr io.Writer, command string) bool {
 	return true
 }
 
+// foreignBoundCause is why a pass over the hold journal stopped at the entries
+// of other planes.
+const foreignBoundCause = "more entries of another tenant or project than approvals.max_records stopped the pass, so a hold of this plane's own may stand unread"
+
 // settle closes the trails of the holds this plane lost to a restart and then
 // forgets the approval records that expired. It runs on `run` and on nothing
 // else: `doctor` builds the same plane and never reaches this, because closing
@@ -135,6 +140,14 @@ func (p *plane) settle(ctx context.Context, stdout io.Writer) {
 	}
 	writeLine(stdout, fmt.Sprintf("lost holds: %d closed, %d left open, %d interrupted, %d unreadable; %s",
 		r.Closed, r.Unclosed, r.Interrupted, r.Unreadable, measured))
+	if r.Foreign > 0 {
+		left := fmt.Sprintf("holds of another tenant or project: %d left as they were in %s",
+			r.Foreign, filepath.ToSlash(p.cfg.Resolve(p.cfg.Approvals.HoldJournalDir)))
+		if r.ForeignBound {
+			left += "; " + foreignBoundCause
+		}
+		writeLine(stdout, left)
+	}
 	p.prune(ctx, stdout)
 }
 
