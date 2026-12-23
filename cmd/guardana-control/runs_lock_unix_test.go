@@ -37,7 +37,7 @@ func TestRunsCloseGivesUpOnAHeldLockAtItsBound(t *testing.T) {
 	}
 	done := make(chan int, 1)
 	go func() {
-		done <- runsCloseCommand([]string{dir, "run-0123456789abcdef0123456789abcdef"}, io.Discard, io.Discard)
+		done <- runsCloseCommand(closeArgs(dir, "run-0123456789abcdef0123456789abcdef", who)[2:], io.Discard, io.Discard)
 	}()
 	select {
 	case code := <-done:

@@ -47,7 +47,7 @@ func openedRuns(t *testing.T, tr tree) map[string]string {
 	ids["elsewhere"] = open(elsewhere, "")
 	ids["expired"] = openAt(t, admin, who, "", now.Add(-2*time.Hour))
 	for _, name := range []string{"closed", "closed-root"} {
-		if err := admin.CloseRun(ctx, ids[name], now); err != nil {
+		if err := admin.CloseRun(ctx, ids[name], runs.Scope{TenantID: who.TenantID, ProjectID: who.ProjectID}, now); err != nil {
 			t.Fatalf("closing a run: %v", err)
 		}
 	}

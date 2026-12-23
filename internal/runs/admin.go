@@ -294,12 +294,17 @@ func (a *Admin) startRoot(id string) error {
 	return a.d.syncDir()
 }
 
-// CloseRun closes the run id at now by replacing its record. It closes none of
-// the runs opened under it. It refuses a zero now with ErrZeroTime, a run no
-// record names with ErrNoRun and a run closed already with ErrAlreadyClosed.
-// A signed layout refuses it with ErrSigned.
-func (a *Admin) CloseRun(ctx context.Context, id string, now time.Time) error {
-	_, _, err := a.closeRun(ctx, id, now, nil, nil)
+// CloseRun closes the run id of scope at now by replacing its record. It
+// closes none of the runs opened under it. It refuses a scope that names no
+// tenant or no project with ErrIdentity, a zero now with ErrZeroTime, a run no
+// record names with ErrNoRun, a run of another tenant or project with
+// ErrOtherScope and a run closed already with ErrAlreadyClosed. A signed
+// layout refuses it with ErrSigned.
+func (a *Admin) CloseRun(ctx context.Context, id string, scope Scope, now time.Time) error {
+	if err := scope.check(); err != nil {
+		return err
+	}
+	_, _, err := a.closeRun(ctx, id, &scope, now, nil, nil)
 	return err
 }
 
@@ -308,12 +313,14 @@ func (a *Admin) CloseRun(ctx context.Context, id string, now time.Time) error {
 // records/ and j takes it, so a record nobody may sign is never signed over:
 // one that does not is refused with ErrNotVouched and left as it is.
 // CloseSigned returns the record it signed closed and who signed the open
-// one. An unsigned directory refuses it with ErrLayout.
+// one. Which tenant and project the run may be of is j's to hold. An unsigned
+// directory refuses it with ErrLayout.
 func (a *Admin) CloseSigned(ctx context.Context, id string, now time.Time, s Signer, j Judge) (Record, SignedBy, error) {
-	return a.closeRun(ctx, id, now, &s, j)
+	return a.closeRun(ctx, id, nil, now, &s, j)
 }
 
-func (a *Admin) closeRun(ctx context.Context, id string, now time.Time, s *Signer, j Judge) (_ Record, by SignedBy, err error) {
+// closeRun closes the run id, which has to be of scope where one is given.
+func (a *Admin) closeRun(ctx context.Context, id string, scope *Scope, now time.Time, s *Signer, j Judge) (_ Record, by SignedBy, err error) {
 	if err := a.signedWrite(s); err != nil {
 		return Record{}, SignedBy{}, err
 	}
@@ -334,6 +341,8 @@ func (a *Admin) closeRun(ctx context.Context, id string, now time.Time, s *Signe
 		return Record{}, SignedBy{}, fmt.Errorf("%w: %s", ErrNoRun, id)
 	case err != nil:
 		return Record{}, SignedBy{}, err
+	case scope != nil && !scope.Holds(rec.Who):
+		return Record{}, SignedBy{}, fmt.Errorf("%w: %s", ErrOtherScope, id)
 	case rec.Closed():
 		return Record{}, SignedBy{}, fmt.Errorf("%w: %s", ErrAlreadyClosed, id)
 	}
@@ -412,6 +421,8 @@ type Listing struct {
 	// Complete is false when the bound stopped the listing. Such a listing
 	// is neither the whole directory nor an empty one.
 	Complete bool
+	// Unread is how many records past the bound the listing did not read.
+	Unread int
 }
 
 // List reads at most bound records, by run id. A file this package does not
@@ -435,6 +446,7 @@ func (a *Admin) List(ctx context.Context, bound int) (_ Listing, err error) {
 	}
 	out := Listing{Complete: len(ids) <= bound}
 	if !out.Complete {
+		out.Unread = len(ids) - bound
 		ids = ids[:bound]
 	}
 	for _, id := range ids {

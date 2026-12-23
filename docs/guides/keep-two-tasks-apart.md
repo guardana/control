@@ -95,11 +95,13 @@ A plane started again with the same token reaches the same state.
 ### 5. Close a run when its task ends
 
 ```
-guardana-control runs close /var/lib/guardana/runs <run id>
+guardana-control runs close --tenant acme --project orders /var/lib/guardana/runs <run id>
 ```
 
-Its token is refused from the next request on. `runs list` shows up to 1000
-runs, failing past that, and whether each is open, closed or expired.
+Its token is refused from the next request on. A run of another tenant or
+project is refused, so name the run's own. `runs list` shows up to 1000 runs,
+failing past that, and whether each is open, closed or expired; `--tenant` and
+`--project` together filter it.
 
 ## Verify
 

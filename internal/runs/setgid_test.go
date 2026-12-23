@@ -9,7 +9,8 @@ import (
 )
 
 // setgidDir is a new directory of mode 0700 under t's temporary directory
-// carrying the setgid bit, or skips where this account cannot set it.
+// carrying the setgid bit. An account may set it on a directory it owns in a
+// group it is in, so a directory without it is a failure and never a skip.
 func setgidDir(t *testing.T, name string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), name)
@@ -17,10 +18,10 @@ func setgidDir(t *testing.T, name string) string {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(dir, 0o700|fs.ModeSetgid); err != nil {
-		t.Skipf("the setgid bit cannot be set here: %v", err)
+		t.Fatalf("setting the setgid bit: %v", err)
 	}
-	if info, err := os.Lstat(dir); err != nil || info.Mode()&fs.ModeSetgid == 0 {
-		t.Skipf("the setgid bit does not hold on this platform: %v, %v", info, err)
+	if got := modeOf(t, dir); got&fs.ModeSetgid == 0 {
+		t.Fatalf("the directory is %v once the setgid bit was set without an error, so the test examines nothing", got)
 	}
 	return dir
 }

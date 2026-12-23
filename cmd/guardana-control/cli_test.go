@@ -150,10 +150,10 @@ var ownRefusal = map[string]func(missing string) []string{
 	"runs open": func(m string) []string {
 		return append(openFlags(who, "1h"), m)
 	},
-	"runs close": func(m string) []string { return []string{m, "run-" + strings.Repeat("0", 32)} },
+	"runs close": func(m string) []string { return closeArgs(m, "run-"+strings.Repeat("0", 32), who)[2:] },
 	"runs list":  func(m string) []string { return []string{m} },
 	"runs prune": func(m string) []string {
-		return []string{"--expired-before", "2026-01-01T00:00:00Z", "--archive", m + "-archive", m}
+		return []string{"--tenant", "acme", "--project", "orders", "--expired-before", "2026-01-01T00:00:00Z", "--archive", m + "-archive", m}
 	},
 	"runs check-token": func(m string) []string {
 		return []string{"--dir", m, "--tenant", "acme", "--project", "orders", m}

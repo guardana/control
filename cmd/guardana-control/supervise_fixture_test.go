@@ -10,6 +10,7 @@ import (
 
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/brand"
+	"github.com/guardana/control/internal/runs"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -58,9 +59,15 @@ func newSupTree(t *testing.T) supTree {
 	return tr
 }
 
+// closeRun closes a run of who's tenant and project.
 func (tr supTree) closeRun(t *testing.T, id string) {
 	t.Helper()
-	if code, _, stderr := invoke(t, "runs", "close", tr.runs, id); code != exitOK {
+	tr.closeRunOf(t, id, who)
+}
+
+func (tr supTree) closeRunOf(t *testing.T, id string, w runs.Identity) {
+	t.Helper()
+	if code, _, stderr := invoke(t, closeArgs(tr.runs, id, w)...); code != exitOK {
 		t.Fatalf("runs close answered %d: %q", code, stderr)
 	}
 }

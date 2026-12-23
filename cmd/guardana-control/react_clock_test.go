@@ -78,7 +78,7 @@ func TestARunClosedDuringTheWaitIsNotStopping(t *testing.T) {
 	tr := newStopTree(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	beforeStopsLock = func() {
-		if code, _, stderr := invoke(t, "runs", "close", tr.runs, tr.open); code != exitOK {
+		if code, _, stderr := invoke(t, closeArgs(tr.runs, tr.open, who)...); code != exitOK {
 			t.Errorf("runs close while react waits: %d, %q", code, stderr)
 		}
 	}

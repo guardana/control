@@ -142,7 +142,7 @@ func TestAChildSharesItsRootAndOutlivesItsParent(t *testing.T) {
 			}
 		}
 	}
-	if err := a.CloseRun(t.Context(), root.ID, opened.Add(time.Minute)); err != nil {
+	if err := a.CloseRun(t.Context(), root.ID, ofAlice, opened.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	run, err := p.Resolve(t.Context(), childToken, alice, opened.Add(2*time.Minute))
@@ -155,7 +155,7 @@ func TestOpenRefusesAParentThatIsNotAnOpenRunOfTheTenant(t *testing.T) {
 	_, a, _ := setup(t)
 	parent, _ := openRoot(t, a)
 	closed, _ := openRoot(t, a)
-	if err := a.CloseRun(t.Context(), closed.ID, opened); err != nil {
+	if err := a.CloseRun(t.Context(), closed.ID, ofAlice, opened); err != nil {
 		t.Fatal(err)
 	}
 	other := alice
@@ -254,23 +254,23 @@ func expectOutlives(t *testing.T, err error, parent string) {
 func TestCloseRunRefusesWhatItCannotClose(t *testing.T) {
 	_, a, p := setup(t)
 	rec, token := openRoot(t, a)
-	if err := a.CloseRun(t.Context(), rec.ID, time.Time{}); !errors.Is(err, runs.ErrZeroTime) {
+	if err := a.CloseRun(t.Context(), rec.ID, ofAlice, time.Time{}); !errors.Is(err, runs.ErrZeroTime) {
 		t.Fatalf("zero now: %v", err)
 	}
-	if err := a.CloseRun(t.Context(), "run-"+strings.Repeat("a", 32), opened); !errors.Is(err, runs.ErrNoRun) {
+	if err := a.CloseRun(t.Context(), "run-"+strings.Repeat("a", 32), ofAlice, opened); !errors.Is(err, runs.ErrNoRun) {
 		t.Fatalf("unknown run: %v", err)
 	}
-	if err := a.CloseRun(t.Context(), "run-x", opened); !errors.Is(err, runs.ErrRunID) {
+	if err := a.CloseRun(t.Context(), "run-x", ofAlice, opened); !errors.Is(err, runs.ErrRunID) {
 		t.Fatalf("not an id: %v", err)
 	}
 	if _, err := p.Resolve(t.Context(), token, alice, opened); err != nil {
 		t.Fatalf("a refused close closed the run: %v", err)
 	}
 	closedAt := opened.Add(5 * time.Minute)
-	if err := a.CloseRun(t.Context(), rec.ID, closedAt); err != nil {
+	if err := a.CloseRun(t.Context(), rec.ID, ofAlice, closedAt); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.CloseRun(t.Context(), rec.ID, closedAt.Add(time.Minute)); !errors.Is(err, runs.ErrAlreadyClosed) {
+	if err := a.CloseRun(t.Context(), rec.ID, ofAlice, closedAt.Add(time.Minute)); !errors.Is(err, runs.ErrAlreadyClosed) {
 		t.Fatalf("second close: %v", err)
 	}
 	l, err := a.List(t.Context(), 10)
@@ -290,8 +290,8 @@ func TestListIsBounded(t *testing.T) {
 		complete bool
 	}{{2, 2, false}, {3, 3, true}, {4, 3, true}} {
 		l, err := a.List(t.Context(), c.bound)
-		if err != nil || len(l.Records) != c.records || l.Complete != c.complete {
-			t.Fatalf("bound %d: %d records, complete %t, %v", c.bound, len(l.Records), l.Complete, err)
+		if err != nil || len(l.Records) != c.records || l.Complete != c.complete || l.Unread != 3-c.records {
+			t.Fatalf("bound %d: %d records, complete %t, %d unread, %v", c.bound, len(l.Records), l.Complete, l.Unread, err)
 		}
 		for i := 1; i < len(l.Records); i++ {
 			if l.Records[i-1].ID >= l.Records[i].ID {
@@ -311,7 +311,7 @@ func TestTheZeroAdminRefusesEverything(t *testing.T) {
 	if _, _, err := a.Open(t.Context(), runs.OpenRequest{Who: alice, TTL: time.Hour, Now: opened}); !errors.Is(err, runs.ErrClosed) {
 		t.Errorf("Open: %v", err)
 	}
-	if err := a.CloseRun(t.Context(), "run-"+strings.Repeat("a", 32), opened); !errors.Is(err, runs.ErrClosed) {
+	if err := a.CloseRun(t.Context(), "run-"+strings.Repeat("a", 32), ofAlice, opened); !errors.Is(err, runs.ErrClosed) {
 		t.Errorf("CloseRun: %v", err)
 	}
 	if _, err := a.List(t.Context(), 1); !errors.Is(err, runs.ErrClosed) {

@@ -96,7 +96,7 @@ func newStopTree(t *testing.T) stopTree {
 	tr.second = openRun(t, tr.runs, who, "1h").runID
 	tr.child = openRun(t, tr.runs, who, "30m", "--parent", tr.second).runID
 	tr.closed = openRun(t, tr.runs, who, "1h").runID
-	if code, _, stderr := invoke(t, "runs", "close", tr.runs, tr.closed); code != exitOK {
+	if code, _, stderr := invoke(t, closeArgs(tr.runs, tr.closed, who)...); code != exitOK {
 		t.Fatalf("runs close answered %d: %q", code, stderr)
 	}
 	tr.alien = openRun(t, tr.runs, otherTenant, "1h").runID

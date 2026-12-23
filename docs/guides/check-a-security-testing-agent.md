@@ -252,7 +252,7 @@ Lift the stop and close the run (`experimental`).
 ```sh
 guardana-control stops lift --route state/route.signed.json --public-key state/route.pub \
     --key ../../keys/lift/signing.key --run "$RUN_ID" state/stops
-guardana-control runs close state/runs "$RUN_ID"
+guardana-control runs close --tenant acme --project refunds state/runs "$RUN_ID"
 ```
 
 Press Ctrl-C in the plane and collector terminals. Remove `$WORK` if it was only for this test.

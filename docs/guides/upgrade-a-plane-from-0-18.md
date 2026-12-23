@@ -184,10 +184,11 @@ anything. A kept retry stop of an agent or a principal needs a
 
 A signed plane refuses to start, and `doctor` fails, while `records/` holds
 more than the 65,536 records a start reads to carry their closes. As the
-operators' account, archive the trees whose every run expired:
+operators' account, once per project in it, archive the trees whose every run
+expired:
 
 ```
-guardana-control runs prune --expired-before 2026-11-01T00:00:00Z --archive /srv/runs-archive /srv/plane/runs
+guardana-control runs prune --tenant <tenant> --project <project> --expired-before 2026-11-01T00:00:00Z --archive /srv/runs-archive-<project> /srv/plane/runs
 ```
 
 `react` under a signed route reads only a signed `--runs` directory: give it

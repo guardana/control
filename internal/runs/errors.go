@@ -85,7 +85,7 @@ const (
 	// roster verifies.
 	ErrUnauthenticated Error = "runs: the record's signature is not an operator's"
 	// ErrOtherScope is a record of another tenant or project than the
-	// plane's.
+	// plane's, or than the one an operator command acts for.
 	ErrOtherScope Error = "runs: the record is for another tenant or project"
 	// ErrUnauthorized is a record whose signer may not operate in its
 	// tenant and project.

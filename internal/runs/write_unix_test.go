@@ -56,7 +56,7 @@ func openRaiseAndClose(t *testing.T, dir string) (string, error) {
 	defer func() { _ = p.Close() }()
 	return rec.ID, errors.Join(
 		p.Raise(t.Context(), rec.ID, taint),
-		a.CloseRun(t.Context(), rec.ID, opened.Add(time.Minute)),
+		a.CloseRun(t.Context(), rec.ID, ofAlice, opened.Add(time.Minute)),
 	)
 }
 
@@ -73,7 +73,7 @@ func TestALeftoverTemporaryFileDoesNotStopTheNextWrite(t *testing.T) {
 	if err := p.Raise(t.Context(), rec.ID, taint); err != nil {
 		t.Fatalf("Raise beside a leftover: %v", err)
 	}
-	if err := a.CloseRun(t.Context(), rec.ID, opened.Add(time.Minute)); err != nil {
+	if err := a.CloseRun(t.Context(), rec.ID, ofAlice, opened.Add(time.Minute)); err != nil {
 		t.Fatalf("CloseRun beside a leftover: %v", err)
 	}
 	if s, err := p.State(t.Context(), rec.ID); err != nil || !s.Untrusted {

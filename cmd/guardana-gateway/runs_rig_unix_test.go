@@ -277,10 +277,10 @@ func hasFlag(args []string, flag string) bool {
 	return false
 }
 
-// closeRun closes a run with the built approver binary.
+// closeRun closes a run of the plane's project with the built approver binary.
 func (rp *runsPlane) closeRun(id string) {
 	rp.t.Helper()
-	out, err := runBinary(rp.control, "runs", "close", rp.runs, id)
+	out, err := runBinary(rp.control, "runs", "close", "--tenant", runsTenant, "--project", rp.project, rp.runs, id)
 	if err != nil || strings.TrimSpace(out) != "closed "+id {
 		rp.t.Fatalf("runs close %s: %v\n%s", id, err, out)
 	}

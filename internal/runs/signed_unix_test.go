@@ -316,7 +316,7 @@ func TestAPruneOfExpiredTreesEndsACarryBoundRefusal(t *testing.T) {
 	if _, err := p.CarryCloses(t.Context(), 1, cut); !errors.Is(err, runs.ErrCarryBound) || !strings.Contains(err.Error(), brand.CLI+" runs prune") {
 		t.Fatalf("CarryCloses bound 1 over two records = %v, want ErrCarryBound naming %s runs prune", err, brand.CLI)
 	}
-	got, err := a.Prune(t.Context(), runs.PruneRequest{ExpiredBefore: cut, Archive: filepath.Join(t.TempDir(), "archive"), Now: cut})
+	got, err := a.Prune(t.Context(), runs.PruneRequest{Scope: ofAlice, ExpiredBefore: cut, Archive: filepath.Join(t.TempDir(), "archive"), Now: cut})
 	if err != nil || len(got.Trees) != 1 {
 		t.Fatalf("Prune = %+v, %v; want the expired tree archived", got, err)
 	}
@@ -368,7 +368,7 @@ func TestALayoutIsWrittenOnlyAsItIs(t *testing.T) {
 		t.Errorf("Open on a signed layout = %v, want ErrSigned", err)
 	}
 	rec, _ := openSignedRoot(t, a, "alice")
-	if err := a.CloseRun(t.Context(), rec.ID, opened.Add(time.Minute)); !errors.Is(err, runs.ErrSigned) {
+	if err := a.CloseRun(t.Context(), rec.ID, ofAlice, opened.Add(time.Minute)); !errors.Is(err, runs.ErrSigned) {
 		t.Errorf("CloseRun on a signed layout = %v, want ErrSigned", err)
 	}
 	if _, err := runs.OpenPlane(dir); !errors.Is(err, runs.ErrLayout) {
@@ -474,7 +474,7 @@ func TestPruneOverTheSplitRemovesRecordsOnly(t *testing.T) {
 	}
 	archive := filepath.Join(t.TempDir(), "archive")
 	cut := opened.Add(2 * time.Hour)
-	got, err := a.Prune(t.Context(), runs.PruneRequest{ExpiredBefore: cut, Archive: archive, Now: cut})
+	got, err := a.Prune(t.Context(), runs.PruneRequest{Scope: ofAlice, ExpiredBefore: cut, Archive: archive, Now: cut})
 	if err != nil || len(got.Trees) != 1 || got.Runs != 2 || len(got.Refused) != 0 {
 		t.Fatalf("Prune = %+v, %v", got, err)
 	}
@@ -489,7 +489,7 @@ func TestPruneOverTheSplitRemovesRecordsOnly(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(dir, "state", rec.ID+".state.json")); err != nil {
 		t.Errorf("the plane's state after the prune: %v", err)
 	}
-	if _, err := a.Prune(t.Context(), runs.PruneRequest{ExpiredBefore: cut, Archive: filepath.Join(dir, "archive"), Now: cut}); !errors.Is(err, runs.ErrArchive) {
+	if _, err := a.Prune(t.Context(), runs.PruneRequest{Scope: ofAlice, ExpiredBefore: cut, Archive: filepath.Join(dir, "archive"), Now: cut}); !errors.Is(err, runs.ErrArchive) {
 		t.Errorf("an archive beside records/ = %v, want ErrArchive", err)
 	}
 }

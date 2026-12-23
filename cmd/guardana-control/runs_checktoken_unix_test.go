@@ -85,7 +85,7 @@ func newHelperRuns(t *testing.T) helperRuns {
 	project := who
 	project.ProjectID = "invoices"
 	r.other = openRun(t, r.dir, project, "1h")
-	if code, _, stderr := invoke(t, "runs", "close", r.dir, r.closed.runID); code != exitOK {
+	if code, _, stderr := invoke(t, closeArgs(r.dir, r.closed.runID, who)...); code != exitOK {
 		t.Fatalf("runs close answered %d: %q", code, stderr)
 	}
 	return r

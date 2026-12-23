@@ -126,7 +126,7 @@ func TestRestoreUnsignedKeepsAnEarlierClose(t *testing.T) {
 	rec, _ := openRoot(t, a)
 	backup := copyTree(t, live)
 	closedAt := opened.Add(10 * time.Minute)
-	if err := a.CloseRun(t.Context(), rec.ID, closedAt); err != nil {
+	if err := a.CloseRun(t.Context(), rec.ID, ofAlice, closedAt); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := runs.RestoreUnsigned(t.Context(), live, backup, restoredAt, nil); err != nil {
@@ -144,7 +144,7 @@ func TestRestoreUnsignedKeepsTheBackupsClose(t *testing.T) {
 	rec, _ := openRoot(t, a)
 	stillOpen := copyTree(t, live)
 	closedAt := opened.Add(10 * time.Minute)
-	if err := a.CloseRun(t.Context(), rec.ID, closedAt); err != nil {
+	if err := a.CloseRun(t.Context(), rec.ID, ofAlice, closedAt); err != nil {
 		t.Fatal(err)
 	}
 	backup := copyTree(t, live)
