@@ -162,6 +162,14 @@ func (c fixtureCase) problems(t *testing.T) []string {
 	return problems
 }
 
+// readsMajorTwo is plantedReader, except that it reads a version 2.0 as well.
+func readsMajorTwo(path string) error {
+	if err := plantedReader(path); err != nil && !strings.Contains(err.Error(), "version 2.0") {
+		return err
+	}
+	return nil
+}
+
 // Each change below is one the two checks must refuse; the planted base
 // passes both.
 func TestTheFixtureChecksRefuseWhatTheyMust(t *testing.T) {
@@ -244,6 +252,18 @@ func TestTheFixtureChecksRefuseWhatTheyMust(t *testing.T) {
 		"a refuse- fixture the reader reads": {
 			change: func(t *testing.T, root string) { plant(t, root, "notes/refuse-major-2.0.json", "name a\nversion 1.0") },
 			want:   "refuse-major-2.0.json: is read, and its reader must refuse it",
+		},
+		"a refuse- fixture the format's other reader reads": {
+			reg: with("Notes", func(f *format) {
+				f.also = map[string]func(string) error{"other": readsMajorTwo}
+			}),
+			want: "other: refuse-major-2.0.json: is read, and its reader must refuse it",
+		},
+		"a read- fixture the format's other reader refuses": {
+			reg: with("Notes", func(f *format) {
+				f.also = map[string]func(string) error{"other": func(string) error { return errPlantedValue }}
+			}),
+			want: "other: read-1.0.json: is refused",
 		},
 		"a read- fixture the reader refuses": {
 			change: func(t *testing.T, root string) {

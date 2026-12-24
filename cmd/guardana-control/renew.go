@@ -61,9 +61,9 @@ const maxPublicKeyFileBytes = 1 << 10
 const publicLineBytes = 44
 
 // floorLockWait bounds how long a command waits for another holder of the
-// floor directory's lock. A renew's wait for a lock of --out, outLockWait,
-// starts once the floor is raised and ends with this one at the latest. A
-// test shortens it.
+// floor directory's lock, and nothing it does once it holds that lock: a
+// renew's wait for a lock of --out, outLockWait, starts once the floor is
+// raised. A test shortens it.
 var floorLockWait = 10 * time.Second
 
 // renewPaths is what renew is told.
@@ -177,9 +177,9 @@ var writeOut = policykey.WriteStatementOver
 // write says the statement was written.
 func raiseAndWrite(floor, out string, s signed, issuedAt time.Time) error {
 	written := false
-	err := raiseSignerFloor(floor, s.st, issuedAt, func(ctx context.Context) error {
+	err := raiseSignerFloor(floor, s.st, issuedAt, func() error {
 		afterRaise()
-		if err := writeJudged(ctx, out, s); err != nil {
+		if err := writeJudged(out, s); err != nil {
 			return err
 		}
 		written = true
@@ -194,13 +194,11 @@ func raiseAndWrite(floor, out string, s signed, issuedAt time.Time) error {
 // writeJudged checks out for a newer statement and writes s over what it
 // judged there. A statement another renew put at out in between is judged
 // in turn, so an older one is replaced and a newer one kept: a read or a
-// write refused with nothing written judges out again while ctx lasts, and
-// any other failure ends the renew with its error, which names a file it
-// left. ctx, whose wait began with the floor directory's lock, bounds all of
-// it. outLockWait begins later, so it ends the wait first, naming --out, only
-// where it is shorter than what ctx has left; a test makes it so.
-func writeJudged(ctx context.Context, out string, s signed) error {
-	ctx, cancel := context.WithTimeoutCause(ctx, outLockWait, waitEnded("--out", outLockWait))
+// write refused with nothing written judges out again while outLockWait
+// lasts, and any other failure ends the renew with its error, which names a
+// file it left.
+func writeJudged(out string, s signed) error {
+	ctx, cancel := outWait()
 	defer cancel()
 	var refused error
 	var prev fs.FileInfo
@@ -230,12 +228,6 @@ func writeJudged(ctx context.Context, out string, s signed) error {
 		err = fmt.Errorf("%w; the last refusal: %w", err, refused)
 	}
 	return err
-}
-
-// waitEnded is the cause of a context whose wait ran out, naming the wait,
-// so that a refusal says which of two waits ended.
-func waitEnded(whose string, d time.Duration) error {
-	return fmt.Errorf("%w: %s's wait of %s", context.DeadlineExceeded, whose, d)
 }
 
 // judgeAndWrite judges out and writes s over what it judged. It reports

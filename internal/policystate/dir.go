@@ -204,7 +204,7 @@ func (d *dir) close() error {
 // clip shortens a name a directory's writer chose before it goes into an
 // error.
 func clip(s string) string {
-	const limit = 80
+	const limit = 64
 	if len(s) <= limit {
 		return s
 	}

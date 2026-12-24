@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"strconv"
-	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -196,6 +195,9 @@ func ReadAnchor(raw []byte) (*checkpoint.Anchor, error) {
 // anchorTop is the anchor's top-level members, its format and version
 // checked.
 func anchorTop(raw []byte) (members, error) {
+	if err := refuseOtherVersion(namedVersion(raw, AnchorFormat)); err != nil {
+		return nil, err
+	}
 	top, err := object(raw, anchorMembers, anchorMembers)
 	if err != nil {
 		return nil, err
@@ -203,24 +205,19 @@ func anchorTop(raw []byte) (members, error) {
 	if f, err := top.str("format"); err != nil || f != AnchorFormat {
 		return nil, fmt.Errorf("format: not %s", AnchorFormat)
 	}
-	v, err := top.str("version")
-	if err != nil {
-		return nil, err
+	if v, err := top.str("version"); err != nil || v != AnchorVersion {
+		return nil, errors.New("version: not MAJOR.MINOR")
 	}
-	return top, anchorVersion(v)
+	return top, nil
 }
 
-// anchorVersion refuses every version but 1.0, naming a version of
-// MAJOR.MINOR shape: another major, or a minor of 1 this reader does not
-// know.
-func anchorVersion(v string) error {
-	major, minor, ok := strings.Cut(v, ".")
-	switch {
-	case !ok || !decimal(major) || !decimal(minor):
-		return errors.New("version: not MAJOR.MINOR")
-	case major != anchorMajor:
-		return fmt.Errorf("version %s: major %s is not one this reader reads", v, major)
-	case v != AnchorVersion:
+// refuseOtherVersion refuses, naming it, every MAJOR.MINOR but 1.0: another
+// major, or a minor of 1 this reader does not know.
+func refuseOtherVersion(v string) error {
+	if err := refuseOtherMajor(v, anchorMajor); err != nil {
+		return err
+	}
+	if ofMajor(v, anchorMajor) && v != AnchorVersion {
 		return fmt.Errorf("version %s: a minor this reader does not know; it reads %s", v, AnchorVersion)
 	}
 	return nil

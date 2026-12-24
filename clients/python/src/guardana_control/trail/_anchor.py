@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Final
 from . import _checkpoint, _members
 from ._checkpoint import PAYLOAD_TYPE, Envelope, parse_envelope, signature_holds
 from ._errors import InputError
-from ._exports import MAX_MINOR_DIGITS, NAMESPACE
+from ._exports import NAMESPACE, of_major, refuse_other_major
 from ._text import check_id, digest, quote_ascii
 
 if TYPE_CHECKING:
@@ -71,22 +71,10 @@ class AnchorResult:
     gone_to: int = 0
 
 
-def _decimal(text: str) -> bool:
-    return (
-        0 < len(text) <= MAX_MINOR_DIGITS
-        and text.isascii()
-        and text.isdigit()
-        and not (len(text) > 1 and text[0] == "0")
-    )
-
-
-def _version(version: str) -> None:
-    major, dot, minor = version.partition(".")
-    if not dot or not _decimal(major) or not _decimal(minor):
-        raise InputError("version: not MAJOR.MINOR")
-    if major != ANCHOR_MAJOR:
-        raise InputError(f"version {version}: major {major} is not one this reader reads")
-    if version != ANCHOR_VERSION:
+def _refuse_other_version(version: str) -> None:
+    """Refuse every MAJOR.MINOR but 1.0, naming it."""
+    refuse_other_major(version, ANCHOR_MAJOR)
+    if of_major(version, ANCHOR_MAJOR) and version != ANCHOR_VERSION:
         raise InputError(
             f"version {version}: a minor this reader does not know; it reads {ANCHOR_VERSION}"
         )
@@ -130,10 +118,13 @@ def read_anchor(data: bytes) -> Anchor:
     """An anchor of version 1.0; its signatures and payloads are checked by check_anchor."""
     if len(data) > MAX_ANCHOR_BYTES:
         raise InputError(f"past {MAX_ANCHOR_BYTES} bytes")
-    top = _members.members(_members.text_of(data), _TOP, _TOP)
+    text = _members.text_of(data)
+    _refuse_other_version(_members.named_version(text, ANCHOR_FORMAT))
+    top = _members.members(text, _TOP, _TOP)
     if _members.as_string(top["format"], "format") != ANCHOR_FORMAT:
         raise InputError(f"format: not {ANCHOR_FORMAT}")
-    _version(_members.as_string(top["version"], "version"))
+    if _members.as_string(top["version"], "version") != ANCHOR_VERSION:
+        raise InputError("version: not MAJOR.MINOR")
     planes: list[AnchoredPlane] = []
     for i, raw in enumerate(_list(top["planes"], "planes", MAX_ANCHOR_PLANES), start=1):
         try:

@@ -4,8 +4,6 @@ package main
 
 import (
 	"bytes"
-	"context"
-	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -86,28 +84,38 @@ func TestARenewWhoseFloorStepOutlastsTheWaitForOutStillJudgesOut(t *testing.T) {
 	}
 }
 
-// TestTheWaitForOutEndsWithTheFloorsWait: the wait for --out is the longer
-// one, and a reader holds a lock of --out; the write still gives up once the
-// floor directory's wait ends, and names that wait as the one that ended.
-func TestTheWaitForOutEndsWithTheFloorsWait(t *testing.T) {
+// TestARenewWaitsForOutOnItsOwn: the wait for the floor directory and the
+// one for --out are as long as each other, the raise outlasts the first, and
+// a reader holds a lock of --out throughout. The renew gives up once the wait
+// for --out ran out and names it alone: the floor directory's ended when the
+// renew took that directory's lock. The control is the same renew once the
+// reader let go.
+func TestARenewWaitsForOutOnItsOwn(t *testing.T) {
+	const wait = time.Second
 	r := newRenewTree(t)
 	renewed(t, r, r.bundle, 3)
-	s, err := signedStatement(r.paths(), time.Now().UTC().Truncate(time.Second).Add(time.Second))
-	if err != nil {
-		t.Fatal(err)
+	shortenFloorWait(t, wait)
+	shortenOutWait(t, wait)
+	run := func() (int, string) {
+		var stderr bytes.Buffer
+		code := renew(newerPaths(t, r), time.Now().Add(time.Second), &bytes.Buffer{}, &stderr)
+		return code, stderr.String()
 	}
-	readerLocked(t, r.out)
-	const floors = "the floor's wait of this test"
-	ctx, cancel := context.WithTimeoutCause(t.Context(), 300*time.Millisecond, fmt.Errorf("%w: %s", context.DeadlineExceeded, floors))
-	defer cancel()
-	code, said := commandWithin(t, func() (int, string) {
-		if err := writeJudged(ctx, r.out, s); err != nil {
-			return exitFail, err.Error()
-		}
-		return exitOK, ""
-	})
-	if code != exitFail || !strings.Contains(said, floors) || strings.Contains(said, "--out's wait") {
-		t.Errorf("the write answered %d %q; want a failure naming the floor's wait", code, said)
+	for name, raiseTakes := range map[string]time.Duration{"a quick raise": 0, "a raise past the floor directory's wait": wait + 100*time.Millisecond} {
+		t.Run(name, func(t *testing.T) {
+			afterRaise = func() { time.Sleep(raiseTakes) }
+			t.Cleanup(func() { afterRaise = func() {} })
+			release := readerLocked(t, r.out)
+			code, stderr := commandWithin(t, run)
+			if code != exitFail || !strings.Contains(stderr, "--out "+r.out) || !strings.Contains(stderr, "--out's wait of 1s") ||
+				strings.Contains(stderr, "floor directory's wait") {
+				t.Errorf("a renew under a reader's lock of --out: exit %d, stderr %q; want a refusal naming --out's wait of 1s alone", code, stderr)
+			}
+			release()
+			if code, stderr := commandWithin(t, run); code != exitOK {
+				t.Errorf("the control, the reader gone: exit %d, stderr %q", code, stderr)
+			}
+		})
 	}
 }
 

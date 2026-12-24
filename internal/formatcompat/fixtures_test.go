@@ -15,6 +15,12 @@ type format struct {
 	// read reads the fixture at path as the format's own reader does, and
 	// returns its refusal.
 	read func(path string) error
+	// also is every other reader of the format in the tree, by its package:
+	// each reads and refuses the same fixtures.
+	also map[string]func(path string) error
+	// versionFirst is the member holding the version of a format whose
+	// readers judge it before any other member.
+	versionFirst string
 	// names holds, for a refusal case whose error does not quote what it
 	// refuses, the sentinel the reader wraps for that refusal alone.
 	names map[string]error
@@ -99,10 +105,22 @@ func TestFixturesReadAndRefuse(t *testing.T) {
 	}
 }
 
-// runProblems runs every fixture of dir with f, and requires each entry to
-// have run.
+// runProblems runs every fixture of dir with each of f's readers, and
+// requires each entry to have run.
 func runProblems(f format, dir string) []string {
-	problems, ran := Run(dir, f.reader())
+	problems := readerRunProblems(f.reader(), dir)
+	for _, name := range slices.Sorted(maps.Keys(f.also)) {
+		r := f.reader()
+		r.Read = f.also[name]
+		for _, p := range readerRunProblems(r, dir) {
+			problems = append(problems, name+": "+p)
+		}
+	}
+	return problems
+}
+
+func readerRunProblems(r Reader, dir string) []string {
+	problems, ran := Run(dir, r)
 	entries, err := os.ReadDir(dir)
 	switch {
 	case err != nil:

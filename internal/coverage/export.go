@@ -2,10 +2,12 @@ package coverage
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 	"time"
 
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
@@ -129,7 +131,41 @@ func (er *exportReader) line(line []byte, err error) (bool, error) {
 		// short, and the missing trailer says so.
 		return true, nil
 	}
-	return false, er.record(line[:len(line)-1])
+	line = line[:len(line)-1]
+	if !er.header {
+		if err := refuseOtherMajor(headerVersion(line)); err != nil {
+			return false, err
+		}
+	}
+	return false, er.record(line)
+}
+
+// headerVersion is the version line names where it is a JSON object of this
+// format, whatever else it holds, and empty otherwise.
+func headerVersion(line []byte) string {
+	var m members
+	if json.Unmarshal(line, &m) != nil {
+		return ""
+	}
+	if f, err := m.str("format"); err != nil || f != exportFormat {
+		return ""
+	}
+	v, err := m.str("version")
+	if err != nil {
+		return ""
+	}
+	return v
+}
+
+// refuseOtherMajor refuses, naming it, a version of a major this reader does
+// not read. It is asked before any member is judged, since this reader cannot
+// know what another major may hold. A version that is not MAJOR.MINOR passes.
+func refuseOtherMajor(v string) error {
+	major, minor, _ := strings.Cut(v, ".")
+	if decimal(major) && decimal(minor) && major != exportMajor {
+		return fmt.Errorf("version %s: major %s is not one this reader reads", v, major)
+	}
+	return nil
 }
 
 func (er *exportReader) notWhole() string {

@@ -303,7 +303,7 @@ func encodeCheckpointMarker(s CheckpointScope) ([]byte, error) {
 }
 
 func decodeCheckpointMarker(raw []byte) (CheckpointScope, error) {
-	members, err := readObject(raw, checkpointMarkerMembers)
+	members, err := readVersioned(raw, checkpointMarkerMembers)
 	if err != nil {
 		return CheckpointScope{}, err
 	}
@@ -358,7 +358,7 @@ func encodeCheckpointFile(f CheckpointFloor) ([]byte, error) {
 // decodeCheckpointFile reads one checkpoint floor file: serial and digest
 // both null, or a sequence and digest check takes.
 func decodeCheckpointFile(raw []byte) (CheckpointFloor, error) {
-	members, err := readObject(raw, checkpointFileMembers)
+	members, err := readVersioned(raw, checkpointFileMembers)
 	if err != nil {
 		return CheckpointFloor{}, err
 	}

@@ -333,7 +333,7 @@ func encodeDetectorMarker(s DetectorScope) ([]byte, error) {
 }
 
 func decodeDetectorMarker(raw []byte) (DetectorScope, error) {
-	members, err := readObject(raw, detectorMarkerMembers)
+	members, err := readVersioned(raw, detectorMarkerMembers)
 	if err != nil {
 		return DetectorScope{}, err
 	}
@@ -408,7 +408,7 @@ func resetMembers(scope DetectorScope, note *DetectorReset) (*string, *detectorV
 // readDetectorValue reads them, and its reset note, both members null while
 // it was never reset and reset_from null for a reset that found no file.
 func decodeDetectorFile(raw []byte) (DetectorFloor, *DetectorReset, error) {
-	members, err := readObject(raw, detectorFileMembers)
+	members, err := readVersioned(raw, detectorFileMembers)
 	if err != nil {
 		return DetectorFloor{}, nil, err
 	}

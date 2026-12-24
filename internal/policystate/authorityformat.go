@@ -36,7 +36,7 @@ func encodeAuthorityMarker(ids []string) ([]byte, error) {
 }
 
 func decodeAuthorityMarker(raw []byte) ([]string, error) {
-	members, err := readObject(raw, authorityMarkerMembers)
+	members, err := readVersioned(raw, authorityMarkerMembers)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func encodeAuthorityFile(f AuthorityFloor) ([]byte, error) {
 // decodeAuthorityFile reads one authority floor file: serial and digest both
 // null, or a serial and digest check takes.
 func decodeAuthorityFile(raw []byte) (AuthorityFloor, error) {
-	members, err := readObject(raw, authorityFileMembers)
+	members, err := readVersioned(raw, authorityFileMembers)
 	if err != nil {
 		return AuthorityFloor{}, err
 	}
