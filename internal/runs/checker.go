@@ -64,15 +64,17 @@ func (c *Checker) Close() error {
 // Check answers whether token is good for tenant and project at now: a
 // record of its run whose secret's hash it matches in constant time, of that
 // tenant and project, not closed, and unexpired at now, where an expiry equal
-// to now is expired. On a signed layout the record has to be taken by the
-// judge and is refused as the plane's resolve refuses it: an open record of a
-// run whose close state/ holds, and a child the plane never admitted below a
-// close it carried or a closed ancestor's record the walk reads. A refusal is
-// a *Refusal: AnswerUnknown with CauseUnreadable where the directory, a
-// record, a judge or state/ could not answer, or this process may not write
-// the directory the plane writes in, and AnswerBad with any other cause. A
-// record of another tenant or project is AnswerBad before the judge is
-// asked, so a judge scoped to the tenant asked does not make it unknown.
+// to now is expired. It judges the record and state/ as they stand on disk at
+// this call: a close a plane holds in memory, not yet written to state/ or in
+// doubt, is not seen, so a token that plane refuses can be good here. On a
+// signed layout the record has to be taken by the judge, and refused are an
+// open record of a run whose close state/ holds, and a child the plane never
+// admitted below a close it carried or a closed ancestor's record the walk
+// reads. A refusal is a *Refusal: AnswerUnknown with CauseUnreadable where the
+// directory, a record, a judge or state/ could not answer, or this process may
+// not write the directory the plane writes in, and AnswerBad with any other
+// cause. A record of another tenant or project is AnswerBad before the judge
+// is asked, so a judge scoped to the tenant asked does not make it unknown.
 func (c *Checker) Check(ctx context.Context, token, tenant, project string, now time.Time) (Answer, error) {
 	switch r := c.check(ctx, token, tenant, project, now); {
 	case r == nil:

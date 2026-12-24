@@ -63,8 +63,9 @@ type RefusedTree struct {
 //
 // A run expires at its expiry; a closed run counts by its expiry too. Trees
 // go one at a time, children first and the root's record before its state, so
-// a prune stopped part way leaves every tree it did not finish either whole
-// or as a root with fewer runs, and every file it removed in the archive.
+// a prune stopped part way leaves every tree it did not finish whole, as a
+// root with fewer runs or, unsigned, as a root's state and lock alone, which
+// no prune finds, and every record and state it removed in the archive.
 //
 // On a signed layout a prune reads and removes records/ alone: state/ is the
 // plane's, so a pruned root's state, lock and carried closes stay there, and
@@ -458,13 +459,13 @@ func recordNames(order []Record) []string {
 	return names
 }
 
-// removeTree removes the runs under the root last first, what a crash left at
-// their temporary names, then the root's record, state and lock, and forces
-// the directory to disk.
+// removeTree removes the runs under the root last first, then the root's
+// record, state and lock, and forces the directory to disk. A record's
+// temporary file goes before it: with the record gone no prune would find it.
 func (d *dir) removeTree(root string, order []Record) error {
 	var names []string
 	for i := len(order) - 1; i > 0; i-- {
-		names = append(names, order[i].ID+recordSuffix, order[i].ID+recordTemp)
+		names = append(names, order[i].ID+recordTemp, order[i].ID+recordSuffix)
 	}
 	names = append(names, root+recordTemp, root+recordSuffix)
 	if d.role == roleFlat {
