@@ -218,7 +218,7 @@ func (l *segments) loadManifest(have found) error {
 	if !have.manifest {
 		return l.newManifest(have)
 	}
-	raw, _, err := readManifest(l.root)
+	raw, _, err := readOwnManifest(l.root)
 	if err != nil {
 		return err
 	}
