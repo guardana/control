@@ -1,6 +1,7 @@
 package pause_test
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -28,6 +29,7 @@ func FuzzParse(f *testing.F) {
 		`{"schema_version":"2","entries":null}`,
 		`{"schema_version":"5","tenant":"acme","project":"orders","entries":[],"tenant":"acme"}`,
 		`{"schema_version":"5","tenant":"acme","entries":[]}`,
+		`{"schema_version":"5","tenant":"acme","project":"orders"}`,
 		strings.Repeat(" ", 16) + docJSON() + " x",
 	} {
 		f.Add([]byte(seed))
@@ -42,6 +44,9 @@ func FuzzParse(f *testing.F) {
 				!errors.Is(err, pause.ErrSigned) {
 				t.Fatalf("a refusal outside the four sentinels: %v", err)
 			}
+			if errors.Is(err, pause.ErrSigned) && !holdsPayloadType(raw) {
+				t.Fatalf("a document with no payloadType is refused as signed: %v", err)
+			}
 			return
 		}
 		if err := doc.Document.Check(); err != nil {
@@ -52,6 +57,17 @@ func FuzzParse(f *testing.F) {
 		}
 		roundTrip(t, doc)
 	})
+}
+
+// holdsPayloadType says whether raw is a JSON object with the member that
+// makes a pause file a signed one.
+func holdsPayloadType(raw []byte) bool {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(raw, &top) != nil {
+		return false
+	}
+	_, ok := top["payloadType"]
+	return ok
 }
 
 // roundTrip holds an accepted document to its rendering.

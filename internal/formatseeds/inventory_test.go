@@ -1,48 +1,151 @@
 package formatseeds
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"io/fs"
 	"maps"
 	"os"
 	"path"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/guardana/control/internal/brand"
 )
 
-// untargeted names, for each format no fuzz target reads, the reader that has
-// none: its package's directory, then the function. An entry whose reader a
-// target comes to call is refused, so the format is seeded then.
-var untargeted = map[string]string{
-	"approvals-directory":   "internal/approvals.readMarker",
-	"checkpoint-export":     "internal/checkpointfile.ReadExport",
-	"checkpoint-key-file":   "internal/checkpointkey.ParseSeed",
-	"coverage-lines":        "internal/coverage.ReadJSONLines",
-	"detector-descriptor":   "internal/detector.ReadDescriptor",
-	"finding-review":        "internal/reviewlog/review.ParseLine",
-	"incident-package":      "internal/incident.Read",
-	"incident-preset":       "internal/incident.ReadPreset",
-	"notifier":              "internal/notify.ReadNotice",
-	"policy-test-case":      "cmd/" + brand.CLI + ".readCase",
-	"procedure-test-cases":  "cmd/" + brand.CLI + ".readCasesFile",
-	"public-key-line":       "internal/policykey.ParsePublic",
-	"signed-pause-envelope": "internal/pause.decodeFile",
+// reading is what reads some of a format's fixture files.
+type reading struct {
+	// files is a pattern path.Match takes, under the format's directory; ""
+	// is every file.
+	files string
+	// reader is the function a fuzz target hands the files to: its package's
+	// directory, then its name.
+	reader string
+	// untargeted says no fuzz target calls reader. It is refused once one
+	// does, so the files are seeded then.
+	untargeted bool
+	// beside names, in place of a reader, the format the files are of: they
+	// stand here because this one is not read without them.
+	beside string
 }
 
-// Every format with fixtures seeds a fuzz target, or names the reader that
-// has no target.
-func TestEveryFormatSeedsATargetOrSaysWhyNot(t *testing.T) {
-	slugs, err := formats(fixtures(t))
+// readings is who reads each format's fixtures. The files of a reader with a
+// target are every one seeds of a target that calls it.
+var readings = map[string][]reading{
+	"approval-answer":     {{reader: "internal/approvals.ReadAnswer"}},
+	"approvals-directory": {{reader: "internal/approvals.readMarker", untargeted: true}},
+	"attempt-manifest":    {{reader: "internal/attempts.ReadManifest"}},
+	"checkpoint-anchor":   {{reader: "internal/checkpointfile.ReadAnchor"}},
+	// An anchor holds envelopes, and its reader reads each as the envelope's
+	// own reader does.
+	"checkpoint-envelope": {{reader: "internal/checkpointfile.ReadAnchor"}},
+	"checkpoint-export":   {{reader: "internal/checkpointfile.ReadExport", untargeted: true}},
+	"checkpoint-key-file": {{reader: "internal/checkpointkey.ParseSeed", untargeted: true}},
+	"configuration-file":  {{reader: "internal/gatewayconfig.parseYAML"}},
+	"coverage-inventory":  {{reader: "internal/coverage.ReadInventory"}},
+	"coverage-lines":      {{reader: "internal/coverage.ReadJSONLines", untargeted: true}},
+	"detector-descriptor": {{reader: "internal/detector.ReadDescriptor", untargeted: true}},
+	"egress-access-log-imported": {
+		{files: "*/input.jsonl", reader: "internal/ingest/egresslog.Import"},
+		{files: "*/descriptor.json", beside: "source-descriptor"},
+	},
+	"evidence-export":         {{reader: "internal/coverage.ReadExport"}},
+	"finding-records-and-log": {{reader: "internal/findinglog.readCommitted"}},
+	"finding-review":          {{reader: "internal/reviewlog/review.ParseLine", untargeted: true}},
+	"floor-directories": {
+		{files: "*/plane/*.floor.json", reader: "internal/policystate.decodeFloorFile"},
+		{files: "*/plane/floors.meta", reader: "internal/policystate.decodeMarker"},
+		{files: "*/signer/*.floor.json", reader: "internal/policystate.decodeFloorFile"},
+		{files: "*/signer/floors.meta", reader: "internal/policystate.decodeMarker"},
+		{files: "*/authority/*.authority.json", reader: "internal/policystate.decodeAuthorityFile"},
+		{files: "*/authority/authority.meta", reader: "internal/policystate.decodeAuthorityMarker"},
+		{files: "*/route/*.route.json", reader: "internal/policystate.decodeRouteFile"},
+		{files: "*/route/routes.meta", reader: "internal/policystate.decodeRouteMarker"},
+		{files: "*/checkpoint/checkpoint.floor.json", reader: "internal/policystate.decodeCheckpointFile"},
+		{files: "*/checkpoint/checkpoint.meta", reader: "internal/policystate.decodeCheckpointMarker"},
+		{files: "*/detector/detector.floor.json", reader: "internal/policystate.decodeDetectorFile"},
+		{files: "*/detector/detector.meta", reader: "internal/policystate.decodeDetectorMarker"},
+		{files: "*/pause/pause.floor.json", reader: "internal/policystate.decodePauseFile"},
+		{files: "*/pause/pause.meta", reader: "internal/policystate.decodePauseMarker"},
+		{files: "*/stops/stops.floor.json", reader: "internal/policystate.decodeStopsFile"},
+		{files: "*/stops/stops.meta", reader: "internal/policystate.decodeStopsMarker"},
+	},
+	"freshness-statement": {
+		{reader: "internal/policykey.ParseStatement"},
+		{reader: "internal/policy.VerifyStatement"},
+	},
+	"hold-journal": {
+		{files: "*/*.hold", reader: "internal/holdjournal.decodeEntry"},
+		{files: "*/journal.meta", reader: "internal/holdjournal.readMarker", untargeted: true},
+		{files: "*/ledger/*", beside: "spent-ledger"},
+	},
+	"hook-bridge-handles": {{reader: "internal/hookbridge.parseEntry"}},
+	"hook-profile":        {{reader: "internal/hookbridge.ParseProfile"}},
+	"incident-package":    {{reader: "internal/incident.Read", untargeted: true}},
+	"incident-preset":     {{reader: "internal/incident.ReadPreset", untargeted: true}},
+	"lift": {
+		{files: "*/list.jsonl", reader: "internal/reaction.VerifyLift"},
+		{files: "*/route.json", beside: "reaction-route"},
+		{files: "*/plane.json", reader: "internal/formatcompat.voucherOf", untargeted: true},
+	},
+	"listener-token-file": {{reader: "internal/listenerauth.Parse"}},
+	"notifier":            {{reader: "internal/notify.ReadNotice", untargeted: true}},
+	"notify-state-directory": {
+		{files: "*/delivered.jsonl", reader: "internal/notify.parseDelivered"},
+		{files: "*/notify-state", reader: "internal/notify.checkMarker", untargeted: true},
+	},
+	"observation-records-and-log": {{reader: "internal/observelog.readCommitted"}},
+	"opentelemetry-genai-spans-imported": {
+		{files: "*/input.jsonl", reader: "internal/ingest/otelgenai.Import"},
+		{files: "*/descriptor.json", beside: "source-descriptor"},
+	},
+	"pause-file":           {{reader: "internal/pause.Parse"}},
+	"policy-case-labels":   {{reader: "internal/policycompare.ReadLabels"}},
+	"policy-document":      {{reader: "internal/policy/rules.Parse"}},
+	"policy-test-case":     {{reader: "cmd/" + brand.CLI + ".readCase", untargeted: true}},
+	"private-key-file":     {{reader: "internal/policykey.ParsePrivate"}},
+	"procedure":            {{reader: "internal/supervise.ReadProcedure"}},
+	"procedure-test-cases": {{reader: "cmd/" + brand.CLI + ".readCasesFile", untargeted: true}},
+	"public-key-line":      {{reader: "internal/policykey.ParsePublic", untargeted: true}},
+	"reaction-route":       {{reader: "internal/reaction.ParseRoute"}},
+	"run-record": {
+		{files: "*/*.run.json", reader: "internal/runs.decodeRecord"},
+		{files: "*/*.state.json", beside: "runs-directory-marker-and-root-state"},
+		{files: "*/runs.meta", beside: "runs-directory-marker-and-root-state"},
+	},
+	"runs-directory-marker-and-root-state": {
+		{files: "*/*.state.json", reader: "internal/runs.decodeState"},
+		{files: "*/runs.meta", reader: "internal/runs.readMarker", untargeted: true},
+		{files: "*/*.run.json", beside: "run-record"},
+	},
+	"scenario":              {{reader: "internal/scenario.Read"}},
+	"segment-manifest":      {{files: "*/segments.json", reader: "internal/segmentlog.decodeManifest"}},
+	"signed-envelope":       {{reader: "internal/policykey.ParseStatement"}},
+	"signed-pause-envelope": {{reader: "internal/pause.decodeFile", untargeted: true}},
+	"source-descriptor":     {{reader: "internal/ingest.ReadDescriptor"}},
+	"spent-ledger": {
+		{files: "*/ledger/*.consumed", reader: "internal/holdjournal.decodeMark"},
+		{files: "*/ledger/ledger.meta", reader: "internal/holdjournal.readMarker", untargeted: true},
+		{files: "*/*.hold", beside: "hold-journal"},
+		{files: "*/journal.meta", beside: "hold-journal"},
+	},
+	"state-backup-manifest": {{reader: "internal/recovery.ParseManifest"}},
+	"stop-list":             {{reader: "internal/reaction.Judge"}},
+	"trust-roster": {
+		{reader: "internal/trust.ParseFile"},
+		{reader: "internal/trust.VerifyDocument"},
+	},
+	"wire-messages": {
+		{reader: "internal/evidence.DecodeJSONL"},
+		{reader: "internal/trailfile.Read"},
+	},
+}
+
+// Every fixture file that holds a byte is a seed of a target that calls its
+// reader, or its reader is one no target calls.
+func TestEveryFixtureSeedsItsReadersTargetOrSaysWhyNot(t *testing.T) {
+	held, err := formats(fixtures(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,314 +153,101 @@ func TestEveryFormatSeedsATargetOrSaysWhyNot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range problems(slugs, src, untargeted) {
+	for _, p := range problems(held, src, readings) {
 		t.Error(p)
 	}
 }
 
-// A package of two readers whose one target, in the file named, reads notes
-// through a helper; seeding is the loop a case puts in the target.
-func plantedSource(file, seeding string) fstest.MapFS {
-	return fstest.MapFS{
-		"internal/p/read.go": {Data: []byte("package p\n\nfunc readNote(raw []byte) {}\nfunc readMark(raw []byte) {}\n")},
-		"internal/p/" + file: {Data: []byte("package p\n\nfunc FuzzNotes(f *testing.F) {\n" + seeding + "\n\tf.Fuzz(holds)\n}\n" +
-			"func holds(t *testing.T, raw []byte) { readNote(raw) }\n")},
-	}
-}
-
-const seededNotes = `for _, b := range formatseeds.Files(f, "notes", "*.json") { f.Add(b) }`
-
-// Each case is one way a format would go unseeded unseen; the base is seeded.
-func TestTheInventoryRefusesAFormatLeftOut(t *testing.T) {
-	marks := map[string]string{"marks": "internal/p.readMark"}
-	for name, c := range map[string]struct {
-		seeding string
-		file    string
-		without map[string]string
-		want    string
-	}{
-		"the base":                   {seededNotes, "", marks, ""},
-		"payloads added in a branch": {`for _, b := range formatseeds.Payloads(f, "notes") { if len(b) > 0 { f.Add(b, true) } }`, "", marks, ""},
-		"no reader named":            {seededNotes, "", nil, "marks: no fuzz target ranges over its fixtures"},
-		"no loop":                    {"", "", marks, "notes: no fuzz target ranges over its fixtures"},
-		"a loop that adds nothing":   {`for _, b := range formatseeds.Files(f, "notes") { _ = b }`, "", marks, "notes: no fuzz target"},
-		"a loop in a comment":        {"// " + seededNotes, "", marks, "notes: no fuzz target"},
-		"a slug that is no literal":  {`for _, b := range formatseeds.Files(f, notes) { f.Add(b) }`, "", marks, "notes: no fuzz target"},
-		"another package's Files":    {`for _, b := range other.Files(f, "notes") { f.Add(b) }`, "", marks, "notes: no fuzz target"},
-		"a file go test leaves out":  {seededNotes, "fuzz.go", marks, "notes: no fuzz target"},
-		"a reader a target calls":    {"", "", map[string]string{"marks": "internal/p.readMark", "notes": "internal/p.readNote"}, "notes: internal/p.FuzzNotes calls internal/p.readNote"},
-		"a reader that is gone":      {seededNotes, "", map[string]string{"marks": "internal/p.readMarks"}, "marks: internal/p.readMarks is not declared"},
-		"a reader named beside":      {seededNotes, "", map[string]string{"marks": "internal/p.readMark", "notes": "internal/p.readMark"}, "notes: internal/p.readMark is named as having no target"},
-		"a reader of no format":      {seededNotes, "", map[string]string{"marks": "internal/p.readMark", "tags": "internal/p.readMark"}, "tags: internal/p.readMark is named for a format with no fixtures"},
-		"a reader with no package":   {seededNotes, "", map[string]string{"marks": "readMark"}, `marks: "readMark" names no function`},
-	} {
-		file := c.file
-		if file == "" {
-			file = "fuzz_test.go"
-		}
-		src, err := parseTree(plantedSource(file, c.seeding), "internal")
+// formats is the files of each directory of the fixture tree, by their path
+// in it, and whether each holds a byte.
+func formats(fsys fs.FS) (map[string]map[string]bool, error) {
+	out := map[string]map[string]bool{}
+	err := fs.WalkDir(fsys, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
-			t.Errorf("%s: %v", name, err)
-			continue
+			return err
 		}
-		got := problems([]string{"marks", "notes"}, src, c.without)
-		switch {
-		case c.want == "" && len(got) != 0:
-			t.Errorf("%s: refused by %q", name, got)
-		case c.want != "" && (len(got) != 1 || !strings.Contains(got[0], c.want)):
-			t.Errorf("%s: problems %q, want one saying %q", name, got, c.want)
-		}
-	}
-}
-
-// A test's loop, and a target's helper, seed nothing by their own word.
-func TestOnlyATargetSeeds(t *testing.T) {
-	for _, head := range []string{"func TestNotes(f *testing.T)", "func seedNotes(f *testing.F)", "func (n note) FuzzNotes(f *testing.F)"} {
-		src, err := parseTree(fstest.MapFS{"internal/p/p_test.go": {Data: []byte("package p\n\n" + head + " {\n" + seededNotes + "\n}\n")}}, "internal")
-		if err != nil || len(src.seeded) != 0 {
-			t.Errorf("%s: seeds %v, %v; want none", head, src.seeded, err)
-		}
-	}
-}
-
-func TestATreeThatCannotBeReadIsNoPass(t *testing.T) {
-	if _, err := parseTree(fstest.MapFS{"internal/p/p_test.go": {Data: []byte("package")}}, "internal"); err == nil {
-		t.Error("a file that does not parse was passed over")
-	}
-	if _, err := parseTree(fstest.MapFS{}, "internal"); err == nil {
-		t.Error("a missing directory was passed over")
-	}
-	if got, err := formats(fstest.MapFS{"README.md": {}}); err == nil {
-		t.Errorf("a tree of no format gave %q", got)
-	}
-}
-
-// formats names the directories of the fixture tree.
-func formats(fsys fs.FS) ([]string, error) {
-	entries, err := fs.ReadDir(fsys, ".")
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, e := range entries {
-		if e.IsDir() {
-			out = append(out, e.Name())
-		}
-	}
-	if len(out) == 0 {
-		return nil, errors.New("no format has fixtures")
-	}
-	return out, nil
-}
-
-// source is what a tree declares: by directory, the functions of its test
-// files and the names of every function, and the targets each slug seeds.
-type source struct {
-	tests    map[string]map[string][]*ast.FuncDecl
-	declared map[string]bool
-	seeded   map[string][]string
-}
-
-// parseTree reads the Go files under dirs of fsys, test files among them. A
-// file that does not parse is an error: a target in it would go unseen.
-func parseTree(fsys fs.FS, dirs ...string) (source, error) {
-	src := source{tests: map[string]map[string][]*ast.FuncDecl{}, declared: map[string]bool{}, seeded: map[string][]string{}}
-	for _, dir := range dirs {
-		err := fs.WalkDir(fsys, dir, func(name string, d fs.DirEntry, err error) error {
-			switch {
-			case err != nil:
-				return err
-			case d.IsDir() && d.Name() == "testdata":
-				return fs.SkipDir
-			case d.IsDir() || path.Ext(name) != ".go":
-				return nil
+		slug, file, inside := strings.Cut(name, "/")
+		if d.IsDir() {
+			if name != "." && !inside {
+				out[slug] = map[string]bool{}
 			}
-			raw, err := fs.ReadFile(fsys, name)
-			if err != nil {
-				return err
-			}
-			return src.add(name, raw)
-		})
-		if err != nil {
-			return source{}, err
+			return nil
 		}
-	}
-	return src, nil
-}
-
-func (s source) add(name string, raw []byte) error {
-	file, err := parser.ParseFile(token.NewFileSet(), name, bytes.NewReader(raw), parser.SkipObjectResolution)
-	if err != nil {
+		info, err := d.Info()
+		if err == nil && inside {
+			out[slug][file] = info.Size() > 0
+		}
 		return err
-	}
-	dir := path.Dir(name)
-	if s.tests[dir] == nil {
-		s.tests[dir] = map[string][]*ast.FuncDecl{}
-	}
-	for _, d := range file.Decls {
-		fn, ok := d.(*ast.FuncDecl)
-		if !ok || fn.Body == nil {
-			continue
-		}
-		if !strings.HasSuffix(name, "_test.go") {
-			s.declared[dir+"."+fn.Name.Name] = true
-			continue
-		}
-		s.tests[dir][fn.Name.Name] = append(s.tests[dir][fn.Name.Name], fn)
-		for _, slug := range seeds(fn) {
-			s.seeded[slug] = append(s.seeded[slug], dir+"."+fn.Name.Name)
-		}
-	}
-	return nil
-}
-
-// target is the name of fn's *testing.F, or "" for a function go test does
-// not take for a fuzz target.
-func target(fn *ast.FuncDecl) string {
-	if fn.Recv != nil || !strings.HasPrefix(fn.Name.Name, "Fuzz") || len(fn.Type.Params.List) != 1 {
-		return ""
-	}
-	if names := fn.Type.Params.List[0].Names; len(names) == 1 {
-		return names[0].Name
-	}
-	return ""
-}
-
-// seeds names each slug whose fixtures fn, a fuzz target, ranges over with
-// its own Add in the loop.
-func seeds(fn *ast.FuncDecl) []string {
-	f := target(fn)
-	if f == "" {
-		return nil
-	}
-	var out []string
-	ast.Inspect(fn.Body, func(n ast.Node) bool {
-		loop, ok := n.(*ast.RangeStmt)
-		if !ok {
-			return true
-		}
-		if slug := fixturesOf(loop.X); slug != "" && adds(loop.Body, f) {
-			out = append(out, slug)
-		}
-		return true
 	})
-	return out
+	if err == nil && len(out) == 0 {
+		err = errors.New("no format has fixtures")
+	}
+	return out, err
 }
 
-// fixturesOf is the slug x reads the fixtures of when it is a call of Files
-// or Payloads with a literal slug, else "".
-func fixturesOf(x ast.Expr) string {
-	call, ok := x.(*ast.CallExpr)
-	if !ok || len(call.Args) < 2 {
-		return ""
-	}
-	from, name := selected(call.Fun)
-	if from != "formatseeds" || name != "Files" && name != "Payloads" {
-		return ""
-	}
-	lit, ok := call.Args[1].(*ast.BasicLit)
-	if !ok {
-		return ""
-	}
-	slug, err := strconv.Unquote(lit.Value)
-	if err != nil {
-		return ""
-	}
-	return slug
-}
-
-func adds(body *ast.BlockStmt, f string) bool {
-	found := false
-	ast.Inspect(body, func(n ast.Node) bool {
-		if call, ok := n.(*ast.CallExpr); ok {
-			from, name := selected(call.Fun)
-			found = found || from == f && name == "Add"
-		}
-		return !found
-	})
-	return found
-}
-
-// selected is the two names of a selector on a plain identifier.
-func selected(x ast.Expr) (from, name string) {
-	if sel, ok := x.(*ast.SelectorExpr); ok {
-		if id, ok := sel.X.(*ast.Ident); ok {
-			return id.Name, sel.Sel.Name
-		}
-	}
-	return "", ""
-}
-
-// targetCalling is a fuzz target of dir that names reader itself or through
-// the helpers of its tests, or "".
-func (s source) targetCalling(dir, reader string) string {
-	tests := s.tests[dir]
-	for _, name := range slices.Sorted(maps.Keys(tests)) {
-		if target(tests[name][0]) == "" {
-			continue
-		}
-		seen := map[string]bool{name: true}
-		for next := []string{name}; len(next) > 0; {
-			fns := tests[next[0]]
-			next = next[1:]
-			for _, id := range idents(fns) {
-				if !seen[id] {
-					seen[id] = true
-					next = append(next, id)
-				}
-			}
-		}
-		if seen[reader] {
-			return name
-		}
-	}
-	return ""
-}
-
-// idents is every identifier in the bodies of fns.
-func idents(fns []*ast.FuncDecl) []string {
+// problems is what is wrong between the fixtures held, the targets src seeds
+// from them and the readers table names.
+func problems(held map[string]map[string]bool, src *source, table map[string][]reading) []string {
 	var out []string
-	for _, fn := range fns {
-		ast.Inspect(fn.Body, func(n ast.Node) bool {
-			if id, ok := n.(*ast.Ident); ok {
-				out = append(out, id.Name)
+	for _, slug := range slices.Sorted(maps.Keys(table)) {
+		if held[slug] == nil {
+			out = append(out, slug+": a reader is named for a format with no fixtures")
+		}
+	}
+	for _, slug := range slices.Sorted(maps.Keys(held)) {
+		rows := table[slug]
+		for _, file := range slices.Sorted(maps.Keys(held[slug])) {
+			read := slices.ContainsFunc(rows, func(r reading) bool { return matches(r.files, file) })
+			if held[slug][file] && !read {
+				out = append(out, fmt.Sprintf("%s/%s: no reader is named", slug, file))
 			}
-			return true
-		})
+		}
+		for _, r := range rows {
+			for _, p := range rowProblems(slug, r, held[slug], src, table) {
+				out = append(out, slug+": "+p)
+			}
+		}
+		for _, s := range src.seeds {
+			if s.slug == slug && !slices.ContainsFunc(rows, func(r reading) bool { return src.calls(s.dir, s.target, r.reader) }) {
+				out = append(out, fmt.Sprintf("%s: %s.%s adds its fixtures and calls no reader of them", slug, s.dir, s.target))
+			}
+		}
 	}
 	return out
 }
 
-// problems is what is wrong between the formats with fixtures, the targets
-// src seeds and the readers without says have none.
-func problems(slugs []string, src source, without map[string]string) []string {
+// rowProblems is what is wrong with one row of slug's readers.
+func rowProblems(slug string, r reading, files map[string]bool, src *source, table map[string][]reading) []string {
 	var out []string
-	say := func(format string, args ...any) { out = append(out, fmt.Sprintf(format, args...)) }
-	for _, slug := range slugs {
-		if len(src.seeded[slug]) == 0 && without[slug] == "" {
-			say("%s: no fuzz target ranges over its fixtures and adds them, and no reader without a target is named", slug)
-		}
+	if !slices.ContainsFunc(slices.Collect(maps.Keys(files)), func(f string) bool { return matches(r.files, f) }) {
+		out = append(out, fmt.Sprintf("no fixture matches %q", r.files))
 	}
-	for _, slug := range slices.Sorted(maps.Keys(without)) {
-		reader := without[slug]
-		cut := strings.LastIndex(reader, ".")
-		if cut < 0 {
-			say("%s: %q names no function of a package", slug, reader)
-			continue
+	if r.beside != "" {
+		if table[r.beside] == nil || r.beside == slug {
+			out = append(out, fmt.Sprintf("%q is no other format", r.beside))
 		}
-		dir, name := reader[:cut], reader[cut+1:]
-		switch {
-		case !slices.Contains(slugs, slug):
-			say("%s: %s is named for a format with no fixtures", slug, reader)
-		case len(src.seeded[slug]) > 0:
-			say("%s: %s is named as having no target, and %s is seeded", slug, reader, src.seeded[slug][0])
-		case !src.declared[reader]:
-			say("%s: %s is not declared", slug, reader)
-		default:
-			if fuzz := src.targetCalling(dir, name); fuzz != "" {
-				say("%s: %s.%s calls %s; seed it", slug, dir, fuzz, reader)
-			}
+		return out
+	}
+	if _, ok := src.declared[r.reader]; !ok {
+		return append(out, r.reader+" is not declared")
+	}
+	if r.untargeted {
+		if fuzz := src.targetCalling(r.reader); fuzz != "" {
+			out = append(out, fmt.Sprintf("%s calls %s; seed it", fuzz, r.reader))
+		}
+		return out
+	}
+	for _, file := range slices.Sorted(maps.Keys(files)) {
+		if matches(r.files, file) && !src.seeded(slug, file, r.reader) {
+			out = append(out, fmt.Sprintf("%s is added by no fuzz target that calls %s", file, r.reader))
 		}
 	}
 	return out
+}
+
+// matches says whether pattern takes file; "" takes every file, and a
+// pattern path.Match cannot read takes none.
+func matches(pattern, file string) bool {
+	ok, err := path.Match(pattern, file)
+	return pattern == "" || ok && err == nil
 }
