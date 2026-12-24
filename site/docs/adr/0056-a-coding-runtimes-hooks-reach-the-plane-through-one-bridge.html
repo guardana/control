@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -112,6 +113,7 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
@@ -154,6 +156,9 @@ Date: 2026-10-18</p>
 whose enforcement API the bridge speaks, and
 <a href="/docs/adr/0039-many-channels-into-one-core">ADR-0039</a>, whose ports it is one of.
 Amends ADR-0051 on the client that cannot carry a rewrite.</p>
+<p>Amended by ADR-0051's amendment of 2026-12-24: the bridge holds an
+execution's expiry when it reads the admit answer and not again, since the
+runtime starts the tool after the hook returns.</p>
 <h2 id="context">Context</h2>
 <p>A coding runtime runs a tool on the agent's machine and, before and after,
 starts a hook command per event: the event as JSON on standard input, the
@@ -304,6 +309,7 @@ Each built-in profile's cases state its statuses and timeout apart from it.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -358,6 +364,7 @@ Each built-in profile's cases state its statuses and timeout apart from it.</p>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>

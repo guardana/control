@@ -112,7 +112,7 @@ It is an AI agent supervision framework in alpha, not a security boundary: do
 not deploy it as one. It decides only the calls that go through it. The
 caller's principal comes from configuration or an MCP HTTP listener's token
 file, not a login. Signed checkpoints seal recorded events.
-`guardana-gateway trail anchor` writes an anchor (`experimental`) to keep off
+`guardana-gateway trail anchor` writes an anchor to keep off
 the plane and collector hosts. `trail verify --anchor` checks an export
 against it. See [verification limits](docs/spec/trail-verification.md#known-limits).
 Supervision runs when you start it, and a stop refuses later calls without

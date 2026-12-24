@@ -672,8 +672,8 @@ reads where a producer left a value out, as ADR-0011 and the comments in
   (`implemented`), and `examples/evidence-report` reports its request as
   unknown.
 - An empty `Event.prev_event_digest` makes no integrity claim. Each
-  `ACTION_PROPOSED` starts a chain with an empty link. Hash links are
-  `implemented`. Signed checkpoints and both verifiers are `experimental`
+  `ACTION_PROPOSED` starts a chain with an empty link. Hash links, signed
+  checkpoints and both verifiers are `implemented`
   ([sign a plane's trail](guides/sign-a-planes-trail.md)).
 - An absent or malformed `schema_version` is refused, never read as the
   current version. `implemented`.
@@ -1115,8 +1115,8 @@ link is `sha256:` followed by 64 lower-case hex digits. It gives the SHA-256
 of the previous evidence line's exact bytes in the chain, excluding the
 newline. Each `ACTION_PROPOSED` starts a chain with an empty link, including
 when the plane admits a request id again after its trail closes. An empty link
-makes no integrity claim. Hash links are `implemented`. Signed checkpoints and
-the verifiers are `experimental` ([Sign a plane's
+makes no integrity claim. Hash links, signed checkpoints and the verifiers are
+`implemented` ([Sign a plane's
 trail](guides/sign-a-planes-trail.md)). With the plane's public key and a
 signed checkpoint, a reader can detect alteration, deletion or reordering of
 an event it seals, within the limits of [ADR-0096](
@@ -1150,7 +1150,7 @@ rather than let protojson drop it silently.
 
 How a program reads a trail file without the terminal or `internal/`:
 `guardana-gateway trail export <file>` writes it to standard output as JSON
-Lines, `experimental`. `internal/trailfile/export.go`, `export_records.go` and
+Lines, `implemented`. `internal/trailfile/export.go`, `export_records.go` and
 `cursor.go` name the format and its refusals; `internal/lineexport/` reads the
 file, checks the cursor and writes the records. [ADR-0035](adr/0035-a-versioned-evidence-export-and-a-bounded-query.md)
 records why. The goldens in [testdata/export/](../testdata/export/) are pairs of

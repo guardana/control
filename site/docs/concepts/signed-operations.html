@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -112,6 +113,7 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
@@ -165,12 +167,12 @@ Nothing in this repository is a security boundary yet.</p>
 <code>.goreleaser.yaml</code>.</p>
 <ul class="stack">
 <li><p class="rt">The policy bundle</p><dl><dt>By whom</dt><dd>the holder of the policy key, with <code>policy sign</code></dd><dt>What the plane checks</dt><dd>an Ed25519 signature over the DSSE encoding of the bundle's canonical bytes, under the bundle's payload type, by a key the plane pins; a holder pinned to one bundle id refuses every other</dd><dt>Status</dt><dd><code>implemented</code></dd><dt>Where</dt><dd><code>internal/<wbr/>policy/<wbr/>bundle/</code>, <code>internal/<wbr/>policy/<wbr/>holder.go</code></dd></dl></li>
-<li><p class="rt">The freshness statement and the serial floor</p><dl><dt>By whom</dt><dd>the holder of a second key, the freshness key, with <code>policy renew</code></dd><dt>What the plane checks</dt><dd>a statement bound to the bundle's id, serial and digest, signed by the freshness key, which may not be the bundle's key; the floor keeps a bundle from going back</dd><dt>Status</dt><dd><code>experimental</code></dd><dt>Where</dt><dd><code>internal/<wbr/>policy/<wbr/>statement.go</code>, <code>internal/<wbr/>policy/<wbr/>floor.go</code>, <code>internal/<wbr/>policystate/</code></dd></dl></li>
-<li><p class="rt">The trust roster</p><dl><dt>By whom</dt><dd>the holder of the root key, with <code>operators roster sign</code></dd><dt>What the plane checks</dt><dd>a roster signed by the pinned root, of the configured id, unexpired, with a serial that only climbs; it names each operator's key and grants of tenant, project and level</dd><dt>Status</dt><dd><code>experimental</code></dd><dt>Where</dt><dd><code>internal/<wbr/>trust/</code></dd></dl></li>
+<li><p class="rt">The freshness statement and the serial floor</p><dl><dt>By whom</dt><dd>the holder of a second key, the freshness key, with <code>policy renew</code></dd><dt>What the plane checks</dt><dd>a statement bound to the bundle's id, serial and digest, signed by the freshness key, which may not be the bundle's key; the floor keeps a bundle from going back</dd><dt>Status</dt><dd><code>implemented</code></dd><dt>Where</dt><dd><code>internal/<wbr/>policy/<wbr/>statement.go</code>, <code>internal/<wbr/>policy/<wbr/>floor.go</code>, <code>internal/<wbr/>policystate/</code></dd></dl></li>
+<li><p class="rt">The trust roster</p><dl><dt>By whom</dt><dd>the holder of the root key, with <code>operators roster sign</code></dd><dt>What the plane checks</dt><dd>a roster signed by the pinned root, of the configured id, unexpired, with a serial that only climbs; it names each operator's key and grants of tenant, project and level</dd><dt>Status</dt><dd><code>implemented</code></dd><dt>Where</dt><dd><code>internal/<wbr/>trust/</code></dd></dl></li>
 <li><p class="rt">Approval answers, pause files, run records, routes, stop list headers and lifts</p><dl><dt>By whom</dt><dd>roster operators, each with <code>--key</code> on its own command</dd><dt>What the plane checks</dt><dd>under <code>approvals.authority: signed</code> only: the signer is a roster operator whose grant covers the act, the tenant and the project; a pause file, a route, a stop list header and a lift also name the plane's <code>plane_id</code> and the file the plane reads, an answer the held call, and a lift the list it was made against</dd><dt>Status</dt><dd><code>experimental</code></dd><dt>Where</dt><dd><code>internal/<wbr/>gateway/<wbr/>authority.go</code>, <code>internal/<wbr/>pause/<wbr/>signedpause/</code>, <code>internal/<wbr/>runs/<wbr/>signedruns/</code>, <code>internal/<wbr/>reaction/</code></dd></dl></li>
 <li><p class="rt">A <code>v1alpha4</code> route and its lifts</p><dl><dt>By whom</dt><dd>outside <code>signed</code>: the holder of the route key, with <code>route sign</code>, and the holder of the lift key the route names, with <code>stops lift</code></dd><dt>What the plane checks</dt><dd>the route verifies under <code>reaction.public_key</code> and names the listener's tenant, the plane's project and a scope per rule; a lift verifies under the route's lift key; the route, lift, policy and freshness keys are four different keys</dd><dt>Status</dt><dd><code>experimental</code></dd><dt>Where</dt><dd><code>internal/<wbr/>gatewayconfig/<wbr/>reaction.go</code>, <code>internal/<wbr/>reaction/<wbr/>route.go</code>, <code>internal/<wbr/>reaction/<wbr/>judge.go</code></dd></dl></li>
 <li><p class="rt">Releases</p><dl><dt>By whom</dt><dd>the release workflow, from a tag on <code>main</code></dd><dt>What the plane checks</dt><dd>not a plane's check: <code>checksums.txt</code> is signed without a stored key, and each archive and the image carry a build provenance attestation, which a user verifies with the commands in <a href="https://github.com/guardana/control/blob/main/RELEASING.md">RELEASING.md</a></dd><dt>Status</dt><dd><code>experimental</code></dd><dt>Where</dt><dd><code>.goreleaser.yaml</code>, <code>.github/<wbr/>workflows/<wbr/>release.yml</code></dd></dl></li>
-<li><p class="rt">Checkpoints over the plane's evidence trail</p><dl><dt>By whom</dt><dd>The plane, with its checkpoint key from <code>policy keygen --checkpoint</code>, separate from the policy's</dd><dt>What the plane checks</dt><dd>not a plane's check: <code>trail verify</code> checks each checkpoint's Ed25519 signature over its DSSE encoding with the supplied public key for that plane, and each sealed request's hash links from first to last line.</dd><dt>Status</dt><dd><code>experimental</code></dd><dt>Where</dt><dd><code>internal/<wbr/>checkpointer/</code>, <code>internal/<wbr/>checkpointfile/</code>, <code>internal/<wbr/>evidence/<wbr/>checkpoint/</code></dd></dl></li>
+<li><p class="rt">Checkpoints over the plane's evidence trail</p><dl><dt>By whom</dt><dd>The plane, with its checkpoint key from <code>policy keygen --checkpoint</code>, separate from the policy's</dd><dt>What the plane checks</dt><dd>not a plane's check: <code>trail verify</code> checks each checkpoint's Ed25519 signature over its DSSE encoding with the supplied public key for that plane, and each sealed request's hash links from first to last line.</dd><dt>Status</dt><dd><code>implemented</code></dd><dt>Where</dt><dd><code>internal/<wbr/>checkpointer/</code>, <code>internal/<wbr/>checkpointfile/</code>, <code>internal/<wbr/>evidence/<wbr/>checkpoint/</code></dd></dl></li>
 </ul>
 <h2 id="what-a-signature-proves-here">What a signature proves here</h2>
 <p>A bundle's signature proves that the holder of the pinned policy key signed
@@ -201,7 +203,7 @@ newest checkpoint are <code>unsealed</code>. Whoever can write unsealed events c
 rewrite one and every link after it. Whoever controls the plane host and
 its key can sign a false history. <code>trail verify --anchor</code> detects removal
 of checkpoints up to the anchored sequence; removing checkpoints after it,
-with the events after them, goes undetected (<code>experimental</code>)
+with the events after them, goes undetected
 (<a href="/docs/spec/trail-verification">trail verification</a>, <a href="/docs/concepts/threat-model#evidence-what-a-trail-proves">threat
 model</a>).</li>
 <li><strong>The floors.</strong> The policy serial floor, the roster's floor and the pause,
@@ -296,6 +298,7 @@ and <code>internal/gatewayconfig/reaction.go</code> checks a route at start.
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -350,6 +353,7 @@ and <code>internal/gatewayconfig/reaction.go</code> checks a route at start.
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>

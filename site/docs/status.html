@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -112,6 +113,7 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
@@ -262,7 +264,7 @@ already holds a package doc and a test holds nothing that decides.</li>
 <tr>
 <td>starter-packs</td>
 <td>Starter policy packs</td>
-<td><code>experimental</code></td>
+<td><code>implemented</code></td>
 <td>Two starter policies, read-only and approval-for-writes, each with allow, deny and unknown cases that the tests run. <a href="#starter-packs">details</a></td>
 </tr>
 <tr>
@@ -280,13 +282,13 @@ already holds a package doc and a test holds nothing that decides.</li>
 <tr>
 <td>policy-floor</td>
 <td>Policy serial floor on disk</td>
-<td><code>experimental</code></td>
+<td><code>implemented</code></td>
 <td>Keeps, per bundle, the highest serial accepted, in an owner-only directory, so that an older bundle is refused. <a href="#policy-floor">details</a></td>
 </tr>
 <tr>
 <td>policy-refresh</td>
 <td>Policy refresh on a plane</td>
-<td><code>experimental</code></td>
+<td><code>implemented</code></td>
 <td>A running plane rereads its bundle and freshness statement, installs a newer bundle only with its statement, and stops confirming its policy when its clock cannot be trusted. <a href="#policy-refresh">details</a></td>
 </tr>
 <tr>
@@ -343,13 +345,13 @@ already holds a package doc and a test holds nothing that decides.</li>
 <tr>
 <td>credential-echo</td>
 <td>Withholding an answer that quotes a credential</td>
-<td><code>experimental</code></td>
+<td><code>implemented</code></td>
 <td>Withholds an upstream answer that quotes a credential the plane sends, raw, escaped or in base64; it catches an echo, not an upstream set on leaking. <a href="#credential-echo">details</a></td>
 </tr>
 <tr>
 <td>enforce-client</td>
 <td>Enforcement API reference client and conformance cases</td>
-<td><code>experimental</code></td>
+<td><code>implemented</code></td>
 <td>A Go client that admits, completes and aborts a tool call over the enforcement API, and the cases and answer vectors a client must pass. <a href="#enforce-client">details</a></td>
 </tr>
 <tr>
@@ -436,7 +438,7 @@ already holds a package doc and a test holds nothing that decides.</li>
 <tr>
 <td>trail-checkpoints</td>
 <td>Signed checkpoints and trail verification</td>
-<td><code>experimental</code></td>
+<td><code>implemented</code></td>
 <td>The plane signs checkpoints over its evidence trail with its own key, and <code>guardana-gateway trail verify</code> and a Python verifier check exports against them. <a href="#trail-checkpoints">details</a></td>
 </tr>
 <tr>
@@ -460,7 +462,7 @@ already holds a package doc and a test holds nothing that decides.</li>
 <tr>
 <td>evidence-export</td>
 <td>Evidence export and a bounded query</td>
-<td><code>experimental</code></td>
+<td><code>implemented</code></td>
 <td>Writes a trail's events in a versioned JSON Lines format, resumable from a cursor and filtered by request, run, tenant, project and kind, exiting 1 on any gap. <a href="#evidence-export">details</a></td>
 </tr>
 <tr>
@@ -556,7 +558,7 @@ already holds a package doc and a test holds nothing that decides.</li>
 <tr>
 <td>trust-roster</td>
 <td>Trust roster, authentication and authorization ports</td>
-<td><code>experimental</code></td>
+<td><code>implemented</code></td>
 <td>Names the operators a plane trusts in a roster signed by a pinned root key, with grants of tenant, project and level, behind authentication and authorization ports. <a href="#trust-roster">details</a></td>
 </tr>
 <tr>
@@ -788,8 +790,8 @@ a malformed value; <code>policy explain</code> and loading a bundle do not check
 the rules that matched and the inputs a rule lacked
 (<a href="/docs/adr/0036-policy-explain-reads-the-kernels-own-evaluation">ADR-0036</a>).
 <code>policy renew</code> writes a freshness statement and keeps a serial floor, and
-<code>policy state init</code> and <code>reset</code> make and reset a floor (<code>experimental</code>,
-<a href="#policy-floor">rows below</a>).</p>
+<code>policy state init</code> and <code>reset</code> make and reset a floor
+(<a href="#policy-floor">row below</a>).</p>
 <p>The same binary holds the <code>approvals</code> commands and the <code>console</code> page in the
 <a href="#approval-authority">approval authority row</a> below, and the page's loopback
 listener is its one server; <code>policy compare</code> is in the
@@ -809,10 +811,25 @@ listener is its one server; <code>policy compare</code> is in the
 <a href="/docs/reference/starter-packs">reference/starter-packs.md</a>. Each is a document and
 its allow, deny and unknown cases; <code>cmd/guardana-control</code>'s tests run every case
 and hold each case's document to the pack's.</p>
+<p>A pack decides on a call's effect class, so it is as good as the operator's
+classification of each tool. Neither guards what a read carries out in its
+arguments. In <code>approval-for-writes</code>, <code>prod</code> matches as written, and after
+untrusted content a message to an untrusted destination is blocked, never put to
+an approver.</p>
+<p>Promotion checklist:</p>
+<ul>
+<li>adversarial: <code>cmd/guardana-control</code> <code>TestStarterPacksNeverAllowAMaterialCallWhateverItClaims</code>; <code>cmd/guardana-control</code> <code>TestStarterPackForApprovalAsksForEveryMaterialClass</code></li>
+<li>bounds: n/a: the starter pack states no bound</li>
+<li>fail-closed: <code>cmd/guardana-control</code> <code>TestStarterPacksBlockWhatTheyCannotJudge</code>; <code>cmd/guardana-control</code> <code>TestStarterPacksCoverAllowDenyAndUnknown</code></li>
+<li>formats: n/a: owns no versioned format</li>
+<li>docs: <a href="/docs/reference/starter-packs">starter packs</a></li>
+<li>qualification: n/a: no qualification run applies here</li>
+<li>limits: <a href="#starter-packs">starter policy packs</a></li>
+</ul>
 <h3 id="policy-keys">policy-keys</h3>
 <p><code>internal/policykey/</code> (the private key file and its reader, the public key line
 and its one parser, the derived key id, the bundle file, and the freshness
-statement's file, <code>experimental</code>), <code>internal/files/</code> (create without replacing,
+statement's file), <code>internal/files/</code> (create without replacing,
 replace, bounded read of a regular file), <code>internal/keytext/</code> (the withholding
 and quoting both binaries and the approvals page print through, which reads no
 key), <a href="/docs/adr/0018-keys-and-bundles-on-disk">ADR-0018</a>. <code>policy keygen</code> and
@@ -846,7 +863,7 @@ a bundle into a snapshot and installs it in order;
 id it serves refuses every other. On a plane a snapshot is confirmed only by a
 freshness statement bound to its bundle and signed under a key apart from the
 bundle's, and its serial floor is ordered by serial and then <code>issuedAt</code>
-(<code>internal/policy/statement.go</code>, <code>floor.go</code>, <code>experimental</code>,
+(<code>internal/policy/statement.go</code>, <code>floor.go</code>,
 <a href="/docs/adr/0038-a-signed-freshness-statement-and-a-serial-floor">ADR-0038</a>); an
 unconfirmed snapshot decides <code>POLICY_STALE</code>.</p>
 <p>Promotion checklist:</p>
@@ -871,6 +888,24 @@ directory outlives the plane, and an account that can write the directory can
 lower it. <code>Init</code> leaves a new floor directory <code>0700</code> under any umask that
 keeps the owner's read bit, and under one that takes it fails and leaves
 none.</p>
+<p>A floor file is at most 8192 bytes, a marker at most 73728, a directory lists at
+most 32 bundle ids, 32 roster ids or 32 route ids, and a reset's reason is at most 256 bytes.
+A missing, damaged, linked or foreign file is an error and never a first start.</p>
+<p>Unix-like systems only. <code>doctor</code> reads the floor and does not test that the
+plane may raise it, so a directory the plane cannot write passes there and fails
+at the first raise. A reset keeps only the floor it replaced: a second one
+erases what the first recorded. Closing a store waits for a call in progress,
+which a disk that stopped answering can hold.</p>
+<p>Promotion checklist:</p>
+<ul>
+<li>adversarial: <code>internal/policystate</code> <code>TestRaiseRefusesWhatTheStoredFloorRefusesAndLeavesTheFile</code>; <code>internal/policystate</code> <code>TestTheFloorFileIsReadStrictly</code>; <code>internal/policystate</code> <code>TestALinkIsRefusedWhereAFileOrTheDirectoryShouldStand</code></li>
+<li>bounds: <code>internal/policystate</code> <code>TestTheFloorFileIsReadUpToItsBound</code>; <code>internal/policystate</code> <code>TestTheMarkerIsReadUpToItsBound</code>; <code>internal/policystate</code> <code>TestADirectoryListsAtMost32BundleIDs</code>; <code>internal/policystate</code> <code>TestInitAuthorityStopsAtMaxRosterIDs</code>; <code>internal/policystate</code> <code>TestInitRouteRefusesAnIDPastTheBound</code>; <code>internal/policystate</code> <code>TestResetRefusesAReasonItCannotRecord</code></li>
+<li>fail-closed: <code>internal/policystate</code> <code>TestAMissingFloorFileIsAnErrorAndNeverAFirstStart</code>; <code>internal/policystate</code> <code>TestAClosedOrUnopenedStoreFailsClosed</code>; <code>internal/policystate</code> <code>TestACrashInsideAReplaceLeavesTheOldFloorOrTheNew</code></li>
+<li>formats: Floor directories</li>
+<li>docs: <a href="/docs/concepts/signed-operations">signed operations</a>; <a href="/docs/guides/run-the-gateway">run the gateway</a></li>
+<li>qualification: n/a: no qualification run applies here</li>
+<li>limits: <a href="#policy-floor">policy serial floor</a></li>
+</ul>
 <h3 id="policy-refresh">policy-refresh</h3>
 <p><code>internal/policywatch/</code>, wired by <code>cmd/guardana-gateway/planepolicy.go</code>,
 <a href="/docs/adr/0038-a-signed-freshness-statement-and-a-serial-floor">ADR-0038</a>. At
@@ -885,9 +920,27 @@ highest reading, or reads too far from the first reading to judge, and until a
 statement issued after that arrives.</p>
 <p>A clock reading outside 1970 to 9999, or behind the verified time, the latest
 <code>issuedAt</code> the plane verified, decides nothing: every call is <code>POLICY_STALE</code>,
-reads included. <code>/healthz</code>, <code>/metrics</code> and <code>doctor</code> report it. Freshness trusts
-the plane's clock at start, and the operator schedules <code>policy renew</code>; nothing
-in the repository schedules it outside <code>dev</code>.</p>
+reads included. <code>/healthz</code>, <code>/metrics</code> and <code>doctor</code> report it.</p>
+<p>The bundle file is read up to 2 MiB. <code>internal/gatewayconfig/</code> holds
+<code>policy.poll_interval</code> to at least a second and under <code>policy.max_stale</code>.</p>
+<p>Freshness trusts the plane's clock at start: one set back to a time within a
+statement's budget confirms that statement again. A clock set back while the
+plane runs is met at the next poll, so it extends a confirmation by at most the
+poll interval, a second and the drift. While the floor holds no serial, the
+bundle on disk is the policy, unconfirmed until its statement: with
+<code>policy.fail_open_read</code> it decides reads. The operator schedules <code>policy renew</code>;
+nothing in the repository schedules it outside <code>dev</code>. Its keys are read from the
+<a href="#mcp-gateway">gateway's</a> <code>Configuration file</code>, a format still <code>experimental</code>.</p>
+<p>Promotion checklist:</p>
+<ul>
+<li>adversarial: <code>internal/policywatch</code> <code>TestEveryRefusedReplacementMovesNothing</code>; <code>internal/policywatch</code> <code>TestAStartBelowOrBesideTheFloorIsRefused</code></li>
+<li>bounds: <code>internal/policywatch</code> <code>TestTheBundleFileIsReadUpToItsBound</code>; <code>internal/policywatch</code> <code>TestTheClockBoundIsOneSecondExactly</code>; <code>internal/policywatch</code> <code>TestDriftIsJudgedAtExactly100PartsPerMillion</code>; <code>internal/policywatch</code> <code>TestFreshnessIsNotConfirmedAtAClockTheKernelRefuses</code>; <code>internal/gatewayconfig</code> <code>TestThePollIntervalIsBounded</code></li>
+<li>fail-closed: <code>internal/policywatch</code> <code>TestAStartIsRefusedForWhatItCannotRead</code>; <code>internal/policywatch</code> <code>TestAStartAboveTheFloorNeedsItsStatement</code></li>
+<li>formats: n/a: owns no versioned format</li>
+<li>docs: <a href="/docs/concepts/signed-operations">signed operations</a>; <a href="/docs/guides/run-the-gateway">run the gateway</a></li>
+<li>qualification: n/a: no qualification run applies here</li>
+<li>limits: <a href="#policy-refresh">policy refresh</a></li>
+</ul>
 <h3 id="external-pdp">external-pdp</h3>
 <p><a href="/docs/adr/0017-an-external-decision-point-can-veto">ADR-0017</a>. The kernel takes
 the answer and the policy format reads it (<code>internal/core/</code>,
@@ -1150,8 +1203,25 @@ listed), <code>doctor</code> (the values too short to scan),
 upstream that sets out to leak; an endpoint's path and a command's arguments are
 not scanned, and no setting exempts a value that appears in normal answers.
 A tool name, prompt name or resource URI that quotes such a credential is
-recorded as <code>withheld:sha256:</code> and its digest; the upstream still receives
-it.</p>
+recorded as <code>withheld:sha256:</code> and its digest, which is not salted, so whoever
+can guess the text can confirm it; the upstream still receives the name.</p>
+<p>An upstream's environment value or an endpoint's query value under 8 bytes is
+not scanned, a base64 form with fewer than 8 characters fixed by the credential
+is not searched, and a number's integer form is compared up to 400 digits. Hex,
+another letter case, a credential split across two strings and any other
+encoding pass. An answer that cannot be scanned is withheld. The credentials
+come from the <a href="#mcp-gateway">gateway's</a> <code>Configuration file</code>, a format still
+<code>experimental</code>.</p>
+<p>Promotion checklist:</p>
+<ul>
+<li>adversarial: <code>adapters/mcp</code> <code>TestAnAnswerQuotingASecretIsWithheld</code>; <code>adapters/mcp</code> <code>TestADefinitionQuotingASecretIsNeverListed</code>; <code>adapters/mcp</code> <code>TestAnUpstreamCannotMarkItsAnswerWithheld</code></li>
+<li>bounds: <code>internal/secretscan</code> <code>TestMaybeCredentialFloor</code>; <code>internal/secretscan</code> <code>TestShortBase64CoreIsNotSearched</code>; <code>internal/secretscan</code> <code>TestANumbersIntegerFormIsBounded</code></li>
+<li>fail-closed: <code>internal/secretscan</code> <code>TestUnparsableDocumentIsUnscanned</code>; <code>adapters/mcp</code> <code>TestAnAnswerThatCouldNotBeScannedSaysSo</code>; <code>adapters/mcp</code> <code>TestNewRefusesNoSecretSetAndAnEmptyOneScansNothing</code></li>
+<li>formats: n/a: owns no versioned format</li>
+<li>docs: <a href="/docs/concepts/mcp-gateway">the MCP gateway</a>; <a href="/docs/reference/mcp-coverage">MCP coverage</a></li>
+<li>qualification: n/a: no qualification run applies here</li>
+<li>limits: <a href="#credential-echo">credential echo</a></li>
+</ul>
 <h3 id="enforce-client">enforce-client</h3>
 <p><code>internal/enforceclient/</code> (a Go client of <code>admit</code>, <code>complete</code> and <code>abort</code> over a
 Unix socket, and <code>Admit</code>, <code>Complete</code> and <code>Abort</code>, which hold every client rule,
@@ -1164,6 +1234,23 @@ lets a client other than the Go reference refuse what the reference reads).</p>
 <p><code>go test ./internal/enforceclient/</code> runs every case and vector against a
 receiver that answers from the files; the receiver in <code>adapters/enforce/</code>
 (<a href="#enforce-receiver">row below</a>) runs the same contract.</p>
+<p>An answer is read up to 262144 bytes, and each request ends at the client's
+timeout. Whatever the client cannot read, reach or act on runs no tool.</p>
+<p>The client cooperates: it proves nothing about a tool called without it, and a
+plane reports its calls <code>decided, not enforced</code>. It is under <code>internal/</code>, so no
+other module can import it; a tool outside this repository uses the
+<a href="#python-client">Python</a> or <a href="#typescript-client">TypeScript</a> client or its own.
+It speaks the receiver's <code>Enforcement API</code>, a format still <code>experimental</code>.</p>
+<p>Promotion checklist:</p>
+<ul>
+<li>adversarial: <code>internal/enforceclient</code> <code>TestTheReferenceClientReadsTheAnswerVectors</code>; <code>internal/enforceclient</code> <code>TestAnExecuteTheClientCannotActOnSendsNothing</code>; <code>internal/enforceclient</code> <code>TestExactOnlyRefusesARewrittenExecute</code></li>
+<li>bounds: <code>internal/enforceclient</code> <code>TestAnAnswerPastItsBoundIsNotRead</code>; <code>internal/enforceclient</code> <code>TestARequestIsBoundedByTheTimeout</code></li>
+<li>fail-closed: <code>internal/enforceclient</code> <code>TestTheReferenceClientPassesEveryCase</code>; <code>internal/enforceclient</code> <code>TestAPlaneThatServesAnotherVersionFailsClosedAndIsNamed</code></li>
+<li>formats: n/a: owns no versioned format</li>
+<li>docs: <a href="/docs/contracts#the-enforcement-api">contracts</a>; <a href="/docs/guides/decide-a-tool-of-your-own">decide a tool of your own</a></li>
+<li>qualification: n/a: no qualification run applies here</li>
+<li>limits: <a href="#enforce-client">enforcement API client</a></li>
+</ul>
 <h3 id="python-client">python-client</h3>
 <p><code>clients/python/</code> (<code>guardana_control.enforce</code>, a project of its own outside the
 Go module: one synchronous call that admits, runs the tool only with the
@@ -1283,7 +1370,28 @@ no file, and the spool that writes disk implements the seam from
 The plane links events within each chain by hashing the previous evidence
 line (<code>prev_event_digest</code>). When configured, the plane signs checkpoints
 (<a href="/docs/guides/sign-a-planes-trail">Sign a plane's trail</a>).
-<code>guardana-gateway trail verify</code> checks evidence exports against signed
+The links alone show nothing against whoever can rewrite a trail, who can link
+it again. <a href="#trail-checkpoints">Signed checkpoints</a> say what a signature
+adds and what it leaves out.</p>
+<p>Promotion checklist:</p>
+<ul>
+<li>adversarial: <code>internal/evidence</code> <code>TestValidateChainDoesNotLaunderADefectBehindAKindItCannotPlace</code>; <code>internal/evidence</code> <code>TestSealRefusesAnEventItCannotLinkTruly</code></li>
+<li>bounds: <code>internal/evidence</code> <code>TestDecodeLineLengthBoundary</code>; <code>internal/evidence</code> <code>TestNewBuilderBoundsEachIdentifierAtMaxStringBytes</code></li>
+<li>fail-closed: <code>internal/evidence</code> <code>TestValidateChainIsIndeterminateForAKindItCannotPlace</code>; <code>internal/evidence</code> <code>TestValidateChainRefusesAnEmptySequence</code></li>
+<li>formats: n/a: owns no versioned format</li>
+<li>docs: <a href="/docs/concepts/evidence-and-the-spool">evidence and the spool</a>; <a href="/docs/spec/trail-verification">trail verification</a></li>
+<li>qualification: n/a: no qualification run applies here</li>
+<li>limits: <a href="#evidence-chain">evidence chain</a></li>
+</ul>
+<h3 id="trail-checkpoints">trail-checkpoints</h3>
+<p><code>internal/checkpointer/</code>, <code>internal/checkpointfile/</code>, <code>internal/checkpointlog/</code>,
+<code>internal/evidence/checkpoint/</code> and <code>clients/python/src/guardana_control/trail/</code>.
+<code>internal/checkpointkey/</code> reads the plane's checkpoint key and
+<code>cmd/guardana-gateway</code> holds <code>trail checkpoints</code>, <code>trail anchor</code> and
+<code>trail verify</code>. Both verifiers run the adversarial cases in
+<code>testdata/trail-verify/</code>. See <a href="/docs/guides/sign-a-planes-trail">sign a plane's
+trail</a>.</p>
+<p><code>guardana-gateway trail verify</code> checks evidence exports against signed
 checkpoints (<a href="/docs/spec/trail-verification">trail verification</a>). Anyone with
 the plane's public key can detect alteration, deletion or reordering of an
 event a signed checkpoint seals. The claim excludes events the plane never
@@ -1308,24 +1416,27 @@ The anchor cannot show the removal of checkpoints after the anchored
 sequence together with the events after them, and it shows nothing against
 whoever holds the plane host and its key: checkpoints signed after a
 compromise anchor the fake.</p>
+<p>The bounds are in <a href="/docs/spec/trail-verification#bounds">trail verification</a>. One
+run takes at most 100,000 checkpoints and 1,000,000 events, so a longer log is
+not verified whole in one run. The totals for events, requests and seals are
+tested at small limits, never at those values. <a href="/docs/spec/trail-verification#known-limits">Known
+limits</a> lists what the unsigned
+<code>pruned_before</code> markers and query let a deletion read as. A collector drops a
+second checkpoint at a sequence it pruned, so a fork there is not kept. A
+plane whose own log refuses a sequence below its prune mark signs again only
+after <code>state restore</code> or under a new <code>plane_id</code>. The Python verifier checks only
+part of the event schema. The checkpoint log's <code>Segment manifest</code>, owned by
+<a href="#trail-collector">trail-collector</a>, is a format still <code>experimental</code>.</p>
 <p>Promotion checklist:</p>
 <ul>
-<li>adversarial: <code>internal/evidence</code> <code>TestValidateChainDoesNotLaunderADefectBehindAKindItCannotPlace</code>; <code>internal/evidence</code> <code>TestSealRefusesAnEventItCannotLinkTruly</code></li>
-<li>bounds: <code>internal/evidence</code> <code>TestDecodeLineLengthBoundary</code>; <code>internal/evidence</code> <code>TestNewBuilderBoundsEachIdentifierAtMaxStringBytes</code></li>
-<li>fail-closed: <code>internal/evidence</code> <code>TestValidateChainIsIndeterminateForAKindItCannotPlace</code>; <code>internal/evidence</code> <code>TestValidateChainRefusesAnEmptySequence</code></li>
-<li>formats: n/a: owns no versioned format</li>
-<li>docs: <a href="/docs/concepts/evidence-and-the-spool">evidence and the spool</a>; <a href="/docs/spec/trail-verification">trail verification</a></li>
+<li>adversarial: <code>internal/evidence/checkpoint</code> <code>TestAnEventAlteredWithItsLinksRecomputedIsAltered</code>; <code>internal/evidence/checkpoint</code> <code>TestACheckpointSignedWithAnotherKeyIsABadSignature</code>; <code>internal/checkpointfile</code> <code>TestAnAnchorReaderRefusesEachDeparture</code>; <code>internal/checkpointkey</code> <code>TestAnythingButOneSeedLineIsRefused</code></li>
+<li>bounds: <code>internal/evidence/checkpoint</code> <code>TestDecodeHoldsThePayloadBound</code>; <code>internal/evidence/checkpoint</code> <code>TestTheSealBoundIsTheMostThatFitALine</code>; <code>internal/evidence/checkpoint</code> <code>TestEveryTotalHoldsAtItsLimitAndRefusesOneMore</code>; <code>internal/checkpointer</code> <code>TestSealsPastTheBoundTakeAnotherCheckpoint</code>; <code>internal/checkpointfile</code> <code>TestParseEnvelopeHoldsTheKeyIDBound</code>; <code>internal/checkpointfile</code> <code>TestTheCheckpointExportReaderHoldsItsLineBound</code>; <code>internal/checkpointfile</code> <code>TestTheCheckpointExportReaderHoldsTheLogBound</code>; <code>internal/checkpointfile</code> <code>TestAnAnchorPastItsByteBoundIsRefused</code>; <code>internal/checkpointlog</code> <code>TestTheNewestIsHeldToItsBounds</code>; <code>internal/checkpointlog</code> <code>TestAnExportLimitIsBounded</code>; <code>cmd/guardana-gateway</code> <code>TestTrailVerifyHoldsEachBoundAndRefusesOneMore</code></li>
+<li>fail-closed: <code>internal/checkpointer</code> <code>TestASignatureOrAFloorThatFailsMarksTheIntegrityUnknown</code>; <code>internal/checkpointlog</code> <code>TestAPruneRecordThatCannotBeReadRefusesTheOpen</code>; <code>cmd/guardana-gateway</code> <code>TestTrailVerifyRefusesInputItCannotJudge</code></li>
+<li>formats: Checkpoint export; Checkpoint anchor; Checkpoint envelope; Checkpoint key file</li>
+<li>docs: <a href="/docs/guides/sign-a-planes-trail">sign a plane's trail</a>; <a href="/docs/spec/trail-verification">trail verification</a></li>
 <li>qualification: n/a: no qualification run applies here</li>
-<li>limits: <a href="#evidence-chain">evidence chain</a></li>
+<li>limits: <a href="#trail-checkpoints">trail checkpoints</a></li>
 </ul>
-<h3 id="trail-checkpoints">trail-checkpoints</h3>
-<p><code>internal/checkpointer/</code>, <code>internal/checkpointfile/</code>, <code>internal/checkpointlog/</code>,
-<code>internal/evidence/checkpoint/</code> and <code>clients/python/src/guardana_control/trail/</code>.
-Both verifiers run the adversarial cases in <code>testdata/trail-verify/</code>. The
-<a href="#evidence-chain">evidence-chain</a> section gives the claim and its limits.
-See <a href="/docs/guides/sign-a-planes-trail">sign a plane's trail</a>,
-<a href="/docs/spec/trail-verification">trail verification</a> and
-<a href="/docs/adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints">ADR-0096</a>.</p>
 <h3 id="evidence-spool">evidence-spool</h3>
 <p><code>internal/spool/</code> (segmented log with CRC32C per record, fsync policy, a budget
 with a reservation per open trail, a quarantine for what a collector refuses, an
@@ -1417,6 +1528,28 @@ alerts that a repeated delivery, a gap or its own outage neither loses nor
 repeats, reports a broken chain as unknown and an unfinished one as open, and a
 run that timed out or whose outcome is unknown as uncertain, exiting 1 on any of
 them.</p>
+<p>An export takes a <code>--limit</code> of 1 to 100,000 records and, with <code>--max-bytes</code>,
+stops before the line that would cross it; <code>cmd/guardana-gateway</code> runs it.</p>
+<p>The export reads what the collector wrote: a record the plane's spool
+quarantined never appears. Duplicates and conflicts are found within one export
+only, by event id alone, so in a file holding several tenants two of them using
+one id read as a conflict, and a gap record names no tenant. A line changed
+between a cursor's two is not seen; <a href="#trail-checkpoints">signed checkpoints</a>
+show that. Without <code>--max-bytes</code>, an export whose filters match little reads the
+whole file or segment. <code>coverage</code> and <code>trail verify</code> refuse a header longer than
+their line bound, which enough filter values make. A segment log's
+<code>Segment manifest</code>, owned by <a href="#trail-collector">trail-collector</a>, is a format
+still <code>experimental</code>.</p>
+<p>Promotion checklist:</p>
+<ul>
+<li>adversarial: <code>internal/trailfile</code> <code>TestACursorThatCannotNameALineHereIsRefused</code>; <code>internal/trailfile</code> <code>TestAnExpiredOrForeignCursorIsRefused</code>; <code>internal/lineexport</code> <code>TestACursorHoldsOnlyWhereItWasTaken</code></li>
+<li>bounds: <code>internal/trailfile</code> <code>TestTheLimitsBounds</code>; <code>internal/trailfile</code> <code>TestTheByteBoundStopsBeforeTheLineThatCrossesIt</code>; <code>internal/trailfile</code> <code>TestALineOverTheCodecsBoundIsAGap</code>; <code>internal/lineexport</code> <code>TestALineAtTheFormatsBoundIsHeld</code></li>
+<li>fail-closed: <code>internal/trailfile</code> <code>TestAConflictIsAGapWhateverTheFilters</code>; <code>internal/trailfile</code> <code>TestAHoldingOfUnknownIsNeverReadAsFree</code>; <code>cmd/guardana-gateway</code> <code>TestTrailExportExitsAsTheRecordSays</code></li>
+<li>formats: Evidence export</li>
+<li>docs: <a href="/docs/guides/read-the-evidence-from-a-program">read the evidence from a program</a>; <a href="/docs/contracts#the-evidence-export">contracts</a></li>
+<li>qualification: n/a: no qualification run applies here</li>
+<li>limits: <a href="#evidence-export">evidence export</a></li>
+</ul>
 <h3 id="observations">observations</h3>
 <ul>
 <li><code>internal/observe/</code> (the version table, the table of source kinds and their
@@ -1740,6 +1873,21 @@ pinned key, such as the policy key, as an operator; a <code>read</code> grant pa
 grants nothing yet, which <code>doctor</code> says;
 <a href="/docs/contracts#signed-files-and-their-project-checks">contracts.md</a> lists each
 signed file a plane takes with its project check.</p>
+<p>A roster names at most 64 keys of at most 32 grants each, in a body of at most
+65536 bytes; a statement's body is at most 20480 bytes; an authenticator or
+authorizer waits at most 30 seconds and holds at most 256 calls in flight. A
+revoked key is trusted until the plane reads the newer roster, or until the held
+one expires. The statements an authenticator verifies, such as the <code>Approval answer</code>, are formats of their own components, most still <code>experimental</code>.</p>
+<p>Promotion checklist:</p>
+<ul>
+<li>adversarial: <code>internal/trust</code> <code>TestTheFileKindNeverTakesALowerOrForkedRoster</code>; <code>internal/trust</code> <code>TestARosterIsSignedByThePinnedRootOnly</code>; <code>internal/operators</code> <code>TestOnlyTheRostersKeyUnderItsOwnIDSignsAnAnswer</code>; <code>internal/operators</code> <code>TestAnAuthenticationUnderAnotherRosterPermitsNothing</code></li>
+<li>bounds: <code>internal/trust</code> <code>TestARosterBodyIsHeldToItsFormat</code>; <code>internal/trust</code> <code>TestTheRosterBoundsAreReachable</code>; <code>internal/operators</code> <code>TestTheAuthenticatorsConfigurationIsChecked</code>; <code>internal/operators</code> <code>TestAnAuthenticatorHoldsItsCallsToItsBound</code>; <code>internal/operators</code> <code>TestAStatementBodyIsBounded</code></li>
+<li>fail-closed: <code>internal/trust</code> <code>TestAPortThatNeverTookARosterIsUnavailable</code>; <code>internal/trust</code> <code>TestTheFileKindKeepsTheLastRosterUntilItExpires</code>; <code>internal/operators</code> <code>TestAnAuthorizerWithNoRosterAnswerIsUnavailable</code></li>
+<li>formats: Trust roster</li>
+<li>docs: <a href="/docs/concepts/signed-operations">signed operations</a>; <a href="/docs/guides/set-up-signed-operators">set up signed operators</a></li>
+<li>qualification: n/a: no qualification run applies here</li>
+<li>limits: <a href="#trust-roster">trust roster</a></li>
+</ul>
 <h3 id="scenario-runs">scenario-runs</h3>
 <p><code>internal/scenario/</code> reads <code>agent-scenario/v1alpha1</code> strictly;
 <code>guardana-gateway scenario run</code> (<code>cmd/guardana-gateway/</code>) calls a running plane
@@ -2145,6 +2293,7 @@ never withheld from the open build, whatever its status above.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -2199,6 +2348,7 @@ never withheld from the open build, whatever its status above.</p>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
