@@ -20,7 +20,8 @@ from tests.harness import ABORT, ADMIT
 from tests.rules import ABORT_NOT_SENT, ARGUMENTS, EXECUTE, OBLIGED, Rules, abort, admit, complete
 
 NO_BYTES = (
-    b'{"outcome":1,"decision":{"schemaVersion":"1.0","verdict":1},"execution":{"handle":"h-1"}}'
+    b'{"outcome":1,"decision":{"schemaVersion":"1.0","verdict":1},'
+    b'"execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z"}}'
 )
 
 
@@ -208,7 +209,7 @@ class Aborting(Rules):
                     client = Client(self.receiver.socket, "tok", 5.0, clock=clock)
                     call = functools.partial(client.call, "t", ARGUMENTS, self.untouched)
                 else:
-                    client = Client(self.receiver.socket, "tok", 5.0)
+                    client = Client(self.receiver.socket, "tok", 5.0, clock=lambda: harness.BEFORE)
                     call = functools.partial(client.call, "t", ARGUMENTS, self.untouched, gone=gone)
                 with self.assertRaises(type(interrupt)) as raised:
                     call()

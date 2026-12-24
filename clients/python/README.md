@@ -44,6 +44,8 @@ What `call` does:
 
 - Runs the tool only after reading the full `EXECUTE` answer. It uses
   plane-authorized bytes, which differ from yours when a rule rewrites them.
+- Starts nothing once its clock reaches the execution's `expires_at`; it sends
+  one `abort` and raises `CallAborted` instead.
 - Sends one `complete` or `abort`, never both or twice.
 - Reports `UNKNOWN` if the tool raises, since the effect is uncertain.
   Raise `NotSent` only when the bytes never left.

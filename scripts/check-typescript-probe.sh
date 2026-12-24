@@ -8,6 +8,7 @@
 #   fixtures  a wrong expected digest, a fixture file deleted, a case
 #             directory gone, an empty vector file, a wrong notice id in a
 #             port suite and a port suite gone
+#   client    a client that ignores an execution's expiry
 #   runner    a vector no test runs, a skipped test, a port case marked run
 #             without its check, and a runner that exits 0 without its
 #             verdict as the last line
@@ -133,6 +134,11 @@ stops "${failing}" "a wrong notice id in a port suite"
 stage
 rm "${tree}/testdata/ports/sensor/cases.json"
 stops "${failing}" "a port suite gone"
+
+stage
+# shellcheck disable=SC2016 # a Perl substitution; $1 is Perl's capture
+edit clients/typescript/src/client.ts 's/(\nfunction expired\([^\n]*\{\n)/$1  return false;\n/'
+stops "not ok: case execution-expired" "a client that ignores an execution's expiry"
 
 stage
 edit clients/typescript/test/vectors.test.ts 's/for \(const v of all\) \{/for (const v of all) {\n  if (v.id === "admit-execute-plain") continue;/'

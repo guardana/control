@@ -171,7 +171,8 @@ class Running(Rules):
         with self.assertRaises(CallAborted) as raised:
             client.call("t", ARGUMENTS, tool)
         self.assertIs(raised.exception.__cause__, said)
-        self.assertEqual(readings, [harness.BEFORE])
+        # With the answer and before the tool; none after it.
+        self.assertEqual(readings, [harness.BEFORE] * 2)
         self.assertEqual(self.sent(), [self.admitted, (ABORT, ABORT_NOT_SENT)])
 
     def test_not_sent_met_only_in_a_chain_completes(self) -> None:
@@ -454,8 +455,9 @@ class Running(Rules):
                 ("the clock", succeed, complete(b'{"code":"ERROR_CODE_UNAVAILABLE"}', 503)),
             ):
                 with self.subTest(interrupt=interrupt, where=where, tool=tool, landed=landed):
-                    # The clock reads the start; in it, the interrupt comes with the end.
-                    clock = scripted(harness.BEFORE, interrupt) if where == "the clock" else None
+                    # The clock reads the answer and the start; the interrupt comes with the end.
+                    broken = scripted(harness.BEFORE, harness.BEFORE, interrupt)
+                    clock = broken if where == "the clock" else None
                     client = self.serve(admit(EXECUTE), landed, complete(), clock=clock)
                     with self.assertRaises(type(interrupt)) as raised:
                         client.call("t", ARGUMENTS, self.entering(tool))
@@ -494,7 +496,7 @@ class Running(Rules):
     def test_the_end_of_a_run_is_its_start_when_the_clock_fails_after_the_tool(self) -> None:
         self.receiver = harness.Receiver([admit(EXECUTE), complete()])
         self.addCleanup(self.receiver.close)
-        readings = iter((harness.BEFORE,))
+        readings = iter((harness.BEFORE, harness.BEFORE))
         client = Client(self.receiver.socket, "tok", 5.0, clock=lambda: next(readings))
         answer = client.call("t", ARGUMENTS, succeed)
         self.assertEqual(
@@ -506,7 +508,8 @@ class Running(Rules):
         )
 
     def test_the_default_clock_reads_now_in_utc(self) -> None:
-        self.receiver = harness.Receiver([admit(EXECUTE), complete()])
+        far = EXECUTE.replace(b"2026-10-11T12:05:00Z", b"9999-12-31T23:59:59Z")
+        self.receiver = harness.Receiver([admit(far), complete()])
         self.addCleanup(self.receiver.close)
         before = datetime.now(UTC)
         answer = Client(self.receiver.socket, "tok", 5.0).call("t", ARGUMENTS, succeed)
@@ -520,7 +523,7 @@ class Running(Rules):
     def test_one_client_serves_concurrent_calls_from_threads(self) -> None:
         receiver = harness.EchoReceiver()
         self.addCleanup(receiver.close)
-        client = Client(receiver.socket, "tok", 10.0)
+        client = Client(receiver.socket, "tok", 10.0, clock=lambda: harness.BEFORE)
         problems: list[str] = []
 
         def one(number: int) -> None:

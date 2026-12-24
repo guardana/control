@@ -221,8 +221,9 @@ class Client:
     ) -> None:
         """Refuses, with ValueError, a missing socket or token and an unbounded timeout.
 
-        timeout, in seconds, bounds each request as a whole. clock reads the
-        start and the end of a tool run that does not report its own.
+        timeout, in seconds, bounds each request as a whole. clock is what an
+        execution's expiry is held to, and reads the start and the end of a
+        tool run that does not report its own.
         """
         if not isinstance(socket, str) or not socket:
             raise ValueError("no socket path")
@@ -256,7 +257,9 @@ class Client:
         holds one as the cause of a ToolRaised. A return that is neither a Result nor None, or
         a Result that cannot be reported, is reported as UNKNOWN and raises
         BadResult. gone is read before admit and before the tool, and
-        anything but False ends the call there.
+        anything but False ends the call there. An execution at or past its
+        expiry is aborted instead of run: the clock is read with the answer
+        and again directly before the tool.
 
         Returns only when the tool ran and the closing record landed, which
         is not to say the tool succeeded: answer.result.status says that.
@@ -295,24 +298,29 @@ class Client:
         ran = _Run()
         raised: BaseException | None = None
         try:
-            if not cause and _is_gone(gone):
+            if not cause and (self._instant() >= admitted.expires_at or _is_gone(gone)):
                 cause = _ops.NOT_SENT
             if not cause:
                 self._run(admitted, run, ran)
         except BaseException as exc:
             raised = exc
         if not ran.entered:
-            self._abort(admitted.handle, cause or _ops.NOT_SENT, answer, interrupt=raised)
+            self._abort(admitted, cause or _ops.NOT_SENT, answer, interrupt=raised)
         if isinstance(ran.fault, NotSent):
-            self._abort(admitted.handle, _ops.NOT_SENT, answer, interrupt=raised, said=ran.fault)
+            self._abort(admitted, _ops.NOT_SENT, answer, interrupt=raised, said=ran.fault)
         return self._complete(answer, ran, raised)
 
     def _run(
         self, admitted: _ops.Admitted, run: Callable[[bytes], Result | None], ran: _Run
     ) -> None:
-        """Enters the tool; whatever is raised here, ran holds a complete that can be sent."""
+        """Enters the tool unless the execution has expired.
+
+        Whatever is raised once it is entered, ran holds a complete that can be sent.
+        """
         handle, sent = admitted.handle, admitted.authorized
         started = self._instant()
+        if started >= admitted.expires_at:
+            return
         ran.request = _ops.completion(handle, sent, _ops.Report(Status.UNKNOWN, started, started))
         ran.entered = True
         try:
@@ -338,19 +346,23 @@ class Client:
 
     def _abort(
         self,
-        handle: str,
+        admitted: _ops.Admitted,
         cause: str,
         answer: Answer,
         *,
         interrupt: BaseException | None = None,
         said: NotSent | None = None,
     ) -> NoReturn:
-        """Sends the one abort and raises: the interrupt that forced it, else what became of it."""
+        """Sends the one abort and raises: the interrupt that forced it, else what became of it.
+
+        The receiver forgets an execution at its expiry and records it
+        abandoned, so an unknown handle is then how it ended and no refusal.
+        """
         text = f"the execution was aborted: {cause}"
         unanswered: EnforceError | None = None
         aborted: EnforceError
         try:
-            ending = _ops.abort(self._transport.post, handle, cause)
+            ending = _ops.abort(self._transport.post, admitted.handle, cause)
             aborted = CallAborted(text, replace(answer, ending=ending), cause=cause)
         except WireError as exc:
             aborted = _failure(exc, answer)
@@ -359,7 +371,21 @@ class Client:
             aborted = CallAborted(text, unanswered.answer, cause=cause)
         if interrupt is not None:
             raise interrupt
+        if (
+            isinstance(unanswered, CallRefused)
+            and unanswered.code == _ops.HANDLE_UNKNOWN
+            and self._has_expired(admitted)
+        ):
+            text += ": the execution had expired"
+            aborted, unanswered = CallAborted(text, unanswered.answer, cause=cause), None
         raise aborted from (unanswered or said)
+
+    def _has_expired(self, admitted: _ops.Admitted) -> bool:
+        """Whether the clock says so; one that fails says nothing."""
+        try:
+            return self._instant() >= admitted.expires_at
+        except Exception:
+            return False
 
     def _complete(self, answer: Answer, ran: _Run, raised: BaseException | None) -> Answer:
         """Sends the one complete of a tool that was entered, and says how the call ended."""

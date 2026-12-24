@@ -12,12 +12,12 @@ from tests import harness
 ARGUMENTS = b'{"a":1}'
 EXECUTE = (
     b'{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":1},'
-    b'"execution":{"handle":"h-1",'
+    b'"execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z",'
     b'"authorizedArguments":"eyJhIjoxfQ=="}}'
 )
 OBLIGED = (
     b'{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":1},'
-    b'"execution":{"handle":"h-1",'
+    b'"execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z",'
     b'"authorizedArguments":"eyJhIjoxfQ==","obligations":[{"type":"x"}]}}'
 )
 BOUND = 262144
@@ -66,7 +66,7 @@ class Raw(unittest.TestCase):
         self.receiver = harness.RawReceiver(serve)
         self.addCleanup(self.receiver.close)
         self.ran: list[bytes] = []
-        return Client(self.receiver.socket, "tok", timeout)
+        return Client(self.receiver.socket, "tok", timeout, clock=lambda: harness.BEFORE)
 
     def tool(self, authorized: bytes) -> Result:
         self.ran.append(authorized)

@@ -46,6 +46,7 @@ sys.path += [str(HERE / "src"), str(HERE)]
 _CONSTRUCTION = "tests.test_rules_construction.Construction"
 _RETURNING = "tests.test_rules_returning.Returning"
 _ABORTING = "tests.test_rules_aborting.Aborting"
+_EXPIRING = "tests.test_rules_expiring.Expiring"
 _RUNNING = "tests.test_rules_running.Running"
 _NESTED = "tests.test_rules_nested.Nested"
 _TRANSPORT = "tests.test_transport.Transport"
@@ -68,6 +69,8 @@ PROMISED = (
     f"{_ABORTING}.test_a_refused_abort_is_still_an_abort",
     f"{_ABORTING}.test_a_caller_gone_before_admit_sends_nothing",
     f"{_ABORTING}.test_an_interrupt_between_admit_and_the_tool_aborts_and_is_raised_again",
+    f"{_EXPIRING}.test_the_tool_starts_only_before_the_expiry",
+    f"{_EXPIRING}.test_only_an_expired_execution_ends_at_an_unknown_handle",
     f"{_RUNNING}.test_the_tool_cannot_change_what_complete_reports_as_sent",
     f"{_RUNNING}.test_not_sent_met_only_in_a_chain_completes",
     f"{_RUNNING}.test_any_exception_of_the_tool_is_completed_unknown_and_raised_again",

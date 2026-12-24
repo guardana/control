@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { Client } from "../src/client.ts";
 import { encodeUtf8 } from "../src/json.ts";
 import { type Vector, vectors } from "./fixtures.ts";
-import { OPERATIONS, loadAnswers, operation, returned, tokenMisses } from "./harness.ts";
+import { OPERATIONS, harnessNow, loadAnswers, operation, returned, tokenMisses } from "./harness.ts";
 import { type Scripted, serve } from "./receiver.ts";
 
 // The one call every vector runs under.
@@ -32,7 +32,7 @@ function script(v: Vector): Scripted[] {
 async function runVector(t: import("node:test").TestContext, v: Vector): Promise<{ seen: Seen; misses: string[] }> {
   const answers = script(v);
   const r = await serve(t, answers, { redirectAt: Math.floor(v.status / 100) === 3 ? answers.length - 1 : undefined, goesOn: v.for === "admit" });
-  const client = new Client({ socket: r.socket, token: TOKEN, timeoutMs: 5000 });
+  const client = new Client({ socket: r.socket, token: TOKEN, timeoutMs: 5000, now: harnessNow });
   let reached = false;
   let received: string | undefined;
   const result = await client.call(TOOL, encodeUtf8(ARGUMENTS), (authorized) => {

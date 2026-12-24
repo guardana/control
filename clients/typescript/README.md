@@ -10,7 +10,8 @@ to load.
   ([ADR-0098](../../docs/adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency.md)
   lists them).
 - `src/client.ts` calls the plane's enforcement API via its Unix socket
-  using Python client rules.
+  using Python client rules. It starts nothing once its clock reaches the
+  execution's `expires_at`, and sends one abort instead.
 - `src/notice.ts` reads `notifier/v1alpha1` lines. Refusals name the member.
   An unknown kind or source is refused, never read.
 - `src/webhook.ts` checks one signed post statelessly with a 300-second
@@ -49,4 +50,4 @@ Unrun cases, skipped tests, directory/index mismatches, wrong Node version,
 dependencies, external or `node_modules` imports, tree writes and
 unstrippable syntax fail the check.
 
-`make check-typescript-probe` plants 23 cases, each requiring check failure.
+`make check-typescript-probe` plants 24 cases, each requiring check failure.

@@ -13,17 +13,18 @@ from tests.harness import ABORT, ADMIT, COMPLETE, RECORDED, Scripted
 ARGUMENTS = b'{"a":1}'
 EXECUTE = (
     b'{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","decisionId":"d-1","verdict":1},'
-    b'"execution":{"handle":"h-1","authorizedArguments":"eyJhIjoxfQ=="}}'
+    b'"execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z",'
+    b'"authorizedArguments":"eyJhIjoxfQ=="}}'
 )
 OBLIGED = (
     b'{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":1},'
-    b'"execution":{"handle":"h-1",'
+    b'"execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z",'
     b'"authorizedArguments":"eyJhIjoxfQ==","obligations":[{"type":"x"}]}}'
 )
 ABORT_NOT_SENT = {"handle": "h-1", "cause": "ABORT_CAUSE_NOT_SENT"}
 INNER_EXECUTE = (
     b'{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":1},'
-    b'"execution":{"handle":"h-2",'
+    b'"execution":{"handle":"h-2","expiresAt":"2026-10-11T12:05:00Z",'
     b'"authorizedArguments":"eyJhIjoxfQ=="}}'
 )
 INNER_BLOCK = (
