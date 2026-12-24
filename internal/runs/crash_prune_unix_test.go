@@ -44,7 +44,8 @@ func (r tree3) prune(t *testing.T, archived func(), archive string) (runs.Pruned
 
 // pruneKilledAt runs a prune that removes everything before steps[i] and
 // nothing from there on, and holds the directory to exactly that and the
-// archive to the tree whole as before gives it. It returns what stands.
+// archive to the tree whole as before gives it, with none of the temporary
+// files beside it. It returns what stands.
 func (r tree3) pruneKilledAt(t *testing.T, steps []string, i int, records string, before map[string][]byte) []string {
 	t.Helper()
 	archive := filepath.Join(t.TempDir(), "archive")
@@ -61,6 +62,11 @@ func (r tree3) pruneKilledAt(t *testing.T, steps []string, i int, records string
 	}
 	if after := readAll(t, filepath.Join(archive, records), namesOf(before)); !mapsEqual(after, before) {
 		t.Errorf("the archive does not hold the tree as it was")
+	}
+	want := namesOf(before)
+	slices.Sort(want)
+	if names := namesIn(t, filepath.Join(archive, records)); !slices.Equal(names, want) {
+		t.Errorf("the archive holds %v, want %v alone", names, want)
 	}
 	return left
 }

@@ -429,7 +429,7 @@ from the [gateway's](#mcp-gateway) `Configuration file`, a format still
 Promotion checklist:
 
 - adversarial: `internal/policystate` `TestRaiseRefusesWhatTheStoredFloorRefusesAndLeavesTheFile`; `internal/policystate` `TestTheFloorFileIsReadStrictly`; `internal/policystate` `TestALinkIsRefusedWhereAFileOrTheDirectoryShouldStand`
-- bounds: `internal/policystate` `TestTheFloorFileIsReadUpToItsBound`; `internal/policystate` `TestTheMarkerIsReadUpToItsBound`; `internal/policystate` `TestADirectoryListsAtMost32BundleIDs`; `internal/policystate` `TestInitAuthorityStopsAtMaxRosterIDs`; `internal/policystate` `TestInitRouteRefusesAnIDPastTheBound`; `internal/policystate` `TestResetRefusesAReasonItCannotRecord`; `internal/policystate` `TestTheFloorBoundsAreTheNumbersStated`; `internal/policystate` `TestADirectoryListsAtMost32RosterOrRouteIDs`; `internal/policystate` `TestAResetsReasonIsAtMost256Bytes`
+- bounds: `internal/policystate` `TestTheFloorFileIsReadUpToItsBound`; `internal/policystate` `TestTheMarkerIsReadUpToItsBound`; `internal/policystate` `TestADirectoryListsAtMost32BundleIDs`; `internal/policystate` `TestInitAuthorityStopsAtMaxRosterIDs`; `internal/policystate` `TestAnAuthorityMarkerListingPastTheBoundIsRefused`; `internal/policystate` `TestInitRouteRefusesAnIDPastTheBound`; `internal/policystate` `TestARouteMarkerListingPastTheBoundIsRefused`; `internal/policystate` `TestResetRefusesAReasonItCannotRecord`; `internal/policystate` `TestTheFloorBoundsAreTheNumbersStated`; `internal/policystate` `TestADirectoryListsAtMost32RosterOrRouteIDs`; `internal/policystate` `TestAResetsReasonIsAtMost256Bytes`
 - fail-closed: `internal/policystate` `TestAMissingFloorFileIsAnErrorAndNeverAFirstStart`; `internal/policystate` `TestAClosedOrUnopenedStoreFailsClosed`; `internal/policystate` `TestACrashInsideAReplaceLeavesTheOldFloorOrTheNew`
 - formats: Floor directories
 - docs: [signed operations](concepts/signed-operations.md); [run the gateway](guides/run-the-gateway.md)
@@ -452,8 +452,8 @@ statement issued after that arrives.
 
 A clock reading outside 1970 to 9999, which `internal/policy/` holds, or behind
 the verified time, the latest `issuedAt` the plane verified, decides nothing:
-the kernel, `internal/core/`, answers every call `POLICY_STALE`, reads included.
-`/healthz`, `/metrics` and `doctor` report it.
+the kernel, `internal/core/`, answers every call it admits `POLICY_STALE`, reads
+included. `/healthz`, `/metrics` and `doctor` report it.
 
 The bundle file is read up to 2 MiB. `internal/gatewayconfig/` holds
 `policy.poll_interval` to at least a second and under `policy.max_stale`.
@@ -766,7 +766,7 @@ Promotion checklist:
 
 - adversarial: `adapters/mcp` `TestAnAnswerQuotingASecretIsWithheld`; `adapters/mcp` `TestADefinitionQuotingASecretIsNeverListed`; `adapters/mcp` `TestAnUpstreamCannotMarkItsAnswerWithheld`
 - bounds: `internal/secretscan` `TestMaybeCredentialFloor`; `internal/secretscan` `TestShortBase64CoreIsNotSearched`; `internal/secretscan` `TestANumbersIntegerFormIsBounded`
-- fail-closed: `internal/secretscan` `TestUnparsableDocumentIsUnscanned`; `adapters/mcp` `TestAResultIsScannedByTheBytesItIsHashedBy`; `adapters/mcp` `TestAWireErrorIsScannedByMessageAndData`; `adapters/mcp` `TestADefinitionThatCouldNotBeScannedIsWithheld`; `adapters/mcp` `TestAForwardedListThatCouldNotBeScannedIsWithheld`; `adapters/mcp` `TestAnAnswerThatCouldNotBeScannedSaysSo`; `adapters/mcp` `TestNewRefusesNoSecretSetAndAnEmptyOneScansNothing`
+- fail-closed: `internal/secretscan` `TestUnparsableDocumentIsUnscanned`; `adapters/mcp` `TestAResultIsScannedByTheBytesItIsHashedBy`; `adapters/mcp` `TestAWireErrorIsScannedByMessageAndData`; `adapters/mcp` `TestADefinitionThatCouldNotBeScannedIsWithheld`; `adapters/mcp` `TestAForwardedListThatCouldNotBeScannedIsWithheld`; `adapters/mcp` `TestAForwardedListsErrorThatCouldNotBeScannedIsWithheld`; `adapters/mcp` `TestAnAnswerThatCouldNotBeScannedSaysSo`; `adapters/mcp` `TestNewRefusesNoSecretSetAndAnEmptyOneScansNothing`
 - formats: n/a: owns no versioned format
 - docs: [the MCP gateway](concepts/mcp-gateway.md); [MCP coverage](reference/mcp-coverage.md)
 - qualification: n/a: the scan is this repository's own code and has no upstream outside it to qualify against

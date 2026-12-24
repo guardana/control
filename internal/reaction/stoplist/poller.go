@@ -38,10 +38,12 @@ type Options struct {
 	Take func(l reaction.List, content []byte) error
 }
 
-// startBound is the least time the first signed read has as a whole: a start on
-// a loaded machine outlasts a short interval, and no call waits on the answer
-// yet. Each question inside it keeps the operator ports' own timeout, two
-// seconds by default, so one slower than that refuses the start then.
+// startBound is the least time the questions the first signed read asks its
+// voucher have together: a start on a loaded machine outlasts a short interval,
+// and no call waits on the answer yet. The read of the file and what Take waits
+// for, the floor's lock, are outside it. Each question inside it keeps the
+// operator ports' own timeout, two seconds by default, so one slower than that
+// refuses the start then.
 const startBound = 5 * time.Second
 
 // PollStats is what a Poller counted since Open.

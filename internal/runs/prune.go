@@ -64,8 +64,9 @@ type RefusedTree struct {
 // A run expires at its expiry; a closed run counts by its expiry too. Trees
 // go one at a time, children first and the root's record before its state, so
 // a prune stopped part way leaves every tree it did not finish whole, as a
-// root with fewer runs or, unsigned, as a root's state and lock alone, which
-// no prune finds, and every record and state it removed in the archive.
+// root with fewer runs or, unsigned, as a root's state, temporary state and
+// lock alone, which no prune finds, and every record and state it removed in
+// the archive.
 //
 // On a signed layout a prune reads and removes records/ alone: state/ is the
 // plane's, so a pruned root's state, lock and carried closes stay there, and

@@ -100,42 +100,55 @@ func TestTheLibraryIsHandedTheLastListInstalled(t *testing.T) {
 	}
 }
 
-// TestAFailedReadLeavesTheLibraryNoPage: an older read takes a page of an
-// earlier definition under a cursor of its own once a newer read has
-// ended, and is refused the page after it. The library then holds the newer
-// read's definition alone: every call carries the header the upstream asks
-// for, and none has the library list the tools again.
-func TestAFailedReadLeavesTheLibraryNoPage(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
+// overtaken is an upstream whose one tool is listed by two reads, the first of
+// which it holds at its second page until release is closed. It lists that read
+// an empty page, the tool's older definition, and an error in place of the page
+// after it; every other tools/list is answered the newer definition whole.
+type overtaken struct {
+	server           *mcp.Server
+	older, newer     *mcp.Tool
+	asked            atomic.Int64
+	reached, release chan struct{}
+}
+
+func newOvertaken() *overtaken {
 	tool := func(path string) *mcp.Tool {
 		return &mcp.Tool{Name: "read", InputSchema: json.RawMessage(`{"type":"object","properties":{"path":` + path + `}}`)}
 	}
-	older, newer := tool(`{"type":"string"}`), tool(`{"type":"string","x-mcp-header":"Path"}`)
-	server := mcp.NewServer(&mcp.Implementation{Name: "upstream", Version: "0"}, nil)
-	server.AddTool(newer, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	u := &overtaken{
+		server: mcp.NewServer(&mcp.Implementation{Name: "upstream", Version: "0"}, nil),
+		older:  tool(`{"type":"string"}`), newer: tool(`{"type":"string","x-mcp-header":"Path"}`),
+		reached: make(chan struct{}), release: make(chan struct{}),
+	}
+	u.server.AddTool(u.newer, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		return &mcp.CallToolResult{}, nil
 	})
-	var asked atomic.Int64
-	reached, release := make(chan struct{}), make(chan struct{})
-	server.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
-		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-			if method != methodListTools {
-				return next(ctx, method, req)
-			}
-			switch asked.Add(1) {
-			case 1:
-				return &mcp.ListToolsResult{NextCursor: "older"}, nil
-			case 2:
-				close(reached)
-				<-release
-				return &mcp.ListToolsResult{Tools: []*mcp.Tool{older}, NextCursor: "refused"}, nil
-			case 4:
-				return nil, errors.New("refused")
-			}
-			return &mcp.ListToolsResult{Tools: []*mcp.Tool{newer}}, nil
+	u.server.AddReceivingMiddleware(u.receiving)
+	return u
+}
+
+func (u *overtaken) receiving(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		if method != methodListTools {
+			return next(ctx, method, req)
 		}
-	})
+		switch u.asked.Add(1) {
+		case 1:
+			return &mcp.ListToolsResult{NextCursor: "older"}, nil
+		case 2:
+			close(u.reached)
+			<-u.release
+			return &mcp.ListToolsResult{Tools: []*mcp.Tool{u.older}, NextCursor: "refused"}, nil
+		case 4:
+			return nil, errors.New("refused")
+		}
+		return &mcp.ListToolsResult{Tools: []*mcp.Tool{u.newer}}, nil
+	}
+}
+
+// overHTTP is a session with server over stateless HTTP, as the plane opens one.
+func overHTTP(ctx context.Context, t *testing.T, server *mcp.Server) *mcp.ClientSession {
+	t.Helper()
 	ts := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true}))
 	t.Cleanup(ts.Close)
 	client := mcp.NewClient(&mcp.Implementation{Name: "plane", Version: "0"}, nil)
@@ -145,17 +158,30 @@ func TestAFailedReadLeavesTheLibraryNoPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cs.Close() })
+	return cs
+}
+
+// TestAFailedReadLeavesTheLibraryNoPage: an older read takes a page of an
+// earlier definition under a cursor of its own once a newer read has
+// ended, and is refused the page after it. The library then holds the newer
+// read's definition alone: every call carries the header the upstream asks
+// for, and none has the library list the tools again.
+func TestAFailedReadLeavesTheLibraryNoPage(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	u := newOvertaken()
+	cs := overHTTP(ctx, t, u.server)
 
 	m := newManifest(nil, emptySecrets(t))
 	failed := make(chan error, 1)
 	go func() { failed <- m.refresh(ctx, "up", cs) }()
 	select {
-	case <-reached:
+	case <-u.reached:
 	case <-ctx.Done():
 		t.Fatal("the older read never asked for its second page")
 	}
-	err = m.refresh(ctx, "up", cs)
-	close(release)
+	err := m.refresh(ctx, "up", cs)
+	close(u.release)
 	if err != nil {
 		t.Fatalf("the newer read: %v", err)
 	}
@@ -167,7 +193,7 @@ func TestAFailedReadLeavesTheLibraryNoPage(t *testing.T) {
 			t.Fatalf("call %d: %v", i+1, err)
 		}
 	}
-	if n := asked.Load(); n != 4 {
+	if n := u.asked.Load(); n != 4 {
 		t.Errorf("the upstream was asked for %d pages, want the older read's three and the newer one's", n)
 	}
 }

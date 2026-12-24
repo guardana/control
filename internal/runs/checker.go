@@ -66,7 +66,9 @@ func (c *Checker) Close() error {
 // tenant and project, not closed, and unexpired at now, where an expiry equal
 // to now is expired. It judges the record and state/ as they stand on disk at
 // this call: a close a plane holds in memory, not yet written to state/ or in
-// doubt, is not seen, so a token that plane refuses can be good here. On a
+// doubt, is not seen, so a token that plane refuses can be good here. A
+// Checker kept across calls keeps a close its own judge left in doubt, so it
+// can refuse a token that one opened for the call takes. On a
 // signed layout the record has to be taken by the judge, and refused are an
 // open record of a run whose close state/ holds, and a child the plane never
 // admitted below a close it carried or a closed ancestor's record the walk

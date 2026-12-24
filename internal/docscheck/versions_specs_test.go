@@ -165,7 +165,7 @@ func versionSpecs() map[string]versionSpec {
 			stable: true,
 			cites: []versionCite{
 				{"internal/policystate/format.go#SchemaVersion", writes},
-				{"internal/policystate/format.go#checkSchemaVersion/major", readsMajor},
+				{"internal/policystate/format.go#readMajor", readsMajor},
 			},
 		},
 		"State backup manifest": {

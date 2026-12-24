@@ -52,7 +52,11 @@ func (w *crashWalk) look(d *lossyDisk, durable, most, kills int) {
 		if n < most {
 			w.shorter++
 		}
-		if st, err := s.Stats(); err != nil || st.Truncated > 0 {
+		st, err := s.Stats()
+		if err != nil {
+			w.t.Errorf("%s: Stats = %v", at, err)
+		}
+		if st.Truncated > 0 {
 			w.torn++
 		}
 	})
@@ -238,7 +242,9 @@ func TestAQuarantinedRecordAKillLeftUnsyncedIsNotLost(t *testing.T) {
 
 // TestAStartThatCannotForceAFileToDiskIsRefused: the last segment or the
 // quarantine whose sync fails at open refuses the start, and the next start,
-// which syncs it again, keeps every record.
+// which syncs it again, keeps every record. The test's disk still holds what a
+// failed sync did not write, so the second sync writes it; a disk that drops
+// it and answers that sync with success is outside the model.
 func TestAStartThatCannotForceAFileToDiskIsRefused(t *testing.T) {
 	for _, file := range []string{segmentFileName(1), quarantineName} {
 		for name, opts := range policies {

@@ -37,11 +37,12 @@ type Options struct {
 	UnlistedOnly func([]Entry) []string
 }
 
-// startBound is the least time the first signed read has as a whole: a start on
-// a loaded machine outlasts a short interval, and no call waits on the answer
-// yet. Each lookup of the roster or the floor inside it keeps the operator
-// ports' own timeout, two seconds by default, so one slower than that refuses
-// the start then.
+// startBound is the least time the Judge of the first signed read has, for the
+// operator ports it asks and its wait for the pause floor's lock together: a
+// start on a loaded machine outlasts a short interval, and no call waits on the
+// answer yet. The read of the file is outside it. Each port asked inside it
+// keeps its own timeout, two seconds by default, so one slower than that
+// refuses the start then.
 const startBound = 5 * time.Second
 
 // PollStats is what a Poller counted since Open.
