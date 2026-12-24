@@ -110,6 +110,9 @@ type manifest struct {
 	// the number of the read behind each upstream's entries.
 	begun     uint64
 	installed map[string]uint64
+	// settling orders the ends of the reads, each of which installs its result
+	// and hands the library what is then held.
+	settling sync.Mutex
 }
 
 func newManifest(overrides []Override, secrets *secretscan.Set) *manifest {
@@ -134,7 +137,9 @@ func newManifest(overrides []Override, secrets *secretscan.Set) *manifest {
 // stays, whichever ends last.
 func (m *manifest) refresh(ctx context.Context, upstream string, cs *mcp.ClientSession) error {
 	read := m.begin()
+	var cursors []string
 	tools, err := readAll(ctx, func(ctx context.Context, cursor string) ([]*mcp.Tool, string, error) {
+		cursors = append(cursors, cursor)
 		res, err := cs.ListTools(ctx, &mcp.ListToolsParams{Cursor: cursor})
 		if err != nil {
 			return nil, "", err
@@ -142,8 +147,7 @@ func (m *manifest) refresh(ctx context.Context, upstream string, cs *mcp.ClientS
 		return res.Tools, res.NextCursor, nil
 	})
 	if err != nil {
-		m.replace(upstream, read, nil)
-		return err
+		return errors.Join(err, m.settle(ctx, upstream, read, nil, cs, cursors))
 	}
 	entries := make([]*Entry, 0, len(tools))
 	for _, tool := range tools {
@@ -151,8 +155,48 @@ func (m *manifest) refresh(ctx context.Context, upstream string, cs *mcp.ClientS
 			entries = append(entries, m.classify(upstream, tool))
 		}
 	}
+	return m.settle(ctx, upstream, read, entries, cs, cursors)
+}
+
+// settle ends a read: it installs what the read found, unless a later one is
+// installed, and leaves the library with the definitions then held and none of
+// the pages the read asked for by cursor. The library fills a call's Mcp-Param
+// headers from the pages it was handed last, so a page of a read dropped as
+// older would send a call under a definition the manifest does not hold.
+func (m *manifest) settle(ctx context.Context, upstream string, read uint64, entries []*Entry, cs *mcp.ClientSession, cursors []string) error {
+	m.settling.Lock()
+	defer m.settling.Unlock()
 	m.replace(upstream, read, entries)
-	return nil
+	errs := []error{handLibrary(ctx, cs, "", m.tools(upstream))}
+	for _, cursor := range cursors {
+		if cursor != "" {
+			errs = append(errs, handLibrary(ctx, cs, cursor, nil))
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// tools is every definition held for upstream.
+func (m *manifest) tools(upstream string) []*mcp.Tool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := make([]*mcp.Tool, 0, len(m.perUp[upstream]))
+	for _, e := range m.perUp[upstream] {
+		out = append(out, e.Tool)
+	}
+	return out
+}
+
+// handedKey carries, on the context of a tools/list, the page the library is
+// handed in place of asking the upstream.
+type handedKey struct{}
+
+// handLibrary puts tools in the library's cache as the page at cursor. Nothing
+// is sent.
+func handLibrary(ctx context.Context, cs *mcp.ClientSession, cursor string, tools []*mcp.Tool) error {
+	ctx = context.WithValue(ctx, handedKey{}, &mcp.ListToolsResult{Tools: tools})
+	_, err := cs.ListTools(ctx, &mcp.ListToolsParams{Cursor: cursor})
+	return err
 }
 
 // begin numbers a read about to be made. Reads are ordered by number and not

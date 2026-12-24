@@ -40,7 +40,7 @@ func serve(ctx context.Context, path, tokenPath string, stdout, stderr io.Writer
 		return fail(stderr, "run", err)
 	}
 	warnReadableHeaders(stderr, cfg)
-	warnMissingRequestID(stderr, cfg)
+	warnMissingRequestID(stderr, "run", cfg)
 	p, err := startPlane(ctx, cfg, stderr, tokenPath)
 	if err != nil {
 		return fail(stderr, "run", err)

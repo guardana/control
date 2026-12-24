@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"sync/atomic"
 	"time"
 
@@ -119,7 +120,8 @@ func (c *Client) Identifier() string {
 // naming its cause: an envelope without the identifiers mapping version 1
 // needs, a client nobody built, an ask past the in-flight bound or no answer
 // are unavailable; the deadline is a timeout; a 200 this client will not read
-// is refused.
+// is refused, and so, under AllowMissingRequestID, is an answer after an
+// interim one that names a request.
 func (c *Client) Ask(ctx context.Context, env *controlv1.ActionEnvelope) core.External {
 	if c == nil || c.http == nil {
 		return core.ExternalUnavailable()
@@ -141,21 +143,43 @@ func (c *Client) Ask(ctx context.Context, env *controlv1.ActionEnvelope) core.Ex
 
 // post sends one question and reads its answer.
 func (c *Client) post(ctx context.Context, body []byte, requestID string) core.External {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.endpoint, bytes.NewReader(body))
+	var early interim
+	req, err := c.request(ctx, body, requestID, &early)
 	if err != nil {
 		return core.ExternalUnavailable()
+	}
+	resp, err := c.http.Do(req)
+	switch {
+	case err != nil && early.named.Load():
+		return core.ExternalAnswerRefused()
+	case err != nil:
+		return failed(ctx)
+	}
+	defer resp.Body.Close() //nolint:errcheck // the answer is read; nothing to lose on close
+	return c.answer(ctx, resp, requestID)
+}
+
+// request is the question as it is sent. Under the setting, early watches the
+// interim answers to it.
+func (c *Client) request(ctx context.Context, body []byte, requestID string, early *interim) (*http.Request, error) {
+	if c.missingID {
+		ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{Got1xxResponse: early.got})
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.endpoint, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
 	}
 	for k, v := range c.headers {
 		req.Header.Set(k, v)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("X-Request-ID", requestID)
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return failed(ctx)
-	}
-	defer resp.Body.Close() //nolint:errcheck // the answer is read; nothing to lose on close
+	req.Header.Set(requestIDHeader, requestID)
+	return req, nil
+}
+
+// answer reads the response to one question.
+func (c *Client) answer(ctx context.Context, resp *http.Response, requestID string) core.External {
 	if ctx.Err() != nil {
 		// The transport can hand back a response that arrived after ctx
 		// ended, such as one the server wrote on seeing the connection
@@ -165,8 +189,8 @@ func (c *Client) post(ctx context.Context, body []byte, requestID string) core.E
 	if resp.StatusCode != http.StatusOK {
 		return core.ExternalUnavailable()
 	}
-	bound, unnamed := c.bound(resp.Header.Values("X-Request-ID"), requestID)
-	if !isJSON(resp.Header.Values("Content-Type")) || !bound {
+	returned := identify(resp.Header, requestID)
+	if !isJSON(resp.Header.Values("Content-Type")) || !c.binds(returned) {
 		return core.ExternalAnswerRefused()
 	}
 	text, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswerBytes+1))
@@ -177,17 +201,17 @@ func (c *Client) post(ctx context.Context, body []byte, requestID string) core.E
 		return failed(ctx)
 	case len(text) > maxAnswerBytes:
 		return core.ExternalAnswerRefused()
+	case c.missingID && identify(resp.Trailer, requestID) == idOther:
+		// The trailer is whole only once the body is read to its end.
+		return core.ExternalAnswerRefused()
 	}
-	return c.read(text, unnamed)
+	return c.read(text, returned == idAbsent)
 }
 
-// bound reports whether the identifiers an answer returned tie it to the
-// question that sent sent, and whether none came and the setting reads that.
-func (c *Client) bound(returned []string, sent string) (ok, unnamed bool) {
-	if c.missingID && len(returned) == 0 {
-		return true, true
-	}
-	return echoes(returned, sent), false
+// binds reports whether what an answer's header returned ties the answer to
+// its question: the identifier sent, or none where the setting reads that.
+func (c *Client) binds(returned identity) bool {
+	return returned == idSent || c.missingID && returned == idAbsent
 }
 
 // read reads the answer's body, and counts one read with no identifier.
@@ -205,10 +229,4 @@ func failed(ctx context.Context) core.External {
 		return core.ExternalTimeout()
 	}
 	return core.ExternalUnavailable()
-}
-
-// echoes reports whether the answer returned exactly the identifier sent,
-// once.
-func echoes(values []string, sent string) bool {
-	return len(values) == 1 && values[0] == sent
 }

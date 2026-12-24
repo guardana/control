@@ -21,9 +21,13 @@
 # commit that ran, so a tree with uncommitted changes is refused before
 # anything runs, and one that changed during the run leaves no result.
 #
-# Exit status: 0 every case passed, 1 one failed, 3 none failed and some are
-# unknown, 2 the harness itself could not run.
+# Exit status: 0 every case passed, 1 one failed or the plane the scenarios ran
+# through did not exit 0, 3 none failed and some are unknown, 2 the harness
+# itself could not run.
 set -euo pipefail
+# git ignores a workspace file, so clean_commit cannot see one that would build
+# other code than the commit's.
+export GOWORK=off
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 root="$(cd "${here}/../../.." >/dev/null 2>&1 && pwd)"
@@ -160,9 +164,10 @@ scenario_args=()
 while IFS= read -r path; do
   [[ -z "${path}" ]] || scenario_args+=(--scenario "${path}")
 done <"${work}/scenarios.txt"
-gateway_status=0
+gateway_status=none
 if [[ ${#scenario_args[@]} -gt 0 ]]; then
   say "running $((${#scenario_args[@]} / 2)) scenario(s) through the plane under dev"
+  gateway_status=0
   # dev refuses any variable of the product's own in its environment.
   env -i "PATH=/usr/bin:/bin" "HOME=${work}/home" "TMPDIR=${TMPDIR:-/tmp}" \
     "${work}/bin/${gateway}" dev --config "${work}/gateway/gateway.yaml" --policy "${work}/gateway/policy.json" \
@@ -186,4 +191,4 @@ say "results ${out}"
 # The report's status is the script's: errexit ends here with it.
 harness report -cases "${here}/cases.json" -cases-name adapters/authzen/qualification/cases.json \
   -observed "${work}/live.jsonl,${work}/gateway.jsonl,${work}/stopped.jsonl" -upstream "${here}/upstream.txt" \
-  -tree "${commit}" -dirty=false -os "$(uname -sr)" -out "${out}"
+  -tree "${commit}" -plane-exit "${gateway_status}" -os "$(uname -sr)" -out "${out}"

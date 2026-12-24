@@ -30,8 +30,9 @@ type Options struct {
 	// the named risk of a decision point that does not return the identifier it
 	// was sent: only the connection then ties an answer to its question, so
 	// each question has one of its own, over HTTP/1.1, and a Proxy, which sits
-	// between the two, is refused beside it. An empty, repeated or different
-	// identifier is refused all the same.
+	// between the two, is refused beside it. An empty, repeated, misspelled or
+	// different identifier is refused all the same, in a trailer too, and any
+	// in an interim answer.
 	AllowMissingRequestID bool
 	// Headers go on every question, for the decision point's authentication.
 	// A name has to be an HTTP token, not one the client sets itself, not one

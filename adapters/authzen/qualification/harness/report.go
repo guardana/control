@@ -24,15 +24,18 @@ const (
 // result is the file a run leaves: what was qualified, against which case set
 // and tree, under which settings, and each case's verdict.
 type result struct {
-	Upstream    upstream     `json:"upstream"`
-	Cases       string       `json:"cases"`
-	CasesDigest string       `json:"cases_digest"`
-	Tree        string       `json:"tree"`
-	Setup       string       `json:"setup"`
-	OS          string       `json:"os"`
-	Date        string       `json:"date"`
-	Timeout     string       `json:"timeout"`
-	Results     []caseResult `json:"results"`
+	Upstream    upstream `json:"upstream"`
+	Cases       string   `json:"cases"`
+	CasesDigest string   `json:"cases_digest"`
+	Tree        string   `json:"tree"`
+	Setup       string   `json:"setup"`
+	OS          string   `json:"os"`
+	Date        string   `json:"date"`
+	Timeout     string   `json:"timeout"`
+	// PlaneExit is how the plane the gateway cases ran under exited, null when
+	// none ran. Any other than 0 fails the run whatever the cases say.
+	PlaneExit *int         `json:"plane_exit"`
+	Results   []caseResult `json:"results"`
 }
 
 type caseResult struct {
@@ -127,10 +130,15 @@ func judge(c qualCase, o *observation) string {
 	return verdictFail
 }
 
+// planeFailed reports whether a plane ran and exited other than 0.
+func (r result) planeFailed() bool {
+	return r.PlaneExit != nil && *r.PlaneExit != 0
+}
+
 // report judges every case of set against the observations and returns the
-// result with its exit status: 0 every case passed, 1 one failed, 3 none
-// failed and some are unknown. Two observations of one case, or one of a case
-// the set lacks, is the harness's error.
+// result with its exit status: 0 every case passed, 1 one failed or the plane
+// did not exit 0, 3 none failed and some are unknown. Two observations of one
+// case, or one of a case the set lacks, is the harness's error.
 func report(set *caseSet, raw []byte, observed []observation, meta result) (result, int, error) {
 	byID := map[string]*observation{}
 	for i := range observed {
@@ -147,6 +155,9 @@ func report(set *caseSet, raw []byte, observed []observation, meta result) (resu
 		return meta, 2, fmt.Errorf("tree %q is not a commit of 40 lowercase hex digits", meta.Tree)
 	}
 	status := 0
+	if meta.planeFailed() {
+		status = 1
+	}
 	for _, c := range set.Cases {
 		o := byID[c.ID]
 		delete(byID, c.ID)

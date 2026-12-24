@@ -11,6 +11,9 @@ import (
 
 const missingIDOn = "  allow_missing_request_id: true\n"
 
+// missingIDRisk is how every command that names the key's risk begins.
+const missingIDRisk = "warning: pdp.allow_missing_request_id is true: "
+
 // silentPDP is a decision point that answers as given and returns no request
 // identifier.
 func silentPDP(t *testing.T, answer string) *pdpDouble {
@@ -65,9 +68,9 @@ func TestAReturnedRequestIDIsNotCounted(t *testing.T) {
 }
 
 // TestRunAndDoctorNameAMissingRequestIDAsARisk: with the key on, run says so
-// before it starts and doctor before its pdp line; with it off neither does.
+// before it starts and doctor before its first check; with it off neither
+// does.
 func TestRunAndDoctorNameAMissingRequestIDAsARisk(t *testing.T) {
-	const risk = "warning: pdp.allow_missing_request_id is true: "
 	dp := silentPDP(t, `{"decision":true}`)
 	dp.metadata = `{"policy_decision_point":"` + dp.url + `","access_evaluation_endpoint":"` + dp.url + evaluationPath + `"}`
 	for _, c := range []struct {
@@ -83,23 +86,52 @@ func TestRunAndDoctorNameAMissingRequestIDAsARisk(t *testing.T) {
 			if status := serve(context.Background(), tr.config, "", &stdout, &stderr); status != exitFail {
 				t.Fatalf("run answered %d over an upstream nothing answers; it must refuse to start", status)
 			}
-			if n := strings.Count(stderr.String(), ": run: "+risk); n != c.want {
+			if n := strings.Count(stderr.String(), ": run: "+missingIDRisk); n != c.want {
 				t.Errorf("run names the risk %d time(s), want %d:\n%s", n, c.want, stderr.String())
 			}
 
 			setEnv(t, "upstreams.0.endpoint", upstream(t))
-			var out bytes.Buffer
-			if status := doctor(context.Background(), tr.config, &out, &stderr); status != exitOK {
-				t.Fatalf("doctor answered %d:\n%s", status, out.String())
-			}
-			lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-			if n := strings.Count(out.String(), "\n       "+risk); n != c.want {
-				t.Errorf("doctor names the risk %d time(s), want %d:\n%s", n, c.want, out.String())
-			}
-			if c.want == 1 && !strings.HasPrefix(lines[len(lines)-2], "       "+risk) {
-				t.Errorf("the line before doctor's pdp line is %q, want the risk", lines[len(lines)-2])
-			}
+			expectDoctorRisk(t, tr, exitOK, "\nok      pdp ", c.want)
 		})
+	}
+}
+
+// TestDoctorNamesTheRiskWhenAnEarlyCheckFails: with the key on, a doctor that
+// stops at the policy, long before it builds the decision point's client, has
+// named the risk.
+func TestDoctorNamesTheRiskWhenAnEarlyCheckFails(t *testing.T) {
+	for _, c := range []struct {
+		name, extra string
+		want        int
+	}{{"on", missingIDOn, 1}, {"off", "", 0}} {
+		t.Run(c.name, func(t *testing.T) {
+			tr := vetoTree(t, "http://127.0.0.1:1", c.extra)
+			setEnv(t, "policy.bundle_file", "absent.bundle")
+			expectDoctorRisk(t, tr, exitFail, "\nfail    policy ", c.want)
+		})
+	}
+}
+
+// expectDoctorRisk runs doctor over tr, requires its status and its last
+// check's line, and the risk named want times, each before the first check.
+func expectDoctorRisk(t *testing.T, tr tree, status int, last string, want int) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	if got := doctor(context.Background(), tr.config, &stdout, &stderr); got != status {
+		t.Fatalf("doctor answered %d, want %d:\n%s", got, status, stdout.String())
+	}
+	out := stdout.String()
+	if at := strings.LastIndex(strings.TrimSuffix(out, "\n"), "\n"); !strings.HasPrefix(out[at:], last) {
+		t.Fatalf("doctor's last line is %q, want %q", out[at:], last)
+	}
+	settings, _, found := strings.Cut(out, "\nok      mode ")
+	if !found {
+		t.Fatalf("doctor has no mode line:\n%s", out)
+	}
+	for part, text := range map[string]string{"before the first check": settings, "in all": out} {
+		if n := strings.Count(text, "\n       "+missingIDRisk); n != want {
+			t.Errorf("doctor names the risk %d time(s) %s, want %d:\n%s", n, part, want, out)
+		}
 	}
 }
 

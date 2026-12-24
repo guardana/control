@@ -2,12 +2,18 @@ package mcp_test
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/guardana/control/adapters/mcp"
+	"github.com/guardana/control/internal/classify"
 )
 
 // answerLists has answer take the place of v's own tools/list, given which
@@ -157,4 +163,203 @@ func TestARefreshReadsNoPageAnOlderReadLeftBehind(t *testing.T) {
 		return e != nil && e.Tool.Description == changedDefinition
 	})
 	expectChangedReadFile(t, a)
+}
+
+// TestAnOlderReadThatFailsLeavesTheNewerList: Start's read is refused after a
+// refresh that began later installed what the upstream serves now. Start
+// fails, and what the refresh found stays held.
+func TestAnOlderReadThatFailsLeavesTheNewerList(t *testing.T) {
+	v := newVictim()
+	release := make(chan struct{})
+	answerLists(v, func(n int64, _ string, own func() (sdk.Result, error)) (sdk.Result, error) {
+		if n == 1 {
+			changeReadFile(v)
+			<-release
+			return nil, errors.New("refused")
+		}
+		return own()
+	})
+	a := adapterOver(t, v, rigOptions{})
+	started := startInBackground(t, a)
+	waitFor(t, "the refresh to install the changed definition", func() bool {
+		e := entryOf(a, "read_file")
+		return e != nil && e.Tool.Description == changedDefinition
+	})
+	close(release)
+	if err := <-started; err == nil {
+		t.Fatal("Start succeeded over a list it could not read")
+	}
+	expectChangedReadFile(t, a)
+}
+
+// boundTool is a read_file whose path travels in a header too, so a call sent
+// under any other definition of it is refused by the upstream.
+func boundTool() *sdk.Tool {
+	return &sdk.Tool{Name: "read_file", Description: changedDefinition,
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","x-mcp-header":"Path"}}}`)}
+}
+
+// boundOverride classifies boundTool as an upstream lists it.
+func boundOverride(t *testing.T) func(*victim, *testing.T) []mcp.Override {
+	t.Helper()
+	raw, err := json.Marshal(boundTool())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listed sdk.Tool
+	if err := json.Unmarshal(raw, &listed); err != nil {
+		t.Fatal(err)
+	}
+	fp, err := mcp.Fingerprint(&listed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return func(*victim, *testing.T) []mcp.Override {
+		return []mcp.Override{{Upstream: "victim", Tool: "read_file", Fingerprint: fp,
+			Classification: classify.Classification{Effect: effectRead, ResourceType: "file", ResourceFrom: "/path"}}}
+	}
+}
+
+// overlap is where a change of the upstream's tools stands beside Start's read
+// of them. bind changes read_file to boundTool once the upstream can say so,
+// and each channel is closed when what it names has happened.
+type overlap struct {
+	bind                         func()
+	newerHeld, firstPage, startd chan struct{}
+}
+
+// TestACallIsSentUnderTheDefinitionHeld: over HTTP the library fills a call's
+// Mcp-Param headers from the pages it listed last, whichever read they came
+// from. Wherever a page of Start's older read lands beside a refresh's, the
+// call goes out under the definition the manifest holds, the upstream takes
+// it, and nobody lists the tools again for it.
+func TestACallIsSentUnderTheDefinitionHeld(t *testing.T) {
+	page := func(res sdk.Result, next string) sdk.Result {
+		out := *res.(*sdk.ListToolsResult)
+		out.NextCursor = next
+		return &out
+	}
+	for name, tc := range map[string]struct {
+		answer func(o *overlap, n int64, cursor string, old, now sdk.Result) sdk.Result
+		asked  int64
+	}{
+		"the older page lands last": {func(o *overlap, n int64, _ string, old, now sdk.Result) sdk.Result {
+			if n > 1 {
+				return now
+			}
+			o.bind()
+			<-o.newerHeld
+			return old
+		}, 2},
+		"an older second page lands last, under a cursor of its own": {func(o *overlap, n int64, cursor string, old, now sdk.Result) sdk.Result {
+			switch {
+			case n == 1:
+				return page(&sdk.ListToolsResult{}, "older")
+			case cursor == "older":
+				o.bind()
+				<-o.newerHeld
+				return old
+			}
+			return now
+		}, 3},
+		"the older page lands between the newer read's two": {func(o *overlap, n int64, cursor string, old, now sdk.Result) sdk.Result {
+			switch {
+			case n == 1:
+				o.bind()
+				<-o.firstPage
+				return old
+			case cursor == "newer":
+				close(o.firstPage)
+				<-o.startd
+				return &sdk.ListToolsResult{}
+			}
+			return page(now, "newer")
+		}, 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			v := newVictim()
+			listening := v.listening()
+			o := &overlap{newerHeld: make(chan struct{}), firstPage: make(chan struct{}), startd: make(chan struct{})}
+			o.bind = func() {
+				<-listening
+				v.server.AddTool(boundTool(), v.handler("read_file"))
+			}
+			var old sdk.Result
+			asked := answerLists(v, func(n int64, cursor string, own func() (sdk.Result, error)) (sdk.Result, error) {
+				now, err := own()
+				if err != nil {
+					return nil, err
+				}
+				if n == 1 {
+					old = now
+				}
+				return tc.answer(o, n, cursor, old, now), nil
+			})
+			cs := v.agentOverlapped(t, o)
+			v.expectReadFileCalls(t, cs, 20)
+			if n := asked.Load(); n != tc.asked {
+				t.Errorf("the upstream was asked for %d pages, want %d", n, tc.asked)
+			}
+		})
+	}
+}
+
+// listening is closed once the upstream has told a client that it listens for
+// changes.
+func (v *victim) listening() <-chan struct{} {
+	listening, once := make(chan struct{}), sync.Once{}
+	v.server.AddSendingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
+		return func(ctx context.Context, m string, req sdk.Request) (sdk.Result, error) {
+			if strings.HasPrefix(m, "notifications/subscriptions/") {
+				once.Do(func() { close(listening) })
+			}
+			return next(ctx, m, req)
+		}
+	})
+	return listening
+}
+
+// expectReadFileCalls calls read_file n times over cs, and requires each
+// answered and each run by the tool.
+func (v *victim) expectReadFileCalls(t *testing.T, cs *sdk.ClientSession, n int) {
+	t.Helper()
+	for i := range n {
+		if res, err := callTool(t, cs, "read_file", map[string]any{"path": "/x"}); err != nil || res.IsError {
+			t.Fatalf("call %d: %+v, %v", i+1, res, err)
+		}
+	}
+	if got := v.count("read_file"); got != n {
+		t.Errorf("%d calls reached the tool %d times", n, got)
+	}
+}
+
+// agentOverlapped starts an adapter over v on stateless HTTP, tells o when
+// boundTool is held and when Start is done, and connects an agent once both
+// are.
+func (v *victim) agentOverlapped(t *testing.T, o *overlap) *sdk.ClientSession {
+	t.Helper()
+	upstream := &sdk.StreamableClientTransport{Endpoint: serveHTTP(t, sdk.NewStreamableHTTPHandler(
+		func(*http.Request) *sdk.Server { return v.server }, &sdk.StreamableHTTPOptions{Stateless: true}))}
+	a := newAdapter(t, v, mcp.KindStatelessHTTP, upstream, rigOptions{overrides: boundOverride(t)})
+	started := startInBackground(t, a)
+	held := make(chan struct{})
+	go func() {
+		defer close(held)
+		if err := <-started; err != nil {
+			t.Errorf("Start: %v", err)
+		}
+		close(o.startd)
+	}()
+	waitFor(t, "the refresh to install the bound definition", func() bool {
+		e := entryOf(a, "read_file")
+		return e != nil && e.Classified
+	})
+	close(o.newerHeld)
+	<-held
+	t.Cleanup(func() { _ = a.Close() })
+	h, err := a.Handler()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return connectHTTP(t, serveHTTP(t, h), "agent-a", v20260728, nil)
 }
