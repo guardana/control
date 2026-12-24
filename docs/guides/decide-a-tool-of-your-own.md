@@ -184,10 +184,10 @@ your function makes a call of its own and lets that call's exception out,
   and report the authorized ones; the plane records what it is told.
 - The plane does not know who calls. `listener.principal` stands in for the
   caller in a policy's `when.principal`, in the `subject` sent to the decision
-  point and in the principal an approver is shown, whatever a request says,
-  and two processes with one run token are one caller. A principal pause or
-  stop of anyone blocks every call. `doctor` names the rules that use
-  `when.principal`.
+  point, in the principal an approver is shown and in the envelope a call's
+  trail records, whatever a request says, and two processes with one run token
+  are one caller. A principal pause or stop of anyone blocks every call.
+  `doctor` names the rules that use `when.principal`.
 - Arguments a client reports whose canonical form differs from the authorized
   ones halt that run's material calls until restart, and no other run's until
   `flow.max_runs` runs are halted; past that, a mismatch halts material calls

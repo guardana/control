@@ -106,10 +106,11 @@ type Stats struct {
 	// HoldsForeign counts journal entries of another tenant or project a
 	// reconciliation left as they were. They are in no other count here.
 	HoldsForeign uint64
-	// GiveUpsUnconfirmed counts expired holds the sweep took whose approval
-	// the ledger confirmed neither given up nor spent, by an error or by an
-	// answer it does not document. Each was closed as an ordinary expiry, or
-	// is in HeldTrailsLeftOpen too.
+	// GiveUpsUnconfirmed counts expired holds where the sweep that took the
+	// hold got no confirmation from the ledger that the approval was given up
+	// or spent: an error, or an answer the ledger does not document. Another
+	// sweep of the same hold may have got one. Each was closed as an ordinary
+	// expiry, or is in HeldTrailsLeftOpen too.
 	GiveUpsUnconfirmed uint64
 	// HoldJournal says whether this plane keeps a durable record of its own
 	// holds. Without one, a hold lost to a restart is never closed.

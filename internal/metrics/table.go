@@ -77,7 +77,7 @@ var seamRows = []Metric{
 		"Hold journal entries of another tenant or project a reconciliation left as they were.",
 		func(r Reading) uint64 { return r.Pipeline.HoldsForeign }),
 	count("pipeline_give_ups_unconfirmed_total", "Pipeline.GiveUpsUnconfirmed",
-		"Expired holds the sweep took whose approval the spent ledger did not confirm given up or spent.",
+		"Expired holds where the sweep that took the hold got no confirmation from the spent ledger that the approval was given up or spent.",
 		func(r Reading) uint64 { return r.Pipeline.GiveUpsUnconfirmed }),
 	count("pipeline_held_trails_left_open_total", "Pipeline.HeldTrailsLeftOpen",
 		"Held trails a refused record or journal write left open, each keeping its request id reserved.",
