@@ -807,6 +807,10 @@ differs.
   three bytes in UTF-8. A key id of 85 `\ud800` escapes fits at 255
   bytes. With 86 escapes it is 258 bytes and the reader refuses the
   export.
+  Since 0.24 the signer and the collector's receiver refuse a
+  checkpoint whose envelope holds such a string, so only a log an
+  earlier release wrote can hold one. A reader of a stored log still
+  decodes it as above and counts the line unverified.
 
 ## Known limits
 
