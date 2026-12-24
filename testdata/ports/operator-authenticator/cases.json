@@ -1,7 +1,7 @@
 {
   "port": "operator-authenticator",
   "format": "0.1",
-  "about": "Each case authenticates one statement, for the act named (approve when none is), against a roster of roster-a naming alice, bob and carol as operators, unless the case's roster is unavailable. An act is approve, detector, which admits a detector by its descriptor, or review, which records a review of a finding or a group of findings. A statement is signed by signer under the key id of keyId, with the payload type named, and its body names alg and bodyKeyId; an empty member takes the signer's own. Keys are named, never spelled, and each runner derives them. A case marked control is the negative control of its rule.",
+  "about": "Each case authenticates one statement, for the act named (approve when none is), against a roster of roster-a naming alice, bob and carol as operators, unless the case's roster is unavailable. An act is approve, detector, which admits a detector by its descriptor, or review, which records a review of a finding or a group of findings. An unavailable roster is the same one after the port took it, with its authority floor gone, and a silent one never answers. A statement is signed by signer under the key id of keyId, with the payload type named, and its body names alg and bodyKeyId; an empty member takes the signer's own. A tenant and a project, where a statement names them, are members of its body: the port judges neither and hands back the whole signed body, from which its consumer reads them. dave is an operator of another tenant, whom roster-a does not name. Keys are named, never spelled, and each runner derives them. A case marked control is the negative control of its rule.",
   "cases": [
     {"rule": "roster-key", "case": "alice's answer", "statement": {"signer": "alice"}, "state": "authenticated", "subject": "alice"},
     {"rule": "roster-key", "case": "a key the roster does not name", "control": true, "statement": {"signer": "mallory"}, "state": "refused", "cause": "unknown_key"},
@@ -25,6 +25,12 @@
     {"rule": "review-payload-type", "case": "a review for the review act", "act": "review", "statement": {"signer": "alice", "payloadType": "review"}, "state": "authenticated", "subject": "alice"},
     {"rule": "review-payload-type", "case": "a review presented as an approval", "control": true, "statement": {"signer": "alice", "payloadType": "review"}, "state": "refused", "cause": "payload_type"},
     {"rule": "review-payload-type", "case": "an approval presented as a review", "control": true, "act": "review", "statement": {"signer": "alice", "payloadType": "answer"}, "state": "refused", "cause": "payload_type"},
-    {"rule": "review-payload-type", "case": "a descriptor presented as a review", "control": true, "act": "review", "statement": {"signer": "carol", "payloadType": "descriptor"}, "state": "refused", "cause": "payload_type"}
+    {"rule": "review-payload-type", "case": "a descriptor presented as a review", "control": true, "act": "review", "statement": {"signer": "carol", "payloadType": "descriptor"}, "state": "refused", "cause": "payload_type"},
+    {"rule": "foreign-tenant", "case": "alice's answer naming another tenant, handed back naming it", "statement": {"signer": "alice", "tenant": "t2", "project": "A"}, "state": "authenticated", "subject": "alice"},
+    {"rule": "foreign-tenant", "case": "the same answer signed by dave, an operator of that tenant", "control": true, "statement": {"signer": "dave", "tenant": "t2", "project": "A"}, "state": "refused", "cause": "unknown_key"},
+    {"rule": "foreign-project", "case": "alice's answer naming another project, handed back naming it", "statement": {"signer": "alice", "tenant": "t1", "project": "B"}, "state": "authenticated", "subject": "alice"},
+    {"rule": "foreign-project", "case": "the same answer signed under alice's id by bob, an operator of that project", "control": true, "statement": {"signer": "bob", "keyId": "alice", "bodyKeyId": "alice", "tenant": "t1", "project": "B"}, "state": "refused", "cause": "signature"},
+    {"rule": "foreign-while-unavailable", "case": "dave's answer naming his tenant, under a roster that answers", "statement": {"signer": "dave", "tenant": "t2", "project": "A"}, "state": "refused", "cause": "unknown_key"},
+    {"rule": "foreign-while-unavailable", "case": "the same answer under a roster that is unavailable", "control": true, "roster": "unavailable", "statement": {"signer": "dave", "tenant": "t2", "project": "A"}, "state": "unavailable", "cause": "roster_unavailable"}
   ]
 }

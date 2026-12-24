@@ -5,7 +5,9 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -58,6 +60,8 @@ type authnCase struct {
 		PayloadType string `json:"payloadType"`
 		Alg         string `json:"alg"`
 		BodyKeyID   string `json:"bodyKeyId"`
+		Tenant      string `json:"tenant"`
+		Project     string `json:"project"`
 	} `json:"statement"`
 	State   string `json:"state"`
 	Cause   string `json:"cause"`
@@ -70,6 +74,7 @@ type authzCase struct {
 	Act           string `json:"act"`
 	SignedFor     string `json:"signedFor"`
 	Revoke        string `json:"revoke"`
+	Roster        string `json:"roster"`
 	Veto          string `json:"veto"`
 	OnUnavailable string `json:"on_unavailable"`
 	Tenant        string `json:"tenant"`
@@ -120,35 +125,151 @@ func readCases[C any](t *testing.T, path, port string, header func(C) caseHeader
 	return file.Cases
 }
 
+func authnCases(t *testing.T) []authnCase {
+	t.Helper()
+	return readCases(t, authenticatorCases, "operator-authenticator", func(c authnCase) caseHeader { return c.caseHeader })
+}
+
+func authzCases(t *testing.T) []authzCase {
+	t.Helper()
+	return readCases(t, authorizerCases, "operator-authorizer", func(c authzCase) caseHeader { return c.caseHeader })
+}
+
+// caseRoster is the roster a case's port asks and the bounds it asks it
+// under. An unavailable one still answers when it is returned, so a port is
+// built over a roster it can read, and lose takes its floor away.
+func caseRoster(t *testing.T, w *world, name string) (roster trust.Roster, bounds operators.Bounds, lose func()) {
+	t.Helper()
+	bounds, lose = operators.Bounds{Timeout: 2 * time.Second}, func() {}
+	switch name {
+	case "":
+		return w.roster, bounds, lose
+	case "unavailable":
+		return w.roster, bounds, func() {
+			if err := os.RemoveAll(w.floor); err != nil {
+				t.Fatal(err)
+			}
+		}
+	case "silent":
+		silent := &fakeRoster{release: make(chan struct{}), deaf: true}
+		t.Cleanup(func() { close(silent.release) })
+		bounds.Timeout = 50 * time.Millisecond
+		return silent, bounds, lose
+	}
+	t.Fatalf("roster %q", name)
+	return nil, bounds, lose
+}
+
 func TestEveryAuthenticatorKindPassesTheConformanceCases(t *testing.T) {
-	cases := readCases(t, authenticatorCases, "operator-authenticator", func(c authnCase) caseHeader { return c.caseHeader })
-	states := map[string]operators.AuthState{"unavailable": operators.AuthUnavailable, "refused": operators.AuthRefused, "authenticated": operators.AuthAuthenticated}
 	for _, kind := range []operators.AuthenticatorKind{operators.AuthenticatorRoster} {
-		for _, c := range cases {
+		for _, c := range authnCases(t) {
 			t.Run(string(kind)+"/"+c.Rule+"/"+c.Case, func(t *testing.T) {
-				roster := trust.Roster(newWorld(t, standard()).roster)
-				switch c.Roster {
-				case "":
-				case "unavailable":
-					roster = &fakeRoster{answer: trust.Unavailable(trust.CauseExpired)}
-				case "silent":
-					silent := &fakeRoster{release: make(chan struct{}), deaf: true}
-					defer close(silent.release)
-					roster = silent
-				default:
-					t.Fatalf("roster %q", c.Roster)
-				}
-				a, err := operators.NewAuthenticator(kind, roster, operators.Bounds{Timeout: 50 * time.Millisecond})
-				if err != nil {
-					t.Fatal(err)
-				}
-				got := a.Authenticate(t.Context(), caseAct(t, c.Act), statementOf(t, c))
-				want, ok := states[c.State]
-				if !ok || got.State() != want || string(got.Cause()) != c.Cause || got.Subject() != c.Subject {
-					t.Errorf("= state %d cause %q subject %q, want %s %q %q", got.State(), got.Cause(), got.Subject(), c.State, c.Cause, c.Subject)
+				got := runAuthnCase(t, kind, c, statementOf(t, c), func(r trust.Roster) trust.Roster { return r })
+				if problem := authnProblem(got, c); problem != "" {
+					t.Error(problem)
 				}
 			})
 		}
+	}
+}
+
+// runAuthnCase authenticates env, the statement of c, over the roster c names
+// as through makes the port see it.
+func runAuthnCase(t *testing.T, kind operators.AuthenticatorKind, c authnCase, env operators.Envelope, through func(trust.Roster) trust.Roster) operators.Authentication {
+	t.Helper()
+	roster, bounds, lose := caseRoster(t, newWorld(t, standard()), c.Roster)
+	a, err := operators.NewAuthenticator(kind, through(roster), bounds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lose()
+	return a.Authenticate(t.Context(), caseAct(t, c.Act), env)
+}
+
+// authnProblem is how got differs from what c wants, or "". An authenticated
+// body is held to the tenant and project c's statement names, which is where
+// a consumer reads that the statement is of another one.
+func authnProblem(got operators.Authentication, c authnCase) string {
+	states := map[string]operators.AuthState{"unavailable": operators.AuthUnavailable, "refused": operators.AuthRefused, "authenticated": operators.AuthAuthenticated}
+	want, ok := states[c.State]
+	if !ok || got.State() != want || string(got.Cause()) != c.Cause || got.Subject() != c.Subject {
+		return fmt.Sprintf("= state %d cause %q subject %q, want %s %q %q", got.State(), got.Cause(), got.Subject(), c.State, c.Cause, c.Subject)
+	}
+	if want != operators.AuthAuthenticated {
+		if body := got.Body(); len(body) != 0 {
+			return fmt.Sprintf("a statement that is %s hands back the body %s", c.State, body)
+		}
+		return ""
+	}
+	var scope struct{ Tenant, Project string }
+	if err := json.Unmarshal(got.Body(), &scope); err != nil {
+		return fmt.Sprintf("the body handed back is %q: %v", got.Body(), err)
+	}
+	if scope.Tenant != c.Statement.Tenant || scope.Project != c.Statement.Project {
+		return fmt.Sprintf("the body handed back names %q/%q, want %q/%q", scope.Tenant, scope.Project, c.Statement.Tenant, c.Statement.Project)
+	}
+	return ""
+}
+
+// guessingRoster is a roster that answers a key it did not name while it was
+// up as unknown when it is unavailable, which tells an asker that the others
+// are named.
+type guessingRoster struct {
+	trust.Roster
+	stranger string
+	unknown  trust.Answer
+}
+
+func (g guessingRoster) Lookup(ctx context.Context, keyID string) trust.Answer {
+	a := g.Roster.Lookup(ctx, keyID)
+	if a.State() == trust.StateUnavailable && keyID == g.stranger {
+		return g.unknown
+	}
+	return a
+}
+
+// TestTheAuthenticatorCasesRefuseAKindThatGuesses runs the cases over a kind
+// that refuses a stranger while it cannot ask, and holds the cases it fails to
+// the foreign one alone.
+func TestTheAuthenticatorCasesRefuseAKindThatGuesses(t *testing.T) {
+	stranger := idOf("dave")
+	unknown := newWorld(t, standard()).roster.Lookup(t.Context(), stranger)
+	if unknown.State() != trust.StateUnknownKey {
+		t.Fatalf("dave's key is in state %d, want unknown", unknown.State())
+	}
+	var failed []string
+	for _, c := range authnCases(t) {
+		got := runAuthnCase(t, operators.AuthenticatorRoster, c, statementOf(t, c), func(r trust.Roster) trust.Roster {
+			return guessingRoster{Roster: r, stranger: stranger, unknown: unknown}
+		})
+		if authnProblem(got, c) != "" {
+			failed = append(failed, c.Case)
+		}
+	}
+	if want := []string{"the same answer under a roster that is unavailable"}; !slices.Equal(failed, want) {
+		t.Errorf("the guessing kind fails %q, want %q", failed, want)
+	}
+}
+
+// TestTheAuthenticatorCasesRefuseARunnerThatDropsTheScope signs each
+// authenticated statement that names a tenant without it, as a runner that
+// ignores the member would, and requires the case to fail.
+func TestTheAuthenticatorCasesRefuseARunnerThatDropsTheScope(t *testing.T) {
+	ran := 0
+	for _, c := range authnCases(t) {
+		if c.Statement.Tenant == "" || c.State != "authenticated" {
+			continue
+		}
+		ran++
+		bare := c
+		bare.Statement.Tenant, bare.Statement.Project = "", ""
+		got := runAuthnCase(t, operators.AuthenticatorRoster, c, statementOf(t, bare), func(r trust.Roster) trust.Roster { return r })
+		if authnProblem(got, c) == "" {
+			t.Errorf("%s: %s passes over a statement naming no tenant", c.Rule, c.Case)
+		}
+	}
+	if ran == 0 {
+		t.Fatal("no authenticated case names a tenant")
 	}
 }
 
@@ -165,42 +286,117 @@ func statementOf(t *testing.T, c authnCase) operators.Envelope {
 	if !ok {
 		t.Fatalf("payload type %q", s.PayloadType)
 	}
-	body := answerWith(t, s.Signer, map[string]any{"alg": or(s.Alg, "ed25519"), "keyId": idOf(or(s.BodyKeyID, s.Signer))}).Payload
+	members := map[string]any{"alg": or(s.Alg, "ed25519"), "keyId": idOf(or(s.BodyKeyID, s.Signer))}
+	for name, v := range map[string]string{"tenant": s.Tenant, "project": s.Project} {
+		if v != "" {
+			members[name] = v
+		}
+	}
+	body := answerWith(t, s.Signer, members).Payload
 	return sign(t, pt, body, s.Signer, idOf(or(s.KeyID, s.Signer)))
 }
 
 func TestEveryAuthorizerKindPassesTheConformanceCases(t *testing.T) {
-	cases := readCases(t, authorizerCases, "operator-authorizer", func(c authzCase) caseHeader { return c.caseHeader })
-	states := map[string]operators.PermState{"unavailable": operators.PermUnavailable, "denied": operators.PermDenied, "permitted": operators.PermPermitted}
-	levels := map[string]trust.Level{"": trust.LevelNone, "read": trust.LevelRead, "operate": trust.LevelOperate, "admin": trust.LevelAdmin}
 	for _, kind := range []operators.AuthorizerKind{operators.AuthorizerRoster} {
-		for _, c := range cases {
+		for _, c := range authzCases(t) {
 			t.Run(string(kind)+"/"+c.Rule+"/"+c.Case, func(t *testing.T) {
-				w := newWorld(t, standard())
-				act := caseAct(t, c.Act)
-				who := authenticatedFor(t, w, c.Who, caseAct(t, cmp.Or(c.SignedFor, c.Act)))
-				z, err := operators.NewAuthorizer(kind, w.roster, operators.Bounds{})
-				if err != nil {
-					t.Fatal(err)
-				}
-				ctx := t.Context()
-				var v *fakeVeto
-				if c.Veto != "" {
-					z, v, ctx = withCaseVeto(t, z, c)
-				}
-				if c.Revoke != "" {
-					revoke(t, w, c.Revoke)
-				}
-				got := z.Authorize(ctx, who, operators.Request{Act: act, Tenant: c.Tenant, Project: c.Project})
-				want, ok := states[c.State]
-				if !ok || got.State() != want || string(got.Cause()) != c.Cause || got.Grant().Level != levels[c.Level] {
-					t.Errorf("= state %d cause %q level %s, want %s %q %q", got.State(), got.Cause(), got.Grant().Level, c.State, c.Cause, c.Level)
-				}
-				if c.Veto == "deadline" {
-					askedLive(t, v)
+				got := runAuthzCase(t, kind, c, func(z operators.Authorizer) operators.Authorizer { return z })
+				if problem := authzProblem(got, c); problem != "" {
+					t.Error(problem)
 				}
 			})
 		}
+	}
+}
+
+// runAuthzCase authorizes c's act by the kind, as through wraps it, under the
+// veto c names.
+func runAuthzCase(t *testing.T, kind operators.AuthorizerKind, c authzCase, through func(operators.Authorizer) operators.Authorizer) operators.Permission {
+	t.Helper()
+	w := newWorld(t, standard())
+	who := authenticatedFor(t, w, c.Who, caseAct(t, cmp.Or(c.SignedFor, c.Act)))
+	roster, bounds, lose := caseRoster(t, w, c.Roster)
+	z, err := operators.NewAuthorizer(kind, roster, bounds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z = through(z)
+	ctx := t.Context()
+	var v *fakeVeto
+	if c.Veto != "" {
+		z, v, ctx = withCaseVeto(t, z, c)
+	}
+	if c.Revoke != "" {
+		revoke(t, w, c.Revoke)
+	}
+	lose()
+	got := z.Authorize(ctx, who, operators.Request{Act: caseAct(t, c.Act), Tenant: c.Tenant, Project: c.Project})
+	if c.Veto == "deadline" {
+		askedLive(t, v)
+	}
+	return got
+}
+
+// authzProblem is how got differs from what c wants, or "".
+func authzProblem(got operators.Permission, c authzCase) string {
+	states := map[string]operators.PermState{"unavailable": operators.PermUnavailable, "denied": operators.PermDenied, "permitted": operators.PermPermitted}
+	levels := map[string]trust.Level{"": trust.LevelNone, "read": trust.LevelRead, "operate": trust.LevelOperate, "admin": trust.LevelAdmin}
+	want, ok := states[c.State]
+	if !ok || got.State() != want || string(got.Cause()) != c.Cause || got.Grant().Level != levels[c.Level] {
+		return fmt.Sprintf("= state %d cause %q level %s, want %s %q %q", got.State(), got.Cause(), got.Grant().Level, c.State, c.Cause, c.Level)
+	}
+	return ""
+}
+
+// guessingAuthorizer answers from the roster it held before where the one it
+// asks now is unavailable, when that answer is the state it guesses.
+type guessingAuthorizer struct {
+	operators.Authorizer
+	held    operators.Authorizer
+	guesses operators.PermState
+}
+
+func (g guessingAuthorizer) Authorize(ctx context.Context, who operators.Authentication, req operators.Request) operators.Permission {
+	p := g.Authorizer.Authorize(ctx, who, req)
+	if p.State() == operators.PermUnavailable {
+		if before := g.held.Authorize(ctx, who, req); before.State() == g.guesses {
+			return before
+		}
+	}
+	return p
+}
+
+// TestTheAuthorizerCasesRefuseAKindThatGuesses runs the cases over a kind that
+// denies what the roster it held granted nobody, and one that permits what it
+// granted, while the roster is unavailable, and holds the cases each fails to
+// the ones that say so.
+func TestTheAuthorizerCasesRefuseAKindThatGuesses(t *testing.T) {
+	for name, tc := range map[string]struct {
+		guesses operators.PermState
+		fails   []string
+	}{
+		"denies": {operators.PermDenied, []string{
+			"alice on another tenant, under a roster that is unavailable",
+			"alice on another project, under a roster that is unavailable",
+			"alice on another tenant, under a roster that never answers",
+		}},
+		"permits": {operators.PermPermitted, []string{"alice on her project, under a roster that is unavailable"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			held := authorizer(t, newWorld(t, standard()).roster, operators.Bounds{})
+			var failed []string
+			for _, c := range authzCases(t) {
+				got := runAuthzCase(t, operators.AuthorizerRoster, c, func(z operators.Authorizer) operators.Authorizer {
+					return guessingAuthorizer{Authorizer: z, held: held, guesses: tc.guesses}
+				})
+				if authzProblem(got, c) != "" {
+					failed = append(failed, c.Case)
+				}
+			}
+			if !slices.Equal(failed, tc.fails) {
+				t.Errorf("the guessing kind fails %q, want %q", failed, tc.fails)
+			}
+		})
 	}
 }
 
