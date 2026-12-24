@@ -19,7 +19,11 @@ import (
 
 	"github.com/guardana/control/adapters/enforce"
 	enforcev1 "github.com/guardana/control/api/gen/go/guardana/control/enforce/v1"
+	"github.com/guardana/control/internal/approvals"
+	"github.com/guardana/control/internal/approvals/inbox"
 	"github.com/guardana/control/internal/gatewayconfig"
+	"github.com/guardana/control/internal/holdjournal"
+	"github.com/guardana/control/internal/pause"
 )
 
 // isoOpen is a plane to open, by its configuration, and the run its one call
@@ -63,11 +67,12 @@ func isoOpened(t *testing.T, p *plane, token string, err error) isoOutcome {
 
 // TestIsolationASpoolOrFloorOfAnotherAccountOpensNoPlane hands the spool and
 // each floor directory whole to a third account, and then each file in it
-// alone. A plane under its own account cannot read them and does not start;
-// one run as root reads past every mode and is refused by the owner, except
-// that a roster floor it may not use leaves it no operator authority, so
-// that start is refused as unavailable. Each is left as it was, and the plane
-// opens again once the directory is its own.
+// alone. A plane under its own account cannot read them and does not start,
+// naming the one it could not open; one run as root reads past every mode and
+// is refused by the owner. A roster floor either may not use leaves it no
+// operator authority, so that start is refused as unavailable and says that
+// instead. Each is left as it was, and the plane opens again once the
+// directory is its own.
 func TestIsolationASpoolOrFloorOfAnotherAccountOpensNoPlane(t *testing.T) {
 	owner, third := twoAccounts(t)
 	for name, c := range map[string]struct {
@@ -82,12 +87,22 @@ func TestIsolationASpoolOrFloorOfAnotherAccountOpensNoPlane(t *testing.T) {
 			isoWant(t, "the plane over its own directories", open(t), isoAccepted)
 			for _, store := range append([]string{"spool"}, isoFloors...) {
 				dir, want := filepath.Join(tr.dir, store), c.want
-				if store == "trust/floors" {
-					want = isoUnavailable
+				refused := func(what, path string) {
+					t.Helper()
+					o := open(t)
+					switch {
+					case store == "trust/floors":
+						isoWant(t, what, o, isoUnavailable, pause.ErrAuthority.Error())
+					case want == isoUnavailable:
+						isoWant(t, what, o, want)
+						isoKernelRefused(t, what, o, path)
+					default:
+						isoWant(t, what, o, want)
+					}
 				}
 				giveFloor(t, dir, third)
 				before := isoEntries(t, dir)
-				isoWant(t, store+" a third account's", open(t), want)
+				refused(store+" a third account's", dir)
 				if after := isoEntries(t, dir); after != before {
 					t.Errorf("the refused open changed %s:\n%s\nwas\n%s", store, after, before)
 				}
@@ -98,7 +113,7 @@ func TestIsolationASpoolOrFloorOfAnotherAccountOpensNoPlane(t *testing.T) {
 					files++
 					chownTo(t, file, third)
 					before := isoEntries(t, file)
-					isoWant(t, "a third account's "+filepath.Join(store, filepath.Base(file)), open(t), want)
+					refused("a third account's "+filepath.Join(store, filepath.Base(file)), file)
 					if after := isoEntries(t, file); after != before {
 						t.Errorf("the refused open changed %s: %s, was %s", file, after, before)
 					}
@@ -115,6 +130,70 @@ func TestIsolationASpoolOrFloorOfAnotherAccountOpensNoPlane(t *testing.T) {
 				isoWant(t, store+" given back", open(t), isoAccepted)
 			}
 		})
+	}
+}
+
+// TestIsolationAnApprovalsInboxOrJournalDirectoryOfAnotherAccountOpensNoPlane
+// hands the approvals, the inbox and the hold journal directory, each alone
+// and with what it holds still the plane's, to a third account. A plane that
+// can open the directory refuses its owner: root at mode 0700, and the
+// plane's own account at 0755, which the mode check lets by; at 0700 the
+// kernel stops that account first. Each is left as it was, and the plane
+// opens again once the directory is its own.
+func TestIsolationAnApprovalsInboxOrJournalDirectoryOfAnotherAccountOpensNoPlane(t *testing.T) {
+	owner, third := twoAccounts(t)
+	for name, opener := range map[string]account{"the plane's account": owner, "root": {}} {
+		t.Run(name, func(t *testing.T) {
+			tr, open := isoOpener(t, opener)
+			isoWant(t, "the plane over its own directories", open(t), isoAccepted)
+			for _, c := range []struct {
+				dir, key string
+				refusal  error
+			}{
+				{recordsDir, "approvals.dir", approvals.ErrOwner},
+				{"inbox", "approvals.inbox_dir", inbox.ErrInboxOwner},
+				{holdsDir, "approvals.hold_journal_dir", holdjournal.ErrOwner},
+			} {
+				dir := filepath.Join(tr.dir, c.dir)
+				giveBack := isoLend(t, dir, third)
+				for _, mode := range []os.FileMode{0o700, 0o755} {
+					setMode(t, dir, mode)
+					before := isoEntries(t, dir)
+					what, o := fmt.Sprintf("%s a third account's at mode %04o", c.dir, mode), open(t)
+					if mode == 0o700 && opener.uid != 0 {
+						isoWant(t, what, o, isoUnavailable, c.key+": ")
+						isoKernelRefused(t, what, o, dir)
+					} else {
+						isoWant(t, what, o, isoRefused, c.key+": "+c.refusal.Error())
+					}
+					if after := isoEntries(t, dir); after != before {
+						t.Errorf("the refused open changed %s:\n%s\nwas\n%s", c.dir, after, before)
+					}
+				}
+				giveBack()
+				isoWant(t, c.dir+" given back", open(t), isoAccepted)
+			}
+		})
+	}
+}
+
+// isoLend hands dir alone to a and returns what gives it back to the account
+// and the group that had it, at the mode it had.
+func isoLend(t *testing.T, dir string, a account) (giveBack func()) {
+	t.Helper()
+	info, err := os.Lstat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		t.Fatalf("%s names no owner", dir)
+	}
+	chownTo(t, dir, a)
+	return func() {
+		t.Helper()
+		chownTo(t, dir, account{uid: st.Uid, gid: st.Gid})
+		setMode(t, dir, info.Mode())
 	}
 }
 
@@ -235,7 +314,9 @@ func isoServeAs(path string) int {
 // its own account serves the enforcement socket. A third account holding the
 // run's token connects neither through the 0700 directory nor, once every
 // account may search that directory, to the 0600 socket; the plane's
-// account, with the same token, is admitted.
+// account, with the same token, is admitted. The socket's mode and
+// its directory, which the kernel holds, are the whole barrier: the plane
+// checks no peer.
 func TestIsolationTheEnforcementSocketAdmitsItsOwnAccountAlone(t *testing.T) {
 	owner, third := twoAccounts(t)
 	tr, token := isoEnforcer(t, owner)
@@ -255,14 +336,15 @@ func TestIsolationTheEnforcementSocketAdmitsItsOwnAccountAlone(t *testing.T) {
 }
 
 // TestIsolationNoEnforcementSocketInAnotherAccountsDirectory: a socket
-// directory of a third account refuses the plane's start, the one every
-// account may write among them, where the bind itself would succeed, and
-// nothing is put in it. The same directory as the plane's own serves.
+// directory of a third account refuses the plane's start, and nothing is put
+// in it. At mode 0700 its owner is all that is wrong with it; 0755 and 0777
+// are refused by the mode whoever owns it, 0777 where the bind itself would
+// succeed. The same directory as the plane's own serves.
 func TestIsolationNoEnforcementSocketInAnotherAccountsDirectory(t *testing.T) {
 	owner, third := twoAccounts(t)
 	tr, token := isoEnforcer(t, owner)
 	dir := filepath.Dir(tr.socket)
-	for _, mode := range []os.FileMode{0o755, 0o777} {
+	for _, mode := range []os.FileMode{0o700, 0o755, 0o777} {
 		chownTo(t, dir, third)
 		setMode(t, dir, mode)
 		isoWant(t, fmt.Sprintf("a third account's directory of mode %04o", mode), isoAs(t, owner, "iso-serve", tr.config),

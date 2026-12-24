@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	ondisk "github.com/guardana/control/internal/files"
 	"github.com/guardana/control/internal/policystate"
 	"github.com/guardana/control/internal/recovery"
+	"github.com/guardana/control/internal/segmentlog"
 )
 
 // isoState is what became of one command of one account.
@@ -78,6 +80,17 @@ func isoWant(t *testing.T, what string, o isoOutcome, state isoState, says ...st
 		if !strings.Contains(o.said, s) {
 			t.Errorf("%s: %s, %s; want it to say %q", what, o.state, o.said, s)
 		}
+	}
+}
+
+// isoKernelRefused fails the test unless o names what the kernel refused
+// first as path, by its whole name or its last element, or as an entry in it.
+func isoKernelRefused(t *testing.T, what string, o isoOutcome, path string) {
+	t.Helper()
+	before, _, refused := strings.Cut(o.said, ": "+fs.ErrPermission.Error())
+	named := filepath.Clean(before[strings.LastIndex(before, " ")+1:])
+	if !refused || named != filepath.Base(path) && named != path && filepath.Dir(named) != path {
+		t.Errorf("%s: %s, %s; want it to name %s as what it may not open", what, o.state, o.said, path)
 	}
 }
 
@@ -211,6 +224,15 @@ type isoStore struct {
 	open  func(t *testing.T, a account) isoOutcome
 }
 
+// layFor makes a the owner of everything the command over s reads or writes.
+func (s isoStore) layFor(t *testing.T, a account) {
+	t.Helper()
+	for _, root := range s.roots {
+		openToEveryAccount(t, filepath.Dir(root))
+		giveTree(t, root, a)
+	}
+}
+
 // isoStores makes each store new, keyed by what it is.
 var isoStores = map[string]func(t *testing.T) isoStore{
 	"the observation log": func(t *testing.T) isoStore {
@@ -274,10 +296,15 @@ func isoImports(tr importTree) func(t *testing.T, a account) isoOutcome {
 // TestIsolationAStoreOfAnotherAccountIsNotWritten hands each log and state
 // directory whole to a third account, and then each file in it alone, and
 // runs the command that writes it. As its own account the command cannot
-// open them; as root, past every mode, it refuses the owner. Each is left as
-// it was, and the command runs again once the directory is its own.
+// open them and names the one it could not; as root, past every mode, it
+// refuses the owner. Each is left as it was, and the command runs again once
+// the directory is its own.
 func TestIsolationAStoreOfAnotherAccountIsNotWritten(t *testing.T) {
 	owner, third := twoAccounts(t)
+	covered := []string{"the detector floor", "the finding log", "the notify state", "the observation log", "the review log"}
+	if got := slices.Sorted(maps.Keys(isoStores)); !slices.Equal(got, covered) {
+		t.Errorf("the test covers %q; want %q", got, covered)
+	}
 	for name, build := range isoStores {
 		for as, c := range map[string]struct {
 			opener account
@@ -288,10 +315,7 @@ func TestIsolationAStoreOfAnotherAccountIsNotWritten(t *testing.T) {
 		} {
 			t.Run(name+" as "+as, func(t *testing.T) {
 				s := build(t)
-				for _, root := range s.roots {
-					openToEveryAccount(t, filepath.Dir(root))
-					giveTree(t, root, c.opener)
-				}
+				s.layFor(t, c.opener)
 				isoWant(t, "its own store", s.open(t, c.opener), isoAccepted)
 
 				isoHanded(t, "the directory", s, c.opener, third, s.dir, c.want)
@@ -315,11 +339,47 @@ func isoHanded(t *testing.T, what string, s isoStore, opener, third account, pat
 	t.Helper()
 	giveTree(t, path, third)
 	before := isoEntries(t, path)
-	isoWant(t, what+" a third account's", s.open(t, opener), want)
+	o := s.open(t, opener)
+	isoWant(t, what+" a third account's", o, want)
+	if want == isoUnavailable {
+		isoKernelRefused(t, what+" a third account's", o, path)
+	}
 	if after := isoEntries(t, path); after != before {
 		t.Errorf("the refused command changed %s:\n%s\nwas\n%s", what, after, before)
 	}
 	giveTree(t, path, opener)
+}
+
+// TestIsolationAReadableManifestOfAnotherAccountStopsItsLogsWriter hands the
+// manifest of each segmented log, at a mode every account reads, to a third
+// account. The kernel lets the log's own account open it, so the writer's
+// check of who owns it is what refuses the command. The log is left as it
+// was, and the command runs again once the manifest is its own.
+func TestIsolationAReadableManifestOfAnotherAccountStopsItsLogsWriter(t *testing.T) {
+	owner, third := twoAccounts(t)
+	for _, name := range []string{"the observation log", "the finding log", "the review log"} {
+		t.Run(name, func(t *testing.T) {
+			s := isoStores[name](t)
+			s.layFor(t, owner)
+			isoWant(t, "its own log", s.open(t, owner), isoAccepted)
+
+			manifest := filepath.Join(s.dir, segmentlog.ManifestName)
+			info, err := os.Lstat(manifest)
+			noErr(t, err)
+			giveTree(t, manifest, third)
+			noErr(t, os.Chmod(manifest, 0o644)) //nolint:gosec // G302: a manifest every account reads, which is the case
+			before := isoEntries(t, s.dir)
+			isoWant(t, "the manifest a third account's at mode 0644", s.open(t, owner), isoRefused,
+				segmentlog.ManifestName+": "+ondisk.ErrOwner.Error())
+			if after := isoEntries(t, s.dir); after != before {
+				t.Errorf("the refused command changed the log:\n%s\nwas\n%s", after, before)
+			}
+
+			giveTree(t, manifest, owner)
+			noErr(t, os.Chmod(manifest, info.Mode()))
+			isoWant(t, "the manifest given back", s.open(t, owner), isoAccepted)
+		})
+	}
 }
 
 // isoAppend is bytes an account puts at the end of the file at Path, which
@@ -343,13 +403,14 @@ func isoAppendAs(t *testing.T, raw []byte) int {
 	return exitOK
 }
 
-// TestIsolationABackupAnotherAccountHoldsRestoresOnlyWhatWasBackedUp: a
+// TestIsolationABackupAnotherAccountHoldsRestoresOnlyWhatItsManifestNames: a
 // third account's backup directory, or one file of it, that the plane's
 // account cannot read restores nothing, and neither does a backup in which
-// the third account changed a listed file or added one. A backup it holds
-// and left as it was restores, as root too: the manifest is unsigned, and
-// who may write a backup is the operator's to keep.
-func TestIsolationABackupAnotherAccountHoldsRestoresOnlyWhatWasBackedUp(t *testing.T) {
+// the third account changed a listed file or added one and left the manifest
+// as it was. A backup it holds and left whole restores, as root too. The
+// manifest is unsigned, so nothing here refuses a file changed together with
+// its hash in it: who may write a backup is the operator's to keep.
+func TestIsolationABackupAnotherAccountHoldsRestoresOnlyWhatItsManifestNames(t *testing.T) {
 	owner, third := twoAccounts(t)
 	for name, opener := range map[string]account{"the plane's account": owner, "root": {}} {
 		t.Run(name, func(t *testing.T) {

@@ -17,9 +17,12 @@ import (
 	"time"
 
 	"github.com/guardana/control/adapters/enforce"
+	"github.com/guardana/control/internal/approvals"
+	"github.com/guardana/control/internal/approvals/inbox"
 	"github.com/guardana/control/internal/canon"
 	"github.com/guardana/control/internal/files"
 	"github.com/guardana/control/internal/gateway"
+	"github.com/guardana/control/internal/holdjournal"
 	"github.com/guardana/control/internal/pause"
 	"github.com/guardana/control/internal/policy/bundle"
 	"github.com/guardana/control/internal/policykey"
@@ -53,6 +56,7 @@ type isoOutcome struct {
 var isoRefusals = []error{
 	files.ErrOwner, policystate.ErrOwner, runs.ErrOwner, runs.ErrUnauthorized, pause.ErrDirOwner, pause.ErrUnauthorized,
 	stoplist.ErrDirOwner, reaction.ErrHeaderUnsigned, enforce.ErrSocketDir,
+	approvals.ErrOwner, inbox.ErrInboxOwner, holdjournal.ErrOwner,
 }
 
 // isoOf is the outcome of an act that ended in err. denied is what the
@@ -140,6 +144,22 @@ func isoWant(t *testing.T, what string, o isoOutcome, state isoState, says ...st
 			t.Errorf("%s: %s, %q; want it to say %q", what, o.State, o.Detail, s)
 		}
 	}
+}
+
+// isoKernelRefused fails the test unless the detail of o names path as what
+// the kernel refused to open, by its whole name or by its last element.
+func isoKernelRefused(t *testing.T, what string, o isoOutcome, path string) {
+	t.Helper()
+	name := filepath.Base(path)
+	for _, before := range []string{" ", "/"} {
+		// A directory is opened by its name and a trailing ".".
+		for _, after := range []string{"", "/."} {
+			if strings.Contains(o.Detail, before+name+after+": "+fs.ErrPermission.Error()) {
+				return
+			}
+		}
+	}
+	t.Errorf("%s: %s, %q; want it to name %s as what it may not open", what, o.State, o.Detail, path)
 }
 
 // isoNobody is a third account beside the job's two: the system's nobody,
