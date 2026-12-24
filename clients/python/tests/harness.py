@@ -242,7 +242,11 @@ class EchoReceiver(Receiver):
             self._got.append(got)
             if got.path == ADMIT:
                 self._authorized[asked["tool"]] = asked["arguments"]
-                execution = {"handle": asked["tool"], "authorizedArguments": asked["arguments"]}
+                execution = {
+                    "handle": asked["tool"],
+                    "expiresAt": "2026-10-11T12:05:00Z",
+                    "authorizedArguments": asked["arguments"],
+                }
                 answer = json.dumps(
                     {"outcome": "OUTCOME_EXECUTE", "decision": DECIDED, "execution": execution}
                 )

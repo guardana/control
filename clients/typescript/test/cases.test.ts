@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { Client, NotSentError, type ToolResult } from "../src/client.ts";
 import { encodeUtf8 } from "../src/json.ts";
 import { clientCases, enforceDir, plain, readDoc } from "./fixtures.ts";
-import { canonical, loadAnswers, matchJSON, returned, tokenMisses } from "./harness.ts";
+import { canonical, harnessNow, loadAnswers, matchJSON, returned, tokenMisses } from "./harness.ts";
 import { serve } from "./receiver.ts";
 
 const CALL_KEYS = new Set(["tool", "arguments", "run_token", "deadline_ms", "tool_does", "status", "started_at", "ended_at",
@@ -52,7 +52,7 @@ async function runCase(t: import("node:test").TestContext, id: string): Promise<
     timer = setTimeout(() => caller.abort(new Error("the caller's deadline passed")), call.deadline_ms);
   }
   const r = await serve(t, answers, { caller });
-  const client = new Client({ socket: r.socket, token: call.run_token, timeoutMs: 5000 });
+  const client = new Client({ socket: r.socket, token: call.run_token, timeoutMs: 5000, now: harnessNow });
   const does = call.tool_does ?? {};
   let reached = false;
   let received: Uint8Array | undefined;

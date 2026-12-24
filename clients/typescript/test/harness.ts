@@ -15,6 +15,10 @@ import type { Got, Scripted } from "./receiver.ts";
 export const OPERATIONS: Record<string, string> = { admit: PATH_ADMIT, complete: PATH_COMPLETE, abort: PATH_ABORT };
 const REQUESTS: Record<string, Schema> = { [PATH_ADMIT]: AdmitRequest, [PATH_COMPLETE]: CompleteRequest, [PATH_ABORT]: AbortRequest };
 
+// harnessNow is the time every client under test reads: the expiries the
+// shared files carry stand on either side of it.
+export const harnessNow = () => new Date("2026-10-11T12:00:10Z");
+
 export function operation(path: string): string {
   return Object.keys(OPERATIONS).find((k) => OPERATIONS[k] === path) ?? path;
 }

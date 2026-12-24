@@ -25,6 +25,8 @@ export interface ClientConfig {
   // Bounds each request, including the complete or abort sent after the
   // caller gave up.
   timeoutMs: number;
+  // The clock an execution's expiry is held to, and the start and end of a
+  // run that does not report its own. Absent, it is the system clock.
   now?: () => Date;
 }
 
@@ -78,6 +80,8 @@ export interface Admission {
   result: CallResult;
   handle?: string;
   authorized?: Uint8Array;
+  // Present whenever handle is: the first instant the receiver no longer
+  // knows handle at, so the tool starts before it or not at all.
   expiresAt?: Seconds;
   // The cause of the abort the caller owes instead of a run.
   abortOwed?: string;
@@ -110,24 +114,26 @@ export class Client {
 
   // call admits tool with args and, on an EXECUTE it can act on, runs exec and
   // reports the run with one complete; it aborts instead when the execution
-  // carries an obligation, carries no authorized bytes, or the caller's
-  // signal fired before exec started. error is absent only when exec ran,
+  // carries an obligation, carries no authorized bytes, has expired, or the
+  // caller's signal fired before the answer was read. The expiry is read
+  // again directly before exec. error is absent only when exec ran,
   // its result could be reported and the receiver answered ENDING_RECORDED.
   async call(tool: string, args: Uint8Array, exec: Exec, options: { signal?: AbortSignal } = {}): Promise<CallResult> {
     const adm = await this.admit(tool, args, { signal: options.signal, carry: "authorized" });
     if (adm.abortOwed !== undefined) {
-      return this.#abortCall(adm.result, adm.handle as string, adm.abortOwed);
+      return this.#abortCall(adm, adm.abortOwed);
     }
     if (adm.result.error !== undefined) {
       return adm.result;
     }
-    return this.#run(adm.result, adm.handle as string, adm.authorized as Uint8Array, exec, options.signal);
+    return this.#run(adm, exec, options.signal);
   }
 
   // admit sends one admit and never a complete or an abort. A result with no
   // error lets the caller run the tool with exactly authorized and report it
   // with one complete on handle; abortOwed names the cause of the one abort
-  // the caller must send on handle instead.
+  // the caller must send on handle instead. expiresAt was held to the clock as
+  // the answer was read; a caller that starts the tool later holds it again.
   async admit(
     tool: string,
     args: Uint8Array,
@@ -172,15 +178,19 @@ export class Client {
       result.error = { kind: "malformed_answer", message: "an EXECUTE answer with no handle" };
       return { result };
     }
+    const expiresAt = ex.expiresAt as Seconds | undefined;
+    if (expiresAt === undefined) {
+      result.error = { kind: "malformed_answer", message: "an EXECUTE answer with no expiry" };
+      return { result };
+    }
     result.outcome = "OUTCOME_EXECUTE";
     const authorized = (ex.authorizedArguments as Uint8Array | undefined) ?? new Uint8Array();
-    const expiresAt = ex.expiresAt as Seconds | undefined;
     let owed: string | undefined;
     if (((ex.obligations as unknown[] | undefined) ?? []).length > 0) {
       owed = "ABORT_CAUSE_OBLIGATION";
     } else if (authorized.length === 0 || (options.carry !== "authorized" && !sameBytes(authorized, args))) {
       owed = "ABORT_CAUSE_ARGUMENTS_DIFFER";
-    } else if (options.signal?.aborted) {
+    } else if (options.signal?.aborted || expired(expiresAt, this.#now()) !== false) {
       owed = "ABORT_CAUSE_NOT_SENT";
     }
     if (owed !== undefined) {
@@ -189,16 +199,22 @@ export class Client {
     return { result, handle, expiresAt, authorized };
   }
 
-  async #run(result: CallResult, handle: string, authorized: Uint8Array, exec: Exec, signal?: AbortSignal): Promise<CallResult> {
+  async #run(adm: Admission, exec: Exec, signal?: AbortSignal): Promise<CallResult> {
+    const result = adm.result;
+    const authorized = adm.authorized as Uint8Array;
+    const handed = authorized.slice();
     const started = this.#now();
+    if (expired(adm.expiresAt, started) !== false) {
+      return this.#abortCall(adm, "ABORT_CAUSE_NOT_SENT");
+    }
     let res: ToolResult = {};
     let toolError: unknown;
     let threw = false;
     try {
-      res = (await exec(authorized.slice(), signal ?? quiet)) ?? {};
+      res = (await exec(handed, signal ?? quiet)) ?? {};
     } catch (e) {
       if (e instanceof NotSentError) {
-        return this.#abortCall(result, handle, "ABORT_CAUSE_NOT_SENT");
+        return this.#abortCall(adm, "ABORT_CAUSE_NOT_SENT");
       }
       threw = true;
       toolError = e;
@@ -206,7 +222,7 @@ export class Client {
     const ended = this.#now();
     result.ran = true;
     result.result = { ...res, startedAt: res.startedAt ?? started, endedAt: res.endedAt ?? ended };
-    const done = await this.complete(handle, authorized, result.result, threw ? { error: toolError } : undefined);
+    const done = await this.complete(adm.handle as string, authorized, result.result, threw ? { error: toolError } : undefined);
     result.ending = done.ending;
     if (done.error !== undefined) {
       result.error = done.error;
@@ -266,12 +282,18 @@ export class Client {
     return { ending: declared(Ending, answer.message.ending as number | undefined) };
   }
 
-  async #abortCall(result: CallResult, handle: string, cause: string): Promise<CallResult> {
-    const done = await this.abort(handle, cause);
+  // #abortCall sends the one abort. The receiver forgets an execution at its
+  // expiry and records it abandoned, so an unknown handle is then how it
+  // ended and no refusal of the abort.
+  async #abortCall(adm: Admission, cause: string): Promise<CallResult> {
+    const result = adm.result;
+    const done = await this.abort(adm.handle as string, cause);
     result.ending = done.ending;
     const e = done.error;
     if (e !== undefined && e.kind !== "refused") {
       result.error = { ...e, abortCause: cause };
+    } else if (declared(ErrorCode, e?.refusal?.code) === "ERROR_CODE_HANDLE_UNKNOWN" && expired(adm.expiresAt, this.#now()) === true) {
+      result.error = { kind: "aborted", message: `the execution was aborted: ${cause}: the execution had expired`, abortCause: cause };
     } else {
       result.error = { kind: "aborted", message: `the execution was aborted: ${cause}`, abortCause: cause, refusal: e?.refusal };
     }
@@ -331,6 +353,17 @@ export class Client {
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+// expired says whether now is at or past expiresAt, compared as the receiver
+// does, so the expiry itself is already too late. It is undefined when either
+// is no time, which is no leave to start.
+function expired(expiresAt: Seconds | undefined, now: Date): boolean | undefined {
+  const at = toSeconds(now);
+  if (expiresAt === undefined || at === undefined) {
+    return undefined;
+  }
+  return at.seconds === expiresAt.seconds ? at.nanos >= expiresAt.nanos : at.seconds > expiresAt.seconds;
 }
 
 function toSeconds(d: Date): Seconds | undefined {

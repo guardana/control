@@ -7,10 +7,10 @@ import { test } from "node:test";
 import { Client, ConfigError, type Exec } from "../src/client.ts";
 import { encodeUtf8 } from "../src/json.ts";
 import { MAX_ANSWER_BYTES, PATH_ABORT, PATH_ADMIT, PATH_COMPLETE } from "../src/wire.ts";
-import { canonical } from "./harness.ts";
+import { canonical, harnessNow } from "./harness.ts";
 import { type Scripted, serve } from "./receiver.ts";
 
-const EXECUTE = '{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","authorizedArguments":"eyJhIjoxfQ=="}}';
+const EXECUTE = '{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z","authorizedArguments":"eyJhIjoxfQ=="}}';
 const RECORDED = '{"ending":"ENDING_RECORDED"}';
 const ARGS = encodeUtf8('{"a":1}');
 const admit = (raw: string, status = 200): Scripted => ({ for: PATH_ADMIT, status, raw });
@@ -20,7 +20,7 @@ const untouched: Exec = () => {
   throw new Error("the tool was run");
 };
 
-async function scripted(t: import("node:test").TestContext, answers: Scripted[], now?: () => Date) {
+async function scripted(t: import("node:test").TestContext, answers: Scripted[], now: () => Date = harnessNow) {
   const r = await serve(t, answers);
   return { r, client: new Client({ socket: r.socket, token: "tok", timeoutMs: 5000, now }) };
 }
@@ -145,7 +145,7 @@ test("abort takes only a declared cause", async (t) => {
 });
 
 const withDecision = (version: string, outcome = "OUTCOME_EXECUTE") =>
-  `{"outcome":"${outcome}","decision":{"schemaVersion":"${version}"},"execution":{"handle":"h-1","authorizedArguments":"eyJhIjoxfQ=="}}`;
+  `{"outcome":"${outcome}","decision":{"schemaVersion":"${version}"},"execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z","authorizedArguments":"eyJhIjoxfQ=="}}`;
 
 test("a decision is read on major 1 with a minor of up to 32 bits, whatever the outcome", async (t) => {
   for (const [version, read] of [["1.0", true], ["1.4294967295", true], ["1.007", true], ["1.0000000000001", true], ["1.4294967296", false], ["1.00004294967296", false], ["01.0", false], ["1.", false], ["1.-1", false], ["1.+1", false], ["", false]] as const) {
@@ -158,7 +158,7 @@ test("a decision is read on major 1 with a minor of up to 32 bits, whatever the 
 });
 
 test("an EXECUTE with no decision runs nothing", async (t) => {
-  const raw = '{"outcome":"OUTCOME_EXECUTE","execution":{"handle":"h-1","authorizedArguments":"eyJhIjoxfQ=="}}';
+  const raw = '{"outcome":"OUTCOME_EXECUTE","execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z","authorizedArguments":"eyJhIjoxfQ=="}}';
   const { client } = await scripted(t, [admit(raw)]);
   assert.equal((await client.call("t", ARGS, untouched)).error?.kind, "malformed_answer");
 });
@@ -177,15 +177,16 @@ const expiringAt = (ts: string) =>
   `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","expiresAt":"${ts}","authorizedArguments":"eyJhIjoxfQ=="}}`;
 
 test("a timestamp is a real day in years 1 to 9999, in UTC", async (t) => {
+  const yearOne = () => new Date("0001-01-01T00:00:00Z");
   for (const [ts, read] of [["2024-02-29T00:00:00Z", true], ["2023-02-29T00:00:00Z", false], ["2000-02-29T00:00:00Z", true], ["1900-02-29T00:00:00Z", false], ["0000-12-31T23:59:59Z", false], ["2026-13-01T00:00:00Z", false], ["2026-04-31T00:00:00Z", false]] as const) {
-    const { client } = await scripted(t, [admit(expiringAt(ts)), complete()]);
+    const { client } = await scripted(t, [admit(expiringAt(ts)), complete()], yearOne);
     assert.equal((await client.call("t", ARGS, read ? succeed : untouched)).error?.kind, read ? undefined : "malformed_answer", ts);
   }
 });
 
 test("bytes are padded standard base64 with its unused bits zero", async (t) => {
   for (const [b64, read] of [["eQ==", true], ["eR==", false], ["eWE=", true], ["eWF=", false]] as const) {
-    const raw = `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","authorizedArguments":"${b64}"}}`;
+    const raw = `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z","authorizedArguments":"${b64}"}}`;
     const { client } = await scripted(t, [admit(raw), complete()]);
     assert.equal((await client.call("t", ARGS, read ? succeed : untouched)).error?.kind, read ? undefined : "malformed_answer", b64);
   }
