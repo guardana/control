@@ -1778,6 +1778,20 @@ or `ENDING_UNRECORDED` (a read the operator let run unrecorded). A handle past
 its expiry is refused with `ERROR_CODE_HANDLE_UNKNOWN`; the receiver records
 it abandoned.
 
+A client holds the expiry to its own clock. It starts no tool at or past
+`expires_at`, nor at a reading earlier than the one it judged the answer at: a
+clock set back no longer says how much of the execution's lifetime has passed.
+It then sends one abort with `ABORT_CAUSE_NOT_SENT`. Once the tool was entered
+it sends exactly one closing request. A result it cannot send (a `result_hash`
+of another shape, a confirmation past 1024 bytes or not UTF-8, a time outside
+the years 1 to 9999) is completed once as `COMPLETION_STATUS_UNKNOWN`, with
+neither the hash nor the confirmation and the client's time in place of a bad
+one. The shared cases under [testdata/enforce/](../testdata/enforce/) run in
+the Go, TypeScript and Python clients; `client/confirmation-past-bound` shows
+the confirmation. No case file moves a clock, so each client holds the clock
+rule in a test of its own
+([ADR-0051](adr/0051-a-tool-outside-mcp-is-admitted-completed-and-aborted-through-an-enforcement-api.md)).
+
 ### The error body
 
 A refusal of the contract is answered with an `Error` as the body, before
