@@ -176,6 +176,61 @@ func TestAManifestThatIsALinkIsRefused(t *testing.T) {
 	}
 }
 
+// TestAWriterRefusesAManifestAnotherAccountMayHaveWritten: a manifest
+// another account owns, or one the group or others may write, refuses the
+// writer's open, as any other file of the directory does, with its bytes left
+// as they were; one the group and others may only read opens.
+func TestAWriterRefusesAManifestAnotherAccountMayHaveWritten(t *testing.T) {
+	for name, c := range map[string]struct {
+		mode    fs.FileMode
+		foreign bool
+		want    error
+	}{
+		"another account's":             {0o600, true, files.ErrOwner},
+		"one the group may write":       {0o620, false, files.ErrMode},
+		"one others may write":          {0o602, false, files.ErrMode},
+		"one others may only read":      {0o644, false, nil},
+		"the one the writer left there": {0o600, false, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := config(logDir(t), 8, 64)
+			if err := openLog(t, cfg).Close(); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(cfg.Dir, ManifestName)
+			before := fileText(t, path)
+			if err := os.Chmod(path, c.mode); err != nil {
+				t.Fatal(err)
+			}
+			manifest, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			saved := ownerWanted
+			t.Cleanup(func() { ownerWanted = saved })
+			ownerWanted = func(info fs.FileInfo) int {
+				if c.foreign && os.SameFile(info, manifest) {
+					return os.Geteuid() + 1
+				}
+				return saved(info)
+			}
+			l, err := openSegments(cfg)
+			if l != nil {
+				_ = l.Close()
+			}
+			switch {
+			case c.want == nil && err != nil:
+				t.Errorf("the open = %v, want it taken", err)
+			case c.want != nil && (!errors.Is(err, ErrDirectory) || !errors.Is(err, c.want)):
+				t.Errorf("the open = %v, want ErrDirectory for %v", err, c.want)
+			}
+			if after := fileText(t, path); after != before {
+				t.Errorf("the open left the manifest %q, was %q", after, before)
+			}
+		})
+	}
+}
+
 // TestAPruneRefusesAFileReplacedSinceTheOpen: a file put at a sealed
 // segment's name after the log opened, of the same length, is not unlinked
 // by a prune, which is refused with the manifest left as it was.

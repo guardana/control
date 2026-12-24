@@ -190,6 +190,10 @@ func TestHelperActsAsAnotherAccount(t *testing.T) {
 		os.Exit(holdApprovals(dir))
 	case "read-stops":
 		os.Exit(readStopsAsPlane(raw))
+	case "iso-hook":
+		os.Exit(isoHookAs(t, raw))
+	case "iso-append":
+		os.Exit(isoAppendAs(t, raw))
 	}
 	fmt.Fprintf(os.Stderr, "no role %q\n", role)
 	os.Exit(2)
