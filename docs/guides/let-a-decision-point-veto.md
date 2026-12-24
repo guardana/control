@@ -97,9 +97,11 @@ on every question, and `doctor` never prints its value. The other keys:
 - `allow_missing_request_id`, a risk, for a decision point that returns no
   `X-Request-ID`. Only the connection then ties an answer to its question: if
   the decision point, or a balancer in front of it, mixes up two answers, the
-  plane acts on the wrong one. An empty, repeated or different identifier is
-  still refused, and so is `proxy` beside this key. `run` and `doctor` warn
-  while it is on.
+  plane acts on the wrong one. An empty, repeated, misspelled or different
+  identifier is still refused, in the answer's trailer too, and so are any
+  identifier in an interim (`1xx`) response and `proxy` beside this key. While
+  it is on, `run` and `dev` name the risk on stderr as their plane starts, and
+  `doctor` names it under the settings, before its other checks.
 - `proxy`, to send the questions through a proxy. Without it none is used,
   whatever the environment says.
 - `informational_context`, the context members an allowing answer may carry.

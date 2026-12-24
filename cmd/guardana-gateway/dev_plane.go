@@ -246,6 +246,7 @@ func startDevPlane(ctx context.Context, in devInputs, dir string, log io.Writer)
 	if err = d.configure(ctx, in, newLayer(st, keys, addr(1), addr(2), addr(0), token, d.takeSilent(listeners)).over(in.mode)); err != nil {
 		return nil, errors.Join(err, closeAll(listeners))
 	}
+	warnMissingRequestID(log, "dev", d.cfg)
 	coll := collectorConfig{dir: st.path(stateTrail), tenant: d.cfg.TenantID, project: d.cfg.ProjectID, cred: cred,
 		segmentBytes: defaultSegmentBytes, maxBytes: defaultMaxBytes}
 	if d.coll, err = startCollector(listeners[0], coll, log); err != nil {

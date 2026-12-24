@@ -22,8 +22,9 @@ import (
 const cacheScopePrivate = "private"
 
 // Bounds on what the adapter reads from one upstream list and keeps of the
-// lists it shaped: an upstream decides how long its list is, and one that
-// never ends would otherwise never let a read finish. maxListBytes counts
+// lists it shaped: an upstream decides how long its list is, and the list
+// timeout alone would let one that never ends be read, and kept, for as long
+// as it lasts. maxListBytes counts
 // the encoded items of every page together; the decoded list can take tens of
 // times that in memory, which nothing here bounds.
 const (

@@ -180,14 +180,15 @@ func cmdReport(_ context.Context, args []string, stdout io.Writer) (int, error) 
 	observed := fs.String("observed", "", "comma-separated observation files")
 	upstreamFile := fs.String("upstream", "", "upstream.txt")
 	tree := fs.String("tree", "", "the tree's commit")
-	dirty := fs.Bool("dirty", true, "whether the tree has changes its commit does not hold")
+	planeExit := fs.String("plane-exit", "", "how the plane exited, or none when no case ran through one")
 	osName := fs.String("os", "", "the system")
 	out := fs.String("out", "", "the result file")
-	if err := parse(fs, args, cases, casesName, observed, upstreamFile, tree, osName, out); err != nil {
+	if err := parse(fs, args, cases, casesName, observed, upstreamFile, tree, planeExit, osName, out); err != nil {
 		return 2, err
 	}
-	if *dirty {
-		return 2, errors.New("the tree has changes its commit does not hold, so no commit names what ran; no result is written")
+	exited, err := exitStatus(*planeExit)
+	if err != nil {
+		return 2, err
 	}
 	set, raw, err := loadCases(*cases)
 	if err != nil {
@@ -205,7 +206,7 @@ func cmdReport(_ context.Context, args []string, stdout io.Writer) (int, error) 
 		}
 		all = append(all, o...)
 	}
-	meta := result{Upstream: u, Cases: *casesName, Tree: *tree, OS: *osName,
+	meta := result{Upstream: u, Cases: *casesName, Tree: *tree, OS: *osName, PlaneExit: exited,
 		Date: time.Now().UTC().Format(time.RFC3339)}
 	res, status, err := report(set, raw, all, meta)
 	if err != nil {
@@ -218,12 +219,37 @@ func cmdReport(_ context.Context, args []string, stdout io.Writer) (int, error) 
 	if err := os.WriteFile(*out, append(text, '\n'), 0o644); err != nil { //nolint:gosec // G306: a tracked result file
 		return 2, err
 	}
-	for _, r := range res.Results {
-		if _, err := fmt.Fprintf(stdout, "%-24s %-8s expected %q, observed %q\n", r.ID, r.Verdict, r.Expected, r.outcome); err != nil {
-			return 2, err
-		}
+	if err := printResult(stdout, res); err != nil {
+		return 2, err
 	}
 	return status, nil
+}
+
+// printResult writes one line for each case, and one for the plane's exit when
+// a plane ran.
+func printResult(stdout io.Writer, res result) error {
+	for _, r := range res.Results {
+		if _, err := fmt.Fprintf(stdout, "%-24s %-8s expected %q, observed %q\n", r.ID, r.Verdict, r.Expected, r.outcome); err != nil {
+			return err
+		}
+	}
+	if res.PlaneExit == nil {
+		return nil
+	}
+	_, err := fmt.Fprintf(stdout, "the plane exited %d\n", *res.PlaneExit)
+	return err
+}
+
+// exitStatus reads -plane-exit: a process's exit status, or nil for none.
+func exitStatus(text string) (*int, error) {
+	if text == "none" {
+		return nil, nil
+	}
+	n, err := strconv.Atoi(text)
+	if err != nil || n < 0 || n > 255 {
+		return nil, fmt.Errorf("-plane-exit %q is neither none nor 0 to 255", text)
+	}
+	return &n, nil
 }
 
 func writeObservations(path string, observed []observation) error {

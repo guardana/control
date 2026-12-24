@@ -82,13 +82,13 @@ func reportArgs(t *testing.T, out string, more ...string) []string {
 		"-tree", fixtureTree, "-os", "test", "-out", out}, more...)
 }
 
-// TestADirtyTreeLeavesNoResult: a tree with changes, and a caller that does
-// not say, write nothing.
-func TestADirtyTreeLeavesNoResult(t *testing.T) {
-	for _, more := range [][]string{nil, {"-dirty=true"}} {
+// TestReportNeedsThePlanesExit: a caller that does not say how the plane
+// exited, or says what is no exit status, writes nothing.
+func TestReportNeedsThePlanesExit(t *testing.T) {
+	for _, more := range [][]string{nil, {"-plane-exit", ""}, {"-plane-exit", "clean"}, {"-plane-exit", "-1"}, {"-plane-exit", "256"}} {
 		out := filepath.Join(t.TempDir(), "result.json")
 		var stdout, stderr bytes.Buffer
-		if status := run(context.Background(), reportArgs(t, out, more...), &stdout, &stderr); status != 2 || !strings.Contains(stderr.String(), "no result is written") {
+		if status := run(context.Background(), reportArgs(t, out, more...), &stdout, &stderr); status != 2 || stderr.Len() == 0 {
 			t.Errorf("%q: status %d, stderr %q; want 2 and the refusal", more, status, stderr.String())
 		}
 		if _, err := os.Stat(out); !errors.Is(err, fs.ErrNotExist) {
@@ -97,12 +97,12 @@ func TestADirtyTreeLeavesNoResult(t *testing.T) {
 	}
 }
 
-// TestACleanTreesResultNamesWhatRan: the file holds the digest, the commit,
+// TestTheResultNamesWhatRan: the file holds the digest, the commit,
 // the setup, and each case's reading with its control.
-func TestACleanTreesResultNamesWhatRan(t *testing.T) {
+func TestTheResultNamesWhatRan(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "result.json")
 	var stdout, stderr bytes.Buffer
-	if status := run(context.Background(), reportArgs(t, out, "-dirty=false"), &stdout, &stderr); status != 3 {
+	if status := run(context.Background(), reportArgs(t, out, "-plane-exit", "none"), &stdout, &stderr); status != 3 {
 		t.Fatalf("status %d, want 3 for the two cases nobody observed: %s", status, stderr.String())
 	}
 	raw, err := os.ReadFile(filepath.Clean(out))
@@ -123,7 +123,7 @@ func TestACleanTreesResultNamesWhatRan(t *testing.T) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.CasesDigest != fixtureDigest || got.Tree != fixtureTree || !strings.Contains(got.Setup, "setting on, loopback plaintext") {
+	if got.CasesDigest != fixtureDigest || got.Tree != fixtureTree || got.Setup != "pdp.allow_missing_request_id setting on, loopback plaintext" {
 		t.Errorf("the result names digest %q, tree %q, setup %q", got.CasesDigest, got.Tree, got.Setup)
 	}
 	if len(got.Results) != 3 || got.Results[0].Verdict != "pass" || got.Results[0].Observed == nil ||

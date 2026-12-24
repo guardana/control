@@ -257,15 +257,19 @@ func (a *Adapter) connect(ctx context.Context, up Upstream) (*mcp.ClientSession,
 			}
 		},
 	})
-	client.AddSendingMiddleware(upstreamSending, uncachedTools)
+	client.AddSendingMiddleware(upstreamSending, libraryTools)
 	return client.Connect(ctx, up.Transport, nil)
 }
 
-// uncachedTools clears the cache lifetime an upstream gives its tools/list. The
-// library would otherwise answer a refresh from a page an older read left
-// behind, and the manifest would take it for what the upstream lists now.
-func uncachedTools(next mcp.MethodHandler) mcp.MethodHandler {
+// libraryTools answers a tools/list the manifest made to hand the library a
+// page, and clears the cache lifetime an upstream gives any other. The library
+// would otherwise answer a refresh from a page an older read left behind, and
+// the manifest would take it for what the upstream lists now.
+func libraryTools(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		if page, ok := ctx.Value(handedKey{}).(*mcp.ListToolsResult); ok && method == methodListTools {
+			return page, nil
+		}
 		res, err := next(ctx, method, req)
 		if l, ok := res.(*mcp.ListToolsResult); ok {
 			return withoutTTL(l, func(c *mcp.ListToolsResult) *int { return &c.TTLMs }), err

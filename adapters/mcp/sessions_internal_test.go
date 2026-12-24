@@ -160,6 +160,40 @@ func TestSessionsNobodyOpenedAreCountedBesideAnOpenInFlight(t *testing.T) {
 	}
 }
 
+// TestASessionNobodyOpenedPassesForAnOpenInFlight: a session no request opened,
+// listed while an open the library has not listed yet is in flight, is taken
+// for that open's. Under a cap of two one more open is served and no other,
+// and once the opens return every listed session holds a place.
+func TestASessionNobodyOpenedPassesForAnOpenInFlight(t *testing.T) {
+	l := newLibrary()
+	h := newCap(2, l).handler(l)
+	first := make(chan int, 1)
+	go func() { first <- serveOpen(h, "before listed") }()
+	<-l.reached
+	l.keepOnly("x")
+	for i, want := range []int{http.StatusOK, http.StatusServiceUnavailable} {
+		if got := serveOpen(h, ""); got != want {
+			t.Errorf("open %d beside the one in flight: %d, want %d", i+1, got, want)
+		}
+	}
+	close(l.release)
+	if got := <-first; got != http.StatusOK {
+		t.Errorf("the open held in flight: %d", got)
+	}
+	if n := len(l.live()); n != 3 {
+		t.Errorf("%d sessions listed, want the cap of two and the one open that was in flight", n)
+	}
+	if got := serveOpen(h, ""); got != http.StatusServiceUnavailable {
+		t.Errorf("an open with three listed and none in flight: %d, want 503", got)
+	}
+	l.keepOnly("x")
+	for i, want := range []int{http.StatusOK, http.StatusServiceUnavailable} {
+		if got := serveOpen(h, ""); got != want {
+			t.Errorf("open %d once only the session nobody opened was left: %d, want %d", i+1, got, want)
+		}
+	}
+}
+
 // TestARequestGivesItsPlaceBackOnce: whatever an answer writes, and when it
 // writes nothing or its handler unwinds, its place is given back once.
 func TestARequestGivesItsPlaceBackOnce(t *testing.T) {

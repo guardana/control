@@ -23,6 +23,11 @@ const sessionHeader = "Mcp-Session-Id"
 // listed sessions that hold a place of their own: those whose opening POST has
 // returned, and those no POST accounts for. While every listed session is a
 // POST's, a place is a POST being served or an opened session, never both.
+//
+// A session nobody opened is taken for a POST's while that many POSTs are
+// being served and not yet listed, and then holds no place. So the sessions
+// can pass the limit by at most the POSTs being served. Once those return,
+// every listed session holds a place, and none is admitted until there is one.
 type sessionCap struct {
 	limit   int
 	live    func() []string
@@ -36,7 +41,7 @@ type sessionCap struct {
 // admit takes a place, or reports that none is left. A listed session not in
 // opened is taken for that of a POST being served. When there are more of
 // them than POSTs, some are nobody's; the list does not say which, so each
-// takes a place beside the POSTs', and the cap errs toward refusing.
+// takes a place beside the POSTs'.
 func (c *sessionCap) admit() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()

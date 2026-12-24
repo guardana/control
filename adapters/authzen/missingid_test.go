@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -99,7 +100,8 @@ type connCounter struct {
 	majors   map[int]int
 }
 
-func newConnCounter(t *testing.T, echo bool) *connCounter {
+// newConnCounter serves over TLS, offering HTTP/2, or over plaintext.
+func newConnCounter(t *testing.T, echo, plaintext bool) *connCounter {
 	t.Helper()
 	d := &connCounter{carried: map[string]int{}, majors: map[int]int{}, roots: x509.NewCertPool()}
 	ts := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -121,10 +123,14 @@ func newConnCounter(t *testing.T, echo bool) *connCounter {
 			d.mu.Unlock()
 		}
 	}
-	ts.EnableHTTP2 = true
-	ts.StartTLS()
+	if plaintext {
+		ts.Start()
+	} else {
+		ts.EnableHTTP2 = true
+		ts.StartTLS()
+		d.roots.AddCert(ts.Certificate())
+	}
 	t.Cleanup(ts.Close)
-	d.roots.AddCert(ts.Certificate())
 	d.url = ts.URL
 	return d
 }
@@ -132,7 +138,8 @@ func newConnCounter(t *testing.T, echo bool) *connCounter {
 // askAll asks two questions one after the other and then four at once.
 func (d *connCounter) askAll(t *testing.T, missing bool) {
 	t.Helper()
-	c := client(t, Options{Identifier: d.url, Timeout: 10 * time.Second, InFlight: 4, RootCAs: d.roots, AllowMissingRequestID: missing})
+	c := client(t, Options{Identifier: d.url, Timeout: 10 * time.Second, InFlight: 4, RootCAs: d.roots,
+		AllowPlaintext: strings.HasPrefix(d.url, "http://"), AllowMissingRequestID: missing})
 	ctx := within(t, 30*time.Second)
 	ask := func() {
 		if got := c.Ask(ctx, envelope()); got != core.ExternalAllowed() {
@@ -148,27 +155,37 @@ func (d *connCounter) askAll(t *testing.T, missing bool) {
 	wg.Wait()
 }
 
-// TestQuestionsUnderTheSettingNeverShareAConnection: a server that offers
-// HTTP/2 and keeps connections open accepts one connection per question,
-// asked in turn and at once, each carrying one HTTP/1 request. With the
-// setting off the same questions share, so the count can tell the two apart.
+// TestQuestionsUnderTheSettingNeverShareAConnection: a server that keeps
+// connections open, over plaintext or over TLS with HTTP/2 offered, accepts
+// one connection per question, asked in turn and at once, each carrying one
+// HTTP/1 request. With the setting off the same questions share, so the count
+// can tell the two apart.
 func TestQuestionsUnderTheSettingNeverShareAConnection(t *testing.T) {
-	d := newConnCounter(t, false)
-	d.askAll(t, true)
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.accepted != 6 || len(d.carried) != 6 {
-		t.Errorf("6 questions took %d accepted connections and arrived on %d, want 6 and 6", d.accepted, len(d.carried))
-	}
-	if d.majors[1] != 6 {
-		t.Errorf("requests by protocol: %v, want 6 over HTTP/1", d.majors)
-	}
+	for _, c := range []struct {
+		name      string
+		plaintext bool
+		// major is the protocol the questions share a connection over.
+		major int
+	}{{"TLS", false, 2}, {"plaintext", true, 1}} {
+		t.Run(c.name, func(t *testing.T) {
+			d := newConnCounter(t, false, c.plaintext)
+			d.askAll(t, true)
+			d.mu.Lock()
+			defer d.mu.Unlock()
+			if d.accepted != 6 || len(d.carried) != 6 {
+				t.Errorf("6 questions took %d accepted connections and arrived on %d, want 6 and 6", d.accepted, len(d.carried))
+			}
+			if d.majors[1] != 6 {
+				t.Errorf("requests by protocol: %v, want 6 over HTTP/1", d.majors)
+			}
 
-	shared := newConnCounter(t, true)
-	shared.askAll(t, false)
-	shared.mu.Lock()
-	defer shared.mu.Unlock()
-	if shared.accepted >= 6 || shared.majors[2] != 6 {
-		t.Errorf("with the setting off 6 questions took %d connections, by protocol %v; want fewer than 6, over HTTP/2", shared.accepted, shared.majors)
+			shared := newConnCounter(t, true, c.plaintext)
+			shared.askAll(t, false)
+			shared.mu.Lock()
+			defer shared.mu.Unlock()
+			if shared.accepted >= 6 || shared.majors[c.major] != 6 {
+				t.Errorf("with the setting off 6 questions took %d connections, by protocol %v; want fewer than 6, over HTTP/%d", shared.accepted, shared.majors, c.major)
+			}
+		})
 	}
 }

@@ -52,10 +52,11 @@ func missingRequestIDWarning(cfg *gatewayconfig.Config) string {
 		"so only the connection each question opens for itself ties an answer to its question"
 }
 
-// warnMissingRequestID writes the warning to stderr as run's.
-func warnMissingRequestID(stderr io.Writer, cfg *gatewayconfig.Config) {
+// warnMissingRequestID writes the warning to stderr as that of command, which
+// starts a plane.
+func warnMissingRequestID(stderr io.Writer, command string, cfg *gatewayconfig.Config) {
 	if warning := missingRequestIDWarning(cfg); warning != "" {
-		writeLine(stderr, brand.Gateway+": run: "+warning)
+		writeLine(stderr, brand.Gateway+": "+command+": "+warning)
 	}
 }
 
@@ -90,9 +91,6 @@ func (d *examination) pdp(ctx context.Context) (string, string, string) {
 	}
 	if d.plane == nil || d.plane.pdp == nil {
 		return verdictUnknown, "pdp", "the plane was not built, so the decision point's client was not made"
-	}
-	if warning := missingRequestIDWarning(d.cfg); warning != "" {
-		writeLine(d.out, "       "+warning)
 	}
 	r := d.plane.pdp.CheckDiscovery(ctx)
 	verdict := verdictUnknown
