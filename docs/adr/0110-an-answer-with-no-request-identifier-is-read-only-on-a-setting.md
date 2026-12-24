@@ -45,11 +45,23 @@ question the answer to another.
   `INDETERMINATE`.
 - The `external-pdp` component is qualified against Topaz with the setting
   on, over loopback plaintext, by the harness under
-  `adapters/authzen/qualification/`. Each live case has a control with the
-  setting off, which has to be refused. The harness builds what it runs, and
-  reads its cases, from an export of the commit it names, with the caller's
-  `GIT_*` and Go settings put aside. It writes no result for a tree that
-  differs from that commit, and none over a result that is already there.
+  `adapters/authzen/qualification/`. Each live case also records what the
+  client reads with the setting off; that control feeds no verdict. The
+  harness builds what it runs, and reads its cases, from an export of the
+  commit it names, with the caller's `GIT_*` variables and `GOENV`, `GOFLAGS`
+  and `GOWORK` put aside. It writes no result for a tree that differs from
+  that commit, and refuses a result file that is there when it starts.
+- The harness trusts the shell it runs in, so a result is evidence only from
+  a clean one. The pinned digests are read before the build and the binaries
+  run afterwards by path, so a file replaced in between runs under the
+  pinned digest. Another `GOROOT`, toolchain or module cache builds other
+  code, and the result names no Go version. The user's git configuration,
+  `PATH`, `CDPATH` and `BASH_ENV` shape the export and the tools. A file or
+  link that appears at `--out` during a run is written over. Until B49 in
+  [the backlog](../backlog.md) closes these, a qualification is run from an
+  empty environment and home directory, by the script's absolute path, on
+  binaries nothing else writes, hashed again after the run, with the Go
+  version noted beside the result.
 
 ## Security / compatibility impact
 

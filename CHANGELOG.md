@@ -68,8 +68,9 @@ verify one.
   which backlog task B47 closes before the gateway is promoted.
 - ADR-0109 records that an operator's command acts on one project and the
   limits of a directory two projects share. ADR-0111 keeps the scripted
-  attempts in the 1.0 programme, as backlog task B46. The backlog gains B47
-  and B48.
+  attempts in the 1.0 programme, as backlog task B46. The backlog gains B47,
+  B48 and B49. ADR-0110 states what the Topaz qualification script trusts in
+  the shell that runs it; B49 closes that before `external-pdp` is `stable`.
 
 ### Changed
 
