@@ -1,8 +1,12 @@
 package signedruns_test
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -97,4 +101,59 @@ func TestAtTheBoundOnlyClosesTakenAreWritten(t *testing.T) {
 	}
 	wantRefused(t, "the control, the record signed for another directory", p, elsewhere.token, runs.CauseUnreadable, runs.ErrOtherDirectory)
 	wantRefused(t, "an open record put back", p, putBack[0].token, runs.CauseClosed, runs.ErrCloseInDoubt)
+}
+
+// hangsUpAtNth is a judge whose caller goes away as it is asked for the nth
+// closed record since asked was last zero.
+type hangsUpAtNth struct {
+	to       runs.Judge
+	c        *caller
+	n, asked int
+}
+
+func (j *hangsUpAtNth) Judge(ctx context.Context, r runs.SignedRecord) (runs.SignedBy, error) {
+	if r.Record.Closed() {
+		if j.asked++; j.asked == j.n {
+			j.c.hangUp()
+		}
+	}
+	return j.to.Judge(ctx, r)
+}
+
+// TestACallerThatHangsUpEndsTheSettlingOfDoubts: 64 closes are in doubt when
+// the authority answers again, and the next caller goes away as the second
+// of them is judged. The pass ends there: the first is carried, the 63 left
+// stay in doubt, and none is added.
+func TestACallerThatHangsUpEndsTheSettlingOfDoubts(t *testing.T) {
+	w, a := newWorld(t), newAuthority(t)
+	mine, mineToken := w.open(t, "alice", "A")
+	c := &caller{}
+	j := &hangsUpAtNth{to: a.judge(t), c: c}
+	p := planeOf(t, w.dir, j)
+	tokens, open := map[string]string{}, map[string][]byte{}
+	for range 64 {
+		rec, token, raw := w.closed(t)
+		tokens[rec.ID], open[rec.ID] = token, raw
+	}
+	end := outages["a floor that cannot be read"](t, a)
+	for _, token := range tokens {
+		wantRefused(t, "a closed record with no authority", p, token, runs.CauseUnreadable, runs.ErrAuthority)
+	}
+	end()
+	j.n, j.asked = 2, 0
+	if err := c.resolve(t, p, mineToken); !causeIs(err, runs.CauseUnreadable, runs.ErrAuthority) {
+		t.Errorf("the call whose caller hung up = %v, want unreadable, ErrAuthority", err)
+	}
+	if n := p.SignedCounts(); j.asked != 2 || n["closes_carried"] != 1 || n["closes_in_doubt"] != 64 || n["closes_in_doubt_now"] != 63 {
+		t.Fatalf("%d closes judged and SignedCounts = %v; want 2 judged, 1 carried, 64 once in doubt and 63 now", j.asked, n)
+	}
+	var left string
+	for id := range tokens {
+		if _, err := os.Lstat(filepath.Join(w.dir, runs.StateDir, id+".closed")); errors.Is(err, fs.ErrNotExist) {
+			left = id
+		}
+	}
+	write(t, recordFile(w, left), open[left])
+	wantRefused(t, "the open record of a run left in doubt", p, tokens[left], runs.CauseClosed, runs.ErrCloseInDoubt)
+	wantResolved(t, "an open run once the pass made room", p, mineToken, mine.ID)
 }

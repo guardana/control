@@ -196,7 +196,9 @@ func raiseAndWrite(floor, out string, s signed, issuedAt time.Time) error {
 // in turn, so an older one is replaced and a newer one kept: a read or a
 // write refused with nothing written judges out again while ctx lasts, and
 // any other failure ends the renew with its error, which names a file it
-// left. It has outLockWait for all of that, and never past ctx.
+// left. ctx, whose wait began with the floor directory's lock, bounds all of
+// it. outLockWait begins later, so it ends the wait first, naming --out, only
+// where it is shorter than what ctx has left; a test makes it so.
 func writeJudged(ctx context.Context, out string, s signed) error {
 	ctx, cancel := context.WithTimeoutCause(ctx, outLockWait, waitEnded("--out", outLockWait))
 	defer cancel()

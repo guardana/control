@@ -196,8 +196,9 @@ func unheldStops(dir *runs.Plane, cfg *gatewayconfig.Config, a listenerauth.Auth
 
 // runHeld reports whether the runs directory holds a record of id under
 // project, and known is false when it cannot say: no directory, or a record
-// that does not read. A signed record of another tenant or project is held
-// by none of this plane's.
+// that does not read. A signed record that names another tenant or project
+// is held by none of this plane's; that is the record's own word, which
+// nobody authenticated.
 func runHeld(dir *runs.Plane, project, id string) (held, known bool) {
 	if dir == nil {
 		return false, false
