@@ -78,7 +78,8 @@ platform that cannot name a socket peer's account refuses both sockets.
 Every `pdp.` key is refused while `pdp.identifier` is empty,
 since it would apply to no decision point, and the identifier is written into every
 decision that consulted the decision point, so a credential goes in `pdp.headers`,
-never in it. Without `evidence.checkpoint_key`, the gateway refuses
+never in it. `pdp.proxy` is refused beside `pdp.allow_missing_request_id: true`.
+Without `evidence.checkpoint_key`, the gateway refuses
 `evidence.checkpoint_interval` (one second to one hour) and
 `evidence.checkpoint_floor_dir`, and setting the key requires `plane_id` and a floor
 directory that shares no path with `evidence.dir` or `approvals.hold_journal_dir`.
@@ -133,6 +134,7 @@ Rendered from the field table in `internal/gatewayconfig`. Rebuild it with
 | `pdp.timeout` | `GUARDANA_CONTROL_PDP_TIMEOUT` | duration | `100ms` | no |  |
 | `pdp.max_in_flight` | `GUARDANA_CONTROL_PDP_MAX_IN_FLIGHT` | integer | `16` | no |  |
 | `pdp.allow_plaintext` | `GUARDANA_CONTROL_PDP_ALLOW_PLAINTEXT` | true or false | `false` | no |  |
+| `pdp.allow_missing_request_id` | `GUARDANA_CONTROL_PDP_ALLOW_MISSING_REQUEST_ID` | true or false | `false` | no |  |
 | `pdp.proxy` | `GUARDANA_CONTROL_PDP_PROXY` | string |  | no |  |
 | `approvals.authority` | `GUARDANA_CONTROL_APPROVALS_AUTHORITY` | one of |  | yes | `memory`, `directory`, `signed` |
 | `approvals.dir` | `GUARDANA_CONTROL_APPROVALS_DIR` | string |  | no |  |

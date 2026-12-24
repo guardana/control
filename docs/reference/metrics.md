@@ -94,6 +94,7 @@ edit made here does not survive the next run.
 | `guardana_control_pdp_asks_unavailable_total` | counter |  | `Pipeline.Asks.Unavailable` | Asks that could not be put, or whose reply was not an answer. |
 | `guardana_control_pdp_asks_answer_refused_total` | counter |  | `Pipeline.Asks.AnswerRefused` | Asks whose reply the plane will not read as a decision. |
 | `guardana_control_pdp_ask_wait_seconds_total` | counter |  | `Pipeline.Asks.Micros` | Time spent waiting on the decision point over every ask, in seconds of the plane's clock. |
+| `guardana_control_pdp_answers_without_request_id_total` | counter |  | `DecisionPoint.WithoutRequestID` | Answers read as an allow or a denial though they returned no request identifier, which only pdp.allow_missing_request_id permits. |
 | `guardana_control_adapter_admitted_total` | counter |  | `Adapter.Admitted` | Calls the adapter put to the pipeline. |
 | `guardana_control_adapter_blocked_total` | counter |  | `Adapter.Blocked` | Calls the adapter answered as blocked, including executions it did not send. |
 | `guardana_control_adapter_sent_total` | counter |  | `Adapter.Sent` | Calls the adapter sent upstream. |

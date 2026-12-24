@@ -230,7 +230,8 @@ func lead(listDefault, classificationRule string) string {
 		"Every `pdp.` key is refused while `pdp.identifier` is empty,\n" +
 		"since it would apply to no decision point, and the identifier is written into every\n" +
 		"decision that consulted the decision point, so a credential goes in `pdp.headers`,\n" +
-		"never in it. Without `evidence.checkpoint_key`, the gateway refuses\n" +
+		"never in it. `pdp.proxy` is refused beside `pdp.allow_missing_request_id: true`.\n" +
+		"Without `evidence.checkpoint_key`, the gateway refuses\n" +
 		"`evidence.checkpoint_interval` (one second to one hour) and\n" +
 		"`evidence.checkpoint_floor_dir`, and setting the key requires `plane_id` and a floor\n" +
 		"directory that shares no path with `evidence.dir` or `approvals.hold_journal_dir`.\n" +
