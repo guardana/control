@@ -20,6 +20,20 @@ type dirFiles struct {
 // system error to learn what happened.
 const errExists Error = "holdjournal: the name exists already"
 
+// step runs one disk operation of a write on name under root; a test replaces
+// it to stop a write between two of them.
+var step = func(_ *os.Root, _, _ string, do func() error) error { return do() }
+
+// The operations step names.
+const (
+	stepWrite   = "write"
+	stepSync    = "sync"
+	stepLink    = "link"
+	stepRename  = "rename"
+	stepUnlink  = "unlink"
+	stepSyncDir = "sync the directory"
+)
+
 // writeSynced writes body to name in the directory, where no name
 // points at yet, and forces it to disk. A file this fails on is removed: a
 // temporary name nobody linked or renamed is not an entry, and the next open
@@ -29,8 +43,11 @@ func (d dirFiles) writeSynced(name string, body []byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(body)
-	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+	err = step(d.root, stepWrite, name, func() error {
+		_, err := f.Write(body)
+		return err
+	})
+	if err = errors.Join(err, step(d.root, stepSync, name, f.Sync), f.Close()); err != nil {
 		return errors.Join(err, d.root.Remove(name))
 	}
 	return nil
@@ -53,14 +70,14 @@ func (d dirFiles) create(name string, body []byte) error {
 	if err := d.writeSynced(tmp, body); err != nil {
 		return err
 	}
-	err := d.root.Link(tmp, name)
+	err := step(d.root, stepLink, name, func() error { return d.root.Link(tmp, name) })
 	if err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return errors.Join(errExists, d.root.Remove(tmp))
 		}
 		return errors.Join(err, d.root.Remove(tmp))
 	}
-	if err := errors.Join(d.root.Remove(tmp), d.syncDir()); err != nil {
+	if err := errors.Join(d.unlink(tmp), d.syncDir()); err != nil {
 		return fmt.Errorf("%w: %w", ErrMaybeRecorded, err)
 	}
 	return nil
@@ -74,7 +91,7 @@ func (d dirFiles) replace(name string, body []byte) error {
 	if err := d.writeSynced(tmp, body); err != nil {
 		return err
 	}
-	if err := d.root.Rename(tmp, name); err != nil {
+	if err := step(d.root, stepRename, name, func() error { return d.root.Rename(tmp, name) }); err != nil {
 		return errors.Join(err, d.root.Remove(tmp))
 	}
 	return d.syncDir()
@@ -84,7 +101,7 @@ func (d dirFiles) replace(name string, body []byte) error {
 // already gone is not a failure: the caller may forget a request whose entry
 // it may never have filed.
 func (d dirFiles) remove(name string) (bool, error) {
-	err := d.root.Remove(name)
+	err := d.unlink(name)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return false, nil
@@ -92,6 +109,10 @@ func (d dirFiles) remove(name string) (bool, error) {
 		return false, err
 	}
 	return true, d.syncDir()
+}
+
+func (d dirFiles) unlink(name string) error {
+	return step(d.root, stepUnlink, name, func() error { return d.root.Remove(name) })
 }
 
 // dirSync forces an open directory to disk; a test replaces it to make that
@@ -105,7 +126,7 @@ func (d dirFiles) syncDir() error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(dirSync(f), f.Close())
+	return errors.Join(step(d.root, stepSyncDir, ".", func() error { return dirSync(f) }), f.Close())
 }
 
 // openRegular opens name to read it, and refuses anything but a regular file
