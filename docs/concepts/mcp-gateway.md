@@ -104,9 +104,12 @@ middleware's: it goes to the library's own handler, like every method the
 middleware does not answer. A session idle for `listener.session_idle`,
 30 minutes by default, ends, so sessions a client opens and abandons do not
 hold the plane's memory; the client initializes again. At most
-`listener.max_sessions`, 1024 by default, are live at once, and an open past
-them is answered `503`; without authentication the cap bounds memory, not
-fairness, since one client that keeps its sessions active can hold every place.
+`listener.max_sessions`, 1024 by default, are live at once. A `POST` without a
+session id takes a place too, whatever it says, until it is answered, because
+the library serves it on a session of its own; past the cap it gets `503`, a
+`ping` and `server/discover` included. A request on a live session takes no
+place. Without authentication the cap bounds memory, not fairness: one client
+that keeps its sessions active can hold every place.
 
 ```mermaid
 sequenceDiagram
@@ -155,7 +158,12 @@ agent's `_meta`.
 
 The manifest is what the upstream lists plus the operator's classification of
 each definition. Nothing else classifies: a tool's own annotations are hints
-(invariant 2).
+(invariant 2). One upstream's list is at most 100 pages, 10,000 entries and
+16 MiB of JSON. Past any of them the plane does not start, and a refresh drops
+all of that upstream's tools rather than keep the old ones. The budget is each
+upstream's own, measured without HTML escapes, so the whole manifest, and a
+resource or prompt list merged from every upstream, can take 16 MiB for each
+upstream configured.
 
 | Field | Comes from | Used for |
 | --- | --- | --- |
