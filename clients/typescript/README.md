@@ -50,4 +50,4 @@ Unrun cases, skipped tests, directory/index mismatches, wrong Node version,
 dependencies, external or `node_modules` imports, tree writes and
 unstrippable syntax fail the check.
 
-`make check-typescript-probe` plants 24 cases, each requiring check failure.
+`make check-typescript-probe` plants 26 cases, each requiring check failure.

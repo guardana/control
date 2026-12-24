@@ -10,8 +10,9 @@
 #             port suite and a port suite gone
 #   client    a client that ignores an execution's expiry
 #   runner    a vector no test runs, a skipped test, a port case marked run
-#             without its check, and a runner that exits 0 without its
-#             verdict as the last line
+#             without its check, a format whose reader is named and not
+#             called, a format reader that is not the one src exports, and a
+#             runner that exits 0 without its verdict as the last line
 #   source    a symbolic link, a .js file, a declaration file, node_modules, a
 #             dot-name below the top, a dependency in package.json, a package
 #             import, an import from elsewhere in the tree and syntax that is
@@ -151,6 +152,12 @@ stage
 # shellcheck disable=SC2016 # a Perl substitution; $1 is Perl's capture
 edit clients/typescript/test/incident.test.ts 's/(\n    runCase\(c, lines\[i\]\);)/\n    if (c.control !== true) { ran.add(id); return; }$1/'
 stops "${failing}" "a port case marked run without its check"
+stage
+edit clients/typescript/test/formats.test.ts 's/read: bytes\(src\.readNotice\)/read: bytes((raw) => [src.readNotice, JSON.parse(new TextDecoder().decode(raw))])/'
+stops "the one its fixtures run through: notifier/read-v1alpha1.json does not go through readNotice" "a format whose reader is named and not called"
+stage
+edit clients/typescript/test/formats.test.ts 's/ readNotice, readSignedLift,/ readNotice: (raw) => readNotice(raw), readSignedLift,/'
+stops "this runner's readNotice is not the one notice.ts exports" "a format reader that is not the one src exports"
 stage
 printf 'process.stdout.write("all good\\n");\n' >"${project}/test/run.ts"
 stops "${silent}" "a runner that exits 0 without its verdict"

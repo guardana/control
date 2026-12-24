@@ -270,6 +270,22 @@ def _judge(folder: Path, r: Reader, fx: Fixture, fixtures: list[Fixture]) -> lis
     return [*problems, naming] if naming else problems
 
 
+def unrouted(folder: Path, r: Reader, sentinel: Exception) -> list[str]:
+    """The read- fixtures of folder whose reading does not raise sentinel itself.
+
+    An error made from the sentinel, or any other, does not say that what
+    raises it was reached.
+    """
+    read = [
+        entry
+        for entry in sorted(folder.iterdir())
+        if (fx := parse(entry.name, entry.is_dir())) is not None and fx.read
+    ]
+    if not read:
+        return ["no read- fixture"]
+    return [entry.name for entry in read if staged(r.read, entry, False)[0] is not sentinel]
+
+
 def run(folder: Path, r: Reader) -> tuple[list[str], int]:
     """Every fixture of folder judged: the problems and how many fixtures ran."""
     problems: list[str] = []

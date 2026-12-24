@@ -110,6 +110,7 @@ PROMISED = (
     "tests.test_imports.Imports.test_the_verifier_may_not_reach_the_network",
     "tests.test_formats.Fixtures.test_each_read_fixture_is_read_and_each_refuse_fixture_refused",
     "tests.test_formats.Fixtures.test_every_reader_src_defines_is_in_the_inventory",
+    "tests.test_formats.Fixtures.test_a_format_whose_fixtures_do_not_go_through_its_reader_is_reported",
 )
 
 
