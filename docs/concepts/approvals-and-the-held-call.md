@@ -265,7 +265,7 @@ mark stops the give-up, and the sweep then closes the hold
 `APPROVAL_NOT_RESUMED`. When the ledger errors or gives an answer it does not
 document, a refused close blocks `INDETERMINATE` and leaves the hold open,
 and the sweep closes the hold `APPROVAL_EXPIRED` and counts it in
-`give_ups_unconfirmed`, where a spent approval never counts. The restart
+`give_ups_unconfirmed`, as it does a spend that may stand. The restart
 closes the hold and counts either case in `unheld_records`. One
 compare-and-swap lets either the spend or give-up land. No approvals
 directory file says an approval was spent. A lost ledger only turns

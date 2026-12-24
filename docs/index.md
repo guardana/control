@@ -112,6 +112,7 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [The approvals page](reference/console.md): What guardana-control console serves, what it prints, what it refuses and what it cannot tell you.
 - [Coverage of runs' egress](reference/coverage-runs.md): How guardana-control coverage --runs counts each run's egress connections from an egress proxy's authenticated callers, its rows and its exit status.
 - [Coverage](reference/coverage.md): What guardana-control coverage reads, its inventory, the state of declared paths, undeclared egress hosts and executables, the join, and its exit status.
+- [Crash points](reference/crash-points.md): What a kill or a power loss leaves in each store a plane or a command writes, what the next start does with it, and the test that cuts each write.
 - [Outside detectors](reference/detectors.md): How an outside detector is admitted by an authority-signed descriptor, sends signed batches of findings, and where they land.
 - [Dev mode](reference/dev.md): What guardana-gateway dev lays out, refuses, prints and stops, and how --scenario runs each scenario on a plane of its own.
 - [Egress access log](reference/egress-access-log.md): The descriptor of an egress proxy's access log, how its lines map to connection observations, what is never read, each refusal, and the trust it claims.

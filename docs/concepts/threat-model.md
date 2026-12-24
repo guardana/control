@@ -272,7 +272,7 @@ What the plane does today:
 - The configuration file is refused when it, or any directory or link on its
   path from the root, is owned by an account other than the plane's or root,
   or another account may write it (a sticky directory, or root's on a
-  read-only mount, excepted), and when it has a second name. The group's write bit is refused too: on
+  read-only mount, excepted), and when it has a second name. The group's write bit is refused: on
   macOS every account shares `staff`, and under a POSIX ACL
   the group bits are the mask a named account writes through
   (`internal/gatewayconfig/pathwalk.go`;
@@ -281,18 +281,18 @@ What the plane does today:
   another mount may still write the directory. A Nix store with `auto-optimise-store` gives
   the file a second name, so it is refused.
 - The approvals directory is refused when another account owns it or the
-  group or the world may write it. It is judged again at every call, and a
-  change of owner or of directory is refused too; each record is `0600`, or
+  group or world may write it. It is judged again at every call, and a
+  change of owner or directory is refused; each record is `0600`, or
   `0640` under `signed`
   (`internal/approvals/dirid.go`; `TestADirectoryAnotherAccountOwnsIsRefused`,
   `TestADirectoryOthersMayWriteIsRefused`,
   `TestADirectoryLoosenedAfterOpenIsRefusedByBothHandles`).
 - A pause file or its directory owned by another account (under `signed`, by
-  the plane's), or writable by the group or the world, is an unknown pause state, and the plane blocks every
+  the plane's), or writable by the group or world, is an unknown pause state, and the plane blocks every
   call (`internal/pause/snapshot.go`;
   `TestAPauseFileOwnedByAnotherAccountIsUnknown`).
-- The hold journal's directory is refused when the group or the world may
-  write it or another account owns it, at the start and at every call, and an
+- The hold journal's directory is refused when the group or world may
+  write it or another account owns it, at the start and every call, and an
   entry another account owns is not read; the journal reaches its entries only
   through the directory it opened, so one put at the name later is refused
   (`internal/holdjournal/journal.go`;
@@ -301,8 +301,9 @@ What the plane does today:
   `TestADirectoryChangedUnderTheJournalIsRefused`).
 - A private key file another account owns or has any permission on is
   refused (`internal/policykey/private.go`; `TestReadPrivateModeTable`).
-- A trail segment is `0600` in a `0700` directory; one others may write, a
-  directory they may reach, and either of another account are refused
+- A trail segment is `0600` in a `0700` directory; a writer refuses one
+  others may write, a directory they may reach, and either of another
+  account; a reader judges none of it
   (`internal/trailfile/writer.go`, `internal/segmentlog/dir.go`;
   `TestOpenCreatesAFileOnlyItsOwnerMayRead`,
   `TestOpenRefusesWhatAnotherCouldWrite`,
