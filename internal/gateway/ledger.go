@@ -179,7 +179,9 @@ func (m *MemoryLedger) Prune(ctx context.Context, before time.Time) (int, error)
 }
 
 // LedgerPruner is a Ledger that forgets the marks written before a time and
-// says how many. Both ledgers a plane builds are one.
+// says how many. Both ledgers a plane builds are one. A ledger that outlives
+// the process beside a hold journal keeps the mark of every approval an entry
+// of that journal names, however old: a reconciliation closes by it.
 type LedgerPruner interface {
 	Prune(ctx context.Context, before time.Time) (int, error)
 }

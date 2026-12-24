@@ -237,7 +237,7 @@ func (c planeCut) killInside(t *testing.T, first *cutPlane, agent *sdk.ClientSes
 		}
 		up.mu.Unlock()
 	}
-	bound := waitBound(t)
+	bound := waitBound(t, "the plane to die "+c.at)
 	ctx, cancel := context.WithTimeout(context.Background(), bound)
 	defer cancel()
 	answered := make(chan error, 1)
@@ -292,8 +292,8 @@ func (c planeCut) expectRetry(t *testing.T, retry *sdk.CallToolResult, held stri
 
 // TestASpendThatMayStandRunsNothing: the ledger's directory cannot be forced
 // to disk after the mark is linked, so whether the approval is spent is not
-// known. The approved retry is blocked with nothing run, and the approval reads
-// used from then on, on the same plane and on the one that comes back.
+// known. The approved retry is blocked with nothing run, and so is every retry
+// on that plane; on the one that comes back the approval reads used.
 func TestASpendThatMayStandRunsNothing(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("the superuser opens a directory whatever its mode")
@@ -318,7 +318,7 @@ func TestASpendThatMayStandRunsNothing(t *testing.T) {
 	unsure := admitTransfer(t, first, "req-may-2")
 	chmod(0o700)
 	expectBlockedAs(t, "the retry whose spend may stand", unsure, "EVIDENCE_UNAVAILABLE")
-	expectBlockedAs(t, "the retry after it", admitTransfer(t, first, "req-may-3"), "APPROVAL_ALREADY_USED")
+	expectBlockedAs(t, "the retry after it", admitTransfer(t, first, "req-may-3"), "EVIDENCE_UNAVAILABLE")
 	if s := first.pipeline.Stats(); s.Executed != 0 {
 		t.Errorf("%d call(s) executed on a spend that may stand", s.Executed)
 	}

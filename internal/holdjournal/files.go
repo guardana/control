@@ -64,26 +64,33 @@ func tmpName() string {
 // create writes body under name, which must not be there: the link fails with
 // EEXIST rather than replacing an entry that exists already. The file is
 // forced to disk before the link and the directory after it, so a name that
-// was reported written survives a power loss. A failure after the link wraps
-// ErrMaybeRecorded and leaves the name in place: whether it survives a power
-// loss is unknown, and an unlink could not be forced to disk either, so the
-// caller moves the entry out of held and forgets it as it would a filed one.
+// was reported written survives a power loss. A failure that leaves the name in
+// place, a link that landed and answered an error included, wraps
+// ErrMaybeRecorded: whether the name survives a power loss is unknown, and an
+// unlink could not be forced to disk either, so the caller moves the entry out
+// of held and forgets it as it would a filed one.
 func (d dirFiles) create(name string, body []byte) error {
 	tmp := tmpName()
 	if err := d.writeSynced(tmp, body); err != nil {
 		return err
 	}
 	err := step(d.root, stepLink, name, func() error { return d.root.Link(tmp, name) })
-	if err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			return errors.Join(errExists, d.root.Remove(tmp))
-		}
+	switch {
+	case errors.Is(err, fs.ErrExist):
+		return errors.Join(errExists, d.root.Remove(tmp))
+	case err != nil && d.absent(name):
 		return errors.Join(err, d.root.Remove(tmp))
 	}
-	if err := errors.Join(d.unlink(tmp), d.syncDir()); err != nil {
+	if err := errors.Join(err, d.unlink(tmp), d.syncDir()); err != nil {
 		return fmt.Errorf("%w: %w", ErrMaybeRecorded, err)
 	}
 	return nil
+}
+
+// absent reports whether the directory says name is not there.
+func (d dirFiles) absent(name string) bool {
+	_, err := d.root.Lstat(name)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // replace puts body under name, over whatever is there. The rename is atomic,

@@ -33,6 +33,9 @@ type disk struct {
 	// failAt is which operation of an armed write the disk refuses, counted
 	// from one; zero refuses none.
 	failAt int
+	// landed is what that operation answers though it was done; nil leaves it
+	// undone.
+	landed error
 	// over is set once the power went: what a restart writes is not watched.
 	over  bool
 	files []*watched
@@ -108,7 +111,14 @@ func (d *disk) run(t *testing.T, in, op, name string, do func() error) error {
 		}
 		d.took = append(d.took, op)
 		if len(d.took) == d.failAt {
-			return errRefused
+			if d.landed == nil {
+				return errRefused
+			}
+			if err := do(); err != nil {
+				return err
+			}
+			d.done(t, sub, op, path)
+			return d.landed
 		}
 	}
 	if err := do(); err != nil {

@@ -3,6 +3,8 @@ package holdjournal_test
 import (
 	"context"
 	"errors"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -135,8 +137,9 @@ func startAfter(t *testing.T, dir string) string {
 	case stands(t, dir, "journal.meta"):
 		got = "the journal's marker"
 	}
-	if found := markAfter(t, dir); found != "unspent" {
-		t.Errorf("over %s the approval reads %s, want unspent", got, found)
+	_, l := restarted(t, dir)
+	if err := spendCut(l); err != nil {
+		t.Errorf("a spend in the ledger the next start opened over %s: %v", got, err)
 	}
 	return got
 }
@@ -403,31 +406,34 @@ func found(t *testing.T, losses []onDisk, after func(t *testing.T, dir string) s
 
 // TestAFailedCreateSaysWhetherItsFileMayStand: a create the disk refuses at
 // each operation. One refused up to the link filed nothing and can be made
-// again. One refused after it answers ErrMaybeRecorded, never a success, and
-// its file stands: the entry is held for a later plane to close, and the
-// approval reads spent or given up, at once and after a restart.
+// again. One refused after it, or at a link that landed all the same, answers
+// ErrMaybeRecorded, never a success, and its file stands: the entry is held for
+// a later plane to close, and the approval reads spent or given up after a
+// restart and refuses until then.
 func TestAFailedCreateSaysWhetherItsFileMayStand(t *testing.T) {
 	for _, c := range cutWrites() {
 		if c.name != "Record" && c.name != "Spend" && c.name != "Settle" {
 			continue
 		}
+		link := slices.Index(c.ops, "link")
 		for n, op := range c.ops {
-			t.Run(c.name+" refused at "+op, func(t *testing.T) { c.refusedAt(t, n, n > slices.Index(c.ops, "link")) })
+			t.Run(c.name+" refused at "+op, func(t *testing.T) { c.refusedAt(t, n, nil, n > link) })
 		}
+		t.Run(c.name+" refused by a link that landed", func(t *testing.T) { c.refusedAt(t, link, errRefused, true) })
 	}
 }
 
-func (c cutWrite) refusedAt(t *testing.T, n int, mayStand bool) {
+func (c cutWrite) refusedAt(t *testing.T, n int, landed error, mayStand bool) {
 	d := watchDisk(t, newDir(t))
 	write := c.begin(t, d)
-	d.failAt = n + 1
+	d.failAt, d.landed = n+1, landed
 	returned, err := d.kill(len(c.ops), write)
 	if !returned || !errors.Is(err, errRefused) || errors.Is(err, holdjournal.ErrMaybeRecorded) != mayStand {
 		t.Fatalf("the write returned %t with %v; want the disk's refusal, ErrMaybeRecorded %t", returned, err, mayStand)
 	}
 	if c.name == "Spend" && mayStand {
-		if err := write(); !errors.Is(err, holdjournal.ErrSpent) {
-			t.Errorf("the spend again on the same handle: %v, want ErrSpent", err)
+		if err := write(); !errors.Is(err, holdjournal.ErrMaybeRecorded) {
+			t.Errorf("the spend again on the same handle: %v, want ErrMaybeRecorded", err)
 		}
 	}
 	want := c.killed[0]
@@ -506,12 +512,13 @@ func TestAMarkAnswerIsDurableThoughAKilledPlaneMadeIt(t *testing.T) {
 	}
 }
 
-// TestAMarkThatMayStandAnswersOnlyOnceItIsDurable: a mark is linked and the
-// sync behind it refused, so the call says it may stand. While the disk keeps
-// refusing, the same call and a lookup answer that and nothing else. Once it
-// takes the sync each answers from the mark, and the approval still reads so
-// after a power loss.
-func TestAMarkThatMayStandAnswersOnlyOnceItIsDurable(t *testing.T) {
+// TestAMarkThatMayStandAnswersOnlyFromALedgerOpenedAgain: a mark is linked and
+// the disk then refuses the sync behind it, or the link lands and answers an
+// error. The call says the mark may stand. The disk refuses nothing after that,
+// which proves nothing of what it dropped: the same call and a lookup on that
+// ledger still answer that alone. The next open answers from the mark, and the
+// approval reads so after a power loss.
+func TestAMarkThatMayStandAnswersOnlyFromALedgerOpenedAgain(t *testing.T) {
 	lookup := func(l *holdjournal.Ledger) error {
 		_, err := l.Lookup(context.Background(), ledgerBinding, base())
 		return err
@@ -525,25 +532,93 @@ func TestAMarkThatMayStandAnswersOnlyOnceItIsDurable(t *testing.T) {
 		{"a give-up, looked up", "given up", settleCut, lookup, nil},
 		{"a spend, spent again", "spent", spendCut, spendCut, holdjournal.ErrSpent},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			d := watchDisk(t, newDir(t))
-			j, l := openLedger(t, d.dir)
-			record(t, j, cutRequest)
-			d.failAt = len(createOps)
-			if _, err := d.kill(len(createOps), func() error { return c.call(l) }); !errors.Is(err, holdjournal.ErrMaybeRecorded) {
-				t.Fatalf("a mark whose directory sync is refused: %v, want ErrMaybeRecorded", err)
-			}
-			d.failAt = 1
-			if _, err := d.kill(1, func() error { return c.ask(l) }); !errors.Is(err, errRefused) || errors.Is(err, holdjournal.ErrSpent) {
-				t.Errorf("asked while the disk refuses still: %v, want the disk's refusal alone", err)
-			}
-			if err := c.ask(l); !errors.Is(err, c.answer) {
-				t.Errorf("asked once the disk takes the sync: %v, want %v", err, c.answer)
-			}
-			if got := found(t, d.losses(t), markAfter); got != c.mark {
-				t.Errorf("after that answer and a power loss the approval reads %s, want %s", got, c.mark)
-			}
-		})
+		for _, f := range []struct {
+			name   string
+			at     string
+			landed error
+		}{
+			{"a refused sync", "sync the directory", nil},
+			{"a link that landed and answered an error", "link", errRefused},
+			{"a link that landed and answered that the name exists", "link", fs.ErrExist},
+		} {
+			t.Run(c.name+" after "+f.name, func(t *testing.T) {
+				d := watchDisk(t, newDir(t))
+				j, l := openLedger(t, d.dir)
+				d.failAt, d.landed = slices.Index(createOps, f.at)+1, f.landed
+				if _, err := d.kill(len(createOps), func() error { return c.call(l) }); !errors.Is(err, holdjournal.ErrMaybeRecorded) {
+					t.Fatalf("the call: %v, want ErrMaybeRecorded", err)
+				}
+				for range 2 {
+					err := c.ask(l)
+					if !errors.Is(err, holdjournal.ErrMaybeRecorded) || errors.Is(err, holdjournal.ErrSpent) {
+						t.Errorf("asked again on that ledger: %v, want ErrMaybeRecorded alone", err)
+					}
+				}
+				if err := j.Close(); err != nil {
+					t.Fatal(err)
+				}
+				_, l = openLedger(t, d.dir)
+				if err := c.ask(l); !errors.Is(err, c.answer) {
+					t.Errorf("asked on the ledger opened again: %v, want %v", err, c.answer)
+				}
+				if got := found(t, d.losses(t), markAfter); got != c.mark {
+					t.Errorf("after that answer and a power loss the approval reads %s, want %s", got, c.mark)
+				}
+			})
+		}
+	}
+}
+
+// TestAMarkThatMayStandRefusesItsOwnBindingAlone: beside such a mark another
+// approval is spent and looked up as before. The mark takes its room under the
+// bound, and once a prune forgets it its binding answers again.
+func TestAMarkThatMayStandRefusesItsOwnBindingAlone(t *testing.T) {
+	ctx := context.Background()
+	d := watchDisk(t, newDir(t))
+	_, l := openLedger(t, d.dir, holdjournal.WithMaxEntries(2))
+	d.failAt = len(createOps)
+	if _, err := d.kill(len(createOps), func() error { return spendCut(l) }); !errors.Is(err, holdjournal.ErrMaybeRecorded) {
+		t.Fatalf("a spend whose directory sync is refused: %v, want ErrMaybeRecorded", err)
+	}
+	spend := func(req string) error {
+		return l.Spend(ctx, "bind-other", req, "appr-"+req, "duty-officer", base().Add(time.Minute))
+	}
+	if err := spend("req-other"); err != nil {
+		t.Errorf("a spend under another binding: %v", err)
+	}
+	marks, err := l.Lookup(ctx, "bind-other", base())
+	if err != nil || !maps.Equal(marks, map[string]holdjournal.Mark{"req-other": holdjournal.MarkConsumed}) {
+		t.Errorf("a lookup of another binding: %v, %v; want its one spend", marks, err)
+	}
+	if err := spend("req-third"); !errors.Is(err, holdjournal.ErrTooManyEntries) {
+		t.Errorf("a third mark under a bound of two: %v, want ErrTooManyEntries", err)
+	}
+	if err := pruneCut(l); err != nil {
+		t.Fatal(err)
+	}
+	if marks, err := l.Lookup(ctx, ledgerBinding, base()); err != nil || len(marks) != 0 {
+		t.Errorf("a lookup once the mark is forgotten: %v, %v; want none", marks, err)
+	}
+}
+
+// TestAPruneThatIsNotDurableSaysSo: the mark is unlinked and the sync behind it
+// refused. The prune counts the removal and answers the refusal beside it.
+func TestAPruneThatIsNotDurableSaysSo(t *testing.T) {
+	d := watchDisk(t, newDir(t))
+	j := openJournal(t, d.dir)
+	if err := onLedger(spendCut)(j); err != nil {
+		t.Fatal(err)
+	}
+	d.failAt = 2
+	pruned := 0
+	_, err := d.kill(2, func() error {
+		return onLedger(func(l *holdjournal.Ledger) (err error) {
+			pruned, err = l.Prune(context.Background(), base().Add(time.Second))
+			return err
+		})(j)
+	})
+	if pruned != 1 || !errors.Is(err, errRefused) || !slices.Equal(d.took, []string{"unlink", "sync the directory"}) {
+		t.Errorf("the prune took %q and answered %d, %v; want one removal and the refusal of its sync", d.took, pruned, err)
 	}
 }
 
@@ -631,9 +706,6 @@ func TestALedgerThatIsNotDurableIsNotOpened(t *testing.T) {
 			})
 			if !slices.Equal(d.took, c.ops) || !errors.Is(err, errRefused) || l != nil {
 				t.Fatalf("Ledger took %q and answered %v, %v; want no handle and the disk's refusal at the last of %q", d.took, l, err, c.ops)
-			}
-			if err := spendCut(l); !errors.Is(err, holdjournal.ErrClosed) {
-				t.Errorf("a spend with no ledger: %v, want ErrClosed", err)
 			}
 			if got := ledgerFiles(t, dir); len(got) != c.left {
 				t.Errorf("the refused start left %v in the ledger, want %d name(s)", got, c.left)

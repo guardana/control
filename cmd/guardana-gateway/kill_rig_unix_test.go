@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -27,19 +28,43 @@ const cutBound = 2 * time.Minute
 // before the binary's timeout ends them all with neither.
 const cutMargin = 15 * time.Second
 
-// waitBound is how long a wait of t may take.
-func waitBound(t *testing.T) time.Duration {
-	t.Helper()
-	deadline, set := t.Deadline()
-	if !set {
-		return cutBound
-	}
-	return boundWithin(time.Until(deadline))
+// begunWait is a wait that had time to begin: whose it was, and for what.
+type begunWait struct {
+	in, what string
+	at       time.Time
 }
 
-// boundWithin is how long a wait may take in a binary with left to run.
-func boundWithin(left time.Duration) time.Duration {
-	return max(min(cutBound, left-cutMargin), 0)
+// lastBegun is the latest of them, which a wait left with no time names.
+var lastBegun atomic.Pointer[begunWait]
+
+// waitBound is how long a wait of t for what may take. Where the binary's time
+// is gone it fails t, saying so and naming the last wait that had some.
+func waitBound(t *testing.T, what string) time.Duration {
+	t.Helper()
+	bound := cutBound
+	if deadline, set := t.Deadline(); set {
+		var err error
+		if bound, err = boundWithin(time.Until(deadline), what, lastBegun.Load()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lastBegun.Store(&begunWait{in: t.Name(), what: what, at: time.Now()})
+	return bound
+}
+
+// boundWithin is how long a wait for what may take in a binary with left to
+// run, and an error where that is no time at all. last is the wait begun
+// before it, if there was one.
+func boundWithin(left time.Duration, what string, last *begunWait) (time.Duration, error) {
+	if left > cutMargin {
+		return min(cutBound, left-cutMargin), nil
+	}
+	const says = "the test binary's time ran out before the wait for %s began"
+	if last == nil {
+		return 0, fmt.Errorf(says, what)
+	}
+	return 0, fmt.Errorf(says+"; the last wait to begin was %s's, for %s, %s ago",
+		what, last.in, last.what, time.Since(last.at).Round(time.Second))
 }
 
 // cutPlane is a gateway process and what it wrote, read off its pipe.
@@ -78,7 +103,7 @@ func (l *cutLog) String() string {
 // await takes one value from ch, or fails naming what it waited for.
 func await[T any](t *testing.T, ch <-chan T, what string, log *cutLog) T {
 	t.Helper()
-	v, err := awaitFor(waitBound(t), ch, what, log)
+	v, err := awaitFor(waitBound(t, what), ch, what, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,12 +175,14 @@ func (tr tree) startLogged(t *testing.T, test string, env ...string) *cutPlane {
 // line waits for the first line the plane wrote holding says.
 func (c *cutPlane) line(t *testing.T, says string) string {
 	t.Helper()
-	line, err := c.lineWithin(waitBound(t), says)
+	line, err := c.lineWithin(waitBound(t, lineWith(says)), says)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return line
 }
+
+func lineWith(says string) string { return fmt.Sprintf("a line with %q", says) }
 
 func (c *cutPlane) lineWithin(bound time.Duration, says string) (string, error) {
 	late := time.After(bound)
@@ -171,7 +198,7 @@ func (c *cutPlane) lineWithin(bound time.Duration, says string) (string, error) 
 			c.dead = true
 			return "", fmt.Errorf("the plane ended with %s before it wrote a line with %q:\n%s", fmt.Sprint(err), says, c.log)
 		case <-late:
-			return "", ranOut(bound, fmt.Sprintf("a line with %q", says), c.log)
+			return "", ranOut(bound, lineWith(says), c.log)
 		}
 	}
 }
@@ -184,7 +211,7 @@ func (c *cutPlane) agent(t *testing.T) *sdk.ClientSession {
 	// The session outlives the connect, so only the connect is bounded.
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	bound := waitBound(t)
+	bound := waitBound(t, "an agent to connect")
 	late := time.AfterFunc(bound, cancel)
 	cs, err := sdk.NewClient(&sdk.Implementation{Name: "agent-a", Version: "0"}, nil).Connect(ctx,
 		&sdk.StreamableClientTransport{Endpoint: "http://" + strings.TrimSpace(address)},
@@ -208,7 +235,7 @@ func transferParams() *sdk.CallToolParams {
 // transfer makes that call and returns the plane's answer.
 func (c *cutPlane) transfer(t *testing.T, cs *sdk.ClientSession) *sdk.CallToolResult {
 	t.Helper()
-	bound := waitBound(t)
+	bound := waitBound(t, "the plane to answer a call")
 	ctx, cancel := context.WithTimeout(context.Background(), bound)
 	defer cancel()
 	res, err := cs.CallTool(ctx, transferParams())
@@ -221,19 +248,32 @@ func (c *cutPlane) transfer(t *testing.T, cs *sdk.ClientSession) *sdk.CallToolRe
 	return res
 }
 
+// TestAWaitLeftWithNoTimeSaysSo: no wait outlasts the binary it runs in, and one
+// left with no time says that and not that it waited, naming the last wait that
+// began.
+func TestAWaitLeftWithNoTimeSaysSo(t *testing.T) {
+	for left, want := range map[time.Duration]time.Duration{
+		10 * time.Minute: 2 * time.Minute, 45 * time.Second: 30 * time.Second, 16 * time.Second: time.Second,
+	} {
+		if got, err := boundWithin(left, "a line", nil); got != want || err != nil {
+			t.Errorf("a wait in a binary with %s left takes %s, %v; want %s", left, got, err, want)
+		}
+	}
+	for want, last := range map[string]*begunWait{
+		"the test binary's time ran out before the wait for a line began":                                                                     nil,
+		"the test binary's time ran out before the wait for a line began; the last wait to begin was TestSlow/one's, for an answer, 1m0s ago": {"TestSlow/one", "an answer", time.Now().Add(-time.Minute)},
+	} {
+		if bound, err := boundWithin(15*time.Second, "a line", last); err == nil || err.Error() != want {
+			t.Errorf("a wait with no time left takes %s, %v; want the error %q", bound, err, want)
+		}
+	}
+}
+
 // TestAWaitThatNeverEndsFailsItsOwnCase: a wait on a running plane for what
 // never comes runs out with an error naming it and carrying the plane's log,
 // for a line and for a channel, and a case that ends then leaves no plane
-// behind. No wait outlasts the binary it runs in.
+// behind.
 func TestAWaitThatNeverEndsFailsItsOwnCase(t *testing.T) {
-	for left, want := range map[time.Duration]time.Duration{
-		10 * time.Minute: 2 * time.Minute, 45 * time.Second: 30 * time.Second, 5 * time.Second: 0,
-	} {
-		if got := boundWithin(left); got != want {
-			t.Errorf("a wait in a binary with %s left takes %s, want %s", left, got, want)
-		}
-	}
-
 	tr := newTree(t)
 	tr.fileProvider(t)
 	tr.approveConfiguration(t, newAcceptingCollector(t).url)
