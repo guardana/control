@@ -3,8 +3,9 @@
 A plain ``unittest`` run exits 0 with every test skipped, with a module
 fixture that exits, and on some versions with no test at all. This runner
 fails on each, on a conformance case or an answer vector of
-``testdata/enforce`` that no test ran, and when one of the tests a public
-claim rests on did not run.
+``testdata/enforce`` that no test ran, when one of the tests a public claim
+rests on did not run, and when a test file ran more or fewer tests than its
+count.
 
 It cannot defend against a test that reaches into this process and rewrites
 the judgement, any more than a compiled test can be kept from printing its
@@ -26,7 +27,8 @@ import re
 import sys
 import unittest
 import warnings
-from collections.abc import Callable, Collection, Sized
+from collections import Counter
+from collections.abc import Callable, Collection, Mapping, Sized
 from pathlib import Path
 from typing import Protocol
 
@@ -123,6 +125,40 @@ PROMISED = (
     "tests.test_formats.Fixtures.test_every_reader_src_defines_is_in_the_inventory",
     "tests.test_formats.Fixtures.test_a_format_whose_fixtures_do_not_go_through_its_reader_is_reported",
 )
+
+# How many tests each file runs, those made from fixtures included, so that a
+# test PROMISED does not name cannot be deleted unseen. A test added, or a
+# fixture that brings one, changes its file's number here.
+TEST_COUNTS = {
+    "tests/test_conformance.py": 60,
+    "tests/test_e2e.py": 4,
+    "tests/test_formats.py": 3,
+    "tests/test_gate.py": 18,
+    "tests/test_harness.py": 7,
+    "tests/test_imports.py": 9,
+    "tests/test_older.py": 6,
+    "tests/test_rules_aborting.py": 13,
+    "tests/test_rules_construction.py": 5,
+    "tests/test_rules_expiring.py": 6,
+    "tests/test_rules_nested.py": 6,
+    "tests/test_rules_returning.py": 15,
+    "tests/test_rules_running.py": 22,
+    "tests/test_trail_anchor.py": 7,
+    "tests/test_trail_bounds.py": 24,
+    "tests/test_trail_cases.py": 4,
+    "tests/test_trail_command.py": 10,
+    "tests/test_trail_ed25519.py": 9,
+    "tests/test_trail_formats.py": 23,
+    "tests/test_trail_hostile.py": 6,
+    "tests/test_trail_verify.py": 23,
+    "tests/test_trail_versions.py": 9,
+    "tests/test_transport.py": 12,
+    "tests/test_transport_framing.py": 7,
+    "tests/test_vectors.py": 486,
+    "tests/test_versions.py": 3,
+    "tests/test_wire.py": 10,
+    "tests/test_wire_read.py": 11,
+}
 
 
 # What unittest calls, gets a coroutine or a generator back from, and counts
@@ -227,7 +263,18 @@ def required_tests() -> list[str]:
     return [*needed, *PROMISED]
 
 
-def judge(outcome: Outcome, required: Collection[str]) -> list[str]:
+def miscounted(started: Collection[str], counts: Mapping[str, int]) -> list[str]:
+    """Each test file that did not run its count of tests, and each that has none."""
+    # A test's id is its module, its class and its name.
+    ran = Counter(name.rsplit(".", 2)[0].replace(".", "/") + ".py" for name in started)
+    return [
+        f"{file}: want {counts.get(file, 'a count in TEST_COUNTS')}, ran {ran[file]}"
+        for file in sorted({*counts, *ran})
+        if ran[file] != counts.get(file)
+    ]
+
+
+def judge(outcome: Outcome, required: Collection[str], counts: Mapping[str, int]) -> list[str]:
     """Every way a run did not examine what the gate says it examined."""
     problems = []
     if outcome.testsRun == 0:
@@ -246,7 +293,7 @@ def judge(outcome: Outcome, required: Collection[str]) -> list[str]:
     missing = sorted(name for name in required if name not in outcome.started)
     if missing:
         problems.append(f"{len(missing)} required test(s) did not run, the first: {missing[0]}")
-    return problems
+    return problems + miscounted(outcome.started, counts)
 
 
 def run(tests: str, top: str) -> _Recording | None:
@@ -271,15 +318,18 @@ def main() -> int:
     # The end-to-end test starts a real plane from these; it fails without them.
     os.environ["ENFORCE_E2E_BIN"] = str(Path(args.bin).resolve())
 
-    return report(run(str(HERE / "tests"), str(HERE)), required_tests(), platform.python_version())
+    result = run(str(HERE / "tests"), str(HERE))
+    return report(result, required_tests(), TEST_COUNTS, platform.python_version())
 
 
-def report(result: Outcome | None, required: Collection[str], version: str) -> int:
+def report(
+    result: Outcome | None, required: Collection[str], counts: Mapping[str, int], version: str
+) -> int:
     """Prints the verdict of a run as its last line and returns the exit status."""
     if result is None:
         print(f"run_tests: python {version}: the run was cut short", file=sys.stderr)
         return 1
-    problems = judge(result, required)
+    problems = judge(result, required, counts)
     if problems:
         print(f"run_tests: python {version}: " + "; ".join(problems), file=sys.stderr)
         return 1
