@@ -77,6 +77,14 @@ func shortenFloorWait(t *testing.T, d time.Duration) {
 	t.Cleanup(func() { floorLockWait = saved })
 }
 
+// shortenOutWait sets outLockWait to d for the test's length.
+func shortenOutWait(t *testing.T, d time.Duration) {
+	t.Helper()
+	saved := outLockWait
+	outLockWait = d
+	t.Cleanup(func() { outLockWait = saved })
+}
+
 // TestARenewJudgesOutAgainWhileAnotherWriterMakesProgress: another writer
 // puts an older statement at --out before each of a renew's first k writes;
 // the renew judges --out again each time, then writes its own statement and
@@ -105,14 +113,14 @@ func TestARenewJudgesOutAgainWhileAnotherWriterMakesProgress(t *testing.T) {
 	}
 }
 
-// TestARenewLosingOutUntilTheFloorsWaitEndsNamesTheDeadline: another writer
-// puts an older statement at --out before every write of a renew; once the
-// floor directory's wait ends the renew stops with an error that wraps the
-// deadline and names --out, and --out holds what that writer put there last.
-func TestARenewLosingOutUntilTheFloorsWaitEndsNamesTheDeadline(t *testing.T) {
+// TestARenewLosingOutUntilItsWaitEndsNamesTheDeadline: another writer puts
+// an older statement at --out before every write of a renew; once the wait
+// for --out ends the renew stops with an error that wraps the deadline and
+// names --out, and --out holds what that writer put there last.
+func TestARenewLosingOutUntilItsWaitEndsNamesTheDeadline(t *testing.T) {
 	r := newRenewTree(t)
 	bodies := olderStatements(t, r)
-	shortenFloorWait(t, 3*time.Second)
+	shortenOutWait(t, 3*time.Second)
 	writes, last := loseWrites(t, r.out, bodies, -1)
 	now := time.Now().UTC().Truncate(time.Second)
 	s, err := signedStatement(newerPaths(t, r), now)
@@ -140,12 +148,12 @@ func TestARenewLosingOutUntilTheFloorsWaitEndsNamesTheDeadline(t *testing.T) {
 
 // TestARenewRefusedTwiceOnOneEntryStops: a write refused with nothing written
 // while --out stays as it was is judged again once; refused again, the renew
-// exits 1 with that refusal, long before the floor directory's wait ends.
+// exits 1 with that refusal, long before the wait for --out ends.
 func TestARenewRefusedTwiceOnOneEntryStops(t *testing.T) {
 	r := newRenewTree(t)
 	renewed(t, r, r.bundle, 3)
 	before := readFile(t, r.out)
-	shortenFloorWait(t, 5*time.Second)
+	shortenOutWait(t, 5*time.Second)
 	refusal := fmt.Errorf("%w: \"out\" changed since it was judged: %w", ondisk.ErrNotJudged, ondisk.ErrNothingWritten)
 	writes := 0
 	writeOutOver(t, func(context.Context, string, policy.StatementEnvelope, fs.FileInfo) error {

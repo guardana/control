@@ -9,8 +9,10 @@ from collections.abc import Collection, Iterable
 from typing import Final
 
 from ._errors import InputError
+from ._text import quote_ascii
 
 MAX_UINT64: Final = (1 << 64) - 1
+MAX_NAME_BYTES: Final = 64
 
 _COUNT: Final = re.compile(r"0|[1-9][0-9]*")
 _SPACE: Final = " \t\n\r"
@@ -66,7 +68,19 @@ def decoded_length(value: str) -> int:
 
     Go turns a lone surrogate escape, and each byte that is not UTF-8, into U+FFFD.
     """
-    return len(_SURROGATE.sub("\ufffd", value).encode("utf-8"))
+    return len(_decoded(value))
+
+
+def _decoded(value: str) -> bytes:
+    return _SURROGATE.sub("\ufffd", value).encode("utf-8")
+
+
+def quoted(name: str) -> str:
+    """A member name the input chose, safe to print: at most 64 of its bytes, escaped."""
+    raw = _decoded(name)
+    if len(raw) > MAX_NAME_BYTES:
+        raw = raw[:MAX_NAME_BYTES] + b"..."
+    return quote_ascii(text_of(raw))
 
 
 def _skip(text: str, i: int) -> int:
@@ -82,11 +96,11 @@ def _value(text: str, i: int, decoder: json.JSONDecoder) -> tuple[object, int]:
         raise InputError("not JSON") from exc
 
 
-def scan(text: str) -> list[tuple[str, str]]:
+def scan(text: str, allowed: Collection[str]) -> list[tuple[str, str]]:
     """The members of the one JSON object text holds, in order, each value as written.
 
-    A name given twice and a value that is null are refused, and so is
-    anything after the object but white space.
+    A name not in allowed or given twice and a value that is null are
+    refused, and so is anything after the object but white space.
     """
     i = _skip(text, 0)
     if i >= len(text) or text[i] != "{":
@@ -102,6 +116,8 @@ def scan(text: str) -> list[tuple[str, str]]:
                 raise InputError("not a JSON object")
             decoded, i = _value(text, i, _LOOSE)
             name = str(decoded)
+            if name not in allowed:
+                raise InputError(f"a member this format does not have: {quoted(name)}")
             i = _skip(text, i)
             if i >= len(text) or text[i] != ":":
                 raise InputError("not a JSON object")
@@ -158,10 +174,7 @@ def elements(text: str) -> list[str]:
 
 def members(text: str, allowed: Collection[str], required: Iterable[str] = ()) -> dict[str, str]:
     """scan's members, each named in allowed, every one in required present."""
-    found = dict(scan(text))
-    for name in found:
-        if name not in allowed:
-            raise InputError("a member this format does not have")
+    found = dict(scan(text, allowed))
     for name in required:
         if name not in found:
             raise InputError(f"{name}: required")
@@ -178,6 +191,18 @@ def loads(text: str, *, strict: bool = False, numbers: bool = False) -> object:
     if _skip(text, end) != len(text):
         raise InputError("bytes after the value")
     return value
+
+
+def named_version(text: str, format_name: str) -> str:
+    """The version a JSON object of this format names, whatever else it holds; "" if none."""
+    try:
+        top = loads(text)
+    except InputError:
+        return ""
+    if not isinstance(top, dict) or top.get("format") != format_name:
+        return ""
+    version = top.get("version")
+    return version if isinstance(version, str) else ""
 
 
 def holds_null(value: object) -> bool:

@@ -382,11 +382,11 @@ class CheckpointExports(unittest.TestCase):
             (0, good[0].replace(b',"after":0', b""), "after: required"),
             (0, good[0].replace(b'"after":0', b'"after":"0"'), "after: not a count"),
             (0, good[0].replace(b'"after":0', b'"after":null'), "after: null"),
-            (1, good[1][:-1] + b',"next":1}', "not the members its type has"),
+            (1, good[1][:-1] + b',"next":1}', "this record does not have"),
             (2, good[1], "cut short before its trailer"),
-            (2, good[2].replace(b',"next":1', b""), "not the members its type has"),
-            (2, good[2].replace(b'"end_reached":true,', b""), "not the members its type has"),
-            (2, good[2][:-1] + b',"envelope":{}}', "not the members its type has"),
+            (2, good[2].replace(b',"next":1', b""), "next: required"),
+            (2, good[2].replace(b'"end_reached":true,', b""), "end_reached: required"),
+            (2, good[2][:-1] + b',"envelope":{}}', "this record does not have"),
             (2, good[2][:-1] + b',"log":"x"}', "does not have"),
             (2, good[2].replace(b"true", b"null"), "end_reached: null"),
             (2, good[2].replace(b"true", b'"true"'), "end_reached: not true or false"),
@@ -423,7 +423,7 @@ class CheckpointExports(unittest.TestCase):
 class Json(unittest.TestCase):
     def test_members_hold_each_value_as_written(self) -> None:
         self.assertEqual(
-            _members.scan(' {"a" : [1, 2] ,"b":{"c":null}} '),
+            _members.scan(' {"a" : [1, 2] ,"b":{"c":null}} ', "ab"),
             [("a", "[1, 2]"), ("b", '{"c":null}')],
         )
         for text, why in (
@@ -433,7 +433,7 @@ class Json(unittest.TestCase):
             ("{1:2}", "object"),
         ):
             with self.subTest(text):
-                _refused(self, _members.scan, text, why)
+                _refused(self, lambda t: _members.scan(t, "ab"), text, why)
         self.assertEqual(_members.count("18446744073709551615", "n"), 2**64 - 1)
         for bad in ("18446744073709551616", "-0", "1.0", "1e2", "01", " 1"):
             _refused(self, lambda t: _members.count(t, "n"), bad, "count")

@@ -191,6 +191,14 @@ var beforeOutReplaced = func(string) {}
 // holder's lock of the output file they replace. A test shortens it.
 var outLockWait = 10 * time.Second
 
+// outWait bounds the write of a command that replaces its output while it
+// holds a directory's lock. It is a wait of its own, whatever taking that
+// lock took, and the refusal of a write it ended names it.
+func outWait() (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(context.Background(), outLockWait,
+		fmt.Errorf("%w: --out's wait of %s", context.DeadlineExceeded, outLockWait))
+}
+
 // checkOut refuses an output path whose directory is missing, one that would
 // replace the key or the document, by whatever spelling or link reaches the
 // same file, and one that exists and is not a regular file holding a policy

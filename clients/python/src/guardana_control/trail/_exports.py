@@ -72,6 +72,7 @@ _QUERY_MEMBERS: Final = (
     "kind",
 )
 _COUNTED: Final = ("event", "gap", "duplicate")
+_ANY_MEMBER: Final = frozenset(name for allowed, _ in _RECORD_MEMBERS.values() for name in allowed)
 
 
 @dataclass(frozen=True)
@@ -111,15 +112,28 @@ class CheckpointExport:
 
 def of_major(version: str, major: str) -> bool:
     """Whether version is MAJOR.MINOR of this major, the minor plain decimal of at most 9 digits."""
-    head, dot, minor = version.partition(".")
+    head, _, minor = version.partition(".")
+    return head == major and _decimal(minor)
+
+
+def _decimal(text: str) -> bool:
     return (
-        dot == "."
-        and head == major
-        and 0 < len(minor) <= MAX_MINOR_DIGITS
-        and minor.isascii()
-        and minor.isdigit()
-        and not (len(minor) > 1 and minor[0] == "0")
+        0 < len(text) <= MAX_MINOR_DIGITS
+        and text.isascii()
+        and text.isdigit()
+        and not (len(text) > 1 and text[0] == "0")
     )
+
+
+def refuse_other_major(version: str, major: str) -> None:
+    """Refuse, naming it, a version of a major other than major.
+
+    A reader asks it before it judges a member, since it cannot know what
+    another major may hold. A version that is not MAJOR.MINOR passes.
+    """
+    head, _, minor = version.partition(".")
+    if _decimal(head) and _decimal(minor) and head != major:
+        raise InputError(f"version {version}: major {head} is not one this reader reads")
 
 
 def _lines(data: bytes, bound: int) -> list[bytes]:
@@ -146,7 +160,9 @@ class _EvidenceReader:
 
     def record(self, raw: bytes) -> None:
         text = _members.text_of(raw)
-        found = dict(_members.scan(text))
+        if not self.header:
+            refuse_other_major(_members.named_version(text, EVIDENCE_FORMAT), EVIDENCE_MAJOR)
+        found = dict(_members.scan(text, _ANY_MEMBER))
         if "type" not in found:
             raise InputError("type: required")
         kind = _members.as_string(found["type"], "type")
@@ -253,7 +269,9 @@ def read_evidence_export(data: bytes, limit: int) -> EvidenceExport:
 
 def _checkpoint_header(raw: bytes) -> tuple[int, int]:
     names = ("type", "format", "version", "log", "pruned_before", "after")
-    m = _members.members(_members.text_of(raw), names, names)
+    text = _members.text_of(raw)
+    refuse_other_major(_members.named_version(text, CHECKPOINT_FORMAT), CHECKPOINT_MAJOR)
+    m = _members.members(text, names, names)
     if _members.as_string(m["type"], "type") != "header":
         raise InputError("the first record is not the header")
     if _members.as_string(m["format"], "format") != CHECKPOINT_FORMAT:
@@ -266,8 +284,13 @@ def _checkpoint_header(raw: bytes) -> tuple[int, int]:
 
 
 def _only(m: dict[str, str], *names: str) -> None:
-    if set(m) != set(names):
-        raise InputError("not the members its type has")
+    """Refuse m unless it holds every member named and no other."""
+    for name in names:
+        if name not in m:
+            raise InputError(f"{name}: required")
+    for name in sorted(m):
+        if name not in names:
+            raise InputError(f"a member this record does not have: {_members.quoted(name)}")
 
 
 class _CheckpointReader:

@@ -71,12 +71,10 @@ READERS: dict[str, Reader] = {
     "evidence-export": Reader(
         read=lambda p: read_evidence_export(p.read_bytes(), LIMIT),
         stand_in=_member,
-        want={"major": "version"},
     ),
     "checkpoint-export": Reader(
         read=lambda p: read_checkpoint_export(p.read_bytes(), LIMIT),
         stand_in=_member,
-        want={"major": "version"},
     ),
     "checkpoint-anchor": Reader(
         read=lambda p: read_anchor(p.read_bytes()),
@@ -85,7 +83,6 @@ READERS: dict[str, Reader] = {
     "checkpoint-envelope": Reader(
         read=lambda p: parse_envelope(p.read_bytes().rstrip(b"\n")),
         stand_in=_member,
-        nameless={"key": "the reader refuses every member set but its own alike"},
     ),
     "public-key-line": Reader(
         read=lambda p: parse_public(p.read_text(encoding="ascii")),

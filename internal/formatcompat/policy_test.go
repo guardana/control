@@ -53,7 +53,7 @@ func policyFormats() map[string]format {
 		"Policy case labels": {
 			read: bytesOf(func(b []byte) error { _, err := policycompare.ReadLabels(b); return err }),
 		},
-		"Floor directories": {read: readFloors},
+		"Floor directories": {read: readFloors, versionFirst: "schema_version"},
 	}
 }
 

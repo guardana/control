@@ -42,7 +42,7 @@ func encodeStopsMarker(tenant, project string) ([]byte, error) {
 }
 
 func decodeStopsMarker(raw []byte) (tenant, project string, err error) {
-	members, err := readObject(raw, stopsMarkerMembers)
+	members, err := readVersioned(raw, stopsMarkerMembers)
 	if err != nil {
 		return "", "", err
 	}
@@ -88,7 +88,7 @@ func encodeStopsFile(f StopsFloor) ([]byte, error) {
 // decodeStopsFile reads one stop list floor file: serial, digest, length and
 // prefix all null, or all set to what check takes.
 func decodeStopsFile(raw []byte) (StopsFloor, error) {
-	members, err := readObject(raw, stopsFileMembers)
+	members, err := readVersioned(raw, stopsFileMembers)
 	if err != nil {
 		return StopsFloor{}, err
 	}

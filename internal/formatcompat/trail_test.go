@@ -16,13 +16,17 @@ func trailFormats() map[string]format {
 	return map[string]format{
 		"Wire messages": {read: bytesOf(readEvents)},
 		"Evidence export": {
-			read:   bytesOf(func(b []byte) error { _, err := coverage.ReadExport(bytes.NewReader(b)); return err }),
-			member: "version",
+			read: bytesOf(func(b []byte) error { _, err := coverage.ReadExport(bytes.NewReader(b)); return err }),
+			also: map[string]func(string) error{"checkpointfile": bytesOf(func(b []byte) error {
+				_, err := checkpointfile.ReadEvidenceExport(bytes.NewReader(b), fixtureLimit)
+				return err
+			})},
+			versionFirst: "version",
 		},
-		"Checkpoint export": {read: bytesOf(readCheckpointExport), member: "version"},
+		"Checkpoint export": {read: bytesOf(readCheckpointExport), versionFirst: "version"},
 		"Checkpoint anchor": {
-			read:   bytesOf(func(b []byte) error { _, err := checkpointfile.ReadAnchor(b); return err }),
-			member: "version",
+			read:         bytesOf(func(b []byte) error { _, err := checkpointfile.ReadAnchor(b); return err }),
+			versionFirst: "version",
 		},
 		"Segment manifest": {read: func(dir string) error { return segmentlog.JudgeDir(dir, 1<<16) }},
 		"Checkpoint envelope": {

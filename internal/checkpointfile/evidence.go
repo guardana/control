@@ -65,6 +65,11 @@ func ReadEvidenceExport(r io.Reader, limit int) (checkpoint.Export, error) {
 }
 
 func (er *evidenceReader) record(raw []byte) error {
+	if !er.header {
+		if err := refuseOtherMajor(namedVersion(raw, evidenceFormat), evidenceMajor); err != nil {
+			return err
+		}
+	}
 	probe, err := object(raw, recordMembers, []string{"type"})
 	if err != nil {
 		return err

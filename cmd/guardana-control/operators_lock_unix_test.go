@@ -54,18 +54,16 @@ func TestASignerThatCannotTakeTheLockWritesNothing(t *testing.T) {
 	}
 }
 
-// TestARosterSignNamesTheWaitThatEnded: while a reader holds a lock of --out,
-// roster sign refuses naming the wait that ran out, the one for --out or the
-// one for the directory it runs inside, and leaves --out as it was. The
+// TestARosterSignWaitsForOutOnItsOwn: while a reader holds a lock of --out,
+// roster sign refuses once the wait for --out ran out and names it, whether
+// the directory's wait is longer, as long, or over long before: that one
+// ended when the signer took the directory's lock. --out stays as it was. The
 // control is the same signing once the reader let go.
-func TestARosterSignNamesTheWaitThatEnded(t *testing.T) {
-	const long = time.Minute
-	for name, tc := range map[string]struct {
-		forOut, forDir time.Duration
-		want, not      string
-	}{
-		"the wait for --out":         {shortLockWait, long, "--out's wait of 300ms", "the directory's wait"},
-		"the wait for the directory": {long, shortLockWait, "the directory's wait of 300ms", "--out's wait"},
+func TestARosterSignWaitsForOutOnItsOwn(t *testing.T) {
+	for name, forDir := range map[string]time.Duration{
+		"a longer wait for the directory":    time.Minute,
+		"the same wait for the directory":    shortLockWait,
+		"a wait for the directory long over": time.Nanosecond,
 	} {
 		t.Run(name, func(t *testing.T) {
 			tr := newRosterTree(t)
@@ -74,7 +72,7 @@ func TestARosterSignNamesTheWaitThatEnded(t *testing.T) {
 			writeFixture(t, tr.source, strings.Replace(rosterSource(seeded(0x61).Public().(ed25519.PublicKey)), `"serial":3`, `"serial":4`, 1))
 			before, judged := readFile(t, tr.out), lstatOf(t, tr.out)
 			savedOut, savedDir := outLockWait, rosterLockWait
-			outLockWait, rosterLockWait = tc.forOut, tc.forDir
+			outLockWait, rosterLockWait = shortLockWait, forDir
 			defer func() { outLockWait, rosterLockWait = savedOut, savedDir }()
 			release := readerLocked(t, tr.out)
 
@@ -82,8 +80,9 @@ func TestARosterSignNamesTheWaitThatEnded(t *testing.T) {
 				code, _, stderr := rosterSignAt(t, tr, trust.DefaultLifetime, now.Add(time.Hour))
 				return code, stderr
 			})
-			if code != exitFail || !strings.Contains(stderr, "--out "+tr.out) || !strings.Contains(stderr, tc.want) || strings.Contains(stderr, tc.not) {
-				t.Errorf("signing under a reader's lock of --out: exit %d, stderr %q; want a refusal holding %q and not %q", code, stderr, tc.want, tc.not)
+			const want = "--out's wait of 300ms"
+			if code != exitFail || !strings.Contains(stderr, "--out "+tr.out) || !strings.Contains(stderr, want) || strings.Contains(stderr, "the directory's wait") {
+				t.Errorf("signing under a reader's lock of --out: exit %d, stderr %q; want a refusal naming %s alone", code, stderr, want)
 			}
 			unchangedSince(t, tr.out, judged, before)
 			release()

@@ -46,7 +46,7 @@ func encodeMarker(kind Kind, ids []string) ([]byte, error) {
 // decodeMarker reads the marker and returns the kind and the bundle ids it
 // names.
 func decodeMarker(raw []byte) (Kind, []string, error) {
-	members, err := readObject(raw, markerMembers)
+	members, err := readVersioned(raw, markerMembers)
 	if err != nil {
 		return "", nil, err
 	}
