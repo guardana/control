@@ -46,8 +46,10 @@ question the answer to another.
 - The `external-pdp` component is qualified against Topaz with the setting
   on, over loopback plaintext, by the harness under
   `adapters/authzen/qualification/`. Each live case has a control with the
-  setting off, which has to be refused. The harness builds what it runs from
-  the commit it names and writes no result for a tree that differs from it.
+  setting off, which has to be refused. The harness builds what it runs, and
+  reads its cases, from an export of the commit it names, with the caller's
+  `GIT_*` and Go settings put aside. It writes no result for a tree that
+  differs from that commit, and none over a result that is already there.
 
 ## Security / compatibility impact
 
@@ -67,6 +69,11 @@ open:
   an interim answer, and bytes after the answer ends.
 - A connection per question costs a handshake each, which the decision
   point's latency carries.
+- A caller whose context carries an HTTP trace of its own keeps the count of
+  interim answers from the client: an answer after one that names a request
+  is still refused, and only the timeout bounds how many are read.
+- The harness's export follows the repository's attributes and replacement
+  references, and the script that runs is the tree's own.
 
 The qualification says what it measured: Topaz at the pinned version, the
 setting on, loopback, plaintext. It says nothing of TLS to a remote Topaz.
@@ -95,4 +102,7 @@ that pass the bound, and one connection per question over plaintext and over
 TLS; `internal/gatewayconfig` tests the refusal of `pdp.proxy`;
 `cmd/guardana-gateway` tests the warnings, `doctor`'s line and the counter;
 `adapters/authzen/qualification/harness` runs the script with stub binaries
-on a dirty tree, a tree dirtied during the run and one moved during it.
+on a dirty tree, a tree dirtied during the run and one moved during it, on
+trees whose changes git is told not to see, under a foreign `GIT_DIR` and
+`GOFLAGS`, over a result that exists, and with a binary that is not the
+pinned one.
