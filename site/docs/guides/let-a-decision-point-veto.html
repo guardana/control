@@ -172,7 +172,8 @@ policy you can test (<a href="/docs/guides/write-and-test-a-policy">write-and-te
 <li>A decision point that answers <code>POST</code> at its access evaluation endpoint, by
 default <code>/access/v1/evaluation</code> under its identifier, and returns the
 <code>X-Request-ID</code> header it was sent. An answer without that echo is refused,
-so every call it governs is blocked.</li>
+so every call it governs is blocked, unless you take the risk
+<code>allow_missing_request_id</code> names in step 3.</li>
 <li>Its identifier, the <code>policy_decision_point</code> its metadata names: an <code>https</code>
 URL with no user, query or fragment. Never put a credential in it, since
 every decision that consulted the answer records it. A credential goes in a
@@ -217,6 +218,12 @@ on every question, and <code>doctor</code> never prints its value. The other key
 identifier's scheme, host and port.</li>
 <li><code>allow_plaintext</code>, for a decision point over <code>http</code> on a loopback address,
 and nowhere else.</li>
+<li><code>allow_missing_request_id</code>, a risk, for a decision point that returns no
+<code>X-Request-ID</code>. Only the connection then ties an answer to its question: if
+the decision point, or a balancer in front of it, mixes up two answers, the
+plane acts on the wrong one. An empty, repeated or different identifier is
+still refused, and so is <code>proxy</code> beside this key. <code>run</code> and <code>doctor</code> warn
+while it is on.</li>
 <li><code>proxy</code>, to send the questions through a proxy. Without it none is used,
 whatever the environment says.</li>
 <li><code>informational_context</code>, the context members an allowing answer may carry.
@@ -226,7 +233,10 @@ An answer that is not UTF-8 is unreadable whatever it says.</li>
 </ul>
 <p><code>timeout</code> covers connecting too: the first ask on a new connection pays for
 the handshake, so a decision point on another host may need more than the
-default. Every key and its variable are on
+default. Under <code>allow_missing_request_id</code> every question opens a connection of
+its own, over HTTP/1.1: over TLS that is three round trips, four with TLS 1.2,
+where an open connection needs one. At 35 ms a round trip the 100 ms default
+always runs out, so raise <code>timeout</code> to fit. Every key and its variable are on
 <a href="/docs/reference/configuration">configuration.md</a>. The plane refuses to start
 with a bundle that reads <code>external</code> and no <code>pdp.identifier</code>, and with a
 <code>pdp.identifier</code> no rule reads; the message says which to change. Starting
@@ -248,7 +258,8 @@ refuses, such as an <code>http</code> identifier without <code>allow_plaintext</
 <h3 id="5-watch-the-asks">5. Watch the asks</h3>
 <p><code>/healthz</code> carries <code>pipeline.asks</code>: <code>made</code>, then how each ask came back
 (<code>allowed</code>, <code>denied</code>, <code>denied_obligations</code>, <code>timed_out</code>, <code>unavailable</code>,
-<code>answer_refused</code>), and <code>wait_us</code>, the time spent waiting on them. A rise in
+<code>answer_refused</code>), <code>wait_us</code>, the time spent waiting on them, and
+<code>without_request_id</code>, the answers read with no identifier. A rise in
 <code>timed_out</code> or <code>unavailable</code> is asks left unanswered, and outside <code>OBSERVE</code>
 each one blocked its call. A decision that consulted the answer names the
 decision point in <code>pdp_instance</code> and carries one of the codes on

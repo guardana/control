@@ -218,7 +218,8 @@ platform that cannot name a socket peer's account refuses both sockets.
 Every <code>pdp.</code> key is refused while <code>pdp.identifier</code> is empty,
 since it would apply to no decision point, and the identifier is written into every
 decision that consulted the decision point, so a credential goes in <code>pdp.headers</code>,
-never in it. Without <code>evidence.checkpoint_key</code>, the gateway refuses
+never in it. <code>pdp.proxy</code> is refused beside <code>pdp.allow_missing_request_id: true</code>.
+Without <code>evidence.checkpoint_key</code>, the gateway refuses
 <code>evidence.checkpoint_interval</code> (one second to one hour) and
 <code>evidence.checkpoint_floor_dir</code>, and setting the key requires <code>plane_id</code> and a floor
 directory that shares no path with <code>evidence.dir</code> or <code>approvals.hold_journal_dir</code>.
@@ -564,6 +565,14 @@ allowed.</p>
 <tr>
 <td><code>pdp.allow_plaintext</code></td>
 <td><code>GUARDANA_CONTROL_PDP_ALLOW_PLAINTEXT</code></td>
+<td>true or false</td>
+<td><code>false</code></td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>pdp.allow_missing_request_id</code></td>
+<td><code>GUARDANA_CONTROL_PDP_ALLOW_MISSING_REQUEST_ID</code></td>
 <td>true or false</td>
 <td><code>false</code></td>
 <td>no</td>
