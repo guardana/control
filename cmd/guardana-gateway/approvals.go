@@ -345,8 +345,7 @@ func journalOptions(cfg *gatewayconfig.Config) []holdjournal.Option {
 
 // openLedger opens the ledger beside the journal and refuses one holding a
 // mark that cannot be read, before anything is decided by it. It forgets no
-// mark: the reconciliation reads the mark of every hold it closes, however
-// old, and settle forgets after it.
+// mark: doctor judges a ledger as this open does, and settle forgets.
 func openLedger(j *holdjournal.Journal) (*holdjournal.Ledger, error) {
 	ledger, err := j.Ledger()
 	if err != nil {

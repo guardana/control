@@ -54,13 +54,20 @@ func (p *plane) sweepStores(ctx context.Context, now time.Time) {
 			return
 		}
 	}
-	n, err := p.pipeline.PruneLedger(ctx, now)
-	p.sweeps.note(p.logger, sweptMarks, n, err)
+	p.forgetMarks(ctx, now)
 	if p.inbox != nil {
 		pruned, err := p.pruneInbox(ctx, now)
 		p.sweeps.note(p.logger, sweptAnswers, pruned.Removed, err)
 		p.sweeps.refuse(pruned.Refused)
 	}
+}
+
+// forgetMarks forgets, at now, the ledger marks older than one approval
+// lifetime whose approvals no journal entry names. A pass that cannot finish is
+// counted and logged and stops nothing: a mark kept only refuses.
+func (p *plane) forgetMarks(ctx context.Context, now time.Time) {
+	n, err := p.pipeline.PruneLedger(ctx, now)
+	p.sweeps.note(p.logger, sweptMarks, n, err)
 }
 
 // swept names one of the two stores a sweep reaches.
@@ -129,7 +136,7 @@ func (c *sweepCounts) counters() map[string]any {
 var _ gateway.LedgerPruner = (*spentLedger)(nil)
 
 // Prune forgets the marks of the ledger beside the journal written before
-// before, in the pipeline's vocabulary.
+// before that no entry of the journal names, in the pipeline's vocabulary.
 func (l *spentLedger) Prune(ctx context.Context, before time.Time) (int, error) {
 	n, err := l.ledger.Prune(ctx, before)
 	return n, ledgerError(err)

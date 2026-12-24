@@ -151,10 +151,10 @@ func plantCopy(t *testing.T, records, from, name string) func() {
 }
 
 // TestTheLedgerForgetsAfterItsOpenOnlyWhatOutlivedTheApprovalLifetime: a plane
-// opening its journal keeps every mark, for the reconciliation to read. What a
-// start then forgets is a mark written more than one approval lifetime ago,
-// which no live record can need, and not one written just inside it, so the
-// next identical call is still refused.
+// opening its journal keeps every mark. What a start then forgets is a mark no
+// entry names, written more than one approval lifetime ago, which no live
+// record can need, and not one written just inside it, so the next identical
+// call is still refused.
 func TestTheLedgerForgetsAfterItsOpenOnlyWhatOutlivedTheApprovalLifetime(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "holds")
 	if err := os.Mkdir(dir, 0o700); err != nil {
