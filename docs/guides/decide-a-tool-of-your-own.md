@@ -100,8 +100,9 @@ The answer's `outcome` is one of three:
   `guardana-control approvals approve`; send the same tool and arguments again
   after `pending.retryAfter`.
 
-An `OUTCOME_EXECUTE` answer with no `decision` or no `execution.handle` is
-malformed; run nothing.
+An `OUTCOME_EXECUTE` answer with no `decision`, no `execution.handle` or no
+`execution.expiresAt` is malformed; run nothing. Start no tool at or past
+`expiresAt`: send one abort with `ABORT_CAUSE_NOT_SENT` instead.
 
 An obligation you do not know is a reason to abort, never to run.
 

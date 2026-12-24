@@ -41,7 +41,7 @@ any tenant or project, names its approval.
 | --- | --- | --- | --- |
 | a journal or ledger write killed at any step | the state before the write or after it | a write that returned stands, over a power loss too | `TestAWriteCutAtAnyStepLeavesTheStateBeforeItOrAfterIt` |
 | a kill with a mark linked and its directory not synced | the mark | the retry is refused as spent and files no second mark | `TestASpendCutBeforeItIsDurableAndRetriedIsRefused` |
-| the disk refuses a sync behind a linked mark, or a link lands and answers an error | a mark that may stand | that plane blocks the call and every retry with `EVIDENCE_UNAVAILABLE` and runs nothing; a ledger opened again answers from the file | `TestAMarkThatMayStandAnswersOnlyFromALedgerOpenedAgain`, `TestASpendThatMayStandRunsNothing` |
+| a sync fails after the mark is linked, or the link is made and its call reports an error | a mark that may stand | that plane blocks the call and every retry with `EVIDENCE_UNAVAILABLE` and runs nothing; a ledger opened again answers from the file | `TestAMarkThatMayStandAnswersOnlyFromALedgerOpenedAgain`, `TestASpendThatMayStandRunsNothing` |
 | a spent approval's plane killed with its entry still held | the entry and the mark | the start closes the hold `APPROVAL_NOT_RESUMED`, inside the lifetime or after it, also when the records cannot be read | `TestAStartClosesALostHoldFromItsSpentMark`, `TestAStartOverUnreadableRecordsClosesByTheMark` |
 | a start over a ledger at `approvals.max_records` | the marks of the current lifetime | older marks no entry names go first, so the close has room for its mark; with no room the hold is closed without one, which is counted | `TestAStartOverAFullLedger` |
 | a mark that cannot be removed, or an entry that cannot be read | every mark | the start counts and logs one failed pass and serves | `TestAStartThatCannotForgetMarksServesAndSaysSo` |
@@ -50,26 +50,26 @@ any tenant or project, names its approval.
 | `approvals approve` killed before it links its answer | a temporary file | no answer is read from it; the same answer can be filed again | `TestAnAnswerKilledBeforeItsLinkIsNoAnswer` |
 | killed after the link | one answer under two names | one answer is read; no prune removes the leftover name | `TestAnAnswerKilledAfterItsLinkIsOneAnswer` |
 
-While the journal holds an entry this plane cannot read (torn, of a schema
-this build does not read, or past its `approvals.max_record_bytes`, another
-project's entry included), no mark is forgotten, at this start or a later
-one: such an entry may name any approval. The plane logs `the sweep of ledger
-marks stopped early` with the cause and counts `marks_failed` in `/healthz`.
-Once the ledger reaches `approvals.max_records` every spend is refused and an
-approved call blocks `EVIDENCE_UNAVAILABLE`; a hold lost meanwhile closes
-without its mark, and its record stays offered to approvers until it expires.
-It ends when an operator stops the plane and removes that entry from
+An entry this plane cannot read may name any approval. While the journal holds
+one, no mark is forgotten, at this start or a later one. Such an entry is torn,
+of a schema this build does not read or past `approvals.max_record_bytes`, and
+another project's counts as well. The plane logs `the sweep of ledger marks
+stopped early` with the cause and counts `marks_failed` in `/healthz`. Once the
+ledger reaches `approvals.max_records` every spend is refused and an approved
+call blocks `EVIDENCE_UNAVAILABLE`; a hold lost meanwhile closes without its
+mark, and its record stays offered to approvers until it expires. It ends when
+an operator stops the plane and removes that entry from
 `approvals.hold_journal_dir`.
 
-Planes that share a journal need one `approvals.ttl`. A mark's age is judged
-by the plane that sweeps, so a plane with a shorter lifetime forgets another's
-mark early, and the identical call is then held under a new approval instead
-of refused. A lifetime shortened in place leaves the records minted under the
-longer one unreadable: calls that need approval block `EVIDENCE_UNAVAILABLE`
-until the old value returns. One failed directory sync behind a mark makes an
-answered hold close `APPROVAL_EXPIRED` on a plane that keeps running, counted
-in `give_ups_unconfirmed`. The journal and its ledger are tested on a local
-file system only.
+Planes share a journal one at a time, since a running plane holds its lock, and
+need one `approvals.ttl`. A mark's age is judged by the plane that sweeps, so a
+plane with a shorter lifetime forgets another's mark early, and the identical
+call is then held under a new approval instead of refused. A lifetime shortened
+in place leaves the records minted under the longer one unreadable: calls that
+need approval block `EVIDENCE_UNAVAILABLE` until the old value returns. When a
+directory sync fails after a mark is linked, a plane that keeps running closes
+the answered hold `APPROVAL_EXPIRED` and counts it in `give_ups_unconfirmed`.
+The journal and its ledger are tested on a local file system only.
 
 ## A run
 
@@ -78,7 +78,7 @@ file system only.
 | `runs open` killed before its record stands | a temporary record and, for an unsigned root, its state and lock | no plane and no `runs list` sees a run; the next open works beside it ([cleanup](runs-prune.md#a-temporary-file-with-no-record)) | `TestAnOpenKilledBeforeItsRecordStandsOpensNoRun`, `TestASignedOpenKilledBeforeItsRecordStandsOpensNoRun` |
 | a plane killed over a child's `.seen` at its first call | the `.seen` | once the parent is closed, the child runs on as one admitted before the close; a sibling never called is refused | `TestASeenAKilledPlaneLeftStands` |
 | power lost before the `.seen` was forced to disk | nothing | the child is one the plane never admitted | `TestASeenLostWithThePowerLetsNoChildIn` |
-| a plane killed as it writes a closed run's `<id>.closed` | the file, or nothing after a power loss | the open record put back is refused; where the file went, the restart carries the close again | `TestACarryKilledPartWayKeepsTheRunClosed` |
+| a plane killed as it writes a closed run's `<id>.closed` | the file, or nothing after a power loss | the open record put back is refused; if the file was lost, the restart carries the close again | `TestACarryKilledPartWayKeepsTheRunClosed` |
 | `runs prune` killed inside a tree's removals | [part of the tree](runs-prune.md#a-prune-that-stops-part-way) | the next prune removes the rest | `TestAPruneKilledInsideARemovalIsFinishedByTheNext` |
 
 ## The spool
@@ -96,11 +96,11 @@ start and what still refuses it.
 
 ## A segmented log
 
-The trail file, the checkpoint log and the observation log are among them.
+The trail file, the checkpoint log and the observation log are segmented logs.
 
 | Cut | Afterwards | Test |
 | --- | --- | --- |
-| a seal stopped before any step, and the open after it too | the log opens still live or sealed, each line once, and takes the next append | `TestACrashAtEverySealStepIsCompletedOrNeverBegun` |
+| a seal stopped before any of its steps, and the open after it stopped the same way | the log opens still live or sealed, each line once, and takes the next append | `TestACrashAtEverySealStepIsCompletedOrNeverBegun` |
 | a prune stopped before any step | both sealed segments stand whole or both are gone; the live one is whole | `TestACrashAtEveryPruneStepIsCompletedOrNeverBegun` |
 | a manifest write cut | the next open removes the temporary file and reads the manifest it did not replace | `TestACrashLeavingAManifestPartWrittenIsRemovedAtOpen` |
 | a manifest replace that fails after its rename | the log refuses appends until it is opened again | `TestAManifestReplaceThatFailedAfterItsRenameFailsTheLog` |
@@ -121,6 +121,6 @@ The trail file, the checkpoint log and the observation log are among them.
 | a hook crashes between its claim and its complete | nothing is sent or started again; the receiver abandons the execution once, at its expiry, outcome unknown | `TestACrashBetweenClaimAndCompleteIsAbandonedAtExpiry` |
 | a power loss brings back an entry whose call was completed | the second completion is answered that the handle is spent; the trail keeps its one closing record | `TestAnEntryBackAfterItsCompletionIsRefusedAsSpent` |
 | it brings back an entry whose handle was abandoned | the receiver no longer knows the handle; the closing record stays the abandoned one | `TestAnEntryBackAfterItsHandleWasAbandonedReopensNothing` |
-| `state restore` stopped before any of its writes | run again, it leaves the tree an unbroken restore leaves | `TestRestoreKilledAtEveryStepConverges` |
+| `state restore` stopped before any of its writes | run again, it leaves the same tree as a restore nobody stopped | `TestRestoreKilledAtEveryStepConverges` |
 | `notify` killed between a program's exit and its mark | the next run delivers that alert again and none it marked | `TestACrashBetweenExitAndMarkRedeliversExactlyThatRecord` |
 | `notify --init` killed before its marker | a run without `--init` refuses the directory and delivers nothing | `TestAStartKilledBeforeItsMarkerStartsNothing` |

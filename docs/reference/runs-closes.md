@@ -50,7 +50,7 @@ Under `runs.signed`, since the plane started:
 | Key | Counts |
 | --- | --- |
 | `judged` | records the operator ports took |
-| `closes_carried` | closes written into `state/` |
+| `closes_carried` | times a close was carried into `state/`, a close already there included |
 | `carry_failed` | writes of a close that `state/` refused |
 | `closes_in_doubt` | closes the plane came to hold in doubt |
 | `closes_in_doubt_now` | closes in doubt at this moment, which count toward the bound |

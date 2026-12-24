@@ -88,12 +88,12 @@ not the plane, runs the call.
 ```
 
 - `timeout` is 30 because the profile says so: the bridge gives up on each
-  request to the plane after 12 seconds and starts none after 27, counted
-  once the event is read. A peer on the socket that answers `101` and holds
-  the connection is not bounded by the 12 seconds; the runtime's limit ends
-  that hook. That leaves three seconds of the
-  runtime's limit for starting the command and reading the event; a hook
-  that overruns the limit blocks the call under `onFailure: "block"`.
+  request to the plane after 12 seconds and starts none after 27, counted once
+  the event is read. That leaves three seconds of the runtime's limit for
+  starting the command and reading the event; a hook that overruns the limit
+  blocks the call under `onFailure: "block"`. A peer on the socket that answers
+  `101` and holds the connection is not bounded by the 12 seconds; the
+  runtime's limit ends that hook.
 - `onFailure: "block"` sits on `PreToolUse` only. With it, a hook that times
   out or crashes blocks the call; without it, the call runs, and so it does
   after a hook that prints unreadable output and exits 0 *(seen on 2.1.310)*.

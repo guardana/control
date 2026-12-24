@@ -9,8 +9,8 @@ npm. It has no dependencies and no build: Node strips the types.
 - `src/client.ts` calls the enforcement API by the Python client's rules. Once
   its clock reaches the execution's expiry, `call` starts nothing and sends one
   abort. A caller of `admit` who starts the tool later compares `expiresAt`
-  itself and sends that abort. Once the tool was entered, `call` never rejects:
-  its result says `ran`.
+  itself and sends that abort. Once the tool was entered, `call` never rejects;
+  the tool's `NotSentError` aborts.
 - `src/notice.ts` reads `notifier/v1alpha1` lines. A refusal names the member;
   an unknown kind or source is refused.
 - `src/webhook.ts` checks one signed post statelessly with a 300-second
