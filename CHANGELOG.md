@@ -199,6 +199,13 @@ verify one.
   last segment and the quarantine to disk before it writes; a sync that
   fails refuses the start. A record a killed process had quarantined and not
   synced could also be lost to a power loss after its segment was released.
+- A plane's first read of a signed stop list had one `reaction.poll_interval`
+  for what it asks the operator ports, so a short interval refused a start on
+  a loaded machine. The first read has five seconds, or one interval where
+  that is longer; later reads keep one interval.
+- A writer of a segmented log read a `segments.json` whoever owned it. It
+  refuses one that another account owns or that the group or others may
+  write, as it refuses every other file of the log's directory.
 - `scripts/release-notes.sh` took minutes or more for a long section under
   macOS's bash 3.2. It reads the section in one pass.
 - `policy renew` gave the write of `--out` no wait of its own, so on a

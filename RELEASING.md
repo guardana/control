@@ -22,11 +22,9 @@ requires a non-author to review all changes since the last release
    and run `uv lock` there.
 4. Run `scripts/gate-commit.sh` on the commit's export with empty caches.
    Run `make release-snapshot`, `make check-demo-archive` and
-   `make check-offline-archive` on that commit. Outside Linux the last one
-   runs its steps with the network up and says so; the isolated run is the
-   `Offline archive` job in CI.
-   The admin pushes to `main`. Tag after CI and Security pass.
-5. Tag the commit and push:
+   `make check-offline-archive` (isolated on Linux) on that commit.
+   The admin pushes to `main`.
+5. After CI and Security pass, tag the commit and push:
 
    ```sh
    version=X.Y.Z
