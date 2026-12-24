@@ -138,6 +138,31 @@ func TestTheAcceptedPrefixOnlyGrowsAcrossPolls(t *testing.T) {
 	}
 }
 
+// TestTheClockIsReadBeforeTheList: a stop appended as the plane's clock is
+// read is in that read, at the start and at a poll, so a snapshot is never
+// dated later than the list it holds.
+func TestTheClockIsReadBeforeTheList(t *testing.T) {
+	header := lines(headerLine(t, testRoute(t), "list-1"))
+	stops := [][]byte{lines(stopLine(t, "f-1", "run-1", clock0)), lines(stopLine(t, "f-2", "run-2", clock0))}
+	dir, asked := listDir(t, header), 0
+	clock := func() time.Time {
+		if asked < len(stops) {
+			appendTo(t, dir, stops[asked])
+		}
+		asked++
+		return clock0
+	}
+	p, err := Open(Options{Dir: dir, Route: testRoute(t), Interval: poll, Clock: clock})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	expect(t, "the first read", p.Current(), reaction.Stopped, "", len(header)+len(stops[0]), [2]bool{true, false})
+	expect(t, "a poll", p.Poll(), reaction.Stopped, "", len(header)+len(stops[0])+len(stops[1]), [2]bool{true, true})
+	if asked != 2 {
+		t.Errorf("two reads asked the clock %d times, want once each", asked)
+	}
+}
+
 // TestATornTailIsLeftOut: a line being written, all of it but its newline,
 // stops nothing and is not accepted; with its newline it stops.
 func TestATornTailIsLeftOut(t *testing.T) {
