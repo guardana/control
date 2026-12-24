@@ -87,7 +87,11 @@ func (d *examination) check(ctx context.Context, stderr io.Writer) int {
 	if d.cfg.Health.Socket != "" {
 		checks = append(checks, d.healthSocket)
 	}
-	for _, check := range append(checks, d.secrets, d.seams, d.upstreams, d.pdp) {
+	checks = append(checks, d.secrets, d.seams)
+	if d.cfg.Listener.Kind == gatewayconfig.ListenerEnforceAPI {
+		checks = append(checks, d.standIn)
+	}
+	for _, check := range append(checks, d.upstreams, d.pdp) {
 		verdict, name, found := check(ctx)
 		report(d.out, verdict, name, found)
 		if verdict != verdictOK {
