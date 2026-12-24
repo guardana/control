@@ -155,6 +155,18 @@ verify one.
 - The first read of a signed pause file was held to one poll interval, so a
   short interval refused a start on a loaded machine. It has five seconds,
   or one interval where that is longer.
+- The TypeScript client's `call` could reject after the tool had run, when
+  its clock threw or the result could not be reported, and then sent no
+  completion. Once the tool is entered it now always sends one and never
+  rejects: the end is the start it read before the tool, and a result it
+  cannot report is completed as unknown. It could also start a tool in the
+  part of a millisecond past an execution's expiry; the expiry is cut to
+  the millisecond. A clock that throws before the tool sends the one abort,
+  and `admit` hands back the handle and the abort owed, with `clockThrew`.
+- The Go enforcement client took a clock that returned the zero time as
+  leave to start a tool. It is none, at the admission and before the tool.
+- `scripts/release-notes.sh` took minutes or more for a long section under
+  macOS's bash 3.2. It reads the section in one pass.
 - `policy renew` gave the write of `--out` no wait of its own, so on a
   loaded machine the wait could end before `--out` was first judged. The
   refusal names the wait that ended.
