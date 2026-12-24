@@ -2,6 +2,7 @@ package reaction_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -48,10 +49,30 @@ func FuzzJudge(f *testing.F) {
 			if matched := matching(err); matched != 1 {
 				t.Fatalf("refusal %v matches %d sentinels", err, matched)
 			}
+			if errors.Is(err, reaction.ErrListVersion) && !namesOtherVersion(content, err) {
+				t.Fatalf("refused for its version, and the line it names is not one of another version in its place: %v", err)
+			}
 			return
 		}
 		checkJudged(t, r, content, l)
 	})
+}
+
+// namesOtherVersion says whether the line err names is one a list refuses for
+// its version alone: a header if and only if it is line 1, after a header
+// line, and of another version than the 4.0 of the route's lists.
+func namesOtherVersion(content []byte, err error) bool {
+	var at *reaction.LineError
+	lines := bytes.Split(content, []byte("\n"))
+	if !errors.As(err, &at) || at.Line < 1 || at.Line > int64(len(lines)) {
+		return false
+	}
+	type head struct{ Kind, Version string }
+	var first, named head
+	if json.Unmarshal(lines[0], &first) != nil || json.Unmarshal(lines[at.Line-1], &named) != nil {
+		return false
+	}
+	return first.Kind == "header" && (named.Kind == "header") == (at.Line == 1) && named.Version != "4.0"
 }
 
 func matching(err error) int {
