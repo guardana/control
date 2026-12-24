@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/guardana/control/internal/approvals"
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 const (
@@ -123,6 +124,9 @@ func FuzzReadAnswer(f *testing.F) {
 	f.Add([]byte(sampleBody))
 	f.Add([]byte(`{}`))
 	f.Add([]byte(strings.Replace(sampleBody, "approve", "reject", 1)))
+	for _, b := range formatseeds.Files(f, "approval-answer") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, body []byte) {
 		a, err := approvals.ReadAnswer(body)
 		if err != nil {

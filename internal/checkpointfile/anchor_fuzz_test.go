@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	evidencev1 "github.com/guardana/control/api/gen/go/guardana/control/evidence/v1"
 	"github.com/guardana/control/internal/evidence/checkpoint"
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // FuzzAnchor: no input panics the reader; an anchor it accepts holds what
@@ -22,6 +24,12 @@ import (
 func FuzzAnchor(f *testing.F) {
 	for _, seed := range anchorSeeds(f) {
 		f.Add([]byte(seed))
+	}
+	for _, b := range formatseeds.Files(f, "checkpoint-anchor") {
+		f.Add(b)
+	}
+	for _, b := range formatseeds.Files(f, "checkpoint-envelope") {
+		f.Add(anchorHolding(b))
 	}
 	f.Fuzz(holdsAnchor)
 }
@@ -51,6 +59,13 @@ func anchorSeeds(f *testing.F) []string {
 		`[]`,
 		"",
 	}
+}
+
+// anchorHolding is an anchor of one plane whose one envelope is env as it is
+// spelled, whether or not the writer would write it.
+func anchorHolding(env []byte) []byte {
+	return fmt.Appendf(nil, `{"format":%q,"version":"1.0","planes":[{"plane_id":"plane-a","tenant_id":"acme",`+
+		`"project_id":"orders","sequence":1,"envelopes":[%s]}]}`, AnchorFormat, bytes.TrimSuffix(env, []byte("\n")))
 }
 
 func holdsAnchor(t *testing.T, raw []byte) {

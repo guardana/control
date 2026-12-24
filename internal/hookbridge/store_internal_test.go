@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // endless lists as many names as each call asks for, and ends only far past
@@ -43,6 +45,9 @@ func FuzzParseEntry(f *testing.F) {
 	f.Add([]byte(`{"version":"1.7","handle":"h-1","expires_at":"2030-01-02T03:04:05.000000006Z"}`))
 	f.Add([]byte(`{"version":"2.0","handle":"h","expires_at":"2030-01-02T03:04:05Z"}`))
 	f.Add([]byte(`{"version":"1.0","handle":"h","handle":"g","expires_at":"2030-01-02T03:04:05Z"}`))
+	for _, b := range formatseeds.Files(f, "hook-bridge-handles") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		e, err := parseEntry(raw)
 		if err != nil {

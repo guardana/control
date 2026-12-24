@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/guardana/control/internal/coverage"
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // FuzzReadInventory: a refusal is always ErrInventory with nothing read, and
@@ -18,6 +19,9 @@ func FuzzReadInventory(f *testing.F) {
 		`"sources":[{"source_id":"s","name":"t","server_address":"h"}]},{"id":"b","kind":"egress","host":"h"}]}`))
 	f.Add([]byte(`{"schema_version":"0.1","paths":[{"id":"a","id":"a","kind":"process","name":"n"}]}`))
 	f.Add([]byte(`{"schema_version":"0.1","paths":[{"id":"a","kind":"http_api","name":null}]}`))
+	for _, b := range formatseeds.Files(f, "coverage-inventory") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, b []byte) {
 		inv, err := coverage.ReadInventory(b)
 		if err != nil {
@@ -52,6 +56,9 @@ func FuzzReadExport(f *testing.F) {
 		f.Add(b)
 	}
 	f.Add(lines(header(plainQuery), proposal{trace: traceA, span: spanA}.line(), trailer(1, 0, 0, true)))
+	for _, b := range formatseeds.Files(f, "evidence-export") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, b []byte) {
 		x, err := coverage.ReadExport(bytes.NewReader(b))
 		if err != nil {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/guardana/control/internal/canon"
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/trust"
 )
 
@@ -18,6 +19,9 @@ func FuzzRosterBody(f *testing.F) {
 	f.Add(canonical(f, doc(9007199254740991, "alice")))
 	f.Add([]byte(`{"kind":"trust-roster/v1alpha1"}`))
 	f.Add([]byte(`{"kind":"trust-roster/v1alpha2","keys":[]}`))
+	for _, b := range formatseeds.Payloads(f, "trust-roster") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, body []byte) {
 		d, err := trust.VerifyDocument(signBody(t, trust.PayloadType, body, "root"), public("root"))
 		if err != nil {
@@ -43,6 +47,9 @@ func FuzzRosterFile(f *testing.F) {
 	}
 	f.Add(raw)
 	f.Add([]byte(`{"payloadType":"x","payload":"","signatures":[]}`))
+	for _, b := range formatseeds.Files(f, "trust-roster") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		env, err := trust.ParseFile(raw)
 		if err != nil {

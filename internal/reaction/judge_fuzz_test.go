@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/reaction"
 )
 
@@ -33,6 +34,9 @@ func FuzzJudge(f *testing.F) {
 	f.Add(list4(header4(f, r), stop4(f, r4Tenant, r4Project, "refund-b", "principal", r4Principal, "fnd-p", 0)))
 	f.Add(joinLines(signedStop(f, sProject)))
 	f.Add(joinLines([]byte(strings.Replace(string(signedStop(f, sProject)), `"scope":"run"`, `"scope":"agent"`, 1))))
+	for _, b := range formatseeds.Files(f, "stop-list") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, content []byte) {
 		held := bytes.Clone(content)
 		l, err := reaction.Judge(r, reaction.Prefix{}, content, clock0, poll)

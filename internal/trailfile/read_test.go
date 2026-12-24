@@ -7,6 +7,7 @@ import (
 
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/evidence"
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/pkg/contract"
 )
 
@@ -228,6 +229,9 @@ func FuzzRead(f *testing.F) {
 	f.Add([]byte(seed.String()))
 	f.Add([]byte(seed.String() + seed.String()))
 	f.Add([]byte(firstLine + firstLine[:10]))
+	for _, b := range formatseeds.Files(f, "wire-messages") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, body []byte) {
 		rep, err := Read(strings.NewReader(string(body)), 64)
 		if err != nil {

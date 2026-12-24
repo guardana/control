@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/guardana/control/internal/brand"
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // FuzzManifest: a manifest is read only in the one spelling the writer gives
@@ -17,6 +18,9 @@ func FuzzManifest(f *testing.F) {
 		`"sealed_at":"2027-01-15T08:00:00Z","pruned_at":"2027-01-15T08:00:01Z"}`, 1)))
 	f.Add([]byte(`{"format":"` + brand.OTelNamespace + `.segments","version":"0.1","tenant_id":"t1","project_id":"p1","dropped":0,"segments":[]}` + "\n"))
 	f.Add([]byte(`{}`))
+	for _, b := range formatseeds.Files(f, "segment-manifest", "*/segments.json") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		m, err := decodeManifest(raw)
 		if err != nil {

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/guardana/control/internal/canon"
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/supervise"
 )
 
@@ -30,6 +31,9 @@ func FuzzReadProcedure(f *testing.F) {
 			`"observed_as":[],"required":false}],"order":{"a":["a"]},"allow":[],"rules":` + rulesJSON + `}`,
 	} {
 		f.Add([]byte(doc))
+	}
+	for _, b := range formatseeds.Files(f, "procedure") {
+		f.Add(b)
 	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		p, err := supervise.ReadProcedure(raw)

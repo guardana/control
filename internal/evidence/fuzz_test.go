@@ -11,6 +11,7 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/guardana/control/internal/evidence"
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // FuzzDecodeJSONL asserts three things over arbitrary bytes: the decoder either
@@ -41,6 +42,9 @@ func FuzzDecodeJSONL(f *testing.F) {
 	f.Add([]byte(`{"eventId":"a` + string(rune(0x2028)) + `b"}` + "\n"))
 	f.Add([]byte(`{"eventId":"a` + string(rune(0x9b)) + `31m` + string(rune(0x202e)) + `"}` + "\n"))
 
+	for _, b := range formatseeds.Files(f, "wire-messages") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		const limit = 16
 

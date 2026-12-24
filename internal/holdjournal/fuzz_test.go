@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"google.golang.org/protobuf/proto"
+
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // framedSeeds are whole files: an entry as this build writes one, and the ways
@@ -76,6 +78,9 @@ func FuzzEntry(f *testing.F) {
 	}
 	for _, seed := range bodySeeds(f) {
 		f.Add(true, seed)
+	}
+	for _, b := range formatseeds.Files(f, "hold-journal", "*/*.hold") {
+		f.Add(false, b)
 	}
 	f.Fuzz(func(t *testing.T, isBody bool, data []byte) {
 		if isBody {

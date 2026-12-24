@@ -175,6 +175,7 @@ func judgeRefusals() []error {
 		reaction.ErrLineTooLong, reaction.ErrLineJSON, reaction.ErrLineRepeat, reaction.ErrLineKind,
 		reaction.ErrLineMember, reaction.ErrLineVersion, reaction.ErrLineValue, reaction.ErrLineTime,
 		reaction.ErrEntryID, reaction.ErrLineCanonical, reaction.ErrListRetired,
+		reaction.ErrListVersion,
 	}
 }
 

@@ -71,9 +71,11 @@ type Poller struct {
 // or refuses: with ErrOptions for an empty path, a nil clock, an interval
 // that is not positive, and with no judge a tenancy Tenancy.Check refuses,
 // and with ErrNotServable naming the cause for a first read that is Unknown,
-// so a plane never starts on a pause file it cannot read. A signed first read
-// is held to five seconds, or to one interval where that is longer, and each
-// operator port it asks to that port's own timeout.
+// so a plane never starts on a pause file it cannot read. The Judge of a signed
+// first read, the operator ports it asks and its wait for the pause floor's
+// lock together, is held to five seconds, or to one interval where that is
+// longer, and each port to that port's own timeout. The read of the file is
+// outside that bound.
 func Open(o Options) (*Poller, error) {
 	if o.Path == "" || o.Clock == nil || o.Interval <= 0 {
 		return nil, ErrOptions
@@ -102,12 +104,13 @@ func (p *Poller) Current() Snapshot {
 	return Snapshot{}
 }
 
-// Poll reads the file now, publishes the read and returns it. A signed read
-// is held to one interval: a roster or a floor that does not answer in it
-// leaves the read Unknown rather than the poll stalled.
+// Poll reads the file now, publishes the read and returns it. The Judge of a
+// signed read is held to one interval: operator ports that do not answer in it,
+// or a pause floor's lock not free in it, leave the read Unknown rather than
+// the poll stalled. The read of the file is outside that bound.
 func (p *Poller) Poll() Snapshot { return p.poll(p.opts.Interval) }
 
-// poll is Poll with a signed read held to bound.
+// poll is Poll with the Judge of a signed read held to bound.
 func (p *Poller) poll(bound time.Duration) Snapshot {
 	var s Snapshot
 	if p.opts.Judge == nil {

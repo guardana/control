@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/policy"
 )
 
@@ -21,6 +22,9 @@ func FuzzFloorFile(f *testing.F) {
 		`{"schema_version":"1.0","bundle_id":"bundle-a","serial":5,"serial":9}`,
 	} {
 		f.Add([]byte(seed))
+	}
+	for _, b := range formatseeds.Files(f, "floor-directories", "*/plane/*.floor.json", "*/signer/*.floor.json") {
+		f.Add(b)
 	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		id, rec, err := decodeFloorFile(raw)
@@ -94,6 +98,9 @@ func FuzzMarker(f *testing.F) {
 	} {
 		f.Add([]byte(seed))
 	}
+	for _, b := range formatseeds.Files(f, "floor-directories", "*/plane/floors.meta", "*/signer/floors.meta") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		kind, ids, err := decodeMarker(raw)
 		if err != nil {
@@ -126,6 +133,9 @@ func FuzzRouteFile(f *testing.F) {
 	} {
 		f.Add([]byte(seed))
 	}
+	for _, b := range formatseeds.Files(f, "floor-directories", "*/route/*.route.json") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		floor, err := decodeRouteFile(raw)
 		if err != nil {
@@ -154,6 +164,9 @@ func FuzzRouteMarker(f *testing.F) {
 		`{"schema_version":"1.0","kind":"route","route_ids":["route-b","route-a"]}`,
 	} {
 		f.Add([]byte(seed))
+	}
+	for _, b := range formatseeds.Files(f, "floor-directories", "*/route/routes.meta") {
+		f.Add(b)
 	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		ids, err := decodeRouteMarker(raw)

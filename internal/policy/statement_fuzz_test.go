@@ -10,6 +10,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/policy"
 )
 
@@ -25,6 +26,9 @@ func FuzzStatementBody(f *testing.F) {
 		f.Add([]byte(c.body))
 	}
 	keys := freshKeys()
+	for _, b := range formatseeds.Payloads(f, "freshness-statement") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, body []byte) {
 		held := bytes.Clone(body)
 		env := signed(string(body))

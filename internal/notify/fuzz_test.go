@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // FuzzParseDelivered: whatever the bytes, the parser of either list refuses
@@ -22,6 +24,9 @@ func FuzzParseDelivered(f *testing.F) {
 		f.Add([]byte(seed))
 	}
 	f.Add([]byte(`"A1:held"` + "\n" + `"WAITING:he`))
+	for _, b := range formatseeds.Files(f, "notify-state-directory") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		// Each bound is the longest line a mark of that list writes, spelled
 		// apart from the rule under test.

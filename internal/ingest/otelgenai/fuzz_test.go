@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/ingest/otelgenai"
 )
 
@@ -27,6 +28,9 @@ func FuzzImport(f *testing.F) {
 	f.Add([]byte(oneSpan("", attr(nested(33, inArray))) + "\n"))
 	f.Add([]byte(`{"x":1,"resource\u0053pans":[{"scopeSpans":[{"s":"\"]}","spans":[0,"\\",{"a":[]}]}]}]}` + "\n"))
 	desc := descriptor(f)
+	for _, b := range formatseeds.Files(f, "opentelemetry-genai-spans-imported", "*/input.jsonl") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, in []byte) {
 		b, err := otelgenai.Import(bytes.NewReader(in), desc, descSHA, received)
 		if err != nil {

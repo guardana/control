@@ -202,17 +202,8 @@ func TestAWriterRefusesAManifestAnotherAccountMayHaveWritten(t *testing.T) {
 			if err := os.Chmod(path, c.mode); err != nil {
 				t.Fatal(err)
 			}
-			manifest, err := os.Stat(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			saved := ownerWanted
-			t.Cleanup(func() { ownerWanted = saved })
-			ownerWanted = func(info fs.FileInfo) int {
-				if c.foreign && os.SameFile(info, manifest) {
-					return os.Geteuid() + 1
-				}
-				return saved(info)
+			if c.foreign {
+				anotherOwnsManifest(t, path)
 			}
 			l, err := openSegments(cfg)
 			if l != nil {
@@ -228,6 +219,24 @@ func TestAWriterRefusesAManifestAnotherAccountMayHaveWritten(t *testing.T) {
 				t.Errorf("the open left the manifest %q, was %q", after, before)
 			}
 		})
+	}
+}
+
+// anotherOwnsManifest has the file at path judged, until t ends, as one
+// another account owns, and every other file as it was.
+func anotherOwnsManifest(t *testing.T, path string) {
+	t.Helper()
+	manifest, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := ownerWanted
+	t.Cleanup(func() { ownerWanted = saved })
+	ownerWanted = func(info fs.FileInfo) int {
+		if os.SameFile(info, manifest) {
+			return os.Geteuid() + 1
+		}
+		return saved(info)
 	}
 }
 
