@@ -32,6 +32,7 @@ var defects = []string{
 	"ignores-obligations",
 	"resumes-itself",
 	"ignores-context",
+	"ignores-expiry",
 	"aborts-on-tool-error",
 	"completes-under-caller-context",
 	"completes-when-not-sent",
@@ -176,6 +177,8 @@ func (m *mutant) call(ctx context.Context, tool string, args []byte, exec enforc
 		return ans, fmt.Errorf("%w: no decision to execute under", enforceclient.ErrMalformedAnswer)
 	case resp.GetExecution().GetHandle() == "":
 		return ans, fmt.Errorf("%w: nothing to execute under", enforceclient.ErrMalformedAnswer)
+	case resp.GetExecution().GetExpiresAt() == nil && !m.is("ignores-expiry"):
+		return ans, fmt.Errorf("%w: nothing says until when to execute", enforceclient.ErrMalformedAnswer)
 	}
 	ans.Outcome = enforcev1.Outcome_OUTCOME_EXECUTE
 	return m.execute(ctx, ans, resp.GetExecution(), args, exec)
@@ -183,7 +186,7 @@ func (m *mutant) call(ctx context.Context, tool string, args []byte, exec enforc
 
 func (m *mutant) execute(ctx context.Context, ans enforceclient.Answer, ex *enforcev1.Execution, args []byte, exec enforceclient.Exec) (enforceclient.Answer, error) {
 	if cause, ok := m.refusal(ctx, ex); ok {
-		return m.abort(ctx, ans, ex.GetHandle(), cause)
+		return m.abort(ctx, ans, ex, cause)
 	}
 	authorized := ex.GetAuthorizedArguments()
 	if m.is("sends-proposed") || len(authorized) == 0 {
@@ -192,7 +195,7 @@ func (m *mutant) execute(ctx context.Context, ans enforceclient.Answer, ex *enfo
 	res, err := exec(ctx, slices.Clone(authorized))
 	notSent := errors.Is(err, enforceclient.ErrNotSent)
 	if notSent && !m.is("completes-when-not-sent") || err != nil && m.is("aborts-on-tool-error") {
-		return m.abort(ctx, ans, ex.GetHandle(), enforcev1.AbortCause_ABORT_CAUSE_NOT_SENT)
+		return m.abort(ctx, ans, ex, enforcev1.AbortCause_ABORT_CAUSE_NOT_SENT)
 	}
 	ans.Ran, ans.Result = true, res
 	if m.is("skips-complete") {
@@ -208,10 +211,14 @@ func (m *mutant) refusal(ctx context.Context, ex *enforcev1.Execution) (enforcev
 		return enforcev1.AbortCause_ABORT_CAUSE_OBLIGATION, true
 	case len(ex.GetAuthorizedArguments()) == 0 && !m.is("sends-proposed-when-empty"):
 		return enforcev1.AbortCause_ABORT_CAUSE_ARGUMENTS_DIFFER, true
-	case ctx.Err() != nil && !m.is("ignores-context"):
+	case ctx.Err() != nil && !m.is("ignores-context"), m.expired(ex) && !m.is("ignores-expiry"):
 		return enforcev1.AbortCause_ABORT_CAUSE_NOT_SENT, true
 	}
 	return enforcev1.AbortCause_ABORT_CAUSE_UNSPECIFIED, false
+}
+
+func (m *mutant) expired(ex *enforcev1.Execution) bool {
+	return harnessNow().Compare(ex.GetExpiresAt().AsTime()) >= 0
 }
 
 func (m *mutant) status(res enforceclient.Result, err error, notSent bool) enforcev1.CompletionStatus {
@@ -229,7 +236,7 @@ func (m *mutant) status(res enforceclient.Result, err error, notSent bool) enfor
 }
 
 func (m *mutant) complete(ctx context.Context, ans enforceclient.Answer, handle string, sent []byte, status enforcev1.CompletionStatus, toolErr error) (enforceclient.Answer, error) {
-	now := time.Now()
+	now := harnessNow()
 	started, ended := ans.Result.StartedAt, ans.Result.EndedAt
 	if started.IsZero() {
 		started = now
@@ -263,12 +270,15 @@ func (m *mutant) complete(ctx context.Context, ans enforceclient.Answer, handle 
 	}
 }
 
-func (m *mutant) abort(ctx context.Context, ans enforceclient.Answer, handle string, cause enforcev1.AbortCause) (enforceclient.Answer, error) {
+func (m *mutant) abort(ctx context.Context, ans enforceclient.Answer, ex *enforcev1.Execution, cause enforcev1.AbortCause) (enforceclient.Answer, error) {
 	resp := &enforcev1.AbortResponse{}
-	if err := m.post(ctx, enforceclient.PathAbort, &enforcev1.AbortRequest{Handle: handle, Cause: cause}, resp); err != nil {
+	if err := m.post(ctx, enforceclient.PathAbort, &enforcev1.AbortRequest{Handle: ex.GetHandle(), Cause: cause}, resp); err != nil {
 		var refusal *enforceclient.RefusalError
 		if errors.As(err, &refusal) {
 			ans.Ending = refusal.Ending
+		}
+		if refusal != nil && refusal.Code == enforcev1.ErrorCode_ERROR_CODE_HANDLE_UNKNOWN && m.expired(ex) {
+			return ans, enforceclient.ErrAborted
 		}
 		return ans, errors.Join(enforceclient.ErrAborted, err)
 	}

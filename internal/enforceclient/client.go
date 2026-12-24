@@ -43,8 +43,9 @@ type Config struct {
 	// Timeout bounds each request, including the complete or abort sent
 	// after the caller's context ended.
 	Timeout time.Duration
-	// Now reads the clock for the start and end of a tool run that does not
-	// report its own. Nil reads the system clock.
+	// Now reads the clock an execution's expiry is held to, and the start and
+	// end of a tool run that does not report its own. Nil reads the system
+	// clock.
 	Now func() time.Time
 }
 

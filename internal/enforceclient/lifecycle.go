@@ -32,19 +32,25 @@ const (
 type Admission struct {
 	Handle     string
 	Authorized []byte
-	// ExpiresAt is zero when the answer carried no expiry.
+	// ExpiresAt is the first instant the receiver no longer knows Handle at:
+	// the tool starts before it or not at all.
 	ExpiresAt time.Time
 }
+
+// expired reports whether the receiver has given a up. It compares as the
+// receiver does, so the expiry itself is already too late.
+func (a Admission) expired(now time.Time) bool { return !now.Before(a.ExpiresAt) }
 
 // Admit sends one admit for tool with args, and key as its request key when
 // key is not empty. It never sends a complete or an abort.
 //
 // The error is nil only when the caller may run the tool with exactly
 // adm.Authorized and must then report the run with one Complete on
-// adm.Handle. An error wrapping ErrAbortOwed comes with the cause the caller
-// must send in one Abort on adm.Handle; with any other error the client acts
-// on no execution, the receiver's sweep closes one it opened, and the cause
-// is UNSPECIFIED.
+// adm.Handle. Admit held adm.ExpiresAt to the clock as it read the answer; a
+// caller that starts the tool later holds it again. An error wrapping
+// ErrAbortOwed comes with the cause the caller must send in one Abort on
+// adm.Handle; with any other error the client acts on no execution, the
+// receiver's sweep closes one it opened, and the cause is UNSPECIFIED.
 func (c *Client) Admit(ctx context.Context, tool string, args []byte, key string, carry Carry) (Answer, Admission, enforcev1.AbortCause, error) {
 	const none = enforcev1.AbortCause_ABORT_CAUSE_UNSPECIFIED
 	ans := Answer{Outcome: enforcev1.Outcome_OUTCOME_BLOCK}
@@ -71,12 +77,12 @@ func (c *Client) Admit(ctx context.Context, tool string, args []byte, key string
 	if ex.GetHandle() == "" {
 		return ans, Admission{}, none, fmt.Errorf("%w: an EXECUTE answer with no handle", ErrMalformedAnswer)
 	}
-	ans.Outcome = enforcev1.Outcome_OUTCOME_EXECUTE
-	adm := Admission{Handle: ex.GetHandle()}
-	if ts := ex.GetExpiresAt(); ts != nil {
-		adm.ExpiresAt = ts.AsTime()
+	if !ex.GetExpiresAt().IsValid() {
+		return ans, Admission{}, none, fmt.Errorf("%w: an EXECUTE answer with no expiry", ErrMalformedAnswer)
 	}
-	if cause := owed(ctx, ex, args, carry); cause != none {
+	ans.Outcome = enforcev1.Outcome_OUTCOME_EXECUTE
+	adm := Admission{Handle: ex.GetHandle(), ExpiresAt: ex.GetExpiresAt().AsTime()}
+	if cause := owed(ctx, ex, args, carry, adm.expired(c.now())); cause != none {
 		return ans, adm, cause, fmt.Errorf("%w: %s", ErrAbortOwed, cause)
 	}
 	adm.Authorized = ex.GetAuthorizedArguments()
@@ -85,7 +91,7 @@ func (c *Client) Admit(ctx context.Context, tool string, args []byte, key string
 
 // owed is the cause of the abort an execution needs instead of a run, or
 // UNSPECIFIED when the tool may run.
-func owed(ctx context.Context, ex *enforcev1.Execution, args []byte, carry Carry) enforcev1.AbortCause {
+func owed(ctx context.Context, ex *enforcev1.Execution, args []byte, carry Carry, expired bool) enforcev1.AbortCause {
 	authorized := ex.GetAuthorizedArguments()
 	switch {
 	case len(ex.GetObligations()) > 0:
@@ -93,7 +99,7 @@ func owed(ctx context.Context, ex *enforcev1.Execution, args []byte, carry Carry
 	case len(authorized) == 0,
 		carry != CarryAuthorized && !bytes.Equal(authorized, args):
 		return enforcev1.AbortCause_ABORT_CAUSE_ARGUMENTS_DIFFER
-	case ctx.Err() != nil:
+	case ctx.Err() != nil, expired:
 		return enforcev1.AbortCause_ABORT_CAUSE_NOT_SENT
 	}
 	return enforcev1.AbortCause_ABORT_CAUSE_UNSPECIFIED

@@ -91,7 +91,7 @@ func setup(t *testing.T, b impl, o planeOptions) *env {
 	t.Helper()
 	pl := newPlane(t, o)
 	dir := storeDir(t)
-	return &env{t: t, b: b, p: neutral(t), pl: pl, c: &recording{inner: clientFor(t, pl.socket)}, s: openStore(t, dir), dir: dir, token: runToken}
+	return &env{t: t, b: b, p: neutral(t), pl: pl, c: &recording{inner: clientFor(t, pl.socket, pl.clock.read)}, s: openStore(t, dir), dir: dir, token: runToken}
 }
 
 func admitEvent(call, input string) string {

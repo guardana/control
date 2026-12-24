@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	execute  = `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","authorizedArguments":"eyJhIjoxfQ=="}}`
+	execute  = `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z","authorizedArguments":"eyJhIjoxfQ=="}}`
 	recorded = `{"ending":"ENDING_RECORDED"}`
 )
 
@@ -28,7 +28,7 @@ func answer(path string, status int, raw string) scripted {
 
 func client(t *testing.T, socket string, timeout time.Duration) *enforceclient.Client {
 	t.Helper()
-	c, err := enforceclient.New(enforceclient.Config{Socket: socket, Token: "tok", Timeout: timeout})
+	c, err := enforceclient.New(enforceclient.Config{Socket: socket, Token: "tok", Timeout: timeout, Now: harnessNow})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,10 +136,13 @@ func TestARedirectIsNotFollowed(t *testing.T) {
 
 func TestAnExecuteTheClientCannotActOnSendsNothing(t *testing.T) {
 	for name, body := range map[string]string{
-		"no handle":               `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"authorizedArguments":"eyJhIjoxfQ=="}}`,
+		"no handle":               `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"expiresAt":"2026-10-11T12:05:00Z","authorizedArguments":"eyJhIjoxfQ=="}}`,
 		"no execution":            `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"}}`,
 		"an error body under 200": `{"code":"ERROR_CODE_UNAVAILABLE"}`,
-		"no decision":             `{"outcome":"OUTCOME_EXECUTE","execution":{"handle":"h-1","authorizedArguments":"eyJhIjoxfQ=="}}`,
+		"no expiry":               `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","authorizedArguments":"eyJhIjoxfQ=="}}`,
+		"a null expiry":           `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","expiresAt":null,"authorizedArguments":"eyJhIjoxfQ=="}}`,
+		"an unparsable expiry":    `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","expiresAt":"tomorrow","authorizedArguments":"eyJhIjoxfQ=="}}`,
+		"no decision":             `{"outcome":"OUTCOME_EXECUTE","execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z","authorizedArguments":"eyJhIjoxfQ=="}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, r := scriptedClient(t, answer(enforceclient.PathAdmit, 200, body))
@@ -212,7 +215,7 @@ func TestOnlyRecordedSaysTheRecordLanded(t *testing.T) {
 
 func TestARefusedAbortStillReportsTheAbort(t *testing.T) {
 	c, r := scriptedClient(t,
-		answer(enforceclient.PathAdmit, 200, `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","authorizedArguments":"eyJhIjoxfQ==","obligations":[{"type":"x"}]}}`),
+		answer(enforceclient.PathAdmit, 200, `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z","authorizedArguments":"eyJhIjoxfQ==","obligations":[{"type":"x"}]}}`),
 		answer(enforceclient.PathAbort, 404, `{"code":"ERROR_CODE_HANDLE_UNKNOWN"}`))
 	a, err := c.Call(context.Background(), "t", []byte(`{"a":1}`), untouched(t))
 	var refusal *enforceclient.RefusalError
@@ -240,7 +243,7 @@ func TestOneClientServesConcurrentCalls(t *testing.T) {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
-			_, _ = fmt.Fprintf(w, `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":%q,"authorizedArguments":%q}}`,
+			_, _ = fmt.Fprintf(w, `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":%q,"expiresAt":"2026-10-11T12:05:00Z","authorizedArguments":%q}}`,
 				in.GetTool(), base64.StdEncoding.EncodeToString(in.GetArguments()))
 		case enforceclient.PathComplete:
 			_, _ = io.WriteString(w, recorded)
