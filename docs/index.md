@@ -135,7 +135,8 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [OWASP Top 10 for Agentic Applications](reference/risks/owasp-agentic-top-10.md): The 2026 agentic risks, the tests that exercise Guardana Control's controls, the paths around them, and the remaining gaps.
 - [OWASP Top 10 for LLM Applications](reference/risks/owasp-llm-top-10.md): The 2026 LLM risks, tests for effects on connected tools, and gaps in the model, its data, and the application that uses its output.
 - [Run view](reference/run-view.md): The page guardana-control supervise --view draws for one run, what each mark on it means, and what the command refuses to overwrite.
-- [Runs](reference/runs.md): The runs directory, what runs open, close, list and prune print and refuse, and what a plane with runs.dir does with a token.
+- [Prune a runs directory](reference/runs-prune.md): What runs prune archives, removes, keeps and refuses in a runs directory, its output and exit status, and the limits of a directory two projects share.
+- [Runs](reference/runs.md): The runs directory, what runs open, close and list print and refuse, and what a plane with runs.dir does with a token.
 - [Scenario format](reference/scenario-format.md): Every member of an agent-scenario/v1alpha1 document, how scenario run holds a live plane to one, and what it exits with.
 - [Starter policy packs](reference/starter-packs.md): The read-only and approval-for-writes packs, what each decides, what it assumes about the plane, the cases that prove it, and what it leaves unguarded.
 - [Supervision](reference/supervision.md): The procedure document, what guardana-control supervise checks for one opened run, its verdicts and its exit status.

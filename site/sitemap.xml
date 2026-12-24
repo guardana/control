@@ -195,6 +195,7 @@
   <url><loc>https://control.guardana.dev/docs/reference/risks/owasp-llm-top-10</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/run-view</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/runs</loc></url>
+  <url><loc>https://control.guardana.dev/docs/reference/runs-prune</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/scenario-format</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/starter-packs</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/supervision</loc></url>
