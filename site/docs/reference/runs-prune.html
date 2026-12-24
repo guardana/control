@@ -154,7 +154,8 @@ the inventory.</p>
 <pre><code>guardana-control runs prune --tenant acme --project orders --expired-before &lt;time&gt; --archive &lt;new-dir&gt; &lt;dir&gt;
 </code></pre>
 <p>Every flag is required. It works on trees, a root run and every run opened
-under it, and removes a tree whole or not at all.</p>
+under it, and removes a tree whole or keeps it whole, unless it is
+<a href="#a-prune-that-stops-part-way">stopped part way</a>.</p>
 <h2 id="what-it-removes">What it removes</h2>
 <p>It removes the trees whose runs are all of that tenant and project and all
 expired before the cutoff, an RFC 3339 time that may not be in the future. A
@@ -166,6 +167,9 @@ directory.</p>
 It refuses an archive path that exists, one at or under the runs directory,
 through any link or mount, and one whose place it cannot judge, and changes
 nothing.</p>
+<p>It creates the archive even when no tree goes: that prune exits <code>0</code> and leaves
+an archive with no run in it. So does one that keeps every tree, with exit <code>1</code>.
+Each later prune, a retry included, needs a new <code>--archive</code> path.</p>
 <div class="tbl">
 <table>
 <thead>
@@ -204,6 +208,16 @@ state lock. The other trees are still pruned.</li>
 <p>A record anywhere in the directory that does not decode, one <a href="/docs/reference/runs#runs-an-earlier-release-opened">an earlier release
 opened</a> included, aborts the entire
 prune before it writes anything: it may belong to any tree.</p>
+<h2 id="a-prune-that-stops-part-way">A prune that stops part way</h2>
+<p>Trees go one at a time. The files of a tree are in the archive, forced to disk,
+before any of them is removed, then the runs go children first and the root
+last. A prune that an error or a crash stops leaves the trees it did not reach
+whole. The tree it was removing can stay as a root with fewer runs or, in an
+unsigned directory, as a root's state and lock file with no record. The archive
+holds every record and state removed.</p>
+<p>A prune run again with a new <code>--archive</code> path removes a tree left with fewer
+runs. It finds trees by their records, so it does not remove a state or lock
+file left with none.</p>
 <h2 id="output-and-exit-status">Output and exit status</h2>
 <p>It prints <code>pruned &lt;root&gt;</code> for each tree removed, then how many trees and runs
 went and the archive's path, then how many expired trees of another tenant or
