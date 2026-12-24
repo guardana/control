@@ -35,7 +35,8 @@ type Plane struct {
 	records string
 	counts  *signedCounts
 	// uncarried holds the closes a carry failed to write, which notReplayed
-	// counts as carried until writeHeld writes them.
+	// counts as carried until writeHeld writes them, and the closes in doubt,
+	// which nothing writes.
 	uncarried closeSet
 	// admitting holds a signed child's call from the read of its .seen to the
 	// end of its admission. It is taken before uncarried's locks, never after.
@@ -125,13 +126,16 @@ type Run struct {
 // On a signed layout a record the judge does not take, or one that is not
 // signed, is CauseUnreadable after the secret is shown right; a closed record
 // taken is carried into state/ before CauseClosed is answered, and an open
-// record of a run whose close was carried is CauseClosed with ErrReplayed.
+// record of a run whose close was carried is CauseClosed with ErrReplayed. A
+// closed record the judge could not answer for is CauseUnreadable, and from
+// then on the run's open record is CauseClosed with ErrCloseInDoubt, until
+// the handle takes a closed one or is closed itself.
 // A child the plane never admitted whose parent's close it carried or holds
 // is CauseClosed with ErrParentClosed. Every close the handle holds unwritten
-// is written first, and while it holds maxUncarried of them every token is
-// CauseUnreadable with ErrUncarried. A run admitted there has its root's
-// state and lock, and a child its <id>.seen, in state/ before Resolve
-// answers, made at the first admission of each.
+// is written first, and while it holds maxUncarried of them, those in doubt
+// among them, every token is CauseUnreadable with ErrUncarried. A run admitted
+// there has its root's state and lock, and a child its <id>.seen, in state/
+// before Resolve answers, made at the first admission of each.
 func (p *Plane) Resolve(ctx context.Context, token string, who Identity, now time.Time) (Run, error) {
 	if token == "" {
 		return Run{}, refuse(CauseMissing, nil)
@@ -176,7 +180,7 @@ func (p *Plane) beginResolve(ctx context.Context) (func(), error) {
 	if err != nil || !p.signed {
 		return end, err
 	}
-	done, err := p.ready()
+	done, err := p.ready(ctx)
 	if err != nil {
 		end()
 		return nil, err
@@ -232,15 +236,13 @@ func (p *Plane) admit(rec Record) error {
 
 // standing judges a record whose secret was shown right: taken by the judge
 // on a signed layout, for who, not closed, and not put back after a close the
-// plane carried. A closed record taken is carried first.
+// plane carried. A closed record taken is carried first, and one the judge
+// could not answer for is held in doubt.
 func (p *Plane) standing(ctx context.Context, stored SignedRecord, who Identity) *Refusal {
 	rec := stored.Record
 	if p.signed {
 		if err := p.take(ctx, stored); err != nil {
-			if closesAnyway(rec, err) {
-				err = errors.Join(err, p.carry(rec.ID))
-			}
-			return refuse(CauseUnreadable, err)
+			return refuse(CauseUnreadable, p.keepClose(rec, err, p.carry))
 		}
 	}
 	switch {
@@ -259,10 +261,10 @@ func (p *Plane) standing(ctx context.Context, stored SignedRecord, who Identity)
 	return nil
 }
 
-// closedOrUnreadable refuses a replay or a parent's close as closed and any
-// other error as unreadable.
+// closedOrUnreadable refuses a replay, a close in doubt or a parent's close
+// as closed and any other error as unreadable.
 func closedOrUnreadable(err error) *Refusal {
-	if errors.Is(err, ErrReplayed) || errors.Is(err, ErrParentClosed) {
+	if errors.Is(err, ErrReplayed) || errors.Is(err, ErrCloseInDoubt) || errors.Is(err, ErrParentClosed) {
 		return refuse(CauseClosed, err)
 	}
 	return refuse(CauseUnreadable, err)
@@ -273,7 +275,7 @@ func closedOrUnreadable(err error) *Refusal {
 // shares state with. It refuses a run no record names with ErrNoRun, and it
 // locks, creates and rewrites nothing. On a signed layout it refuses a record
 // as Resolve does, and an open record of a run whose close was carried with
-// ErrReplayed.
+// ErrReplayed, or is in doubt with ErrCloseInDoubt.
 func (p *Plane) Lookup(ctx context.Context, id string) (Record, error) {
 	if p == nil {
 		return Record{}, ErrClosed

@@ -163,12 +163,17 @@ var runsCarryBound = 1 << 16
 // is refused all the same. A record that does not count refuses only its own
 // calls, so it is logged and the start goes on; a layout holding more records
 // than the start reads refuses the start, since a close past the bound would
-// go uncarried.
+// go uncarried, and so does a closed record whose close state/ does not hold
+// and the operator ports gave no answer for, since its open record put back
+// would run it again.
 func (p *plane) carryCloses() error {
 	if !p.runsDir.Signed() {
 		return nil
 	}
 	s, err := p.runsDir.CarryCloses(context.Background(), runsCarryBound, time.Now())
+	if errors.Is(err, runs.ErrAuthority) {
+		return fmt.Errorf("runs.dir: %w; start again once the operator authority answers", err)
+	}
 	if err != nil {
 		return fmt.Errorf("runs.dir: %w", err)
 	}
