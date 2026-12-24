@@ -12,6 +12,9 @@ promise between minors in the 0.x series. This record closes the rule half of
 B31; later records apply it to the observation, finding and enforcement
 contracts and to the checkpoint anchor.
 
+Amended on 2026-12-24, at the end: a file whose header names one version for
+all its lines is read as a single document.
+
 ## Context
 
 [versions.md](../reference/versions.md) lists about 50 formats. It records the
@@ -140,3 +143,26 @@ read the format.
 
 The matcher goldens fail if any covered rule, or the verdict a document's
 rules combine to, changes outcome under `agent-policy/v1alpha1`.
+
+## Amendment: a file whose header names its version is one document
+
+Dated 2026-12-24, in 0.24. Decision 2 has the reader of a log or export count
+a line of a newer minor as an unsupported version and go on. That needs a
+line that names its own version, as an observation or a finding record does.
+The evidence export and the checkpoint export name one version, in the
+header, for every line. Their readers take the file as a single document: any
+minor of the major is read, a member a later minor adds is refused by name
+wherever in the file it stands, and another major is refused by its version.
+
+Nothing is passed over. A verifier that skipped a line it could not read
+could not vouch for the chain the line belongs to, and coverage judged from
+part of an export would read as coverage of the whole. So an older reader
+takes a newer minor's file only when no line carries a member that minor
+added. [ADR-0035](0035-a-versioned-evidence-export-and-a-bounded-query.md)
+gave the evidence export this rule when it named the version rules of the
+wire contracts; this amendment states it for the checkpoint export as well.
+The checkpoint export is at major `0`, and the rule for minors binds it as it
+binds any major: a later `0.x` adds only optional members.
+
+`internal/formatcompat` runs both exports' fixtures through each reader in
+the tree and refuses a later minor's added member and another major by name.
