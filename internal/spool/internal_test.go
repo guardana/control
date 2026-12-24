@@ -285,13 +285,14 @@ func TestARollSyncsTheRetiredSegmentAndTheDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close() //nolint:errcheck // the assertions are below
+	opened := dirSyncs.Load()
 	for i := range 3 {
 		if err := s.Append(context.Background(), evidencetest.LineOf(t, sample(i))); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// One record per segment: three segments created, two of them retired.
-	if got := dirSyncs.Load(); got != 3 {
+	if got := dirSyncs.Load() - opened; got != 3 {
 		t.Errorf("three segments created, %d directory syncs", got)
 	}
 	if got := fileSyncs.Load(); got != 2 {

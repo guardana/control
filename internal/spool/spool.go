@@ -53,7 +53,8 @@ const (
 )
 
 // FsyncPolicy says when an appended record is forced to disk. The zero value
-// is every record, so a policy nobody set is the safe one.
+// is every record, so a policy nobody set is the safe one. A segment's
+// creation, its last sync and its removal are forced to disk under either.
 type FsyncPolicy uint8
 
 const (
@@ -155,7 +156,8 @@ var _ evidence.Sink = (*Spool)(nil)
 // what follows is discarded and counted. Anything else that does not check is
 // ErrCorrupt, and a refusal changes nothing on disk, because everything is
 // read and checked before the torn tails are cut. An I/O failure while they
-// are being cut is the one error that answers with the disk already changed.
+// are being cut, or what was read is forced to disk, is the one error that
+// answers with the disk already changed.
 func Open(opts Options) (*Spool, error) {
 	if err := opts.check(); err != nil {
 		return nil, err

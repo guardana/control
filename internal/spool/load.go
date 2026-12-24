@@ -15,7 +15,7 @@ import (
 // load reads the directory in two passes. The first only reads: it scans every
 // segment and the quarantine and refuses what is corrupt. The second cuts the
 // torn tail of the last segment and of the quarantine, the only changes Open
-// makes on disk.
+// makes on disk, and forces what it read and the directory to disk.
 func (s *Spool) load() error {
 	sizes, err := s.read()
 	if err != nil {
@@ -26,7 +26,16 @@ func (s *Spool) load() error {
 			return err
 		}
 	}
+	// Synced even when this open removed nothing: a process that died between a
+	// removal and its sync left one a power loss can still undo, and everything
+	// written from here on relies on the segments as listed.
+	if err := s.opts.syncDir(s.root); err != nil {
+		return fmt.Errorf("spool: syncing the directory: %w", err)
+	}
 	if err := s.cutQuarantineTail(sizes.quarantine); err != nil {
+		return err
+	}
+	if err := s.syncRead(); err != nil {
 		return err
 	}
 	// Nothing on disk is acknowledged: a segment acknowledged whole is deleted.
@@ -35,6 +44,24 @@ func (s *Spool) load() error {
 		s.ack = Cursor{Segment: s.segments[0].seq}
 	}
 	return nil
+}
+
+// syncRead forces to disk the files whose bytes the first pass took for the
+// log's and no sync is known to cover: a process that died before its own left
+// records only the page cache holds, and the cut of a torn tail is not on disk
+// yet either. Every segment before the last was synced before the next was
+// named.
+func (s *Spool) syncRead() error {
+	if n := len(s.segments); n > 0 {
+		last := s.segments[n-1]
+		if err := s.syncFile(last.name, last.what(), last.info); err != nil {
+			return err
+		}
+	}
+	if s.quarantine.info == nil {
+		return nil
+	}
+	return s.syncFile(quarantineName, quarantineWhat, s.quarantine.info)
 }
 
 // fileSizes are the sizes on disk of the last segment and of the quarantine,
