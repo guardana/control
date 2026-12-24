@@ -9,6 +9,11 @@ on a child of a closed parent, and
 with a second marker in `state/`. Builds on
 [ADR-0078](0078-a-restore-only-raises.md).
 
+Amended by [ADR-0076](0076-a-signed-plane-takes-a-run-only-from-an-operators-signature.md)'s
+amendment of 2026-12-24: a closed ancestor the operator ports could not
+answer for is held as a close in doubt, and a child the plane never admitted
+below it is refused while the doubt stands.
+
 ## Context
 
 Under `approvals.authority: signed` the plane judges a run by its own record
@@ -119,3 +124,12 @@ keeps running once that close is carried, as ADR-0034 keeps for an
 admitted child. `internal/runs` tests a grandchild's first call under a
 closed parent the plane never admitted, and a first call beside a lost
 root state.
+
+## Amendment: a marker a stopped plane left stands
+
+Dated 2026-12-24, in 0.24. A plane killed between making a child's `.seen`
+and answering the call leaves the marker, and the restarted plane reads the
+child as admitted. The decision already accepts a child admitted before its
+parent's close; the marker of a call nobody was answered for is the same
+case, and is not undone. `internal/runs` cuts a first admission at each step
+and reads the directory again.

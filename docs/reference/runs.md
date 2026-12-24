@@ -136,9 +136,10 @@ it writes the close into `state/`, and the open record put back is refused
 as `closed`. So is a child it never admitted
 (`state/<id>.seen`) once an ancestor's close is carried
 ([ADR-0079](../adr/0079-a-signed-plane-admits-a-child-only-if-it-saw-it-before-its-parents-close.md)).
-Starts refuse over 65,536 records until `runs prune` archives enough. `/healthz` counts under
-`runs.signed` the records judged, each refusal cause, the closes carried and
-`carry_failed`, held per plane; `doctor` counts records by state and signer.
+Starts refuse over 65,536 records until `runs prune` archives enough.
+[Closes a signed plane holds](runs-closes.md) covers a close it cannot write
+or judge and the `/healthz` counts; `doctor` counts records by state and
+signer.
 
 ## What a plane does with a token
 

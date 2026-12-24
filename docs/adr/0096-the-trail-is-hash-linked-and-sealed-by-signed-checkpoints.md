@@ -3,6 +3,9 @@
 Status: accepted
 Date: 2026-12-03
 
+Amended on 2026-12-24, at the end: a checkpoint that enters a log is held to
+strict JSON.
+
 Corrected: Within this record's claim, a verifier detects the deletion of a sealed
 request that neither the export query nor pruning explains. Such a deletion
 exits `0` as `filtered` or `pruned`. `pruned_before` is unsigned. Operators
@@ -261,3 +264,16 @@ every held request or let it expire.
 - Check a missing middle checkpoint, a replayed old checkpoint, a checkpoint
   signed with another key and a checkpoint from an unexpected plane.
 - Both verifiers must give the expected verdict for each adversarial export.
+
+## Amendment: a checkpoint that enters a log is spelled strictly
+
+Dated 2026-12-24, in 0.24. A checkpoint envelope whose strings hold a byte
+that is not UTF-8, or half of a surrogate pair, is refused where it enters a
+log: by the collector that receives it and by the signer that reads its own
+line back. The decoder read both as U+FFFD, so two spellings named one key
+id. A reader of a stored log stays as it was: it counts such a line
+unverified and goes on, so a log a 0.23 collector wrote is still read.
+
+`internal/checkpointfile` tests both spellings at the new parser and the lax
+one; `adapters/otel` tests the collector's refusal; `internal/checkpointlog`
+reads a log written by 0.23 that holds such a line.

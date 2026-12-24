@@ -9,6 +9,10 @@ A finding based on an attributed connection is at most `suspected`. On a
 signed layout, the plane records what it takes in `state/`. On any layout, it
 blocks a call if it cannot write the root run's state.
 
+Amended on 2026-12-24, at the end: the helper judges through the operator
+ports, answers `ERR` for another tenant or project, and does not see a close
+its plane holds only in memory.
+
 ## Context
 
 ADR-0069 added the `egress-access-log` importer. Item 7 says a connection
@@ -184,3 +188,22 @@ read time. A pruned run's connections read as unknown.
   the end excluded), status `407`, a tenant or project mismatch, and a
   source without `TRUST_INDEPENDENT`.
 - Test `supervise` and `coverage` output.
+
+## Amendment: the helper judges through the operator ports
+
+Dated 2026-12-24, in 0.24
+([ADR-0109](0109-an-operators-command-acts-on-one-project-and-a-shared-directory-keeps-stated-limits.md)).
+
+- On a signed layout the helper judges a record through the same operator
+  ports the plane uses, opened read-only for each request. The roster rule
+  above is unchanged: only the roster at the floor's serial and digest.
+- A record of another tenant or project answers `ERR` before the ports are
+  asked, so a judge that cannot answer does not turn it into `BH`.
+- Limit: the helper keeps nothing between requests and reads `records/` and
+  `state/` as they stand. A close its plane holds only in memory, unwritten
+  or in doubt, is not seen: if the run's open record is put back meanwhile,
+  the plane refuses the run and the helper still answers `OK`. That takes
+  write access to `records/`, and ends when the close reaches `state/`.
+
+`cmd/guardana-control` tests the helper across a roster change, with each
+port unavailable, and with a record of another project.

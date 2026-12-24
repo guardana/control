@@ -8,6 +8,10 @@ whose enforcement API the bridge speaks, and
 [ADR-0039](0039-many-channels-into-one-core.md), whose ports it is one of.
 Amends ADR-0051 on the client that cannot carry a rewrite.
 
+Amended by ADR-0051's amendment of 2026-12-24: the bridge holds an
+execution's expiry when it reads the admit answer and not again, since the
+runtime starts the tool after the hook returns.
+
 ## Context
 
 A coding runtime runs a tool on the agent's machine and, before and after,
