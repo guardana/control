@@ -104,6 +104,41 @@ test("a result hash that is not sha256: and 64 lower-case hex digits is not repo
   assert.equal(canonical(PATH_COMPLETE, r.got[1].body).resultHash, ok);
 });
 
+test("a run whose result cannot be reported is completed UNKNOWN at the client's times, and says the tool ran", async (t) => {
+  const readings = ["2026-10-11T12:00:01Z", "2026-10-11T12:00:02Z", "2026-10-11T12:00:03Z"];
+  const [, started, ended] = readings;
+  const good = new Date("2026-10-11T12:00:02.500Z");
+  const hash = `sha256:${"a".repeat(64)}`;
+  for (const [what, told, startedAt, endedAt] of [
+    ["startedAt a string", { startedAt: "2026-10-11T12:00:00Z", endedAt: good }, started, "2026-10-11T12:00:02.500Z"],
+    ["endedAt a string", { startedAt: good, endedAt: "2026-10-11T12:00:00Z" }, "2026-10-11T12:00:02.500Z", ended],
+    ["startedAt a number", { startedAt: 1791720000000 }, started, ended],
+    ["startedAt what only looks like a Date", { startedAt: { getTime: () => 1791720000000 } }, started, ended],
+    ["startedAt no time", { startedAt: new Date(Number.NaN) }, started, ended],
+    ["startedAt past year 9999", { startedAt: new Date(253402300800000) }, started, ended],
+    ["resultHash a list", { resultHash: [hash] }, started, ended],
+    ["resultHash a symbol", { resultHash: Symbol("h") }, started, ended],
+    ["confirmation a bigint", { sideEffectConfirmation: 1n }, started, ended],
+    ["confirmation a number", { sideEffectConfirmation: 5 }, started, ended],
+    ["confirmation half a surrogate pair", { sideEffectConfirmation: "\ud800" }, started, ended],
+  ] as [string, object, string, string][]) {
+    let next = 0;
+    const { r, client } = await scripted(t, [admit(EXECUTE), complete()], () => new Date(readings[next++]));
+    const res = await client.call("t", ARGS, () => ({ status: "COMPLETION_STATUS_SUCCESS", ...told }) as ReturnType<Exec>);
+    assert.deepEqual([res.ran, res.error?.kind, res.error?.badResult, res.ending], [true, "tool_error", true, "ENDING_RECORDED"], what);
+    assert.equal(r.got.length, 2, what);
+    assert.deepEqual(canonical(PATH_COMPLETE, r.got[1].body), { handle: "h-1", sentArguments: "eyJhIjoxfQ==", status: "COMPLETION_STATUS_UNKNOWN", startedAt, endedAt }, what);
+  }
+});
+
+test("a result that throws as it is read is a tool that threw", async (t) => {
+  const { r, client } = await scripted(t, [admit(EXECUTE), complete()]);
+  const lost = new Error("lost");
+  const res = await client.call("t", ARGS, () => ({ get startedAt(): Date { throw lost; } }));
+  assert.deepEqual([res.ran, res.error?.kind, res.error?.toolError], [true, "tool_error", lost]);
+  assert.equal(canonical(PATH_COMPLETE, r.got[1].body).status, "COMPLETION_STATUS_UNKNOWN");
+});
+
 test("a status the contract does not declare, or a tool that threw, is completed UNKNOWN", async (t) => {
   for (const [status, threw] of [["COMPLETION_STATUS_LATER", false], ["COMPLETION_STATUS_UNSPECIFIED", false], ["COMPLETION_STATUS_SUCCESS", true]] as const) {
     const { r, client } = await scripted(t, [admit(EXECUTE), complete()]);

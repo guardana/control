@@ -74,6 +74,8 @@ func Pre(ctx context.Context, p *Profile, ev Event, c Client, s *Store, token st
 	case ev.Phase != PhaseAdmit || ev.Input == nil:
 		return PreOutcome{Reason: "the event is not an admit with a tool input", Err: ErrNoInput}
 	}
+	// Admit holds the expiry as it reads the answer, and nothing holds it again
+	// after Publish: the runtime starts the tool once the hook has returned.
 	ans, adm, cause, err := c.Admit(ctx, ev.Tool, ev.Input, RequestKey(ev.SessionID, ev.CallID), enforceclient.CarryExactOnly)
 	if err != nil {
 		out := PreOutcome{Reason: denyReason(ans, cause, err), Err: err}

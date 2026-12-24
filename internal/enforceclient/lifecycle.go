@@ -41,6 +41,11 @@ type Admission struct {
 // receiver does, so the expiry itself is already too late.
 func (a Admission) expired(now time.Time) bool { return !now.Before(a.ExpiresAt) }
 
+// mayStart reports whether a tool may start under a at now. The zero time is
+// before every expiry and is what a clock with no reading returns, so it is no
+// leave to start.
+func (a Admission) mayStart(now time.Time) bool { return !now.IsZero() && !a.expired(now) }
+
 // Admit sends one admit for tool with args, and key as its request key when
 // key is not empty. It never sends a complete or an abort.
 //
@@ -82,7 +87,7 @@ func (c *Client) Admit(ctx context.Context, tool string, args []byte, key string
 	}
 	ans.Outcome = enforcev1.Outcome_OUTCOME_EXECUTE
 	adm := Admission{Handle: ex.GetHandle(), ExpiresAt: ex.GetExpiresAt().AsTime()}
-	if cause := owed(ctx, ex, args, carry, adm.expired(c.now())); cause != none {
+	if cause := owed(ctx, ex, args, carry, adm.mayStart(c.now())); cause != none {
 		return ans, adm, cause, fmt.Errorf("%w: %s", ErrAbortOwed, cause)
 	}
 	adm.Authorized = ex.GetAuthorizedArguments()
@@ -91,7 +96,7 @@ func (c *Client) Admit(ctx context.Context, tool string, args []byte, key string
 
 // owed is the cause of the abort an execution needs instead of a run, or
 // UNSPECIFIED when the tool may run.
-func owed(ctx context.Context, ex *enforcev1.Execution, args []byte, carry Carry, expired bool) enforcev1.AbortCause {
+func owed(ctx context.Context, ex *enforcev1.Execution, args []byte, carry Carry, mayStart bool) enforcev1.AbortCause {
 	authorized := ex.GetAuthorizedArguments()
 	switch {
 	case len(ex.GetObligations()) > 0:
@@ -99,7 +104,7 @@ func owed(ctx context.Context, ex *enforcev1.Execution, args []byte, carry Carry
 	case len(authorized) == 0,
 		carry != CarryAuthorized && !bytes.Equal(authorized, args):
 		return enforcev1.AbortCause_ABORT_CAUSE_ARGUMENTS_DIFFER
-	case ctx.Err() != nil, expired:
+	case ctx.Err() != nil, !mayStart:
 		return enforcev1.AbortCause_ABORT_CAUSE_NOT_SENT
 	}
 	return enforcev1.AbortCause_ABORT_CAUSE_UNSPECIFIED

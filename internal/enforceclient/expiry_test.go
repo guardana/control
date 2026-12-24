@@ -81,6 +81,7 @@ func TestTheToolStartsOnlyBeforeTheExpiry(t *testing.T) {
 		{"the expiry itself", readings(expiry), false},
 		{"past the expiry", readings(expiry.Add(time.Hour)), false},
 		{"the expiry passes after the answer is read", readings(before, expiry), false},
+		{"the clock reads the zero time before the tool", readings(before, time.Time{}, expiry), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			second := answer(enforceclient.PathAbort, 404, unknownHandle)
@@ -121,6 +122,7 @@ func TestAdmitOwesAnAbortForAnExpiredExecution(t *testing.T) {
 	}{
 		{"the last instant before the expiry", expiry.Add(-time.Nanosecond), execute, `{"a":1}`, nil, noCause},
 		{"the expiry itself", expiry, execute, `{"a":1}`, enforceclient.ErrAbortOwed, notSentCause},
+		{"the zero time", time.Time{}, execute, `{"a":1}`, enforceclient.ErrAbortOwed, notSentCause},
 		{"expired with an obligation", expiry, obligated, `{"a":1}`, enforceclient.ErrAbortOwed, enforcev1.AbortCause_ABORT_CAUSE_OBLIGATION},
 		{"expired with other bytes", expiry, execute, `{"a":2}`, enforceclient.ErrAbortOwed, argumentsDiffer},
 	} {
@@ -158,6 +160,7 @@ func TestOnlyAnExpiredExecutionEndsAtAnUnknownHandle(t *testing.T) {
 		{"unknown past the expiry", readings(expiry), answer(enforceclient.PathAbort, 404, unknownHandle), false, 0},
 		{"unknown once the tool was not reached", readings(before, before, expiry), answer(enforceclient.PathAbort, 404, unknownHandle), false, 0},
 		{"unknown before the expiry", readings(before), answer(enforceclient.PathAbort, 404, unknownHandle), true, 0},
+		{"unknown at the zero time", readings(time.Time{}), answer(enforceclient.PathAbort, 404, unknownHandle), true, 0},
 		{"spent past the expiry", readings(expiry), answer(enforceclient.PathAbort, 409, `{"code":"ERROR_CODE_HANDLE_SPENT","ending":"ENDING_ABANDONED"}`), true, enforcev1.Ending_ENDING_ABANDONED},
 		{"unavailable past the expiry", readings(expiry), answer(enforceclient.PathAbort, 503, `{"code":"ERROR_CODE_UNAVAILABLE"}`), true, 0},
 		{"recorded past the expiry", readings(expiry), answer(enforceclient.PathAbort, 200, recorded), false, enforcev1.Ending_ENDING_RECORDED},

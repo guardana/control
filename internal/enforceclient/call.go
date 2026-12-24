@@ -72,7 +72,7 @@ func (c *Client) Call(ctx context.Context, tool string, args []byte, exec Exec) 
 func (c *Client) run(ctx context.Context, ans Answer, adm Admission, exec Exec) (Answer, error) {
 	authorized := slices.Clone(adm.Authorized)
 	started := c.now()
-	if adm.expired(started) {
+	if !adm.mayStart(started) {
 		return c.abort(ctx, ans, adm, enforcev1.AbortCause_ABORT_CAUSE_NOT_SENT)
 	}
 	res, err := exec(ctx, authorized)

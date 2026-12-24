@@ -110,7 +110,9 @@ In the `experimental` [TypeScript client](../status.md#typescript-client),
 `abortOwed`, call `abort` once with that handle and cause. If it returns
 `authorized` bytes, run the tool with exactly those bytes and call `complete`
 once with the handle. If you give up before sending, call `abort` once with
-the handle and `ABORT_CAUSE_NOT_SENT`.
+the handle and `ABORT_CAUSE_NOT_SENT`. `admit` held `expiresAt` to its clock
+only as it read the answer: if you start the tool later, compare it again
+yourself, and once it is reached send that one abort instead.
 
 ### 4. Report how it ended
 
