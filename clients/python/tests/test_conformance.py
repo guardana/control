@@ -72,7 +72,7 @@ class CaseFiles(unittest.TestCase):
         listed = sorted(harness.as_text(case["id"], "id") for case in cases.client_cases())
         held = sorted(entry.name for entry in (harness.TESTDATA / "client").iterdir())
         self.assertEqual(listed, held)
-        self.assertEqual(len(listed), 18)
+        self.assertEqual(len(listed), 19)
 
     def test_every_case_names_a_rule_and_a_defect_the_second_client_has(self) -> None:
         for case in cases.client_cases():
@@ -87,4 +87,4 @@ class CaseFiles(unittest.TestCase):
             for case in cases.client_cases()
         }
         self.assertEqual(used, set(DEFECTS))
-        self.assertEqual(len(DEFECTS), 17)
+        self.assertEqual(len(DEFECTS), 18)

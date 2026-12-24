@@ -155,6 +155,7 @@ func TestTheCaseFilesAgreeWithTheirIndex(t *testing.T) {
 		"block", "unspecified-outcome", "unknown-outcome", "execute-plain", "execute-rewritten",
 		"unknown-obligation", "pending", "timeout-before-send", "execution-expired", "timeout-after-send", "cancellation",
 		"completion", "unauthenticated", "malformed-answer", "handle-spent", "tool-reports-nothing",
+		"confirmation-past-bound",
 	} {
 		if !slices.Contains(listed, id) {
 			t.Errorf("no case %s", id)

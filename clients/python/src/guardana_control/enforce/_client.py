@@ -38,6 +38,8 @@ from ._wire import WireError
 
 _TOKEN = re.compile(r"[\x20-\x7e]+")
 _RESULT_HASH = re.compile(r"(sha256:[0-9a-f]{64})?")
+# The receiver's bound on a confirmation.
+_CONFIRMATION_BYTES = 1024
 _DECLARED = (Status.SUCCESS, Status.FAILURE, Status.TIMEOUT, Status.CANCELLED, Status.UNKNOWN)
 _NOTHING = Answer(outcome=BLOCK, decision=None, held=None, ran=False, result=None, ending="")
 _FAILURES = (_ops.RefusalError, WireError, TransportError)
@@ -117,6 +119,8 @@ def _misreported(returned: object) -> str:
             return f"the tool's Result.{name} is not a string that UTF-8 can carry"
     if not _RESULT_HASH.fullmatch(returned.result_hash):
         return "the tool's Result.result_hash is not empty or sha256: and 64 lower-case hex digits"
+    if len(returned.side_effect_confirmation.encode("utf-8")) > _CONFIRMATION_BYTES:
+        return f"the tool's Result.side_effect_confirmation is over {_CONFIRMATION_BYTES} bytes"
     for name in ("started_at", "ended_at"):
         if getattr(returned, name) is not None and not _aware(getattr(returned, name)):
             return f"the tool's Result.{name} is not an aware datetime"
@@ -223,7 +227,8 @@ class Client:
 
         timeout, in seconds, bounds each request as a whole. clock is what an
         execution's expiry is held to, and reads the start and the end of a
-        tool run that does not report its own.
+        tool run that does not report its own; one coarser than a microsecond
+        can start a tool late by up to its own unit.
         """
         if not isinstance(socket, str) or not socket:
             raise ValueError("no socket path")
@@ -259,7 +264,8 @@ class Client:
         BadResult. gone is read before admit and before the tool, and
         anything but False ends the call there. An execution at or past its
         expiry is aborted instead of run: the clock is read with the answer
-        and again directly before the tool.
+        and again directly before the tool, where one that went back since is
+        no leave to start.
 
         Returns only when the tool ran and the closing record landed, which
         is not to say the tool succeeded: answer.result.status says that.
@@ -298,10 +304,12 @@ class Client:
         ran = _Run()
         raised: BaseException | None = None
         try:
-            if not cause and (self._instant() >= admitted.expires_at or _is_gone(gone)):
-                cause = _ops.NOT_SENT
             if not cause:
-                self._run(admitted, run, ran)
+                read = self._instant()
+                if read >= admitted.expires_at or _is_gone(gone):
+                    cause = _ops.NOT_SENT
+                else:
+                    self._run(admitted, run, ran, read)
         except BaseException as exc:
             raised = exc
         if not ran.entered:
@@ -311,15 +319,21 @@ class Client:
         return self._complete(answer, ran, raised)
 
     def _run(
-        self, admitted: _ops.Admitted, run: Callable[[bytes], Result | None], ran: _Run
+        self,
+        admitted: _ops.Admitted,
+        run: Callable[[bytes], Result | None],
+        ran: _Run,
+        read: datetime,
     ) -> None:
-        """Enters the tool unless the execution has expired.
+        """Enters the tool unless the execution has expired or the clock went back since read.
 
-        Whatever is raised once it is entered, ran holds a complete that can be sent.
+        A clock that went back no longer says how much of the execution's
+        lifetime has passed. Whatever is raised once the tool is entered, ran
+        holds a complete that can be sent.
         """
         handle, sent = admitted.handle, admitted.authorized
         started = self._instant()
-        if started >= admitted.expires_at:
+        if started >= admitted.expires_at or started < read:
             return
         ran.request = _ops.completion(handle, sent, _ops.Report(Status.UNKNOWN, started, started))
         ran.entered = True

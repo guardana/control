@@ -49,8 +49,8 @@ const (
 	// ENDING_RECORDED: the tool ran, but no closing record is known to have
 	// landed.
 	ErrNotRecorded Error = "enforceclient: the closing record did not land"
-	// ErrBadResult is a run whose Result cannot be reported as it stands:
-	// its ResultHash is not empty or "sha256:" and 64 lower-case hex digits.
+	// ErrBadResult is a run whose Result cannot be reported as it stands: a
+	// hash, a confirmation or a time outside what Result says it may hold.
 	// The complete said UNKNOWN and carried neither the hash nor the
 	// confirmation.
 	ErrBadResult Error = "enforceclient: the tool's result cannot be reported"
@@ -58,7 +58,8 @@ const (
 	ErrTransport Error = "enforceclient: no answer from the receiver"
 	// ErrNotSent is what an Exec returns when it knows the bytes never left,
 	// so the client aborts instead of completing. An Exec that cannot tell
-	// returns any other error, and the client completes UNKNOWN.
+	// returns any other error, or joins one to this, and the client completes
+	// UNKNOWN.
 	ErrNotSent Error = "enforceclient: the tool was not reached"
 )
 

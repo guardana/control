@@ -288,10 +288,24 @@ export function portLines(suite: string): string[][] {
   });
 }
 
+const CALL_RULES = [
+  "a configuration without a socket, a header-safe token or a timeout a timer can hold is refused",
+  "a run whose result cannot be reported is completed UNKNOWN at the client's times, and says the tool ran",
+  "the tool starts only before the expiry, read with the answer and again before the tool",
+  "a confirmation is held to 1024 bytes of UTF-8 before anything writes it",
+  "what a tool throws is a tool error, whatever it is",
+  "a result that throws as it is read is a bad result of a tool that ran, NotSentError included",
+  "a complete that fails too keeps the tool's error or the bad result",
+  "a call hands back the tool's result with the times the complete said",
+  "an answer that switches protocols is no answer, and ends the wait at once",
+  "the timeout ends the wait for an answer that began and does not go on",
+  "an admission that owes an abort carries an error of its own",
+];
+
 // requiredTests names every test a run must pass: one per digest golden,
 // arguments hash and binding, one per literal, case and vector, one per
-// case of each process port's suite, and one per format fixture directory
-// it reads.
+// case of each process port's suite, one per format fixture directory it
+// reads, and the rules of a call that no case file holds.
 export function requiredTests(): string[] {
   const names: string[] = [];
   for (const f of digestFiles()) {
@@ -311,6 +325,7 @@ export function requiredTests(): string[] {
   }
   for (const id of clientCases()) names.push(`case ${id}`);
   for (const v of vectors()) names.push(`vector ${v.id}`);
+  names.push(...CALL_RULES);
   names.push("the fold table hashes to the value internal/canon pins");
   for (const c of portCases(NOTIFIER_SUITE, "notifier", NOTIFIER_KEYS)) names.push(`notifier ${c.rule}/${c.case}`);
   names.push("notifier: every case of the suite ran");

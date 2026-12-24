@@ -74,6 +74,7 @@ PROMISED = (
     f"{_RUNNING}.test_the_tool_cannot_change_what_complete_reports_as_sent",
     f"{_RUNNING}.test_not_sent_met_only_in_a_chain_completes",
     f"{_RUNNING}.test_any_exception_of_the_tool_is_completed_unknown_and_raised_again",
+    f"{_RUNNING}.test_a_result_that_cannot_be_reported_is_completed_unknown",
     f"{_RUNNING}.test_an_interrupt_after_the_tool_is_completed_unknown_and_raised_again",
     f"{_RUNNING}.test_a_tool_that_cannot_return_a_result_is_refused_before_admit",
     f"{_RUNNING}.test_one_client_serves_concurrent_calls_from_threads",

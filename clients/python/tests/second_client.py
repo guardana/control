@@ -17,6 +17,7 @@ from typing import NoReturn
 
 from guardana_control.enforce import (
     Answer,
+    BadResult,
     CallAborted,
     CallBlocked,
     CallerGone,
@@ -57,12 +58,14 @@ DEFECTS = (
     "completes-under-caller-context",
     "completes-when-not-sent",
     "reports-success",
+    "reports-any-confirmation",
     "retries-unauthenticated",
     "lenient-decoding",
     "retries-complete",
 )
 
 UINT32_MAX = 4294967295
+CONFIRMATION_BYTES = 1024
 
 
 class UnansweredError(Exception):
@@ -229,6 +232,10 @@ class SecondClient:
             error is not None and self._is("aborts-on-tool-error")
         ):
             self._abort(answer, execution, "ABORT_CAUSE_NOT_SENT")
+        said = result.side_effect_confirmation if result else ""
+        too_long = len(said.encode("utf-8")) > CONFIRMATION_BYTES
+        if too_long and not self._is("reports-any-confirmation"):
+            result, error = None, BadResult("too long a confirmation", replace(answer, ran=True))
         answer = replace(answer, ran=True, result=result)
         if not self._is("skips-complete"):
             report = {
@@ -244,6 +251,8 @@ class SecondClient:
             answer = self._complete(
                 answer, {k: v for k, v in report.items() if v}, error, caller_left
             )
+        if isinstance(error, BadResult):
+            raise BadResult(str(error), answer)
         if error is not None:
             raise error
         return answer

@@ -54,6 +54,7 @@ test("the tool starts only before the expiry, read with the answer and again bef
     ["the expiry itself, within a second", [BEFORE], "2026-10-11T12:04:59.999Z", false],
     ["an hour past the expiry", ["2026-10-11T13:05:00Z"], EXPIRY, false],
     ["the expiry passes after the answer is read", [BEFORE, EXPIRY], EXPIRY, false],
+    ["the clock goes back after the answer is read", [BEFORE, "2026-10-11T12:04:59.998Z"], EXPIRY, false],
     ["the clock reads no time", ["no time"], EXPIRY, false],
     ["the clock reads no time after the answer is read", [BEFORE, "no time"], EXPIRY, false],
   ] as [string, string[], string, boolean][]) {

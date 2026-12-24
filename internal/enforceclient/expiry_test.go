@@ -82,6 +82,7 @@ func TestTheToolStartsOnlyBeforeTheExpiry(t *testing.T) {
 		{"past the expiry", readings(expiry.Add(time.Hour)), false},
 		{"the expiry passes after the answer is read", readings(before, expiry), false},
 		{"the clock reads the zero time before the tool", readings(before, time.Time{}, expiry), false},
+		{"the clock goes back before the tool", readings(before, before.Add(-time.Nanosecond), expiry), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			second := answer(enforceclient.PathAbort, 404, unknownHandle)
@@ -108,6 +109,17 @@ func TestTheToolStartsOnlyBeforeTheExpiry(t *testing.T) {
 	}
 }
 
+// A reading before year 1 is before every expiry, and no request can carry it.
+func TestNoToolStartsAtAReadingNoRequestCanCarry(t *testing.T) {
+	yearZero := time.Date(0, time.December, 31, 23, 59, 59, 0, time.UTC)
+	c, r := clockedClient(t, readings(yearZero), answer(enforceclient.PathAdmit, 200, execute), answer(enforceclient.PathAbort, 200, recorded))
+	a, err := c.Call(context.Background(), "t", []byte(`{"a":1}`), untouched(t))
+	if a.Ran || !errors.Is(err, enforceclient.ErrAborted) {
+		t.Fatalf("Call = %+v, %v; want an abort", a, err)
+	}
+	oneUnsentAbort(t, r)
+}
+
 // A caller that starts the tool in another process has only Admit's reading.
 func TestAdmitOwesAnAbortForAnExpiredExecution(t *testing.T) {
 	expiry := executionExpiry()
@@ -123,6 +135,7 @@ func TestAdmitOwesAnAbortForAnExpiredExecution(t *testing.T) {
 		{"the last instant before the expiry", expiry.Add(-time.Nanosecond), execute, `{"a":1}`, nil, noCause},
 		{"the expiry itself", expiry, execute, `{"a":1}`, enforceclient.ErrAbortOwed, notSentCause},
 		{"the zero time", time.Time{}, execute, `{"a":1}`, enforceclient.ErrAbortOwed, notSentCause},
+		{"a time before year 1", time.Time{}.Add(-time.Nanosecond), execute, `{"a":1}`, enforceclient.ErrAbortOwed, notSentCause},
 		{"expired with an obligation", expiry, obligated, `{"a":1}`, enforceclient.ErrAbortOwed, enforcev1.AbortCause_ABORT_CAUSE_OBLIGATION},
 		{"expired with other bytes", expiry, execute, `{"a":2}`, enforceclient.ErrAbortOwed, argumentsDiffer},
 	} {
