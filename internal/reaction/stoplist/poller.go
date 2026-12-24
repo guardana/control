@@ -38,6 +38,12 @@ type Options struct {
 	Take func(l reaction.List, content []byte) error
 }
 
+// startBound is the least time the first signed read has as a whole: a start on
+// a loaded machine outlasts a short interval, and no call waits on the answer
+// yet. Each question inside it keeps the operator ports' own timeout, two
+// seconds by default, so one slower than that refuses the start then.
+const startBound = 5 * time.Second
+
 // PollStats is what a Poller counted since Open.
 type PollStats struct {
 	// Polls counts the reads, the first included.
@@ -70,13 +76,15 @@ type Poller struct {
 // or refuses: with ErrOptions for an empty directory, a route that was never
 // read, a nil clock or an interval that is not positive, and with
 // ErrNotServable naming the cause for a first read that is Unknown, so a
-// plane never starts on a stop list it cannot read.
+// plane never starts on a stop list it cannot read. What a signed first read
+// asks its voucher is held to five seconds, or to one interval where that is
+// longer, and each operator port it asks to that port's own timeout.
 func Open(o Options) (*Poller, error) {
 	if o.Dir == "" || o.Route.Digest() == "" || o.Clock == nil || o.Interval <= 0 {
 		return nil, ErrOptions
 	}
 	p := &Poller{opts: o, stats: PollStats{Failed: map[reaction.Cause]uint64{}}}
-	if first := p.Poll(); first.State() == reaction.Unknown {
+	if first := p.poll(max(o.Interval, startBound)); first.State() == reaction.Unknown {
 		return nil, fmt.Errorf("%w: %s: %s", ErrNotServable, first.Cause(), first.Detail())
 	}
 	return p, nil
@@ -116,6 +124,11 @@ func (p *Poller) Poll() reaction.Snapshot {
 	if p == nil {
 		return p.Current()
 	}
+	return p.poll(p.opts.Interval)
+}
+
+// poll is Poll with what a signed read asks its voucher held to bound.
+func (p *Poller) poll(bound time.Duration) reaction.Snapshot {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	now := p.opts.Clock()
@@ -128,7 +141,7 @@ func (p *Poller) Poll() reaction.Snapshot {
 	} else if raw, err = ReadAs(p.opts.Dir, p.opts.Owner); err != nil {
 		next = prev.Unknown(CauseOf(err), err.Error(), now, p.opts.Interval)
 	} else {
-		ctx, cancel := context.WithTimeout(context.Background(), p.opts.Interval)
+		ctx, cancel := context.WithTimeout(context.Background(), bound)
 		next = prev.NextContext(ctx, p.opts.Route, raw, now, p.opts.Interval)
 		cancel()
 	}
