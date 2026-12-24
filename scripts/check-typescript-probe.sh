@@ -11,8 +11,10 @@
 #   client    a client that ignores an execution's expiry
 #   runner    a vector no test runs, a skipped test, a port case marked run
 #             without its check, a format whose reader is named and not
-#             called, a format reader that is not the one src exports, and a
-#             runner that exits 0 without its verdict as the last line
+#             called, a format reader that is not the one src exports, a
+#             test no list names taken out or added, a test file gone or
+#             without a count, and a runner that exits 0 without its verdict
+#             as the last line
 #   source    a symbolic link, a .js file, a declaration file, node_modules, a
 #             dot-name below the top, a dependency in package.json, a package
 #             import, an import from elsewhere in the tree and syntax that is
@@ -158,6 +160,30 @@ stops "the one its fixtures run through: notifier/read-v1alpha1.json does not go
 stage
 edit clients/typescript/test/formats.test.ts 's/ readNotice, readSignedLift,/ readNotice: (raw) => readNotice(raw), readSignedLift,/'
 stops "this runner's readNotice is not the one notice.ts exports" "a format reader that is not the one src exports"
+# Each count case must fail for the count alone. The wanted number is read
+# from the runner, so a test added to the file does not change this script.
+alone="0 failed, 0 skipped, 0 required test(s) did not pass, 1 file(s) off their count; "
+count_of() {
+  local n
+  n="$(sed -n "s/^  \"$1\": \([0-9]*\),\$/\1/p" "${root}/clients/typescript/test/run.ts")"
+  [[ "${n}" =~ ^[1-9][0-9]*$ ]] || die "the runner gives $1 no count"
+  printf '%s' "${n}"
+}
+want="$(count_of version.test.ts)"
+stage
+edit clients/typescript/test/version.test.ts 's/\ntest\("only an unsupported version names the version".*?\n\}\);\n//s'
+stops "${alone}test/version.test.ts: want ${want}, ran $((want - 1))" "a test no list names taken out"
+stage
+printf 'test("one more", () => {});\n' >>"${project}/test/version.test.ts"
+stops "${alone}test/version.test.ts: want ${want}, ran $((want + 1))" "a test added without its count"
+want="$(count_of webhook.test.ts)"
+stage
+rm "${project}/test/webhook.test.ts"
+stops "${alone}test/webhook.test.ts: want ${want}, ran 0" "a test file gone"
+stage
+plant test/zz.test.ts 'export {};\n'
+stops "${alone}test/zz.test.ts: want a count in TEST_COUNTS, ran 0" "a test file that runs no test and has no count"
+
 stage
 printf 'process.stdout.write("all good\\n");\n' >"${project}/test/run.ts"
 stops "${silent}" "a runner that exits 0 without its verdict"
@@ -191,11 +217,14 @@ mkdir -p "${tree}/elsewhere"
 printf 'export const x = 1;\n' >"${tree}/elsewhere/x.ts"
 plant test/zz.test.ts 'import { x } from "../../../elsewhere/x.ts";\nvoid x;\n'
 stops "the client loads modules from outside it" "an import from elsewhere in the tree"
+# The last two go into a file that has its count, which a file of their own
+# would fail for lacking.
 stage
-plant test/zz.test.ts 'enum E { A }\nvoid E.A;\n'
+printf 'enum E { A }\nvoid E.A;\n' >>"${project}/test/unicode.test.ts"
 stops "${failing}" "syntax that is not erasable"
 stage
-plant test/zz.test.ts 'import { writeFileSync } from "node:fs";\nwriteFileSync(new URL("../written.txt", import.meta.url), "x");\n'
+printf 'import { writeFileSync } from "node:fs";\nwriteFileSync(new URL("../written.txt", import.meta.url), "x");\n' \
+  >>"${project}/test/unicode.test.ts"
 stops "written into the tree" "a test that writes into the project"
 
 [[ ${failed} -eq 0 ]] || die "${failed} of ${cases} cases did not go as named"
