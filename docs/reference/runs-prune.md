@@ -65,19 +65,24 @@ prune before it writes anything: it may belong to any tree.
 
 Trees go one at a time. The files of a tree are in the archive, forced to disk,
 before any of them is removed. Then the runs go children first and the root
-last, and each run's temporary file, which a crash may have left, goes before
-its record. The archive holds every record and state removed, and no temporary
-file.
+last, and each run's temporary file, where a killed command left one, goes
+before its record. The archive holds every record and state removed, and no
+temporary file.
 
-A prune that an error or a crash stops leaves the trees it did not reach whole.
+A prune that an error or a kill stops leaves the trees it did not reach whole.
 What stays of the tree it was removing depends on where it stopped:
 
 | Stopped | Unsigned directory | Signed directory |
 | --- | --- | --- |
-| before the root's record went | the root and the runs not yet removed, with any temporary file of theirs, and the root's state and lock file | in `records/`, the root and the runs not yet removed, with any temporary file of theirs |
+| before the root's record went | the root and the runs not yet removed, with any temporary file of theirs, and the root's state and lock file, with a `.state.tmp` if one was left | in `records/`, the root and the runs not yet removed, with any temporary file of theirs |
 | after it | the root's `.state.json` and `.lock`, and a `.state.tmp` if a crash had left one, until each is removed | nothing in `records/` |
 
 A signed directory's `state/` stays as it was in both cases.
+
+A power loss is not a kill. The directory is forced to disk once, after the
+tree's last removal, so the file system decides which of that tree's removals
+reached the disk, in whatever order. The archive holds the tree's records and
+state either way.
 
 A prune run again with a new `--archive` path removes a tree whose root still
 has its record. It finds trees by their records, so it does not remove a state
@@ -85,10 +90,19 @@ or lock file left with none. No plane serves a run from such a file.
 
 ## A temporary file with no record
 
-A `runs open` killed before its record is in place leaves
-`<run id>.run.tmp`, and for a root run in an unsigned directory its state and
-lock file. The token was never printed and names no run. The temporary file can
-hold the run's identity and the hash of its secret.
+Three things leave a `<run id>.run.tmp` with no record beside it:
+
+- A `runs open` killed before its record is in place. For a root run in an
+  unsigned directory it leaves the root's state and lock file too. Its token
+  was never printed.
+- A `state restore` killed while it wrote back a record the directory no longer
+  held.
+- A prune of v0.16.0 to v0.23.0 stopped between a child's record and a
+  temporary file an earlier kill had left beside it.
+
+In the last two the token was printed when the run was opened. In all three no
+plane serves the run while it has no record. The temporary file can hold the
+run's identity and the hash of its secret.
 
 No prune removes these files or counts them. The temporary file may be cut
 short, so it cannot always say whose run it was or when it would have expired.
@@ -99,6 +113,9 @@ directory, run this as the account that owns the records, while no `runs open`,
 ```
 find <dir>/ -type f -name 'run-*.run.tmp' -mmin +60 -delete
 ```
+
+In a signed directory give it `<dir>/records/` in place of `<dir>/`: `state/`
+is the plane's, and `find` reports an error on what it may not read there.
 
 ## Output and exit status
 

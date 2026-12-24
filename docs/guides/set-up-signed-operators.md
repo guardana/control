@@ -143,6 +143,11 @@ blocks approval of every waiting call. Without a valid rejection each waiting
 call stays `INDETERMINATE`. `/healthz` counts the file under `misnamed`, and
 inbox pruning never removes it, so remove it by hand.
 
+An answer signed by a key outside the roster, or one copied under another
+hold's name, leaves the hold it names `INDETERMINATE` while the file stands:
+any account in the inbox's group can stall a hold, and only a granted
+operator's answer runs it.
+
 ### 5. Pause a tool
 
 As the operator, who owns `/srv/pause`, and `floor init` as the plane:

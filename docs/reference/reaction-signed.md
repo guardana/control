@@ -37,8 +37,9 @@ A plane reads the route, header and each lift through its operator ports. Each
 document must carry the signature of an operator whose grant covers the act,
 tenant and project. If a port cannot answer, the read reports `operator ports
 unavailable` and leaves the document unjudged. On every list read, the plane
-rechecks the route, header and one lift per signing operator through its ports
-within one poll interval. The stop state becomes unknown if a signer's access is
+rechecks the route, header and one lift per signing operator through its ports:
+within one poll interval, or at start within five seconds where that is longer.
+The stop state becomes unknown if a signer's access is
 revoked or the route loses its admin grant. A port timeout also makes the stop
 state unknown until the ports respond. A route refusal during that check reads
 as `a route no operator vouches for`. The plane's stop list floor, created by
