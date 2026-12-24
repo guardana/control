@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/guardana/control/internal/canon"
 	"github.com/guardana/control/internal/policy"
 )
 
@@ -31,7 +32,8 @@ type signatureJSON struct {
 
 // parseEnvelope reads raw as one strict DSSE JSON envelope: each member of
 // the envelope and of every signature named once and none other, payload and
-// sig standard base64 in the one spelling they encode back to. It checks no
+// sig standard base64 in the one spelling they encode back to, and no string
+// holding a byte that is not UTF-8 or half of a surrogate pair. It checks no
 // signature.
 func parseEnvelope(raw []byte) (policy.StatementEnvelope, error) {
 	top, err := members(raw, true)
@@ -68,6 +70,11 @@ func parseEnvelope(raw []byte) (policy.StatementEnvelope, error) {
 			return policy.StatementEnvelope{}, fmt.Errorf("signatures.%d: %w", i, err)
 		}
 		env.Signatures = append(env.Signatures, s)
+	}
+	// The canonical form refuses invalid UTF-8 and an unpaired surrogate,
+	// which the decoder reads as U+FFFD without a word.
+	if _, err := canon.CanonicalizeJSON(raw); err != nil {
+		return policy.StatementEnvelope{}, fmt.Errorf("not strict JSON: %w", err)
 	}
 	return env, nil
 }

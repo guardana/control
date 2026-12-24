@@ -92,3 +92,59 @@ func TestParseEnvelopeRefusesWhatIsNotOneEnvelope(t *testing.T) {
 		}
 	}
 }
+
+// TestANewEnvelopeIsReadOnlyAsSpelled: a key id or a payload type the JSON
+// decoder would read with U+FFFD in place of what stands there is refused in
+// a checkpoint entering a log and read in a stored one; a member name spelled
+// so is refused. A literal U+FFFD and a surrogate pair decode as spelled and
+// are read.
+func TestANewEnvelopeIsReadOnlyAsSpelled(t *testing.T) {
+	line, _, err := checkpointfile.Sign(sample(1, ""), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := func(before, spelled string) []byte {
+		return []byte(strings.Replace(string(line), before, before+spelled, 1))
+	}
+	for _, spelled := range []string{"\xff", `\ud800`, `\udc00`} {
+		for _, before := range []string{`"keyid":"`, `"payloadType":"`} {
+			if _, err := checkpointfile.ParseNewEnvelope(after(before, spelled)); !errors.Is(err, checkpointfile.ErrEnvelope) {
+				t.Errorf("%q after %s in a new envelope: %v, want ErrEnvelope", spelled, before, err)
+			}
+			if _, err := checkpointfile.ParseEnvelope(after(before, spelled)); err != nil {
+				t.Errorf("%q after %s in a stored envelope: %v, want it read", spelled, before, err)
+			}
+		}
+		if _, err := checkpointfile.ParseNewEnvelope(after(`"key`, spelled)); !errors.Is(err, checkpointfile.ErrEnvelope) {
+			t.Errorf("%q in a member name: %v, want ErrEnvelope", spelled, err)
+		}
+	}
+	for spelled, want := range map[string]string{"\uFFFD": "\uFFFD", `\ufffd`: "\uFFFD", `\ud83d\ude00`: "\U0001F600"} {
+		if env, err := checkpointfile.ParseNewEnvelope(after(`"keyid":"`, spelled)); err != nil || !strings.HasPrefix(env.KeyID, want+"ed25519-") {
+			t.Errorf("a key id led by %s: %q, %v", spelled, env.KeyID, err)
+		}
+	}
+	if _, err := checkpointfile.ParseNewEnvelope(append(line, '}')); !errors.Is(err, checkpointfile.ErrEnvelope) {
+		t.Errorf("a new envelope ParseEnvelope refuses: %v, want ErrEnvelope", err)
+	}
+}
+
+// TestAStoredEnvelopeIsReadInItsExportAndAnchor: an envelope only a stored
+// log may hold is written to, and read back from, the files made of the log.
+func TestAStoredEnvelopeIsReadInItsExportAndAnchor(t *testing.T) {
+	line, _, err := checkpointfile.Sign(sample(1, ""), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := bytes.Replace(line, []byte(`"keyid":"`), []byte(`"keyid":"\ud800`), 1)
+	var export bytes.Buffer
+	if err := checkpointfile.WriteExport(&export, checkpointfile.ExportHeader{}, [][]byte{stored}, checkpointfile.ExportTrailer{EndReached: true, Next: 1}); err != nil {
+		t.Fatalf("WriteExport: %v", err)
+	}
+	if _, envs, _, err := checkpointfile.ReadExport(&export, 10); err != nil || len(envs) != 1 {
+		t.Errorf("ReadExport: %d envelopes, %v", len(envs), err)
+	}
+	if _, err := checkpointfile.ReadAnchor(writeAnchor(t, anchorPlane("plane-a", 1, stored))); err != nil {
+		t.Errorf("ReadAnchor: %v", err)
+	}
+}

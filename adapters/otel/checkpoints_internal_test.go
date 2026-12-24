@@ -134,6 +134,31 @@ func TestAReceiverReadsOneRecordTypeARequest(t *testing.T) {
 	}
 }
 
+// TestAReceiverTakesACheckpointOnlyAsSpelled: a checkpoint whose key id
+// escapes half of a surrogate pair, which a decoder reads as U+FFFD, is
+// refused with 400 and reaches no sink; one whose key id holds a literal
+// U+FFFD or a whole pair is kept as sent.
+func TestAReceiverTakesACheckpointOnlyAsSpelled(t *testing.T) {
+	cp := string(checkpointLines(t, 1)[0])
+	for spelled, want := range map[string]int{
+		`\ud800`: http.StatusBadRequest, `\udc00`: http.StatusBadRequest, "\uFFFD": http.StatusOK, `\ud83d\ude00`: http.StatusOK,
+	} {
+		line := strings.Replace(cp, `"keyid":"`, `"keyid":"`+spelled, 1)
+		h, _, cps := bothSinks(t)
+		req := httptest.NewRequest(http.MethodPost, "/v1/logs", bytes.NewReader(requestOf(t, record(line, checkpointMark))))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+checkpointToken)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != want {
+			t.Errorf("a key id led by %s: %d, want %d", spelled, rec.Code, want)
+		}
+		if kept := want == http.StatusOK; kept != (cps.count() == 1) || kept && string(cps.lines[0]) != line {
+			t.Errorf("a key id led by %s: %d lines reached the sink", spelled, cps.count())
+		}
+	}
+}
+
 // TestAnOlderReaderRefusesACheckpointRecord: the evidence reader of a
 // collector that keeps no checkpoints refuses the request outright.
 func TestAnOlderReaderRefusesACheckpointRecord(t *testing.T) {

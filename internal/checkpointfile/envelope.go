@@ -62,7 +62,8 @@ func Sign(cp *evidencev1.Checkpoint, key ed25519.PrivateKey) (line []byte, diges
 	return line, checkpoint.Digest(payload), nil
 }
 
-// marshalEnvelope is env's line, refused past evidence.MaxLineBytes.
+// marshalEnvelope is env's line, refused past evidence.MaxLineBytes and
+// where ParseNewEnvelope would not read it back as env.
 func marshalEnvelope(env checkpoint.Envelope) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -76,6 +77,10 @@ func marshalEnvelope(env checkpoint.Envelope) ([]byte, error) {
 	if len(line) > evidence.MaxLineBytes {
 		return nil, fmt.Errorf("%w: %d bytes, the bound is %d", ErrEnvelope, len(line), evidence.MaxLineBytes)
 	}
+	back, err := ParseNewEnvelope(line)
+	if err != nil || back.PayloadType != env.PayloadType || back.KeyID != env.KeyID {
+		return nil, fmt.Errorf("%w: the line does not read back as itself", ErrEnvelope)
+	}
 	return line, nil
 }
 
@@ -83,7 +88,8 @@ func marshalEnvelope(env checkpoint.Envelope) ([]byte, error) {
 // most evidence.MaxLineBytes, each member named once and none other, a key
 // id of at most checkpoint.MaxKeyIDBytes, payload and signature in standard
 // base64 spelled the one way it encodes back to. It checks no signature and
-// reads no payload.
+// reads no payload. It is the reader of a stored checkpoint, which an earlier
+// build may have taken with a key id ParseNewEnvelope refuses.
 func ParseEnvelope(line []byte) (checkpoint.Envelope, error) {
 	if len(line) > evidence.MaxLineBytes {
 		return checkpoint.Envelope{}, fmt.Errorf("%w: %d bytes, the bound is %d", ErrEnvelope, len(line), evidence.MaxLineBytes)
@@ -112,6 +118,21 @@ func ParseEnvelope(line []byte) (checkpoint.Envelope, error) {
 	}
 	if env.Sig, err = sig.base64("sig"); err != nil {
 		return checkpoint.Envelope{}, fmt.Errorf("%w: %w", ErrEnvelope, err)
+	}
+	return env, nil
+}
+
+// ParseNewEnvelope is ParseEnvelope for a checkpoint about to enter a log: it
+// also refuses a string holding a byte that is not UTF-8 or half of a
+// surrogate pair, which the decoder reads as U+FFFD, so that two spellings
+// would name one key id.
+func ParseNewEnvelope(line []byte) (checkpoint.Envelope, error) {
+	env, err := ParseEnvelope(line)
+	if err != nil {
+		return checkpoint.Envelope{}, err
+	}
+	if !spelledExactly(line) {
+		return checkpoint.Envelope{}, fmt.Errorf("%w: a string that is not valid Unicode", ErrEnvelope)
 	}
 	return env, nil
 }

@@ -167,8 +167,8 @@ func pauseThenCall(t *testing.T, n int) string {
 }
 
 // TestAPauseBitesTheCallRightAfterIt: fifty times on one plane that reads
-// its pause file as often as it may, a call made once the plane has read a
-// pause is blocked by it.
+// its pause file twice a second, a call made once the plane has read a pause
+// is blocked by it.
 func TestAPauseBitesTheCallRightAfterIt(t *testing.T) {
 	t.Parallel()
 	const rounds = 50
@@ -199,7 +199,7 @@ func TestADevScenarioPastTheBudgetStaysFresh(t *testing.T) {
 	// state the plane cannot vouch for.
 	const rounds = 16
 	d := writeDemo(t, newLiveUpstream(t).url, "5ms", "")
-	rewrite(t, d.config, "poll_interval: 100ms", "poll_interval: 1s")
+	rewrite(t, d.config, "poll_interval: 500ms", "poll_interval: 1s")
 	rewrite(t, d.policy, `"maxStaleSeconds":600`, `"maxStaleSeconds":12`)
 	state := filepath.Join(t.TempDir(), "state")
 	started := time.Now()

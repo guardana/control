@@ -37,6 +37,10 @@ type Options struct {
 	UnlistedOnly func([]Entry) []string
 }
 
+// startBound is the least time the first signed read has: a start on a loaded
+// machine outlasts a short interval, and no call waits on the answer yet.
+const startBound = 5 * time.Second
+
 // PollStats is what a Poller counted since Open.
 type PollStats struct {
 	// Polls counts the reads, the first included.
@@ -63,7 +67,8 @@ type Poller struct {
 // or refuses: with ErrOptions for an empty path, a nil clock, an interval
 // that is not positive, and with no judge a tenancy Tenancy.Check refuses,
 // and with ErrNotServable naming the cause for a first read that is Unknown,
-// so a plane never starts on a pause file it cannot read.
+// so a plane never starts on a pause file it cannot read. A signed first read
+// is held to five seconds, or to one interval where that is longer.
 func Open(o Options) (*Poller, error) {
 	if o.Path == "" || o.Clock == nil || o.Interval <= 0 {
 		return nil, ErrOptions
@@ -74,7 +79,7 @@ func Open(o Options) (*Poller, error) {
 		}
 	}
 	p := &Poller{opts: o, stats: PollStats{Failed: map[Cause]uint64{}}}
-	if first := p.Poll(); first.State() == Unknown {
+	if first := p.poll(max(o.Interval, startBound)); first.State() == Unknown {
 		return nil, fmt.Errorf("%w: %s: %s", ErrNotServable, first.Cause(), first.Detail())
 	}
 	return p, nil
@@ -95,12 +100,15 @@ func (p *Poller) Current() Snapshot {
 // Poll reads the file now, publishes the read and returns it. A signed read
 // is held to one interval: a roster or a floor that does not answer in it
 // leaves the read Unknown rather than the poll stalled.
-func (p *Poller) Poll() Snapshot {
+func (p *Poller) Poll() Snapshot { return p.poll(p.opts.Interval) }
+
+// poll is Poll with a signed read held to bound.
+func (p *Poller) poll(bound time.Duration) Snapshot {
 	var s Snapshot
 	if p.opts.Judge == nil {
 		s = Read(p.opts.Path, p.opts.Tenancy, p.opts.Clock(), p.opts.Interval)
 	} else {
-		ctx, cancel := context.WithTimeout(context.Background(), p.opts.Interval)
+		ctx, cancel := context.WithTimeout(context.Background(), bound)
 		o := ownedByAnother
 		if p.opts.PlaneOwned {
 			o = anyOwner
