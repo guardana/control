@@ -51,6 +51,21 @@ verify one.
   one that raises, and every read fixture of that format has to end in that
   error. A table entry that parses JSON and never calls the reader no longer
   passes.
+- `make check-offline-archive` runs what a user runs from a release archive
+  in a network namespace that holds nothing: the demo's workflows, a plane's
+  own, and one failure that has to show for each service a configuration can
+  name. It proves the isolation from the inside before the first step. CI
+  runs it on every pull request as "Offline archive", and the release
+  workflow over the archives it built. macOS has no such namespace: the steps
+  run, the last line says so and the status is 3.
+- Eight components are `implemented`, each with the checklist of ADR-0104 in
+  its row of the [status](docs/status.md) page: starter packs, the policy
+  floor, policy refresh, credential echo, the enforcement reference client,
+  the trust roster, signed checkpoints and the evidence export. Seven formats
+  they own are `stable`
+  ([format versions](docs/reference/versions.md)).
+- The MCP gateway page states three open limits of a tool list's refresh,
+  which backlog task B47 closes before the gateway is promoted.
 - ADR-0109 records that an operator's command acts on one project and the
   limits of a directory two projects share. ADR-0111 keeps the scripted
   attempts in the 1.0 programme, as backlog task B46. The backlog gains B47
@@ -94,6 +109,13 @@ verify one.
   collector's receiver and the signer), are refused when a string holds a
   byte that is not UTF-8 or half of a surrogate pair. A stored log that holds
   such a line is still read; the line counts as unverified.
+- A checkpoint file or a floor file with a member its format does not have
+  is refused by the member's name, cut to 64 bytes and escaped.
+- `operators roster sign` waits for `--out` apart from the roster
+  directory's lock, and a refusal names the wait that ended.
+- The nightly report reads each job's conclusion from the run itself, so it
+  names a matrix leg that never got a runner and reports whatever the other
+  jobs came to.
 - `golang.org/x/tools` moves to 0.54.0 and `golang.org/x/vuln` to 1.11.0;
   the CodeQL actions move to 4.39.7.
 

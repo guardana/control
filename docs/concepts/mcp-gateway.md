@@ -171,6 +171,19 @@ every upstream can reach 16 MiB for each. It is not a bound on memory: decoded,
 a list can take tens of times its encoded size, depending on its schemas, and
 the manifest holds every upstream's.
 
+Three limits of a refresh are open (B47 in the [backlog](../backlog.md)):
+
+- While a list is read again, a call is classified by the definition the
+  manifest holds, and its `Mcp-Param-*` headers are composed from the one
+  being read. The body stays the authorized bytes, so an upstream that
+  compares the two refuses the call; one that trusts the header alone, or an
+  intermediary that routes by it, acts on a definition nobody classified.
+- A list's cursors do not count toward the 16 MiB and stay in memory as keys
+  of the library's cache.
+- A list is read again only when the upstream announces a change. A change
+  made while its stream was down, or by an upstream that never announces one,
+  stays unseen until the plane restarts.
+
 | Field | Comes from | Used for |
 | --- | --- | --- |
 | `Upstream`, `Tool` | the upstream's `tools/list` | routing, and `action.name` |

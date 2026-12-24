@@ -9,9 +9,7 @@ covers: [adapters/mcp/**, adapters/authzen/**, adapters/otel/**, cmd/guardana-ga
 
 Nothing in this repository is a security boundary yet
 ([status](../status.md), [SECURITY.md](../../SECURITY.md)). This page says
-what the plane protects, from whom, what it does about each today, and where
-it stops. Each defence names the code that makes it and,
-where one exists, the test that exercises it.
+what the plane protects, from whom, what it does today and where it stops. Each defence names its code and, where one exists, its test.
 
 ## What is in scope
 
@@ -35,7 +33,7 @@ where one exists, the test that exercises it.
   from ([RELEASING.md](../../RELEASING.md)).
 
 The agent, its model, the MCP servers and a collector someone else runs are
-outside the plane. They appear below as parties the plane has to deal with.
+outside the plane and appear below as parties it deals with.
 
 ## What is protected
 
@@ -52,7 +50,7 @@ outside the plane. They appear below as parties the plane has to deal with.
 ## Who it is meant to stop
 
 The main attacker is **the agent itself**, when it is wrong or content it
-read steers it. Each of the others has a section below.
+read steers it. Each other has a section below.
 
 ## Trust boundaries
 
@@ -91,10 +89,9 @@ Sources: `adapters/mcp/listener.go`, `cmd/guardana-gateway/adapter.go`,
 `internal/console/console.go`, `cmd/guardana-gateway/collect.go`,
 `adapters/authzen/mapping.go`.
 
-A dotted line is a path around the plane or a
-write the file checks refuse. The account is this build's strongest
-boundary; [another local account](#another-local-account) names each file
-check.
+A dotted line is a path around the plane or a write the file checks refuse.
+The account is this build's strongest boundary
+([another local account](#another-local-account)).
 
 ## An agent that is wrong or steered
 
@@ -146,10 +143,9 @@ What it does not do:
   constraint reads the arguments, which enter as a hash, except the one value
   an override's `resource_from` points at. A harmful call that a rule allows
   runs.
-- It does not see a call that bypasses it. An agent, or a tool
-  behind the plane, that can reach an upstream directly, or run code, goes
-  around it. Which network paths and credentials an agent holds is the
-  operator's to arrange.
+- It does not see a call that bypasses it: an agent, or a tool behind it,
+  that reaches an upstream directly or runs code goes around it. Which
+  network paths and credentials an agent holds is the operator's to arrange.
 - It knows the end user only under `token_file`, where a call's bearer token
   names its principal; otherwise every call on a listener is the one configured
   principal ([MCP coverage](../reference/mcp-coverage.md)).
@@ -208,9 +204,13 @@ What it does not do:
 - A tool the agent is shown comes with its description as the server wrote
   it. List shaping can hide denied and unclassified tools, never rewrite a
   description, and the fingerprint catches a changed definition only after
-  a `list_changed`, which a server may never send, never one hostile from the
-  start.
-- It cannot see what a server did with the bytes it was sent.
+  a `list_changed`, which a server may never send and a stream that ended
+  never carries, never one hostile from the start.
+- While a list is read again, a call is classified by the held definition
+  and its `Mcp-Param-*` headers come from the one being read; the body stays
+  the authorized bytes. A list's cursors fall outside the 16 MiB bound. Both
+  are open ([backlog](../backlog.md), B47).
+- It cannot see what a server did with the bytes it got.
 - **A `stdio` upstream is a child process of the plane**: it runs as the
   plane's account and can read and write everything that account can
   (below). The plane hands it only `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`,
@@ -221,9 +221,8 @@ What it does not do:
   `cmd/guardana-gateway/adapter_env_test.go`;
   [ADR-0028](../adr/0028-a-stdio-upstream-gets-only-the-environment-it-is-given.md)).
   A hostile server running as the plane's account can still read the plane's
-  environment on its own, on Linux from `/proc`, and the plane's
-  configuration file, so run a server you do not trust under another account
-  or over HTTP.
+  environment itself, on Linux from `/proc`, and its configuration file, so
+  run a server you do not trust under another account or over HTTP.
 - **An upstream's answer that quotes a credential the plane sends** reaches
   the agent as a fixed answer, so an upstream that echoes its request, its
   environment or its configuration does not hand the agent a way around the
@@ -232,8 +231,8 @@ What it does not do:
   it so the scan misses it, and an agent that can make an upstream echo its
   guesses learns from which echo comes back withheld whether a guess is a
   credential; each withheld answer is logged by the matched key and counted.
-- An HTTP upstream may be `http`; nothing requires TLS to it, and anyone on
-  that path can read the arguments and the results and forge them.
+- An HTTP upstream may be `http`: nothing requires TLS to it, and anyone on
+  that path can read and forge the arguments and results.
 
 ## A decision point that is slow, wrong or hostile
 
@@ -274,7 +273,7 @@ What the plane does today:
   path from the root, is owned by an account other than the plane's or root,
   or another account may write it (a sticky directory, or root's on a
   read-only mount, excepted), and when it has a second name. The group's write bit is refused too: on
-  macOS every account shares `staff`, and under a POSIX access control list
+  macOS every account shares `staff`, and under a POSIX ACL
   the group bits are the mask a named account writes through
   (`internal/gatewayconfig/pathwalk.go`;
   `TestEveryDirectoryOnThePathIsJudged`, `TestALinkIsJudgedWhereItLies`,
@@ -326,14 +325,12 @@ What it does not do:
   file or the plane's configuration, or runs as `export.collector_uid`, gets
   it ([ADR-0072](../adr/0072-the-collector-keeps-bounded-segments-of-one-project-behind-a-credential.md),
   [ADR-0080](../adr/0080-evidence-leaves-a-plane-over-a-unix-socket-or-tls.md)).
-- The spool writes its files `0600` and refuses a directory another account
-  owns or that others can write.
 - Any account that can read a statement, bundle, route or roster can lock
   it, refusing every write until it lets go: renews fail, the statement ages,
   and the plane turns stale, refusing calls but granting nothing.
 - A peer `health.socket` or a unix collector admits can pass its connection
   on (`SCM_RIGHTS`): trust stops at its account.
-- The checks read the owner and mode bits, not access control lists. On
+- The checks read the owner and mode bits, not ACLs. On
   macOS an extended ACL can let another account write a `0700` directory,
   which is not refused: the trail file and the hold journal accept one. On
   Linux an ACL's grant to another account shows in the group bits, refused.
@@ -370,8 +367,8 @@ What bounds it:
   agents cannot answer an approval, read a signing key or reset its own floor
   (`cmd/guardana-gateway/symbols_test.go`).
 
-When the agent, its tools, the plane and the approver run as one account, as
-`dev` does, the account boundary separates none of them.
+Where the agent, its tools, the plane and the approver run as one account, as
+under `dev`, that boundary separates none of them.
 
 ## Someone on the network
 
@@ -409,8 +406,7 @@ What the project does today: the release workflow builds the archives from a
 tag on `main`, writes a bill of materials for each, signs `checksums.txt`
 without a stored key, attests the build provenance of every archive, and
 verifies all three before it publishes ([RELEASING.md](../../RELEASING.md)).
-The three commands under "Checking a download" let a user make the same
-checks.
+Its commands under "Checking a download" let a user do the same.
 
 What it does not do:
 
