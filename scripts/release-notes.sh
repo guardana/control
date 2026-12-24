@@ -31,30 +31,24 @@ root="$(repo_root)"
 changelog="${root}/CHANGELOG.md"
 [[ -f "${changelog}" ]] || die "no CHANGELOG.md at ${root}"
 
-heading=""
-body=""
-in_section=0
-while IFS= read -r line || [[ -n "${line}" ]]; do
-  # Keep a Changelog ends the file with link definitions for every version
-  # heading; they belong to the file, not to the last section above them. A
-  # link definition of any other label is part of a section's text.
-  if [[ ${in_section} -eq 1 && "${line}" =~ ^\[(Unreleased|[0-9]+\.[0-9]+\.[0-9]+[^]]*)\]:[[:space:]] ]]; then
-    break
-  fi
-  if [[ "${line}" == "## ["* ]]; then
-    if [[ ${in_section} -eq 1 ]]; then
-      break
-    fi
-    if [[ "${line}" == "## [${version}]"* ]]; then
-      heading="${line}"
-      in_section=1
-    fi
-    continue
-  fi
-  if [[ ${in_section} -eq 1 ]]; then
-    body="${body}${line}"$'\n'
-  fi
-done <"${changelog}"
+# Prints the heading, then the section's lines from the first that is not blank.
+#
+# Keep a Changelog ends the file with link definitions for every version
+# heading; they belong to the file, not to the last section above them. A
+# link definition of any other label is part of a section's text.
+section="$(awk -v want="## [${version}]" '
+  in_section && /^\[(Unreleased|[0-9]+\.[0-9]+\.[0-9]+[^]]*)\]:[[:space:]]/ { exit }
+  index($0, "## [") == 1 {
+    if (in_section) exit
+    if (index($0, want) == 1) { in_section = 1; print }
+    next
+  }
+  in_section && (started || $0 != "") { started = 1; print }
+' <"${changelog}")"
+{
+  IFS= read -r heading
+  body="$(cat)"
+} <<<"${section}"
 
 [[ -n "${heading}" ]] || die "CHANGELOG.md has no section ## [${version}]"
 # The escaped dots keep 1.2.3 from matching a heading for 1x2y3.
@@ -63,9 +57,7 @@ version_re="${version_re//+/\\+}"
 [[ "${heading}" =~ ^\#\#\ \[${version_re}\]\ -\ [0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] ||
   die "the section for ${version} has no date: ${heading}"
 
-# Blank lines around the body are layout, not notes.
-body="$(printf '%s' "${body}" | sed -e '/./,$!d')"
-[[ -n "${body//[[:space:]]/}" ]] || die "the section for ${version} is empty"
+grep -q '[^[:space:]]' <<<"${body}" || die "the section for ${version} is empty"
 
 # On GitHub the notes are shown on the release page, where a relative link
 # resolves against the page's address, so a link into the tree is made
