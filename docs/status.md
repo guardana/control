@@ -526,9 +526,9 @@ Promotion checklist:
   `internal/gateway/`, `approvals list`, `approve` and `reject` in
   `cmd/guardana-control/`, which sign an answer with `--key` and file it in the
   inbox under `signed` and refuse a claim for a signed hold, a sweep in
-  `cmd/guardana-gateway/` that forgets expired records and ledger marks older
-  than `approvals.ttl` every quarter of it while the plane serves, and counts a
-  sweep that fails in `/healthz`, and `console`, a page on `127.0.0.1` that
+  `cmd/guardana-gateway/` that forgets expired records, and ledger marks older
+  than `approvals.ttl` that no journal entry names, every quarter of it while
+  the plane serves, and counts a sweep that fails in `/healthz`, and `console`, a page on `127.0.0.1` that
   lists, approves, rejects and pauses through the same directory and pause file
   (`internal/console/`, [reference/console.md](reference/console.md),
   [ADR-0023](adr/0023-a-local-page-answers-through-the-directory.md)), the
@@ -584,7 +584,10 @@ at the expiry is recorded as an expiry. A ledger that cannot take a mark turns
 a rejection of that hold into an expiry on the trail. `approvals.max_records`
 needs room for a mark per hold that ends within one approval lifetime, nothing
 ties it to `approvals.max_held`, and at the bound every spend is blocked
-`INDETERMINATE`. Under `signed`, a restart over a hold given up live on a
+`INDETERMINATE`. While a hold journal entry cannot be read no mark is
+forgotten, so a ledger reaches that bound whatever its marks' age, until an
+operator removes the entry
+([crash points](reference/crash-points.md#an-approved-call)). Under `signed`, a restart over a hold given up live on a
 rejection beside a valid approval records that approval and closes
 `APPROVAL_NOT_RESUMED` if the rejection's signer lost the project grant. If
 the signer is off the roster, the close records no answer and is
@@ -788,7 +791,9 @@ receiver that answers from the files; the receiver in `adapters/enforce/`
 ([row below](#enforce-receiver)) runs the same contract.
 
 An answer is read up to 262144 bytes, and each request ends at the client's
-timeout. Whatever the client cannot read, reach or act on runs no tool.
+timeout, save one a peer answers with `101` and then holds: the client waits on
+that until its caller's context ends. Whatever the client cannot read, reach or
+act on runs no tool.
 
 The client cooperates: it proves nothing about a tool called without it, and a
 plane reports its calls `decided, not enforced`. It is under `internal/`, so no
@@ -828,7 +833,8 @@ versions. It checks only part of the event schema. It was written from [trail
 verification](spec/trail-verification.md).
 
 It cooperates: a plane reports its calls `decided, not enforced`. No `asyncio`
-entry point. The release workflow uploads the wheel and source archive to PyPI
+entry point. It judges a clock set back correctly only on a UTC clock, its
+default. The release workflow uploads the wheel and source archive to PyPI
 by trusted publishing, and its dry run to TestPyPI;
 `pip install guardana-control` installs it.
 
@@ -836,7 +842,7 @@ by trusted publishing, and its dry run to TestPyPI;
 
 `clients/typescript/` (outside the Go module, beside `clients/python/`, no dependencies; computes `digest_v1`, the arguments hash and the approval binding; over the plane's Unix socket, one call admits, runs the tool on `EXECUTE` with only authorized bytes, and closes with one `complete` or `abort`). It also reads `notifier/v1alpha1` notice lines, naming the member a refusal names and refusing an unknown kind or source. `checkPost` checks one signed webhook post without keeping state: a secret of at least 32 bytes, `X-Notice-Timestamp` within 300 s of the caller's clock, one `v1=` HMAC-SHA256 signature compared in constant time, then the notice; the receiver drops a repeat by its notice id. The sensor module reads a source descriptor, derives the observation id the importer requires and builds `observation-records` lines from ended spans, refusing a line under the importer's reason names. The detector module builds `detector-batch/v1alpha1` DSSE envelopes for authority-signed descriptors, signed over the PAE, and refuses a batch under the importer's refusal names. It neither signs nor verifies descriptors. The stop-list judge checks `4.0` lists against `reaction-route/v1alpha4` routes and `3.0` lists against operator-signed `reaction-route/v1alpha3` routes through an operators voucher, with lifts and both floors. The incident reader reads `incident-package/v1alpha1` packages and states each input. [ADR-0098](adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency.md).
 
-On Node.js 24.19.0, `make check-typescript` runs every golden, number literal and refusal vector of `testdata/digest/`, every client case and answer vector of `testdata/enforce/`, every case of the sensor (43), notifier (55), detector (86), reaction (195) and incident (49) suites through the TypeScript runners, and the fold-table pin with three Unicode 17.0.0 code point sets pinned from Go. All five process ports are published with Go and TypeScript runners ([ADR-0099](adr/0099-process-ports-are-programs-held-to-published-suites.md)).
+On Node.js 24.19.0, `make check-typescript` runs every golden, number literal and refusal vector of `testdata/digest/`, every client case and answer vector of `testdata/enforce/`, every case of the sensor (43), notifier (55), detector (86), reaction (195) and incident (49) suites through the TypeScript runners, and the fold-table pin with three Unicode 17.0.0 code point sets pinned from Go. All five process ports are published with Go and TypeScript runners ([ADR-0099](adr/0099-process-ports-are-programs-held-to-published-suites.md)). The client's `complete` reads the result object it is given more than once, so a caller gives it a plain one.
 
 ### enforce-receiver
 
@@ -1743,7 +1749,12 @@ export socket's collector, a signed start's placement and an operator's signed
 runs directory under real ownership among them, and fails unless each of them
 passed, a required check as `scripts/lib/github-settings.sh` declares it once
 the maintainer applies those settings
-([ADR-0081](adr/0081-tests-that-need-a-second-account-run-in-a-required-job.md));
+([ADR-0081](adr/0081-tests-that-need-a-second-account-run-in-a-required-job.md)),
+and the job "Offline archive", which runs the demo's workflows and a plane's
+own from the built binaries in a network namespace with the loopback alone,
+after proving that isolation from the inside, then one visible failure per
+service a configuration can name, and beside it a control that must die at the
+proof where the network is up (`scripts/check-offline-archive.sh`);
 `security.yml` runs CodeQL and the vulnerability, advisory and secret scans,
 `pull-request.yml` checks a pull request's title and sign-offs,
 `workflow-lint.yml` checks the workflows, `scorecard.yml` scores the
@@ -1751,6 +1762,16 @@ repository's supply chain, and `nightly.yml` runs the race tests with every
 processor busy on Linux and macOS each night (`scripts/test-race-loaded.sh`) and
 fuzzes every fuzz target on Linux (`make fuzz-smoke`), opening an issue when a
 night is red.
+
+The two-account job does not hand another account the collector's trail
+directory, the checkpoint log, a sealed segment or a runs directory's `state/`,
+and asks from a second account for nothing the log readers open and for no
+listener on TCP, the console page among them. It counts top-level tests, so a
+subtest that never ran does not fail it. The offline job shows the archives' workflows on
+Linux alone: on macOS the same steps run with the network up and say so. What
+a kill leaves at each point of an approved call, a run, the spool, a segmented
+log and a floor, and the test that shows it, is in
+[crash points](reference/crash-points.md).
 
 Every workflow's steps start in a bash that ignores the startup files, options
 and functions an earlier step can set through `$GITHUB_ENV`; a bash script a
