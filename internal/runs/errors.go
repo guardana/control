@@ -98,9 +98,13 @@ const (
 	// ErrReplayed is an open record of a run whose closed record the plane
 	// took: the open one was put back after the close.
 	ErrReplayed Error = "runs: the run's close was taken, and its open record was put back"
+	// ErrCloseInDoubt is a run whose record said closed when the operator
+	// ports could not judge it. An open record in its place counts for nothing
+	// until the plane takes a closed one.
+	ErrCloseInDoubt Error = "runs: a close of the run was read while nothing could judge it, and none was taken since"
 	// ErrUncarried is a signed resolve refused while the plane holds as many
-	// closes state/ did not take as it may, since another it could not hold
-	// would be forgotten.
+	// closes state/ did not take, or nothing could judge, as it may, since
+	// another it could not hold would be forgotten.
 	ErrUncarried Error = "runs: too many closes held unwritten"
 	// ErrCarryBound is a start that read fewer records than records/ holds:
 	// a close past the bound would go uncarried, and the run's open record

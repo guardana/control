@@ -34,8 +34,9 @@ func (p *Plane) parentStands(ctx context.Context, rec Record, carry func(id stri
 
 // ancestorsStand walks up from rec's parent until it finds an ancestor the
 // plane admitted, or the root, refusing at the first ancestor whose close is
-// carried. Between the two it reads each ancestor's record as Resolve reads
-// one, so a run put back above a refused child cannot vouch for a grandchild.
+// carried or in doubt. Between the two it reads each ancestor's record as
+// Resolve reads one, so a run put back above a refused child cannot vouch for
+// a grandchild.
 func (p *Plane) ancestorsStand(ctx context.Context, rec Record, carry func(id string) error) error {
 	id := rec.Parent
 	for range maxAncestry {
@@ -44,6 +45,8 @@ func (p *Plane) ancestorsStand(ctx context.Context, rec Record, carry func(id st
 			return err
 		case closed:
 			return p.parentClosed(id)
+		case p.uncarried.doubted(id):
+			return p.inDoubt(id)
 		}
 		if id == rec.Root {
 			return nil
@@ -77,7 +80,9 @@ func (p *Plane) closeCarried(id string) (bool, error) {
 
 // ancestor reads and judges the record of run id, an ancestor of a run of
 // root that is not root, and returns its parent. A closed one it took is
-// given to carry and refuses the walk.
+// given to carry and refuses the walk, as does one signed by an operator who
+// may no longer operate there; one the judge could not answer for is held in
+// doubt.
 func (p *Plane) ancestor(ctx context.Context, id, root string, carry func(id string) error) (string, error) {
 	stored, err := p.d.readStored(id)
 	if err != nil {
@@ -85,7 +90,7 @@ func (p *Plane) ancestor(ctx context.Context, id, root string, carry func(id str
 		return "", fmt.Errorf("the ancestor %s: %w", id, err)
 	}
 	if err := p.take(ctx, stored); err != nil {
-		return "", fmt.Errorf("the ancestor %s: %w", id, err)
+		return "", fmt.Errorf("the ancestor %s: %w", id, p.keepClose(stored.Record, err, carry))
 	}
 	if rec := stored.Record; rec.Root != root || rec.Parent == "" {
 		return "", fmt.Errorf("%w: %s is not under %s", ErrTreeBroken, id, root)

@@ -19,8 +19,9 @@ type State uint8
 
 // The states. The zero State is StateUnavailable.
 const (
-	// StateUnavailable is no usable roster: none verified yet, the one held
-	// expired, or the lookup was cancelled. Nothing it would name is trusted.
+	// StateUnavailable is no roster that may answer: none verified yet, the
+	// one held expired or refused by the floor, or the lookup was cancelled.
+	// Nothing it would name is trusted.
 	StateUnavailable State = iota
 	// StateUnknownKey is a usable roster that names no key under the id.
 	StateUnknownKey
@@ -49,8 +50,9 @@ const (
 	CauseForked Cause = "roster_forked"
 	// CauseFloor is a floor directory that could not be read or raised.
 	CauseFloor Cause = "floor_unavailable"
-	// CauseFloorNoSerial is a floor a port that only reads it finds at no
-	// serial, which would let any serial through, an older roster too.
+	// CauseFloorNoSerial is a floor at no serial under a roster already held
+	// or a port that only reads the floor. It would let any serial through, an
+	// older roster too.
 	CauseFloorNoSerial Cause = "floor_no_serial"
 	// CauseOtherRoster is a roster of another id than the one held.
 	CauseOtherRoster Cause = "other_roster"
@@ -119,8 +121,9 @@ const (
 )
 
 // Status is what doctor and the health page show of a roster port: its
-// kind, whether it holds a usable roster and which, what the last refresh
-// met, and how often each cause was met.
+// kind, whether it holds a usable roster and which, how often each cause was
+// met at a lookup, and in Last what the last lookup met, or what the floor
+// says of the roster held where it refuses it as the status is asked.
 type Status struct {
 	Kind      Kind
 	Health    Health
