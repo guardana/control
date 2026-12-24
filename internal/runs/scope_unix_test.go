@@ -237,3 +237,37 @@ func TestRestoreUnsignedClosesEveryScopesRuns(t *testing.T) {
 		}
 	}
 }
+
+// TestRestoreSignedClosesEveryScopesRuns: a signed restore carries the close
+// of bob's open run beside alice's, though the backup holds neither, so both
+// tokens a plane took before it are refused after it.
+func TestRestoreSignedClosesEveryScopesRuns(t *testing.T) {
+	for name, bob := range foreigners {
+		t.Run(name, func(t *testing.T) {
+			live, a := newSigned(t)
+			backup := copyTree(t, live)
+			_, hers := openSignedRoot(t, a, "alice")
+			_, his, err := a.OpenSigned(t.Context(), runs.OpenRequest{Who: bob, TTL: time.Hour, Now: opened}, testSigner("bob"), takeKey("bob"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			resolve := func(token string, w runs.Identity) error {
+				_, err := signedPlane(t, live, takeKey("alice", "bob")).Resolve(t.Context(), token, w, opened.Add(time.Minute))
+				return err
+			}
+			if err := errors.Join(resolve(hers, alice), resolve(his, bob)); err != nil {
+				t.Fatalf("before the restore: %v", err)
+			}
+			got, err := runs.RestoreSigned(t.Context(), live, backup, nil)
+			if err != nil || got.Carried != 2 {
+				t.Fatalf("RestoreSigned = %+v, %v; want both closes carried", got, err)
+			}
+			if err := resolve(hers, alice); !errors.Is(err, runs.ErrReplayed) {
+				t.Errorf("alice's run after the restore: %v, want ErrReplayed", err)
+			}
+			if err := resolve(his, bob); !errors.Is(err, runs.ErrReplayed) {
+				t.Errorf("bob's run after the restore: %v, want ErrReplayed", err)
+			}
+		})
+	}
+}

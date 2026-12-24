@@ -34,8 +34,8 @@ type Stats struct {
 	RunsRefusedAtRequest RunRefusals
 	RunsRefusedAtMessage RunRefusals
 	// SessionsRefused counts the sessionless POSTs a stateful listener
-	// counted as opens and refused at its cap on live sessions; SessionsLive
-	// is how many sessions it holds now, zero on any other listener.
+	// refused at its cap on live sessions; SessionsLive is how many sessions
+	// it holds now, zero on any other listener.
 	SessionsRefused int64
 	SessionsLive    int64
 	// Withheld counts the answers to calls and forwarded lists that quoted a

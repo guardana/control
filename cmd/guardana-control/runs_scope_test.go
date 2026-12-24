@@ -186,6 +186,42 @@ func TestRunsListTakesBothScopeFlagsOrNone(t *testing.T) {
 	}
 }
 
+// TestRunsListRefusesAScopeNoRunCanBeOf: a tenant or project no record may
+// hold is refused, before the directory is read, in the words runs close
+// refuses it with, rather than listed as a scope with no runs. One at the
+// bound is listed.
+func TestRunsListRefusesAScopeNoRunCanBeOf(t *testing.T) {
+	dir := runsDir(t)
+	id := openRun(t, dir, who, "1h").runID
+	atBound := strings.Repeat("a", 256)
+	for name, v := range map[string]string{
+		"a trailing space":        "acme ",
+		"one byte over the bound": atBound + "a",
+		"5000 bytes":              strings.Repeat("a", 5000),
+		"invalid UTF-8":           "ac\xffme",
+	} {
+		for half, w := range map[string]runs.Identity{
+			"tenant_id":  {TenantID: v, ProjectID: who.ProjectID},
+			"project_id": {TenantID: who.TenantID, ProjectID: v},
+		} {
+			_, _, closing := invoke(t, closeArgs(dir, id, w)...)
+			want := strings.Replace(closing, ": runs close: ", ": runs list: ", 1)
+			if want == closing || !strings.Contains(want, half) {
+				t.Fatalf("%s as %s: runs close answered %q, which refuses no scope", name, half, closing)
+			}
+			for where, at := range map[string]string{"the directory": dir, "no directory": filepath.Join(dir, "absent")} {
+				if code, stdout, stderr := invoke(t, listArgs(at, w)...); code != exitFail || stdout != "" || stderr != want {
+					t.Errorf("%s as %s over %s answered %d, %q, %q; want 1 and %q", name, half, where, code, stdout, stderr, want)
+				}
+			}
+		}
+	}
+	longest := runs.Identity{TenantID: atBound, ProjectID: atBound}
+	if code, stdout, stderr := invoke(t, listArgs(dir, longest)...); code != exitOK || !strings.HasPrefix(stdout, "no runs of tenant_id ") || stderr != leftOut(1) {
+		t.Errorf("a scope at the bound answered %d, %q, %q; want no runs and one left out", code, stdout, stderr)
+	}
+}
+
 // TestAFilteredListSaysItWasCutBeforeTheFilter: a thousand of bob's records
 // stand before alice's one by id, so the bound stops the listing before hers
 // is read. Her list shows nothing, never says she has no runs, says the cut
