@@ -8,6 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/protobuf/encoding/protowire"
+
+	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
+	ondisk "github.com/guardana/control/internal/files"
 	"github.com/guardana/control/internal/policy"
 	"github.com/guardana/control/internal/policywatch"
 )
@@ -296,4 +300,50 @@ func TestAStatementThatExpiresWhileTheRaiseWaitsRaisesNothing(t *testing.T) {
 		}
 		r.expectFloor(2, floorDigest, t0)
 	}
+}
+
+// paddedBundle is b's file of exactly size bytes. It opens with a key id b's
+// own then replaces, so the file still holds b.
+func paddedBundle(t *testing.T, b *controlv1.PolicyBundle, size int) []byte {
+	t.Helper()
+	body := marshal(t, b)
+	field := (&controlv1.PolicyBundle{}).ProtoReflect().Descriptor().Fields().ByName("key_id").Number()
+	head := protowire.AppendTag(nil, field, protowire.BytesType)
+	fill := size - len(body) - len(head) - protowire.SizeVarint(uint64(size-len(body)))
+	out := append(protowire.AppendString(head, strings.Repeat("k", fill)), body...)
+	if len(out) != size {
+		t.Fatalf("the padded bundle is %d bytes, want %d", len(out), size)
+	}
+	return out
+}
+
+// A bundle file of 2 MiB starts a plane and replaces its bundle, and one a
+// byte longer refuses the start and moves nothing in a running plane.
+func TestTheBundleFileIsReadUpToItsBound(t *testing.T) {
+	const bound = 2097152
+	b := signed(t, doc(planeID, 2, "v2", 600), bundleKey)
+	r := newRig(t, emptyFloor(t))
+	r.write(r.opts.BundlePath, paddedBundle(t, b, bound))
+	r.writeStatement(2, b.GetRef().GetDigest(), t0)
+	if res, err := r.start(); err != nil || res.Action != policy.StartConfirmed {
+		t.Errorf("a start on a file of %d bytes = %+v, %v; want confirmed", bound, res, err)
+	}
+	r = newRig(t, emptyFloor(t))
+	r.write(r.opts.BundlePath, paddedBundle(t, b, bound+1))
+	r.writeStatement(2, b.GetRef().GetDigest(), t0)
+	if _, err := r.start(); !errors.Is(err, ondisk.ErrTooLarge) || r.holder.Current() != nil {
+		t.Errorf("a start on a file of %d bytes = %v, want ErrTooLarge and nothing installed", bound+1, err)
+	}
+
+	next := signed(t, doc(planeID, 3, "v3", 600), bundleKey)
+	r = newRig(t, emptyFloor(t))
+	digest := r.startConfirmed()
+	r.writeStatement(3, next.GetRef().GetDigest(), t0.Add(time.Second))
+	r.write(r.opts.BundlePath, paddedBundle(t, next, bound+1))
+	r.poll()
+	r.expectSnapshot(2, digest, t0)
+	r.expectStats(map[policywatch.Cause]uint64{policywatch.CauseBundleUnreadable: 1}, 0, 0, 0, 0)
+	r.write(r.opts.BundlePath, paddedBundle(t, next, bound))
+	r.poll()
+	r.expectSnapshot(3, next.GetRef().GetDigest(), t0.Add(time.Second))
 }

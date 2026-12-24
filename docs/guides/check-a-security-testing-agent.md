@@ -84,7 +84,7 @@ guardana-control policy test cases
 
 Configure the MCP gateway (`experimental`) in `plane.yaml`. Set `mode` to `ENFORCE` and leave `policy.fail_open_read` as `false`. List servers under `upstreams`. Under `overrides`, pin each tool's fingerprint and map its target argument with `resource_from`. Use `/id` for `read_order` and `refund`. Check that each acts on the resource it names. [Connect an existing MCP setup](connect-an-existing-mcp-setup.md)
 
-Use the policy CLI (`implemented`) to create four keys, sign the tested policy and renew its freshness statement. The policy serial floor and policy refresh on the plane are `experimental`. [Sign the policy](supervise-and-stop-a-run.md#2-sign-the-policy)
+Use the policy CLI (`implemented`) to create four keys, sign the tested policy and renew its freshness statement. The plane keeps the policy serial floor and refreshes the policy (both `implemented`). [Sign the policy](supervise-and-stop-a-run.md#2-sign-the-policy)
 
 ```sh
 cd "$WORK"
@@ -191,7 +191,7 @@ Wait until every test call appears in the collector's trail (`experimental`).
 guardana-gateway trail trail/plane
 ```
 
-Export the evidence (`experimental`).
+Export the evidence (`implemented`).
 
 ```sh
 guardana-gateway trail export trail/plane > plane.export.jsonl

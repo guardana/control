@@ -51,7 +51,7 @@ func (m members) next(dec *json.Decoder, allowed []string) error {
 	}
 	name, _ := tok.(string)
 	if !slices.Contains(allowed, name) {
-		return errors.New("a member this format does not have")
+		return fmt.Errorf("a member this format does not have: %s", quoted(name))
 	}
 	if _, twice := m[name]; twice {
 		return fmt.Errorf("%s: given twice", name)
@@ -65,6 +65,16 @@ func (m members) next(dec *json.Decoder, allowed []string) error {
 	}
 	m[name] = v
 	return nil
+}
+
+// quoted is a member name the input chose, safe to print: at most 64 of its
+// bytes, escaped.
+func quoted(name string) string {
+	const limit = 64
+	if len(name) > limit {
+		name = name[:limit] + "..."
+	}
+	return strconv.QuoteToASCII(name)
 }
 
 func (m members) str(name string) (string, error) {

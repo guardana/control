@@ -30,7 +30,6 @@ func trailFormats() map[string]format {
 				_, err := checkpointfile.ParseEnvelope(bytes.TrimSuffix(b, []byte("\n")))
 				return err
 			}),
-			nameless: map[string]string{"key": "the reader answers every envelope it refuses with checkpointfile.ErrEnvelope alone"},
 		},
 	}
 }

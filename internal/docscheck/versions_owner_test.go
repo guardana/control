@@ -149,7 +149,7 @@ func unversionedSpecs() map[string]versionSpec {
 			"internal/runs/signed.go#decodeEnvelope",
 			"internal/runs/signed.go#Admin.signRecord",
 		}},
-		"Checkpoint envelope": {owner: "trail-checkpoints", code: []string{
+		"Checkpoint envelope": {owner: "trail-checkpoints", stable: true, code: []string{
 			"internal/checkpointfile/envelope.go#ParseEnvelope",
 			"internal/checkpointfile/envelope.go#marshalEnvelope",
 		}},
@@ -161,7 +161,7 @@ func unversionedSpecs() map[string]versionSpec {
 			"internal/policykey/key.go#FormatPublic",
 			"internal/policykey/key.go#ParsePublic",
 		}},
-		"Checkpoint key file": {owner: "trail-checkpoints", code: []string{
+		"Checkpoint key file": {owner: "trail-checkpoints", stable: true, code: []string{
 			"internal/checkpointkey/seed.go#FormatSeed",
 			"internal/checkpointkey/seed.go#ParseSeed",
 		}},

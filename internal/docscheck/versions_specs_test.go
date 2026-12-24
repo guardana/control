@@ -71,8 +71,9 @@ func versionSpecs() map[string]versionSpec {
 			},
 		},
 		"Evidence export": {
-			owner: "evidence-export",
-			name:  func() string { return trailfile.ExportFormat },
+			owner:  "evidence-export",
+			stable: true,
+			name:   func() string { return trailfile.ExportFormat },
 			cites: []versionCite{
 				{"internal/trailfile/export.go#ExportVersion", writes},
 				{"internal/coverage/export.go#exportMajor", readsMajor},
@@ -81,8 +82,9 @@ func versionSpecs() map[string]versionSpec {
 			refuses: evidenceExportRefuses,
 		},
 		"Checkpoint export": {
-			owner: "trail-checkpoints",
-			name:  func() string { return checkpointfile.ExportFormat },
+			owner:  "trail-checkpoints",
+			stable: true,
+			name:   func() string { return checkpointfile.ExportFormat },
 			cites: []versionCite{
 				{"internal/checkpointfile/export.go#ExportVersion", writes},
 				{"internal/checkpointfile/export.go#exportMajor", readsMajor},
@@ -90,8 +92,9 @@ func versionSpecs() map[string]versionSpec {
 			refuses: checkpointExportRefuses,
 		},
 		"Checkpoint anchor": {
-			owner: "trail-checkpoints",
-			name:  func() string { return checkpointfile.AnchorFormat },
+			owner:  "trail-checkpoints",
+			stable: true,
+			name:   func() string { return checkpointfile.AnchorFormat },
 			cites: []versionCite{
 				{"internal/checkpointfile/anchor.go#AnchorVersion", writes | reads},
 				{"internal/checkpointfile/anchor.go#anchorMajor", readsMajor},
@@ -121,8 +124,9 @@ func versionSpecs() map[string]versionSpec {
 			cites:  []versionCite{{"internal/policy/statement.go#StatementKind", writes | reads}},
 		},
 		"Trust roster": {
-			owner: "trust-roster",
-			cites: []versionCite{{"internal/trust/format.go#DocumentKind", writes | reads}},
+			owner:  "trust-roster",
+			stable: true,
+			cites:  []versionCite{{"internal/trust/format.go#DocumentKind", writes | reads}},
 			refuses: func(v string) (bool, error) {
 				root := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
 				_, _, err := trust.SignDocument([]byte(`{"kind":`+strconv.Quote(v)+`}`), time.Unix(0, 0).UTC(), time.Hour, root)
@@ -157,7 +161,8 @@ func versionSpecs() map[string]versionSpec {
 			},
 		},
 		"Floor directories": {
-			owner: "policy-floor",
+			owner:  "policy-floor",
+			stable: true,
 			cites: []versionCite{
 				{"internal/policystate/format.go#SchemaVersion", writes},
 				{"internal/policystate/format.go#checkSchemaVersion/major", readsMajor},

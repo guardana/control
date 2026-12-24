@@ -81,11 +81,11 @@ Nothing here is a security boundary. Do not deploy it as one.
 | decision-kernel | Decision kernel | `implemented` | Decides each action in a fixed order, with a fail-closed table and a delegation check; it runs `ENFORCE` only, and the modes belong to the enforcement point. [details](#decision-kernel) |
 | action-digest | Canonical action digest | `implemented` | An approval binds to one digest of an action's canonical form, and the TypeScript implementation matches the test vectors. [details](#action-digest) |
 | policy-cli | Policy command line | `implemented` | Writes keys and lints, tests, explains, signs and renews policies with `policy lint`, `test`, `explain`, `keygen`, `sign`, `renew` and `state`. [details](#policy-cli) |
-| starter-packs | Starter policy packs | `experimental` | Two starter policies, read-only and approval-for-writes, each with allow, deny and unknown cases that the tests run. [details](#starter-packs) |
+| starter-packs | Starter policy packs | `implemented` | Two starter policies, read-only and approval-for-writes, each with allow, deny and unknown cases that the tests run. [details](#starter-packs) |
 | policy-keys | Policy keys and signed bundle files | `implemented` | The private key, public key and bundle files that `policy keygen` and `policy sign` write and the gateway reads, on Unix-like systems only. [details](#policy-keys) |
 | policy-matcher | Policy documents, signed bundles and the matcher | `implemented` | Parses a policy document strictly, signs and verifies its bundle, and evaluates each rule as true, false or unknown, where an unknown allow grants nothing. [details](#policy-matcher) |
-| policy-floor | Policy serial floor on disk | `experimental` | Keeps, per bundle, the highest serial accepted, in an owner-only directory, so that an older bundle is refused. [details](#policy-floor) |
-| policy-refresh | Policy refresh on a plane | `experimental` | A running plane rereads its bundle and freshness statement, installs a newer bundle only with its statement, and stops confirming its policy when its clock cannot be trusted. [details](#policy-refresh) |
+| policy-floor | Policy serial floor on disk | `implemented` | Keeps, per bundle, the highest serial accepted, in an owner-only directory, so that an older bundle is refused. [details](#policy-floor) |
+| policy-refresh | Policy refresh on a plane | `implemented` | A running plane rereads its bundle and freshness statement, installs a newer bundle only with its statement, and stops confirming its policy when its clock cannot be trusted. [details](#policy-refresh) |
 | external-pdp | External policy decision point (PDP) | `experimental` | An external decision point asked over AuthZEN can veto a call the policy allows, and never grants authority of its own. [details](#external-pdp) |
 | approval-binding | Approval binding | `implemented` | An approval binds to one exact action digest and one bundle digest, and the gateway spends it once, on the retry of that call. [details](#approval-binding) |
 | approval-authority | Approval authority and the lost hold | `experimental` | Who may answer a held call, through a records directory or operator signatures, by command or a local page; a hold journal closes a hold a restart lost. [details](#approval-authority) |
@@ -97,8 +97,8 @@ Nothing here is a security boundary. Do not deploy it as one.
 | --- | --- | --- | --- |
 | mcp-gateway | Model Context Protocol (MCP) gateway | `experimental` | Decides each tool call, resource read and prompt from a signed policy before it reaches an MCP server; `policy.fail_open_read` lets a read run while the policy is unavailable. [details](#mcp-gateway) |
 | listener-authenticator | Listener authenticator | `experimental` | Names each call's principal on an MCP HTTP listener from a bearer token whose digest a token file holds, so a principal stop or pause names one caller. [details](#listener-authenticator) |
-| credential-echo | Withholding an answer that quotes a credential | `experimental` | Withholds an upstream answer that quotes a credential the plane sends, raw, escaped or in base64; it catches an echo, not an upstream set on leaking. [details](#credential-echo) |
-| enforce-client | Enforcement API reference client and conformance cases | `experimental` | A Go client that admits, completes and aborts a tool call over the enforcement API, and the cases and answer vectors a client must pass. [details](#enforce-client) |
+| credential-echo | Withholding an answer that quotes a credential | `implemented` | Withholds an upstream answer that quotes a credential the plane sends, raw, escaped or in base64; it catches an echo, not an upstream set on leaking. [details](#credential-echo) |
+| enforce-client | Enforcement API reference client and conformance cases | `implemented` | A Go client that admits, completes and aborts a tool call over the enforcement API, and the cases and answer vectors a client must pass. [details](#enforce-client) |
 | python-client | Python client of the enforcement API | `experimental` | A Python package, `guardana-control`, that admits a tool call, runs the tool with the authorized bytes only and closes the call, and verifies evidence trails; it cooperates rather than enforces. [details](#python-client) |
 | typescript-client | TypeScript client of the enforcement API and the digest | `experimental` | Without dependencies: computes `digest_v1` and the approval binding; makes one enforcement call; reads notices and incident packages; checks webhook posts; builds sensor lines; signs detector batches; judges stop lists. [details](#typescript-client) |
 | enforce-receiver | Enforcement API receiver | `experimental` | Lets a tool outside MCP ask the plane over a Unix socket before it acts; the client enforces the answer, so nothing proves it obeyed. [details](#enforce-receiver) |
@@ -115,11 +115,11 @@ Nothing here is a security boundary. Do not deploy it as one.
 | ID | Component | Status | What it does |
 | --- | --- | --- | --- |
 | evidence-chain | Evidence event chain, in memory | `implemented` | Builds each call's evidence events into a chain, validates its order and reads and writes it as JSON Lines, reading no clock and touching no file. [details](#evidence-chain) |
-| trail-checkpoints | Signed checkpoints and trail verification | `experimental` | The plane signs checkpoints over its evidence trail with its own key, and `guardana-gateway trail verify` and a Python verifier check exports against them. [details](#trail-checkpoints) |
+| trail-checkpoints | Signed checkpoints and trail verification | `implemented` | The plane signs checkpoints over its evidence trail with its own key, and `guardana-gateway trail verify` and a Python verifier check exports against them. [details](#trail-checkpoints) |
 | evidence-spool | Evidence spool | `experimental` | The plane's evidence log on disk, checked per record, synced by policy and recovered after a crash, from which records are exported. [details](#evidence-spool) |
 | otel-export | OpenTelemetry export | `experimental` | Sends evidence as OpenTelemetry logs over HTTPS or a Unix socket, counting a batch delivered only on the collector's own answer and quarantining what it refuses. [details](#otel-export) |
 | trail-collector | Collector and trail segments | `experimental` | A collector of the project's own that takes exported evidence behind a credential and keeps it as bounded segments of one tenant and project, read back as trails. [details](#trail-collector) |
-| evidence-export | Evidence export and a bounded query | `experimental` | Writes a trail's events in a versioned JSON Lines format, resumable from a cursor and filtered by request, run, tenant, project and kind, exiting 1 on any gap. [details](#evidence-export) |
+| evidence-export | Evidence export and a bounded query | `implemented` | Writes a trail's events in a versioned JSON Lines format, resumable from a cursor and filtered by request, run, tenant, project and kind, exiting 1 on any gap. [details](#evidence-export) |
 | observations | Observations from sensors | `experimental` | Imports OpenTelemetry GenAI traces, egress proxy access logs, host process starts and outside sensors' records into a bounded segment log, keeping no prompt, output or tool content. [details](#observations) |
 | coverage-map | Coverage map per declared path | `experimental` | Reads plane configurations, evidence exports and observations from files and says, per declared path, whether its calls were enforced, decided but not enforced, observed, unknown or not covered. [details](#coverage-map) |
 | host-process-events | Host process events | `experimental` | `observe import` reads process starts from the agent's host, and `coverage` counts a `process` path observed when a live process source observes the same executable. [details](#host-process-events) |
@@ -140,7 +140,7 @@ Nothing here is a security boundary. Do not deploy it as one.
 
 | ID | Component | Status | What it does |
 | --- | --- | --- | --- |
-| trust-roster | Trust roster, authentication and authorization ports | `experimental` | Names the operators a plane trusts in a roster signed by a pinned root key, with grants of tenant, project and level, behind authentication and authorization ports. [details](#trust-roster) |
+| trust-roster | Trust roster, authentication and authorization ports | `implemented` | Names the operators a plane trusts in a roster signed by a pinned root key, with grants of tenant, project and level, behind authentication and authorization ports. [details](#trust-roster) |
 | scenario-runs | Scenarios held against a live plane | `experimental` | Runs a scenario against a running plane as its MCP client and compares each call's answer, decision and trail with what the scenario expects. [details](#scenario-runs) |
 | dev-mode | Dev mode | `experimental` | One command, `guardana-gateway dev`, starts a local plane with the demo's signed policy, a collector and the approvals page, in a new state directory. [details](#dev-mode) |
 | demo-servers | Demo servers and scenarios | `experimental` | Two vulnerable MCP servers, their plane and seven scenarios, shipped in an archive per platform that runs without Go or a checkout. [details](#demo-servers) |
@@ -298,8 +298,8 @@ a malformed value; `policy explain` and loading a bundle do not check them
 the rules that matched and the inputs a rule lacked
 ([ADR-0036](adr/0036-policy-explain-reads-the-kernels-own-evaluation.md)).
 `policy renew` writes a freshness statement and keeps a serial floor, and
-`policy state init` and `reset` make and reset a floor (`experimental`,
-[rows below](#policy-floor)).
+`policy state init` and `reset` make and reset a floor
+([row below](#policy-floor)).
 
 The same binary holds the `approvals` commands and the `console` page in the
 [approval authority row](#approval-authority) below, and the page's loopback
@@ -323,11 +323,27 @@ Promotion checklist:
 its allow, deny and unknown cases; `cmd/guardana-control`'s tests run every case
 and hold each case's document to the pack's.
 
+A pack decides on a call's effect class, so it is as good as the operator's
+classification of each tool. Neither guards what a read carries out in its
+arguments. In `approval-for-writes`, `prod` matches as written, and after
+untrusted content a message to an untrusted destination is blocked, never put to
+an approver.
+
+Promotion checklist:
+
+- adversarial: `cmd/guardana-control` `TestStarterPacksNeverAllowAMaterialCallWhateverItClaims`; `cmd/guardana-control` `TestStarterPackForApprovalAsksForEveryMaterialClass`
+- bounds: n/a: the starter pack states no bound
+- fail-closed: `cmd/guardana-control` `TestStarterPacksBlockWhatTheyCannotJudge`; `cmd/guardana-control` `TestStarterPacksCoverAllowDenyAndUnknown`
+- formats: n/a: owns no versioned format
+- docs: [starter packs](reference/starter-packs.md)
+- qualification: n/a: no qualification run applies here
+- limits: [starter policy packs](#starter-packs)
+
 ### policy-keys
 
 `internal/policykey/` (the private key file and its reader, the public key line
 and its one parser, the derived key id, the bundle file, and the freshness
-statement's file, `experimental`), `internal/files/` (create without replacing,
+statement's file), `internal/files/` (create without replacing,
 replace, bounded read of a regular file), `internal/keytext/` (the withholding
 and quoting both binaries and the approvals page print through, which reads no
 key), [ADR-0018](adr/0018-keys-and-bundles-on-disk.md). `policy keygen` and
@@ -365,7 +381,7 @@ a bundle into a snapshot and installs it in order;
 id it serves refuses every other. On a plane a snapshot is confirmed only by a
 freshness statement bound to its bundle and signed under a key apart from the
 bundle's, and its serial floor is ordered by serial and then `issuedAt`
-(`internal/policy/statement.go`, `floor.go`, `experimental`,
+(`internal/policy/statement.go`, `floor.go`,
 [ADR-0038](adr/0038-a-signed-freshness-statement-and-a-serial-floor.md)); an
 unconfirmed snapshot decides `POLICY_STALE`.
 
@@ -393,6 +409,26 @@ lower it. `Init` leaves a new floor directory `0700` under any umask that
 keeps the owner's read bit, and under one that takes it fails and leaves
 none.
 
+A floor file is at most 8192 bytes, a marker at most 73728, a directory lists at
+most 32 bundle ids, 32 roster ids or 32 route ids, and a reset's reason is at most 256 bytes.
+A missing, damaged, linked or foreign file is an error and never a first start.
+
+Unix-like systems only. `doctor` reads the floor and does not test that the
+plane may raise it, so a directory the plane cannot write passes there and fails
+at the first raise. A reset keeps only the floor it replaced: a second one
+erases what the first recorded. Closing a store waits for a call in progress,
+which a disk that stopped answering can hold.
+
+Promotion checklist:
+
+- adversarial: `internal/policystate` `TestRaiseRefusesWhatTheStoredFloorRefusesAndLeavesTheFile`; `internal/policystate` `TestTheFloorFileIsReadStrictly`; `internal/policystate` `TestALinkIsRefusedWhereAFileOrTheDirectoryShouldStand`
+- bounds: `internal/policystate` `TestTheFloorFileIsReadUpToItsBound`; `internal/policystate` `TestTheMarkerIsReadUpToItsBound`; `internal/policystate` `TestADirectoryListsAtMost32BundleIDs`; `internal/policystate` `TestInitAuthorityStopsAtMaxRosterIDs`; `internal/policystate` `TestInitRouteRefusesAnIDPastTheBound`; `internal/policystate` `TestResetRefusesAReasonItCannotRecord`
+- fail-closed: `internal/policystate` `TestAMissingFloorFileIsAnErrorAndNeverAFirstStart`; `internal/policystate` `TestAClosedOrUnopenedStoreFailsClosed`; `internal/policystate` `TestACrashInsideAReplaceLeavesTheOldFloorOrTheNew`
+- formats: Floor directories
+- docs: [signed operations](concepts/signed-operations.md); [run the gateway](guides/run-the-gateway.md)
+- qualification: n/a: no qualification run applies here
+- limits: [policy serial floor](#policy-floor)
+
 ### policy-refresh
 
 `internal/policywatch/`, wired by `cmd/guardana-gateway/planepolicy.go`,
@@ -409,9 +445,29 @@ statement issued after that arrives.
 
 A clock reading outside 1970 to 9999, or behind the verified time, the latest
 `issuedAt` the plane verified, decides nothing: every call is `POLICY_STALE`,
-reads included. `/healthz`, `/metrics` and `doctor` report it. Freshness trusts
-the plane's clock at start, and the operator schedules `policy renew`; nothing
-in the repository schedules it outside `dev`.
+reads included. `/healthz`, `/metrics` and `doctor` report it.
+
+The bundle file is read up to 2 MiB. `internal/gatewayconfig/` holds
+`policy.poll_interval` to at least a second and under `policy.max_stale`.
+
+Freshness trusts the plane's clock at start: one set back to a time within a
+statement's budget confirms that statement again. A clock set back while the
+plane runs is met at the next poll, so it extends a confirmation by at most the
+poll interval, a second and the drift. While the floor holds no serial, the
+bundle on disk is the policy, unconfirmed until its statement: with
+`policy.fail_open_read` it decides reads. The operator schedules `policy renew`;
+nothing in the repository schedules it outside `dev`. Its keys are read from the
+[gateway's](#mcp-gateway) `Configuration file`, a format still `experimental`.
+
+Promotion checklist:
+
+- adversarial: `internal/policywatch` `TestEveryRefusedReplacementMovesNothing`; `internal/policywatch` `TestAStartBelowOrBesideTheFloorIsRefused`
+- bounds: `internal/policywatch` `TestTheBundleFileIsReadUpToItsBound`; `internal/policywatch` `TestTheClockBoundIsOneSecondExactly`; `internal/policywatch` `TestDriftIsJudgedAtExactly100PartsPerMillion`; `internal/policywatch` `TestFreshnessIsNotConfirmedAtAClockTheKernelRefuses`; `internal/gatewayconfig` `TestThePollIntervalIsBounded`
+- fail-closed: `internal/policywatch` `TestAStartIsRefusedForWhatItCannotRead`; `internal/policywatch` `TestAStartAboveTheFloorNeedsItsStatement`
+- formats: n/a: owns no versioned format
+- docs: [signed operations](concepts/signed-operations.md); [run the gateway](guides/run-the-gateway.md)
+- qualification: n/a: no qualification run applies here
+- limits: [policy refresh](#policy-refresh)
 
 ### external-pdp
 
@@ -686,8 +742,26 @@ listed), `doctor` (the values too short to scan),
 upstream that sets out to leak; an endpoint's path and a command's arguments are
 not scanned, and no setting exempts a value that appears in normal answers.
 A tool name, prompt name or resource URI that quotes such a credential is
-recorded as `withheld:sha256:` and its digest; the upstream still receives
-it.
+recorded as `withheld:sha256:` and its digest, which is not salted, so whoever
+can guess the text can confirm it; the upstream still receives the name.
+
+An upstream's environment value or an endpoint's query value under 8 bytes is
+not scanned, a base64 form with fewer than 8 characters fixed by the credential
+is not searched, and a number's integer form is compared up to 400 digits. Hex,
+another letter case, a credential split across two strings and any other
+encoding pass. An answer that cannot be scanned is withheld. The credentials
+come from the [gateway's](#mcp-gateway) `Configuration file`, a format still
+`experimental`.
+
+Promotion checklist:
+
+- adversarial: `adapters/mcp` `TestAnAnswerQuotingASecretIsWithheld`; `adapters/mcp` `TestADefinitionQuotingASecretIsNeverListed`; `adapters/mcp` `TestAnUpstreamCannotMarkItsAnswerWithheld`
+- bounds: `internal/secretscan` `TestMaybeCredentialFloor`; `internal/secretscan` `TestShortBase64CoreIsNotSearched`; `internal/secretscan` `TestANumbersIntegerFormIsBounded`
+- fail-closed: `internal/secretscan` `TestUnparsableDocumentIsUnscanned`; `adapters/mcp` `TestAnAnswerThatCouldNotBeScannedSaysSo`; `adapters/mcp` `TestNewRefusesNoSecretSetAndAnEmptyOneScansNothing`
+- formats: n/a: owns no versioned format
+- docs: [the MCP gateway](concepts/mcp-gateway.md); [MCP coverage](reference/mcp-coverage.md)
+- qualification: n/a: no qualification run applies here
+- limits: [credential echo](#credential-echo)
 
 ### enforce-client
 
@@ -703,6 +777,25 @@ lets a client other than the Go reference refuse what the reference reads).
 `go test ./internal/enforceclient/` runs every case and vector against a
 receiver that answers from the files; the receiver in `adapters/enforce/`
 ([row below](#enforce-receiver)) runs the same contract.
+
+An answer is read up to 262144 bytes, and each request ends at the client's
+timeout. Whatever the client cannot read, reach or act on runs no tool.
+
+The client cooperates: it proves nothing about a tool called without it, and a
+plane reports its calls `decided, not enforced`. It is under `internal/`, so no
+other module can import it; a tool outside this repository uses the
+[Python](#python-client) or [TypeScript](#typescript-client) client or its own.
+It speaks the receiver's `Enforcement API`, a format still `experimental`.
+
+Promotion checklist:
+
+- adversarial: `internal/enforceclient` `TestTheReferenceClientReadsTheAnswerVectors`; `internal/enforceclient` `TestAnExecuteTheClientCannotActOnSendsNothing`; `internal/enforceclient` `TestExactOnlyRefusesARewrittenExecute`
+- bounds: `internal/enforceclient` `TestAnAnswerPastItsBoundIsNotRead`; `internal/enforceclient` `TestARequestIsBoundedByTheTimeout`
+- fail-closed: `internal/enforceclient` `TestTheReferenceClientPassesEveryCase`; `internal/enforceclient` `TestAPlaneThatServesAnotherVersionFailsClosedAndIsNamed`
+- formats: n/a: owns no versioned format
+- docs: [contracts](contracts.md#the-enforcement-api); [decide a tool of your own](guides/decide-a-tool-of-your-own.md)
+- qualification: n/a: no qualification run applies here
+- limits: [enforcement API client](#enforce-client)
 
 ### python-client
 
@@ -848,6 +941,30 @@ no file, and the spool that writes disk implements the seam from
 The plane links events within each chain by hashing the previous evidence
 line (`prev_event_digest`). When configured, the plane signs checkpoints
 ([Sign a plane's trail](guides/sign-a-planes-trail.md)).
+The links alone show nothing against whoever can rewrite a trail, who can link
+it again. [Signed checkpoints](#trail-checkpoints) say what a signature
+adds and what it leaves out.
+
+Promotion checklist:
+
+- adversarial: `internal/evidence` `TestValidateChainDoesNotLaunderADefectBehindAKindItCannotPlace`; `internal/evidence` `TestSealRefusesAnEventItCannotLinkTruly`
+- bounds: `internal/evidence` `TestDecodeLineLengthBoundary`; `internal/evidence` `TestNewBuilderBoundsEachIdentifierAtMaxStringBytes`
+- fail-closed: `internal/evidence` `TestValidateChainIsIndeterminateForAKindItCannotPlace`; `internal/evidence` `TestValidateChainRefusesAnEmptySequence`
+- formats: n/a: owns no versioned format
+- docs: [evidence and the spool](concepts/evidence-and-the-spool.md); [trail verification](spec/trail-verification.md)
+- qualification: n/a: no qualification run applies here
+- limits: [evidence chain](#evidence-chain)
+
+### trail-checkpoints
+
+`internal/checkpointer/`, `internal/checkpointfile/`, `internal/checkpointlog/`,
+`internal/evidence/checkpoint/` and `clients/python/src/guardana_control/trail/`.
+`internal/checkpointkey/` reads the plane's checkpoint key and
+`cmd/guardana-gateway` holds `trail checkpoints`, `trail anchor` and
+`trail verify`. Both verifiers run the adversarial cases in
+`testdata/trail-verify/`. See [sign a plane's
+trail](guides/sign-a-planes-trail.md).
+
 `guardana-gateway trail verify` checks evidence exports against signed
 checkpoints ([trail verification](spec/trail-verification.md)). Anyone with
 the plane's public key can detect alteration, deletion or reordering of an
@@ -875,25 +992,27 @@ sequence together with the events after them, and it shows nothing against
 whoever holds the plane host and its key: checkpoints signed after a
 compromise anchor the fake.
 
+The bounds are in [trail verification](spec/trail-verification.md#bounds). One
+run takes at most 100,000 checkpoints and 1,000,000 events, so a longer log is
+not verified whole in one run. The totals for events, requests and seals are
+tested at small limits, never at those values. [Known
+limits](spec/trail-verification.md#known-limits) lists what the unsigned
+`pruned_before` markers and query let a deletion read as. A collector drops a
+second checkpoint at a sequence it pruned, so a fork there is not kept. A
+plane whose own log refuses a sequence below its prune mark signs again only
+after `state restore` or under a new `plane_id`. The Python verifier checks only
+part of the event schema. The checkpoint log's `Segment manifest`, owned by
+[trail-collector](#trail-collector), is a format still `experimental`.
+
 Promotion checklist:
 
-- adversarial: `internal/evidence` `TestValidateChainDoesNotLaunderADefectBehindAKindItCannotPlace`; `internal/evidence` `TestSealRefusesAnEventItCannotLinkTruly`
-- bounds: `internal/evidence` `TestDecodeLineLengthBoundary`; `internal/evidence` `TestNewBuilderBoundsEachIdentifierAtMaxStringBytes`
-- fail-closed: `internal/evidence` `TestValidateChainIsIndeterminateForAKindItCannotPlace`; `internal/evidence` `TestValidateChainRefusesAnEmptySequence`
-- formats: n/a: owns no versioned format
-- docs: [evidence and the spool](concepts/evidence-and-the-spool.md); [trail verification](spec/trail-verification.md)
+- adversarial: `internal/evidence/checkpoint` `TestAnEventAlteredWithItsLinksRecomputedIsAltered`; `internal/evidence/checkpoint` `TestACheckpointSignedWithAnotherKeyIsABadSignature`; `internal/checkpointfile` `TestAnAnchorReaderRefusesEachDeparture`; `internal/checkpointkey` `TestAnythingButOneSeedLineIsRefused`
+- bounds: `internal/evidence/checkpoint` `TestDecodeHoldsThePayloadBound`; `internal/evidence/checkpoint` `TestTheSealBoundIsTheMostThatFitALine`; `internal/evidence/checkpoint` `TestEveryTotalHoldsAtItsLimitAndRefusesOneMore`; `internal/checkpointer` `TestSealsPastTheBoundTakeAnotherCheckpoint`; `internal/checkpointfile` `TestParseEnvelopeHoldsTheKeyIDBound`; `internal/checkpointfile` `TestTheCheckpointExportReaderHoldsItsLineBound`; `internal/checkpointfile` `TestTheCheckpointExportReaderHoldsTheLogBound`; `internal/checkpointfile` `TestAnAnchorPastItsByteBoundIsRefused`; `internal/checkpointlog` `TestTheNewestIsHeldToItsBounds`; `internal/checkpointlog` `TestAnExportLimitIsBounded`; `cmd/guardana-gateway` `TestTrailVerifyHoldsEachBoundAndRefusesOneMore`
+- fail-closed: `internal/checkpointer` `TestASignatureOrAFloorThatFailsMarksTheIntegrityUnknown`; `internal/checkpointlog` `TestAPruneRecordThatCannotBeReadRefusesTheOpen`; `cmd/guardana-gateway` `TestTrailVerifyRefusesInputItCannotJudge`
+- formats: Checkpoint export; Checkpoint anchor; Checkpoint envelope; Checkpoint key file
+- docs: [sign a plane's trail](guides/sign-a-planes-trail.md); [trail verification](spec/trail-verification.md)
 - qualification: n/a: no qualification run applies here
-- limits: [evidence chain](#evidence-chain)
-
-### trail-checkpoints
-
-`internal/checkpointer/`, `internal/checkpointfile/`, `internal/checkpointlog/`,
-`internal/evidence/checkpoint/` and `clients/python/src/guardana_control/trail/`.
-Both verifiers run the adversarial cases in `testdata/trail-verify/`. The
-[evidence-chain](#evidence-chain) section gives the claim and its limits.
-See [sign a plane's trail](guides/sign-a-planes-trail.md),
-[trail verification](spec/trail-verification.md) and
-[ADR-0096](adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md).
+- limits: [trail checkpoints](#trail-checkpoints)
 
 ### evidence-spool
 
@@ -995,6 +1114,30 @@ alerts that a repeated delivery, a gap or its own outage neither loses nor
 repeats, reports a broken chain as unknown and an unfinished one as open, and a
 run that timed out or whose outcome is unknown as uncertain, exiting 1 on any of
 them.
+
+An export takes a `--limit` of 1 to 100,000 records and, with `--max-bytes`,
+stops before the line that would cross it; `cmd/guardana-gateway` runs it.
+
+The export reads what the collector wrote: a record the plane's spool
+quarantined never appears. Duplicates and conflicts are found within one export
+only, by event id alone, so in a file holding several tenants two of them using
+one id read as a conflict, and a gap record names no tenant. A line changed
+between a cursor's two is not seen; [signed checkpoints](#trail-checkpoints)
+show that. Without `--max-bytes`, an export whose filters match little reads the
+whole file or segment. `coverage` and `trail verify` refuse a header longer than
+their line bound, which enough filter values make. A segment log's
+`Segment manifest`, owned by [trail-collector](#trail-collector), is a format
+still `experimental`.
+
+Promotion checklist:
+
+- adversarial: `internal/trailfile` `TestACursorThatCannotNameALineHereIsRefused`; `internal/trailfile` `TestAnExpiredOrForeignCursorIsRefused`; `internal/lineexport` `TestACursorHoldsOnlyWhereItWasTaken`
+- bounds: `internal/trailfile` `TestTheLimitsBounds`; `internal/trailfile` `TestTheByteBoundStopsBeforeTheLineThatCrossesIt`; `internal/trailfile` `TestALineOverTheCodecsBoundIsAGap`; `internal/lineexport` `TestALineAtTheFormatsBoundIsHeld`
+- fail-closed: `internal/trailfile` `TestAConflictIsAGapWhateverTheFilters`; `internal/trailfile` `TestAHoldingOfUnknownIsNeverReadAsFree`; `cmd/guardana-gateway` `TestTrailExportExitsAsTheRecordSays`
+- formats: Evidence export
+- docs: [read the evidence from a program](guides/read-the-evidence-from-a-program.md); [contracts](contracts.md#the-evidence-export)
+- qualification: n/a: no qualification run applies here
+- limits: [evidence export](#evidence-export)
 
 ### observations
 
@@ -1351,6 +1494,23 @@ pinned key, such as the policy key, as an operator; a `read` grant parses and
 grants nothing yet, which `doctor` says;
 [contracts.md](contracts.md#signed-files-and-their-project-checks) lists each
 signed file a plane takes with its project check.
+
+A roster names at most 64 keys of at most 32 grants each, in a body of at most
+65536 bytes; a statement's body is at most 20480 bytes; an authenticator or
+authorizer waits at most 30 seconds and holds at most 256 calls in flight. A
+revoked key is trusted until the plane reads the newer roster, or until the held
+one expires. The statements an authenticator verifies, such as the `Approval
+answer`, are formats of their own components, most still `experimental`.
+
+Promotion checklist:
+
+- adversarial: `internal/trust` `TestTheFileKindNeverTakesALowerOrForkedRoster`; `internal/trust` `TestARosterIsSignedByThePinnedRootOnly`; `internal/operators` `TestOnlyTheRostersKeyUnderItsOwnIDSignsAnAnswer`; `internal/operators` `TestAnAuthenticationUnderAnotherRosterPermitsNothing`
+- bounds: `internal/trust` `TestARosterBodyIsHeldToItsFormat`; `internal/trust` `TestTheRosterBoundsAreReachable`; `internal/operators` `TestTheAuthenticatorsConfigurationIsChecked`; `internal/operators` `TestAnAuthenticatorHoldsItsCallsToItsBound`; `internal/operators` `TestAStatementBodyIsBounded`
+- fail-closed: `internal/trust` `TestAPortThatNeverTookARosterIsUnavailable`; `internal/trust` `TestTheFileKindKeepsTheLastRosterUntilItExpires`; `internal/operators` `TestAnAuthorizerWithNoRosterAnswerIsUnavailable`
+- formats: Trust roster
+- docs: [signed operations](concepts/signed-operations.md); [set up signed operators](guides/set-up-signed-operators.md)
+- qualification: n/a: no qualification run applies here
+- limits: [trust roster](#trust-roster)
 
 ### scenario-runs
 

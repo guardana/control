@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/guardana/control/internal/brand"
@@ -257,8 +259,10 @@ func only(m members, names ...string) error {
 			return fmt.Errorf("%s: required", name)
 		}
 	}
-	if len(m) != len(names) {
-		return errors.New("a member this record does not have")
+	for _, name := range slices.Sorted(maps.Keys(m)) {
+		if !slices.Contains(names, name) {
+			return fmt.Errorf("a member this record does not have: %s", quoted(name))
+		}
 	}
 	return nil
 }

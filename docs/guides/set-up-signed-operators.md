@@ -11,10 +11,9 @@ Require a named person's key for each approval, pause, run or stop.
 Directory write access alone does not qualify. With `approvals.authority: signed`,
 a roster signed by your pinned root key names each operator. See
 [signed operations](../concepts/signed-operations.md) for why each piece is
-signed and what signatures never prove. The roster and the
-approval authority are `experimental`
-([trust-roster](../status.md#trust-roster),
-[approval-authority](../status.md#approval-authority)). Nothing here is a
+signed and what signatures never prove. The
+[roster](../status.md#trust-roster) is `implemented` and the
+[approval authority](../status.md#approval-authority) `experimental`. Nothing here is a
 security boundary yet.
 
 ## Prerequisites
