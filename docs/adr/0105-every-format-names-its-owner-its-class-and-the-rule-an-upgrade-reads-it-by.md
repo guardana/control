@@ -153,6 +153,10 @@ The evidence export and the checkpoint export name one version, in the
 header, for every line. Their readers take the file as a single document: any
 minor of the major is read, a member a later minor adds is refused by name
 wherever in the file it stands, and another major is refused by its version.
+The header's version is two plain decimals of at most 9 digits with no
+leading zero; anything else is no version, is refused in its place and is
+never named as another major, so a refusal prints no more of the input than
+a version can hold.
 
 Nothing is passed over. A verifier that skipped a line it could not read
 could not vouch for the chain the line belongs to, and coverage judged from
