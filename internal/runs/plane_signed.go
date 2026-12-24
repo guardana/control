@@ -22,8 +22,14 @@ func judgeRecord(ctx context.Context, sr SignedRecord, records string, j Judge) 
 	return j.Judge(ctx, sr)
 }
 
-// take judges a record of the signed layout and counts the answer.
+// take judges a record of the signed layout and counts the answer. One that
+// says closed is judged under a context its caller cannot end, or each call
+// hung up would leave a close in doubt; a port that is busy or late still
+// gives no answer, and the caller holds that close in doubt.
 func (p *Plane) take(ctx context.Context, sr SignedRecord) error {
+	if sr.Record.Closed() {
+		ctx = context.WithoutCancel(ctx)
+	}
 	if _, err := judgeRecord(ctx, sr, p.records, p.judge); err != nil {
 		p.counts.refused(err)
 		return err
@@ -35,11 +41,14 @@ func (p *Plane) take(ctx context.Context, sr SignedRecord) error {
 // notReplayed refuses, with ErrReplayed, an open record of a run whose close
 // state/ holds or the handle failed to carry, and with ErrCloseInDoubt one of
 // a run whose close the handle holds in doubt. It is nil off a signed layout
-// and for a closed record.
+// and for a closed record. It reads the doubt, then the held closes, then
+// state/, the way a close moves, each step written before the last is undone,
+// so a close that moves meanwhile is met at one of them.
 func (p *Plane) notReplayed(rec Record) error {
 	if !p.signed || rec.Closed() {
 		return nil
 	}
+	doubted := p.uncarried.doubted(rec.ID)
 	if p.uncarried.has(rec.ID) {
 		p.counts.refused(ErrReplayed)
 		return fmt.Errorf("%w: %s, whose close was not carried", ErrReplayed, rec.ID)
@@ -47,7 +56,7 @@ func (p *Plane) notReplayed(rec Record) error {
 	switch closed, err := p.marked(rec.ID + closedSuffix); {
 	case err != nil:
 		return fmt.Errorf("the close of %s: %w", rec.ID, err)
-	case !closed && p.uncarried.doubted(rec.ID):
+	case !closed && doubted:
 		return p.inDoubt(rec.ID)
 	case !closed:
 		return nil
@@ -429,17 +438,19 @@ func (c *signedCounts) refused(err error) { c.add("refused_" + recordCause(err))
 
 // SignedCounts is what the handle counted since it opened, every key present
 // from zero: records judged and taken, refused by cause, closes carried,
-// carries that failed and closes it came to hold in doubt. It is nil off a
-// signed layout.
+// carries that failed and closes it came to hold in doubt, and beside them
+// closes_in_doubt_now, how many of those are in doubt still, which count
+// toward maxUncarried. It is nil off a signed layout.
 func (p *Plane) SignedCounts() map[string]uint64 {
 	if !p.Signed() || p.counts == nil {
 		return nil
 	}
 	p.counts.mu.Lock()
 	defer p.counts.mu.Unlock()
-	out := make(map[string]uint64, len(p.counts.n))
+	out := make(map[string]uint64, len(p.counts.n)+1)
 	for k, v := range p.counts.n {
 		out[k] = v
 	}
+	out["closes_in_doubt_now"] = uint64(len(p.uncarried.doubtList()))
 	return out
 }

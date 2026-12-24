@@ -4,6 +4,7 @@ import (
 	"context"
 	"io/fs"
 	"os"
+	"time"
 )
 
 // SetEffectiveUID makes uid the user a directory has to belong to until the
@@ -27,6 +28,32 @@ func (p *Plane) RecordsOwnedByAnother() { p.d.owner = ownedByAnother }
 // ChmodMade sets the mode of the directory name under top as a signed
 // layout's two directories are set once made.
 func ChmodMade(top *os.Root, name string, mode fs.FileMode) error { return chmodMade(top, name, mode) }
+
+// BlockCloses keeps every read and change of the closes p holds in memory
+// waiting until the returned function lets them go on, in the order they came.
+func (p *Plane) BlockCloses() (release func()) {
+	mu := &p.uncarried.mu
+	mu.Lock()
+	return func() {
+		// A mutex is handed on in order only once a waiter woke after more
+		// than a millisecond and found it taken again.
+		mu.Unlock()
+		mu.Lock()
+		time.Sleep(2 * time.Millisecond)
+		mu.Unlock()
+	}
+}
+
+// CarryClose carries the close of run id as a call that took it does.
+func (p *Plane) CarryClose(id string) error { return p.carry(id) }
+
+// EndHeldWrite does, under BlockCloses, what writeHeld does for run id: the
+// close in state/ first, then the id dropped.
+func (p *Plane) EndHeldWrite(id string) error {
+	err := p.st.createEmpty(id + closedSuffix)
+	delete(p.uncarried.ids, id)
+	return err
+}
 
 // MaxAncestry is how many ancestors a child's first admission reads.
 const MaxAncestry = maxAncestry

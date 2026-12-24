@@ -33,13 +33,14 @@ func newAuthority(t *testing.T) authority {
 	return a
 }
 
-// aliceRoster is a roster at serial in which alice operates A.
+// aliceRoster is a roster at serial in which alice operates A and bob only
+// reads it.
 func aliceRoster(t *testing.T, serial int64) []byte {
 	t.Helper()
 	body, err := canon.Canonicalize(map[string]any{
 		"kind": trust.DocumentKind, "rosterId": "roster-a", "serial": serial,
 		"issuedAt": "2026-10-30T00:00:00Z", "expiresAt": "2026-10-31T00:00:00Z",
-		"keys": []any{rosterEntry("alice", "A", "operate")},
+		"keys": []any{rosterEntry("alice", "A", "operate"), rosterEntry("bob", "A", "read")},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -61,19 +62,36 @@ func (a authority) port(t *testing.T, path string) trust.Roster {
 // start does.
 func (a authority) plane(t *testing.T, dir string) *runs.Plane {
 	t.Helper()
+	return planeOf(t, dir, a.judge(t))
+}
+
+func (a authority) judge(t *testing.T) runs.Judge {
+	t.Helper()
 	roster := a.port(t, a.roster)
-	authn, err := operators.NewAuthenticator("", roster, operators.Bounds{})
+	return judgeOver(t, roster, roster, operators.Bounds{})
+}
+
+// judgeOver is the judge of t1/A whose authenticator reads authn and whose
+// authorizer reads authz.
+func judgeOver(t *testing.T, authn, authz trust.Roster, b operators.Bounds) runs.Judge {
+	t.Helper()
+	who, err := operators.NewAuthenticator("", authn, b)
 	if err != nil {
 		t.Fatal(err)
 	}
-	authz, err := operators.NewAuthorizer("", roster, operators.Bounds{})
+	may, err := operators.NewAuthorizer("", authz, b)
 	if err != nil {
 		t.Fatal(err)
 	}
-	judge, err := signedruns.New(authn, authz, "t1", "A")
+	judge, err := signedruns.New(who, may, "t1", "A")
 	if err != nil {
 		t.Fatal(err)
 	}
+	return judge
+}
+
+func planeOf(t *testing.T, dir string, judge runs.Judge) *runs.Plane {
+	t.Helper()
 	p, err := runs.OpenSignedPlane(dir, runs.SignedOptions{Judge: judge, PlaneOwned: true})
 	if err != nil {
 		t.Fatal(err)
@@ -135,10 +153,16 @@ func (w *world) closed(t *testing.T) (rec runs.Record, token string, open []byte
 	t.Helper()
 	rec, token = w.open(t, "alice", "A")
 	open = readFile(t, recordFile(w, rec.ID))
-	if _, _, err := w.admin.CloseSigned(t.Context(), rec.ID, now.Add(time.Minute), signer("alice"), judgeFunc(func(runs.SignedRecord) {})); err != nil {
+	w.closeAs(t, "alice", rec.ID)
+	return rec, token, open
+}
+
+// closeAs closes the run id with by's signature, whoever by is.
+func (w *world) closeAs(t *testing.T, by, id string) {
+	t.Helper()
+	if _, _, err := w.admin.CloseSigned(t.Context(), id, now.Add(time.Minute), signer(by), judgeFunc(func(runs.SignedRecord) {})); err != nil {
 		t.Fatal(err)
 	}
-	return rec, token, open
 }
 
 // later is after every close of these tests and before any expiry.
@@ -200,13 +224,16 @@ func TestACloseMetAtACallWithNoAuthorityIsHeldInDoubt(t *testing.T) {
 		for range 2 {
 			wantRefused(t, "the open record put back", p, token, runs.CauseClosed, runs.ErrCloseInDoubt)
 		}
-		if n := p.SignedCounts(); n["closes_in_doubt"] != 1 || n["refused_close_in_doubt"] != 2 || n["closes_carried"] != 0 {
-			t.Errorf("SignedCounts = %v, want one close in doubt, two refusals for it and none carried", n)
+		if n := p.SignedCounts(); n["closes_in_doubt"] != 1 || n["closes_in_doubt_now"] != 1 || n["refused_close_in_doubt"] != 2 || n["closes_carried"] != 0 {
+			t.Errorf("SignedCounts = %v, want one close in doubt still, two refusals for it and none carried", n)
 		}
 		wantCarried(t, "a close no authority judged", w, rec.ID, false)
 		write(t, recordFile(w, rec.ID), closed)
 		wantRefused(t, "the closed record once the authority answers", p, token, runs.CauseClosed, nil)
 		wantCarried(t, "the close once taken", w, rec.ID, true)
+		if n := p.SignedCounts(); n["closes_in_doubt"] != 1 || n["closes_in_doubt_now"] != 0 {
+			t.Errorf("SignedCounts = %v, want one close once in doubt and none now", n)
+		}
 		write(t, recordFile(w, rec.ID), open)
 		wantRefused(t, "the open record put back after the close was taken", p, token, runs.CauseClosed, runs.ErrReplayed)
 		wantRefused(t, "the same after a restart", a.plane(t, w.dir), token, runs.CauseClosed, runs.ErrReplayed)
@@ -222,9 +249,7 @@ func TestAForgedCloseMetWithNoAuthorityEndsWithTheProcess(t *testing.T) {
 		w, a := newWorld(t), newAuthority(t)
 		rec, token := w.open(t, "alice", "A")
 		open := readFile(t, recordFile(w, rec.ID))
-		if _, _, err := w.admin.CloseSigned(t.Context(), rec.ID, now.Add(time.Minute), signer("mallory"), judgeFunc(func(runs.SignedRecord) {})); err != nil {
-			t.Fatal(err)
-		}
+		w.closeAs(t, "mallory", rec.ID)
 		p := a.plane(t, w.dir)
 		end := begin(t, a)
 		wantRefused(t, "the forged close with no authority", p, token, runs.CauseUnreadable, runs.ErrAuthority)

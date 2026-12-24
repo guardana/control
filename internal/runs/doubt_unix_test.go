@@ -176,3 +176,103 @@ func TestAnAncestorsCloseNothingJudgedIsHeldInDoubt(t *testing.T) {
 	requireParentClosed(t, err)
 	requireSeen(t, dir, grand.ID, false)
 }
+
+// TestAChildBelowARootInDoubtIsRefused: a child never admitted, whose walk
+// ends at a root in doubt, is refused as such and leaves no .seen, though the
+// root's open record is back and the judge answers.
+func TestAChildBelowARootInDoubtIsRefused(t *testing.T) {
+	dir, a := newSigned(t)
+	root, rootToken := openSignedRoot(t, a, "alice")
+	child, childToken := openSignedChild(t, a, root.ID, opened)
+	open := readBytes(t, recordPath(dir, root.ID))
+	closeSigned(t, a, root.ID, opened.Add(time.Minute))
+	j := &silentJudge{silent: true}
+	p := signedPlane(t, dir, j)
+	at := opened.Add(2 * time.Minute)
+	requireUnjudged(t, p, rootToken, at)
+	j.silent = false
+	writeFile(t, recordPath(dir, root.ID), open)
+	_, err := p.Resolve(t.Context(), childToken, alice, at)
+	requireInDoubt(t, err)
+	requireSeen(t, dir, child.ID, false)
+}
+
+// TestACloseIsInDoubtThoughStateCannotSayWhetherItHoldsIt: what stands at the
+// run's close in state/ cannot be read while nothing judges its closed
+// record, and is gone when the open record is put back.
+func TestACloseIsInDoubtThoughStateCannotSayWhetherItHoldsIt(t *testing.T) {
+	dir, a := newSigned(t)
+	run, token := openSignedRoot(t, a, "alice")
+	open := readBytes(t, recordPath(dir, run.ID))
+	closeSigned(t, a, run.ID, opened.Add(time.Minute))
+	j := &silentJudge{silent: true}
+	p := signedPlane(t, dir, j)
+	at := opened.Add(2 * time.Minute)
+	unreadable := filepath.Join(dir, "state", run.ID+".closed")
+	if err := os.Mkdir(unreadable, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	requireUnjudged(t, p, token, at)
+	if err := os.Remove(unreadable); err != nil {
+		t.Fatal(err)
+	}
+	j.silent = false
+	writeFile(t, recordPath(dir, run.ID), open)
+	_, err := p.Resolve(t.Context(), token, alice, at)
+	requireInDoubt(t, err)
+}
+
+// TestAnInspectionHoldsNothingAndRefusesNothing: a check meets a closed
+// record nothing can judge. It counts the record and reports no error, and
+// the handle holds no close: the open record put back resolves on it.
+func TestAnInspectionHoldsNothingAndRefusesNothing(t *testing.T) {
+	dir, a := newSigned(t)
+	run, token := openSignedRoot(t, a, "alice")
+	open := readBytes(t, recordPath(dir, run.ID))
+	closeSigned(t, a, run.ID, opened.Add(time.Minute))
+	j := &silentJudge{silent: true}
+	p := signedPlane(t, dir, j)
+	at := opened.Add(2 * time.Minute)
+	if s, err := p.Inspect(t.Context(), 100, at); err != nil || s.Refused["authority"] != 1 {
+		t.Fatalf("Inspect = %+v, %v; want the record counted and no error", s, err)
+	}
+	if n := p.SignedCounts(); n["closes_in_doubt"] != 0 || n["closes_in_doubt_now"] != 0 {
+		t.Errorf("SignedCounts = %v, want no close in doubt", n)
+	}
+	j.silent = false
+	writeFile(t, recordPath(dir, run.ID), open)
+	if _, err := p.Resolve(t.Context(), token, alice, at); err != nil {
+		t.Fatalf("Resolve of the open record after an inspection = %v, want the run", err)
+	}
+}
+
+// TestAnAncestorsCloseIsCarriedThoughTheCallerHangsUp: the grandchild's
+// caller goes away as the judge is asked for its parent's closed record. The
+// close is taken and carried all the same, and is not in doubt.
+func TestAnAncestorsCloseIsCarriedThoughTheCallerHangsUp(t *testing.T) {
+	dir, a := newSigned(t)
+	root, _ := openSignedRoot(t, a, "alice")
+	child, _ := openSignedChild(t, a, root.ID, opened)
+	grand, grandToken := openSignedChild(t, a, child.ID, opened)
+	closeSigned(t, a, child.ID, opened.Add(time.Minute))
+	ctx, hangUp := context.WithCancel(t.Context())
+	defer hangUp()
+	p := signedPlane(t, dir, judgeFunc(func(ctx context.Context, r runs.SignedRecord) (runs.SignedBy, error) {
+		if r.Record.Closed() {
+			hangUp()
+		}
+		if ctx.Err() != nil {
+			return runs.SignedBy{}, runs.ErrAuthority
+		}
+		return alicesJudge.Judge(ctx, r)
+	}))
+	_, err := p.Resolve(ctx, grandToken, alice, opened.Add(2*time.Minute))
+	requireParentClosed(t, err)
+	if ctx.Err() == nil || !closeCarried(t, dir, child.ID) {
+		t.Errorf("the caller hung up = %v, the close is in state/ = %v; want both", ctx.Err() != nil, closeCarried(t, dir, child.ID))
+	}
+	if n := p.SignedCounts()["closes_in_doubt"]; n != 0 {
+		t.Errorf("closes_in_doubt = %d, want 0: the judge answered", n)
+	}
+	requireSeen(t, dir, grand.ID, false)
+}
