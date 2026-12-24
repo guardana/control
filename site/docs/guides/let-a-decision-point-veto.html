@@ -221,9 +221,11 @@ and nowhere else.</li>
 <li><code>allow_missing_request_id</code>, a risk, for a decision point that returns no
 <code>X-Request-ID</code>. Only the connection then ties an answer to its question: if
 the decision point, or a balancer in front of it, mixes up two answers, the
-plane acts on the wrong one. An empty, repeated or different identifier is
-still refused, and so is <code>proxy</code> beside this key. <code>run</code> and <code>doctor</code> warn
-while it is on.</li>
+plane acts on the wrong one. An empty, repeated, misspelled or different
+identifier is still refused, in the answer's trailer too, and so are any
+identifier in an interim (<code>1xx</code>) response and <code>proxy</code> beside this key. While
+it is on, <code>run</code> and <code>dev</code> name the risk on stderr as their plane starts, and
+<code>doctor</code> names it under the settings, before its other checks.</li>
 <li><code>proxy</code>, to send the questions through a proxy. Without it none is used,
 whatever the environment says.</li>
 <li><code>informational_context</code>, the context members an allowing answer may carry.
