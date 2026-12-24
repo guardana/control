@@ -178,7 +178,7 @@ and subject id. Concurrent updates cannot silently overwrite each other.
 Closing or dismissing a case cannot alter the finding's verdict, authorize a
 call, consume an approval, lift a stop or retune a policy. New evidence can
 reopen a case and retains its history. Cross-project grouping, reads and
-updates are refused. This depends on B13's authentication;
+updates are refused. This depends on authenticating the reviewer;
 the CLI's current configured principal is not proof of a reviewer identity.
 
 Export a bounded, versioned incident package with finding and review records;
