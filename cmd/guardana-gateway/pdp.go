@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/guardana/control/adapters/authzen"
+	"github.com/guardana/control/internal/brand"
 	"github.com/guardana/control/internal/gateway"
 	"github.com/guardana/control/internal/gatewayconfig"
 )
@@ -28,14 +30,32 @@ func decisionPoint(cfg *gatewayconfig.Config) (*authzen.Client, error) {
 // pdpOptions carries the pdp block to the client, key for key.
 func pdpOptions(cfg *gatewayconfig.Config) authzen.Options {
 	return authzen.Options{
-		Identifier:     cfg.PDP.Identifier,
-		Endpoint:       cfg.PDP.EvaluationEndpoint,
-		AllowPlaintext: cfg.PDP.AllowPlaintext,
-		Headers:        cfg.PDP.Headers,
-		Timeout:        cfg.PDP.Timeout,
-		InFlight:       cfg.PDP.MaxInFlight,
-		Informational:  cfg.PDP.InformationalContext,
-		Proxy:          cfg.PDP.Proxy,
+		Identifier:            cfg.PDP.Identifier,
+		Endpoint:              cfg.PDP.EvaluationEndpoint,
+		AllowPlaintext:        cfg.PDP.AllowPlaintext,
+		AllowMissingRequestID: cfg.PDP.AllowMissingRequestID,
+		Headers:               cfg.PDP.Headers,
+		Timeout:               cfg.PDP.Timeout,
+		InFlight:              cfg.PDP.MaxInFlight,
+		Informational:         cfg.PDP.InformationalContext,
+		Proxy:                 cfg.PDP.Proxy,
+	}
+}
+
+// missingRequestIDWarning names the risk of reading an answer that returns no
+// request identifier, and is empty while the setting is off.
+func missingRequestIDWarning(cfg *gatewayconfig.Config) string {
+	if !cfg.PDP.AllowMissingRequestID {
+		return ""
+	}
+	return "warning: pdp.allow_missing_request_id is true: an answer that returns no X-Request-ID is read, " +
+		"so only the connection each question opens for itself ties an answer to its question"
+}
+
+// warnMissingRequestID writes the warning to stderr as run's.
+func warnMissingRequestID(stderr io.Writer, cfg *gatewayconfig.Config) {
+	if warning := missingRequestIDWarning(cfg); warning != "" {
+		writeLine(stderr, brand.Gateway+": run: "+warning)
 	}
 }
 
@@ -70,6 +90,9 @@ func (d *examination) pdp(ctx context.Context) (string, string, string) {
 	}
 	if d.plane == nil || d.plane.pdp == nil {
 		return verdictUnknown, "pdp", "the plane was not built, so the decision point's client was not made"
+	}
+	if warning := missingRequestIDWarning(d.cfg); warning != "" {
+		writeLine(d.out, "       "+warning)
 	}
 	r := d.plane.pdp.CheckDiscovery(ctx)
 	verdict := verdictUnknown

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/guardana/control/adapters/authzen"
 	adaptermcp "github.com/guardana/control/adapters/mcp"
 	"github.com/guardana/control/adapters/otel"
 	"github.com/guardana/control/internal/brand"
@@ -35,6 +36,9 @@ func Prefix() string { return strings.ReplaceAll(brand.Slug, "-", "_") + "_" }
 // Reading is every statistic a plane reports, as its seams return them.
 type Reading struct {
 	Pipeline gateway.Stats
+	// DecisionPoint is what the decision point's client counted; zero where
+	// none is configured.
+	DecisionPoint authzen.Stats
 	// Adapter is what the MCP adapter counted, written only where EnforceAPI
 	// is false.
 	Adapter adaptermcp.Stats

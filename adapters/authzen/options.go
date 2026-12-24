@@ -26,6 +26,13 @@ type Options struct {
 	// anyone on the path can forge the true that removes a veto. With an
 	// https identifier it applies to nothing and is refused.
 	AllowPlaintext bool
+	// AllowMissingRequestID lets an answer carry no X-Request-ID header. It is
+	// the named risk of a decision point that does not return the identifier it
+	// was sent: only the connection then ties an answer to its question, so
+	// each question has one of its own, over HTTP/1.1, and a Proxy, which sits
+	// between the two, is refused beside it. An empty, repeated or different
+	// identifier is refused all the same.
+	AllowMissingRequestID bool
 	// Headers go on every question, for the decision point's authentication.
 	// A name has to be an HTTP token, not one the client sets itself, not one
 	// that directs the connection, a proxy or the body's framing, and not
@@ -95,12 +102,25 @@ func (o Options) check() (config, error) {
 	if cfg.proxy, err = proxyURL(o.Proxy); err != nil {
 		return cfg, err
 	}
-	// Plaintext is allowed only because it never leaves the host; a remote
-	// proxy would carry the question and the answer across a network.
-	if id.Scheme == "http" && cfg.proxy != nil && !isLoopback(cfg.proxy.Hostname()) {
-		return cfg, fmt.Errorf("%w: a plaintext identifier's proxy has to be a loopback IP literal", ErrInvalidOptions)
+	return cfg, o.checkProxy(cfg)
+}
+
+// checkProxy refuses a proxy the identifier or the settings beside it do not
+// go with.
+func (o Options) checkProxy(cfg config) error {
+	switch {
+	case cfg.proxy == nil:
+		return nil
+	case cfg.identifier.Scheme == "http" && !isLoopback(cfg.proxy.Hostname()):
+		// Plaintext is allowed only because it never leaves the host; a remote
+		// proxy would carry the question and the answer across a network.
+		return fmt.Errorf("%w: a plaintext identifier's proxy has to be a loopback IP literal", ErrInvalidOptions)
+	case o.AllowMissingRequestID:
+		// A proxy may carry two questions on one connection, and then nothing
+		// tells their answers apart.
+		return fmt.Errorf("%w: AllowMissingRequestID and a Proxy are set together", ErrInvalidOptions)
 	}
-	return cfg, nil
+	return nil
 }
 
 // identifier checks the decision point's identifier. Its refusals quote

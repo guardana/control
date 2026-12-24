@@ -129,6 +129,10 @@ type PDPConfig struct {
 	// AllowPlaintext lets the identifier be http on a loopback address: over
 	// plaintext anyone on the path can forge the answer that lifts a veto.
 	AllowPlaintext bool
+	// AllowMissingRequestID reads an answer that returns no request
+	// identifier: only the connection then ties it to its question, so it
+	// goes with no Proxy.
+	AllowMissingRequestID bool
 	// Proxy is the one proxy questions go through; its userinfo is a
 	// credential.
 	Proxy   string

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guardana/control/adapters/authzen"
 	"github.com/guardana/control/internal/core"
 	"github.com/guardana/control/internal/gateway"
 )
@@ -45,6 +46,8 @@ type pdpDouble struct {
 	hold     chan struct{}
 	arrived  chan struct{}
 	asked    []*http.Request
+	// noEcho leaves the question's X-Request-ID out of the answer.
+	noEcho bool
 }
 
 func newPDPDouble(t *testing.T, answer string) *pdpDouble {
@@ -61,7 +64,7 @@ func (d *pdpDouble) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(io.Discard, r.Body)
 	d.mu.Lock()
 	d.asked = append(d.asked, r.Clone(context.Background()))
-	answer, metadata, delay, hold := d.answer, d.metadata, d.delay, d.hold
+	answer, metadata, delay, hold, noEcho := d.answer, d.metadata, d.delay, d.hold, d.noEcho
 	d.mu.Unlock()
 	if strings.HasPrefix(r.URL.Path, "/.well-known/authzen-configuration") {
 		if !wait(r, delay, hold) {
@@ -84,7 +87,9 @@ func (d *pdpDouble) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.Header().Set("X-Request-ID", r.Header.Get("X-Request-ID"))
+	if !noEcho {
+		w.Header().Set("X-Request-ID", r.Header.Get("X-Request-ID"))
+	}
 	_, _ = io.WriteString(w, answer) //nolint:gosec // G705: a test double's JSON answer, chosen by the test; nothing renders it
 }
 
@@ -474,16 +479,17 @@ func TestHealthCountsTheAsks(t *testing.T) {
 	}
 
 	out := askCounters(gateway.Asks{Made: 3, Allowed: 5, Denied: 7, DeniedObligations: 11, TimedOut: 13,
-		Unavailable: 17, AnswerRefused: 19, Micros: 23})
+		Unavailable: 17, AnswerRefused: 19, Micros: 23}, authzen.Stats{WithoutRequestID: 29})
 	for key, want := range map[string]uint64{
 		"made": 3, "allowed": 5, "denied": 7, "denied_obligations": 11, "timed_out": 13,
 		"unavailable": 17, "answer_refused": 19, "wait_us": 23,
+		"without_request_id": 29,
 	} {
 		if got, ok := out[key].(uint64); !ok || got != want {
 			t.Errorf("%s is %v, want %d", key, out[key], want)
 		}
 	}
-	if len(out) != 8 {
-		t.Errorf("%d ask counters, want 8", len(out))
+	if len(out) != 9 {
+		t.Errorf("%d ask counters, want 9", len(out))
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
@@ -41,6 +42,25 @@ type Client struct {
 	slots     chan struct{}
 	transport *http.Transport
 	http      *http.Client
+	// missingID is Options.AllowMissingRequestID, and withoutID counts the
+	// answers read under it.
+	missingID bool
+	withoutID atomic.Uint64
+}
+
+// Stats counts what a client did since New.
+type Stats struct {
+	// WithoutRequestID is the answers read as an allow or a denial though they
+	// carried no request identifier, which only AllowMissingRequestID permits.
+	WithoutRequestID uint64
+}
+
+// Stats returns the counts so far; a client nobody built has none.
+func (c *Client) Stats() Stats {
+	if c == nil {
+		return Stats{}
+	}
+	return Stats{WithoutRequestID: c.withoutID.Load()}
 }
 
 // New checks opts and returns a client. It contacts nothing.
@@ -57,6 +77,13 @@ func New(opts Options) (*Client, error) {
 		IdleConnTimeout:        90 * time.Second,
 		MaxResponseHeaderBytes: maxHeaderBytes,
 	}
+	if opts.AllowMissingRequestID {
+		// With no identifier returned, the connection is all that ties an
+		// answer to its question, so no connection carries two.
+		transport.DisableKeepAlives = true
+		transport.Protocols = new(http.Protocols)
+		transport.Protocols.SetHTTP1(true)
+	}
 	if cfg.proxy != nil {
 		transport.Proxy = http.ProxyURL(cfg.proxy)
 	}
@@ -70,6 +97,7 @@ func New(opts Options) (*Client, error) {
 		timeout:   opts.Timeout,
 		slots:     make(chan struct{}, opts.InFlight),
 		transport: transport,
+		missingID: opts.AllowMissingRequestID,
 		http: &http.Client{
 			Transport:     transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -137,7 +165,8 @@ func (c *Client) post(ctx context.Context, body []byte, requestID string) core.E
 	if resp.StatusCode != http.StatusOK {
 		return core.ExternalUnavailable()
 	}
-	if !isJSON(resp.Header.Values("Content-Type")) || !echoes(resp.Header.Values("X-Request-ID"), requestID) {
+	bound, unnamed := c.bound(resp.Header.Values("X-Request-ID"), requestID)
+	if !isJSON(resp.Header.Values("Content-Type")) || !bound {
 		return core.ExternalAnswerRefused()
 	}
 	text, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswerBytes+1))
@@ -149,7 +178,25 @@ func (c *Client) post(ctx context.Context, body []byte, requestID string) core.E
 	case len(text) > maxAnswerBytes:
 		return core.ExternalAnswerRefused()
 	}
-	return readAnswer(text, c.cfg.listed)
+	return c.read(text, unnamed)
+}
+
+// bound reports whether the identifiers an answer returned tie it to the
+// question that sent sent, and whether none came and the setting reads that.
+func (c *Client) bound(returned []string, sent string) (ok, unnamed bool) {
+	if c.missingID && len(returned) == 0 {
+		return true, true
+	}
+	return echoes(returned, sent), false
+}
+
+// read reads the answer's body, and counts one read with no identifier.
+func (c *Client) read(text []byte, unnamed bool) core.External {
+	answer := readAnswer(text, c.cfg.listed)
+	if unnamed && answer != core.ExternalAnswerRefused() {
+		c.withoutID.Add(1)
+	}
+	return answer
 }
 
 // failed names why no answer came back: the deadline, or anything else.

@@ -40,6 +40,7 @@ ok      configuration <tree>/doctor.yaml parses, 24 key(s) set, the rest at thei
        pdp.timeout                  100ms                    (default)
        pdp.max_in_flight            16                       (default)
        pdp.allow_plaintext          false                    (default)
+       pdp.allow_missing_request_id false                    (default)
        pdp.proxy                                             (default)
        approvals.authority          memory                   (<tree>/doctor.yaml:31)
        approvals.dir                                         (default)
