@@ -337,7 +337,7 @@ read an allow rule matches still runs.
 Promotion checklist:
 
 - adversarial: `cmd/guardana-control` `TestStarterPacksNeverAllowAMaterialCallWhateverItClaims`
-- bounds: `cmd/guardana-control` `TestStarterPacksHoldTheirOwnHourUnderAWiderBudget`
+- bounds: `cmd/guardana-control` `TestStarterPacksHoldTheirOwnHourUnderAWiderBudget`; `cmd/guardana-control` `TestStarterPacksYieldToANarrowerBudget`
 - fail-closed: `cmd/guardana-control` `TestStarterPacksBlockWhatTheyCannotJudge`; `cmd/guardana-control` `TestStarterPacksPass`
 - formats: n/a: owns no versioned format
 - docs: [starter packs](reference/starter-packs.md)
@@ -429,7 +429,7 @@ from the [gateway's](#mcp-gateway) `Configuration file`, a format still
 Promotion checklist:
 
 - adversarial: `internal/policystate` `TestRaiseRefusesWhatTheStoredFloorRefusesAndLeavesTheFile`; `internal/policystate` `TestTheFloorFileIsReadStrictly`; `internal/policystate` `TestALinkIsRefusedWhereAFileOrTheDirectoryShouldStand`
-- bounds: `internal/policystate` `TestTheFloorFileIsReadUpToItsBound`; `internal/policystate` `TestTheMarkerIsReadUpToItsBound`; `internal/policystate` `TestADirectoryListsAtMost32BundleIDs`; `internal/policystate` `TestInitAuthorityStopsAtMaxRosterIDs`; `internal/policystate` `TestInitRouteRefusesAnIDPastTheBound`; `internal/policystate` `TestResetRefusesAReasonItCannotRecord`
+- bounds: `internal/policystate` `TestTheFloorFileIsReadUpToItsBound`; `internal/policystate` `TestTheMarkerIsReadUpToItsBound`; `internal/policystate` `TestADirectoryListsAtMost32BundleIDs`; `internal/policystate` `TestInitAuthorityStopsAtMaxRosterIDs`; `internal/policystate` `TestInitRouteRefusesAnIDPastTheBound`; `internal/policystate` `TestResetRefusesAReasonItCannotRecord`; `internal/policystate` `TestTheFloorBoundsAreTheNumbersStated`; `internal/policystate` `TestADirectoryListsAtMost32RosterOrRouteIDs`; `internal/policystate` `TestAResetsReasonIsAtMost256Bytes`
 - fail-closed: `internal/policystate` `TestAMissingFloorFileIsAnErrorAndNeverAFirstStart`; `internal/policystate` `TestAClosedOrUnopenedStoreFailsClosed`; `internal/policystate` `TestACrashInsideAReplaceLeavesTheOldFloorOrTheNew`
 - formats: Floor directories
 - docs: [signed operations](concepts/signed-operations.md); [run the gateway](guides/run-the-gateway.md)
@@ -452,8 +452,8 @@ statement issued after that arrives.
 
 A clock reading outside 1970 to 9999, which `internal/policy/` holds, or behind
 the verified time, the latest `issuedAt` the plane verified, decides nothing:
-every call is `POLICY_STALE`, reads included. `/healthz`, `/metrics` and
-`doctor` report it.
+the kernel, `internal/core/`, answers every call `POLICY_STALE`, reads included.
+`/healthz`, `/metrics` and `doctor` report it.
 
 The bundle file is read up to 2 MiB. `internal/gatewayconfig/` holds
 `policy.poll_interval` to at least a second and under `policy.max_stale`.
@@ -470,8 +470,8 @@ nothing in the repository schedules it outside `dev`. Its keys are read from the
 Promotion checklist:
 
 - adversarial: `internal/policywatch` `TestEveryRefusedReplacementMovesNothing`; `internal/policywatch` `TestAStartBelowOrBesideTheFloorIsRefused`
-- bounds: `internal/policywatch` `TestTheBundleFileIsReadUpToItsBound`; `internal/policywatch` `TestTheClockBoundIsOneSecondExactly`; `internal/policywatch` `TestDriftIsJudgedAtExactly100PartsPerMillion`; `internal/policywatch` `TestFreshnessIsNotConfirmedAtAClockTheKernelRefuses`; `internal/policy` `TestUsableTime`; `internal/gatewayconfig` `TestThePollIntervalIsBounded`
-- fail-closed: `internal/policywatch` `TestAStartIsRefusedForWhatItCannotRead`; `internal/policywatch` `TestAStartAboveTheFloorNeedsItsStatement`; `internal/policywatch` `TestAnExpiredStatementAtStartIsNoStatement`
+- bounds: `internal/policywatch` `TestTheBundleFileIsReadUpToItsBound`; `internal/policywatch` `TestTheClockBoundIsOneSecondExactly`; `internal/policywatch` `TestDriftIsJudgedAtExactly100PartsPerMillion`; `internal/policywatch` `TestFreshnessIsNotConfirmedAtAClockTheKernelRefuses`; `internal/policy` `TestUsableTime`; `internal/core` `TestAClockAtItsBoundsDecides`; `internal/gatewayconfig` `TestThePollIntervalIsBounded`
+- fail-closed: `internal/policywatch` `TestAStartIsRefusedForWhatItCannotRead`; `internal/policywatch` `TestAStartAboveTheFloorNeedsItsStatement`; `internal/policywatch` `TestAnExpiredStatementAtStartIsNoStatement`; `internal/core` `TestAClockOutsideTheUsableRangeIsACauseInTheRequest`; `internal/core` `TestAClockBehindAVerifiedTimeIsACauseInTheRequest`
 - formats: n/a: owns no versioned format
 - docs: [signed operations](concepts/signed-operations.md); [run the gateway](guides/run-the-gateway.md)
 - qualification: n/a: it reads two local files and has no upstream outside this repository to qualify against
@@ -758,17 +758,18 @@ not scanned, a base64 form with fewer than 8 characters fixed by the credential
 is not searched, and a number's integer form is compared up to 400 digits. Hex,
 another letter case, a credential split across two strings and any other
 encoding pass. An answer or a tool definition that cannot be scanned is
-withheld. The credentials come from the [gateway's](#mcp-gateway)
+withheld, and so is a whole resource, resource template or prompt list. The
+credentials come from the [gateway's](#mcp-gateway)
 `Configuration file`, a format still `experimental`.
 
 Promotion checklist:
 
 - adversarial: `adapters/mcp` `TestAnAnswerQuotingASecretIsWithheld`; `adapters/mcp` `TestADefinitionQuotingASecretIsNeverListed`; `adapters/mcp` `TestAnUpstreamCannotMarkItsAnswerWithheld`
 - bounds: `internal/secretscan` `TestMaybeCredentialFloor`; `internal/secretscan` `TestShortBase64CoreIsNotSearched`; `internal/secretscan` `TestANumbersIntegerFormIsBounded`
-- fail-closed: `internal/secretscan` `TestUnparsableDocumentIsUnscanned`; `adapters/mcp` `TestAResultIsScannedByTheBytesItIsHashedBy`; `adapters/mcp` `TestAWireErrorIsScannedByMessageAndData`; `adapters/mcp` `TestADefinitionThatCouldNotBeScannedIsWithheld`; `adapters/mcp` `TestAnAnswerThatCouldNotBeScannedSaysSo`; `adapters/mcp` `TestNewRefusesNoSecretSetAndAnEmptyOneScansNothing`
+- fail-closed: `internal/secretscan` `TestUnparsableDocumentIsUnscanned`; `adapters/mcp` `TestAResultIsScannedByTheBytesItIsHashedBy`; `adapters/mcp` `TestAWireErrorIsScannedByMessageAndData`; `adapters/mcp` `TestADefinitionThatCouldNotBeScannedIsWithheld`; `adapters/mcp` `TestAForwardedListThatCouldNotBeScannedIsWithheld`; `adapters/mcp` `TestAnAnswerThatCouldNotBeScannedSaysSo`; `adapters/mcp` `TestNewRefusesNoSecretSetAndAnEmptyOneScansNothing`
 - formats: n/a: owns no versioned format
 - docs: [the MCP gateway](concepts/mcp-gateway.md); [MCP coverage](reference/mcp-coverage.md)
-- qualification: n/a: it scans inside the MCP adapter, whose qualification belongs to the `mcp-gateway` row
+- qualification: n/a: the scan is this repository's own code and has no upstream outside it to qualify against
 - limits: [credential echo](#credential-echo)
 
 ### enforce-client
@@ -1018,7 +1019,7 @@ format still `experimental`, and so is the [gateway's](#mcp-gateway)
 Promotion checklist:
 
 - adversarial: `internal/evidence/checkpoint` `TestAnEventAlteredWithItsLinksRecomputedIsAltered`; `internal/evidence/checkpoint` `TestACheckpointSignedWithAnotherKeyIsABadSignature`; `internal/checkpointfile` `TestAnAnchorReaderRefusesEachDeparture`; `internal/checkpointkey` `TestAnythingButOneSeedLineIsRefused`; `cmd/guardana-gateway` `TestTrailVerifyGivesEveryCaseItsVerdicts`
-- bounds: `internal/evidence/checkpoint` `TestDecodeHoldsThePayloadBound`; `internal/evidence/checkpoint` `TestTheSealBoundIsTheMostThatFitALine`; `internal/evidence/checkpoint` `TestEveryTotalHoldsAtItsLimitAndRefusesOneMore`; `internal/evidence/checkpoint` `TestTheDefaultLimitsAreTheConstants`; `internal/evidence/checkpoint` `TestTheDefaultLimitsHoldWhereTheyAreCheapToReach`; `internal/checkpointer` `TestSealsPastTheBoundTakeAnotherCheckpoint`; `internal/checkpointfile` `TestParseEnvelopeHoldsTheKeyIDBound`; `internal/checkpointfile` `TestTheCheckpointExportReaderHoldsItsLineBound`; `internal/checkpointfile` `TestTheCheckpointExportReaderHoldsTheLogBound`; `internal/checkpointfile` `TestAnAnchorPastItsByteBoundIsRefused`; `internal/checkpointlog` `TestTheNewestIsHeldToItsBounds`; `internal/checkpointlog` `TestAnExportLimitIsBounded`; `cmd/guardana-gateway` `TestTrailVerifyHoldsEachBoundAndRefusesOneMore`
+- bounds: `internal/evidence/checkpoint` `TestDecodeHoldsThePayloadBound`; `internal/evidence/checkpoint` `TestTheSealBoundIsTheMostThatFitALine`; `internal/evidence/checkpoint` `TestEveryTotalHoldsAtItsLimitAndRefusesOneMore`; `internal/evidence/checkpoint` `TestTheDefaultLimitsAreTheConstants`; `internal/evidence/checkpoint` `TestTheDefaultLimitsHoldWhereTheyAreCheapToReach`; `internal/checkpointer` `TestSealsPastTheBoundTakeAnotherCheckpoint`; `internal/checkpointfile` `TestParseEnvelopeHoldsTheKeyIDBound`; `internal/checkpointfile` `TestTheCheckpointExportReaderHoldsItsLineBound`; `internal/checkpointfile` `TestTheCheckpointExportReaderHoldsTheLogBound`; `internal/checkpointfile` `TestAnAnchorPastItsByteBoundIsRefused`; `internal/checkpointfile` `TestTheFileBoundsAreTheNumbersStated`; `internal/checkpointfile` `TestAnAnchorPlaneHoldsAtMost16Envelopes`; `internal/checkpointlog` `TestTheNewestIsHeldToItsBounds`; `internal/checkpointlog` `TestAnExportLimitIsBounded`; `cmd/guardana-gateway` `TestTrailVerifyHoldsEachBoundAndRefusesOneMore`
 - fail-closed: `internal/checkpointer` `TestASignatureOrAFloorThatFailsMarksTheIntegrityUnknown`; `internal/checkpointlog` `TestAPruneRecordThatCannotBeReadRefusesTheOpen`; `cmd/guardana-gateway` `TestTrailVerifyRefusesInputItCannotJudge`
 - formats: Checkpoint export; Checkpoint anchor; Checkpoint envelope; Checkpoint key file
 - docs: [sign a plane's trail](guides/sign-a-planes-trail.md); [trail verification](spec/trail-verification.md)
@@ -1518,7 +1519,7 @@ such as the `Approval answer`, are formats of their own components, most still
 Promotion checklist:
 
 - adversarial: `internal/trust` `TestTheFileKindNeverTakesALowerOrForkedRoster`; `internal/trust` `TestARosterIsSignedByThePinnedRootOnly`; `internal/operators` `TestOnlyTheRostersKeyUnderItsOwnIDSignsAnAnswer`; `internal/operators` `TestAnAuthenticationUnderAnotherRosterPermitsNothing`
-- bounds: `internal/trust` `TestARosterBodyIsHeldToItsFormat`; `internal/trust` `TestTheRosterBoundsAreReachable`; `internal/trust` `TestTheRosterBoundsAreTheNumbersStated`; `internal/operators` `TestTheAuthenticatorsConfigurationIsChecked`; `internal/operators` `TestAnAuthenticatorHoldsItsCallsToItsBound`; `internal/operators` `TestTheAuthorizersBoundsAreChecked`; `internal/operators` `TestAnAuthorizerHoldsItsCallsToItsBound`; `internal/operators` `TestAStatementBodyIsBounded`; `internal/operators` `TestTheOperatorBoundsAreTheNumbersStated`
+- bounds: `internal/trust` `TestARosterBodyIsHeldToItsFormat`; `internal/trust` `TestTheRosterBoundsAreReachable`; `internal/trust` `TestTheRosterBoundsAreTheNumbersStated`; `internal/trust` `TestTheFileKindReadsAFileUpToItsBound`; `internal/operators` `TestTheAuthenticatorsConfigurationIsChecked`; `internal/operators` `TestAnAuthenticatorHoldsItsCallsToItsBound`; `internal/operators` `TestTheAuthorizersBoundsAreChecked`; `internal/operators` `TestAnAuthorizerHoldsItsCallsToItsBound`; `internal/operators` `TestACallWaitsToItsBoundAndNoLonger`; `internal/operators` `TestAStatementBodyIsBounded`; `internal/operators` `TestTheOperatorBoundsAreTheNumbersStated`
 - fail-closed: `internal/trust` `TestAPortThatNeverTookARosterIsUnavailable`; `internal/trust` `TestTheFileKindKeepsTheLastRosterUntilItExpires`; `internal/operators` `TestAnAuthorizerWithNoRosterAnswerIsUnavailable`
 - formats: Trust roster
 - docs: [signed operations](concepts/signed-operations.md); [set up signed operators](guides/set-up-signed-operators.md)

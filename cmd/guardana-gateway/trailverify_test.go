@@ -82,12 +82,13 @@ func tvQuoted(t *testing.T, line, field string) string {
 
 // TestTrailVerifyGivesEveryCaseItsVerdicts runs the command over the set
 // checked in and holds it to each case's verdicts, faults and exit status.
+// The cases it ran are the case table's, every one of them and no other.
 func TestTrailVerifyGivesEveryCaseItsVerdicts(t *testing.T) {
 	entries, err := os.ReadDir(trailVerifyDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	seen := 0
+	var ran, table []string
 	for _, e := range entries {
 		raw, err := os.ReadFile(filepath.Join(trailVerifyDir, e.Name(), "case.json"))
 		if !e.IsDir() || os.IsNotExist(err) {
@@ -97,11 +98,15 @@ func TestTrailVerifyGivesEveryCaseItsVerdicts(t *testing.T) {
 		if err != nil || json.Unmarshal(raw, &c) != nil {
 			t.Fatalf("%s: case.json: %v", e.Name(), err)
 		}
-		seen++
+		ran = append(ran, e.Name())
 		t.Run(e.Name(), func(t *testing.T) { tvHolds(t, filepath.Join(trailVerifyDir, e.Name()), c) })
 	}
-	if seen < 20 {
-		t.Fatalf("%d cases under %s, want the whole set", seen, trailVerifyDir)
+	for _, c := range trailVerifyCases(t) {
+		table = append(table, c.Name)
+	}
+	slices.Sort(table)
+	if len(table) == 0 || !slices.Equal(ran, table) {
+		t.Fatalf("ran %d cases under %s: %q\nthe case table holds %d: %q", len(ran), trailVerifyDir, ran, len(table), table)
 	}
 }
 
