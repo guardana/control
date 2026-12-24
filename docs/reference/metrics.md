@@ -73,6 +73,8 @@ edit made here does not survive the next run.
 | `guardana_control_pipeline_journal_refusals_total` | counter |  | `Pipeline.JournalRefusals` | Hold journal writes that failed. |
 | `guardana_control_pipeline_holds_closed_total` | counter |  | `Pipeline.HoldsClosed` | Trails of holds lost to a restart that a reconciliation closed. |
 | `guardana_control_pipeline_holds_unmeasured_total` | counter |  | `Pipeline.HoldsUnmeasured` | Hold journal entries a reconciliation could not settle. |
+| `guardana_control_pipeline_holds_foreign_total` | counter |  | `Pipeline.HoldsForeign` | Hold journal entries of another tenant or project a reconciliation left as they were. |
+| `guardana_control_pipeline_give_ups_unconfirmed_total` | counter |  | `Pipeline.GiveUpsUnconfirmed` | Expired holds the sweep took whose approval the spent ledger did not confirm given up or spent. |
 | `guardana_control_pipeline_held_trails_left_open_total` | counter |  | `Pipeline.HeldTrailsLeftOpen` | Held trails a refused record or journal write left open, each keeping its request id reserved. |
 | `guardana_control_pipeline_hold_journal` | gauge |  | `Pipeline.HoldJournal` | 1 when the plane keeps a durable record of its own holds. |
 | `guardana_control_pipeline_reconcile_incomplete` | gauge |  | `Pipeline.ReconcileIncomplete` | 1 when the last reconciliation stopped at its bound or could not read the journal. |
