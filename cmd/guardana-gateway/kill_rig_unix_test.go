@@ -41,21 +41,21 @@ var lastBegun atomic.Pointer[begunWait]
 // is gone it fails t, saying so and naming the last wait that had some.
 func waitBound(t *testing.T, what string) time.Duration {
 	t.Helper()
-	bound := cutBound
+	bound, now := cutBound, time.Now()
 	if deadline, set := t.Deadline(); set {
 		var err error
-		if bound, err = boundWithin(time.Until(deadline), what, lastBegun.Load()); err != nil {
+		if bound, err = boundWithin(deadline.Sub(now), what, lastBegun.Load(), now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	lastBegun.Store(&begunWait{in: t.Name(), what: what, at: time.Now()})
+	lastBegun.Store(&begunWait{in: t.Name(), what: what, at: now})
 	return bound
 }
 
-// boundWithin is how long a wait for what may take in a binary with left to
-// run, and an error where that is no time at all. last is the wait begun
+// boundWithin is how long a wait for what may take at now in a binary with left
+// to run, and an error where that is no time at all. last is the wait begun
 // before it, if there was one.
-func boundWithin(left time.Duration, what string, last *begunWait) (time.Duration, error) {
+func boundWithin(left time.Duration, what string, last *begunWait, now time.Time) (time.Duration, error) {
 	if left > cutMargin {
 		return min(cutBound, left-cutMargin), nil
 	}
@@ -64,7 +64,7 @@ func boundWithin(left time.Duration, what string, last *begunWait) (time.Duratio
 		return 0, fmt.Errorf(says, what)
 	}
 	return 0, fmt.Errorf(says+"; the last wait to begin was %s's, for %s, %s ago",
-		what, last.in, last.what, time.Since(last.at).Round(time.Second))
+		what, last.in, last.what, now.Sub(last.at).Round(time.Second))
 }
 
 // cutPlane is a gateway process and what it wrote, read off its pipe.
@@ -252,18 +252,20 @@ func (c *cutPlane) transfer(t *testing.T, cs *sdk.ClientSession) *sdk.CallToolRe
 // left with no time says that and not that it waited, naming the last wait that
 // began.
 func TestAWaitLeftWithNoTimeSaysSo(t *testing.T) {
+	began := time.Date(2026, time.March, 1, 12, 0, 0, 0, time.UTC)
+	now := began.Add(time.Minute + 400*time.Millisecond)
 	for left, want := range map[time.Duration]time.Duration{
 		10 * time.Minute: 2 * time.Minute, 45 * time.Second: 30 * time.Second, 16 * time.Second: time.Second,
 	} {
-		if got, err := boundWithin(left, "a line", nil); got != want || err != nil {
+		if got, err := boundWithin(left, "a line", nil, now); got != want || err != nil {
 			t.Errorf("a wait in a binary with %s left takes %s, %v; want %s", left, got, err, want)
 		}
 	}
 	for want, last := range map[string]*begunWait{
 		"the test binary's time ran out before the wait for a line began":                                                                     nil,
-		"the test binary's time ran out before the wait for a line began; the last wait to begin was TestSlow/one's, for an answer, 1m0s ago": {"TestSlow/one", "an answer", time.Now().Add(-time.Minute)},
+		"the test binary's time ran out before the wait for a line began; the last wait to begin was TestSlow/one's, for an answer, 1m0s ago": {"TestSlow/one", "an answer", began},
 	} {
-		if bound, err := boundWithin(15*time.Second, "a line", last); err == nil || err.Error() != want {
+		if bound, err := boundWithin(15*time.Second, "a line", last, now); err == nil || err.Error() != want {
 			t.Errorf("a wait with no time left takes %s, %v; want the error %q", bound, err, want)
 		}
 	}
