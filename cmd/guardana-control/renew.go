@@ -61,8 +61,9 @@ const maxPublicKeyFileBytes = 1 << 10
 const publicLineBytes = 44
 
 // floorLockWait bounds how long a command waits for another holder of the
-// floor directory's lock; renew waits for any lock of --out within what is
-// left of it. A test shortens it.
+// floor directory's lock. A renew's wait for a lock of --out, outLockWait,
+// starts once the floor is raised and ends with this one at the latest. A
+// test shortens it.
 var floorLockWait = 10 * time.Second
 
 // renewPaths is what renew is told.
@@ -195,8 +196,10 @@ func raiseAndWrite(floor, out string, s signed, issuedAt time.Time) error {
 // in turn, so an older one is replaced and a newer one kept: a read or a
 // write refused with nothing written judges out again while ctx lasts, and
 // any other failure ends the renew with its error, which names a file it
-// left.
+// left. It has outLockWait for all of that, and never past ctx.
 func writeJudged(ctx context.Context, out string, s signed) error {
+	ctx, cancel := context.WithTimeoutCause(ctx, outLockWait, waitEnded("--out", outLockWait))
+	defer cancel()
 	var refused error
 	var prev fs.FileInfo
 	again := false
@@ -220,12 +223,17 @@ func writeJudged(ctx context.Context, out string, s signed) error {
 		}
 		refused = err
 	}
-	err := fmt.Errorf("--out %s: %w within the floor directory's wait of %s; the signer floor was raised to the statement and this renew wrote nothing there",
-		out, ctx.Err(), floorLockWait)
+	err := fmt.Errorf("--out %s: %w; the signer floor was raised to the statement and this renew wrote nothing there", out, context.Cause(ctx))
 	if refused != nil {
 		err = fmt.Errorf("%w; the last refusal: %w", err, refused)
 	}
 	return err
+}
+
+// waitEnded is the cause of a context whose wait ran out, naming the wait,
+// so that a refusal says which of two waits ended.
+func waitEnded(whose string, d time.Duration) error {
+	return fmt.Errorf("%w: %s's wait of %s", context.DeadlineExceeded, whose, d)
 }
 
 // judgeAndWrite judges out and writes s over what it judged. It reports

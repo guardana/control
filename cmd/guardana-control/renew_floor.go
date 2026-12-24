@@ -17,7 +17,7 @@ import (
 // what is left of it. A refusal of the raise names what the floor holds when
 // it can be read; then's error is returned as it is.
 func raiseSignerFloor(dir string, st policy.Statement, now time.Time, then func(context.Context) error) (err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), floorLockWait)
+	ctx, cancel := context.WithTimeoutCause(context.Background(), floorLockWait, waitEnded("the floor directory", floorLockWait))
 	defer cancel()
 	store, err := policystate.OpenContext(ctx, dir, policystate.KindSigner)
 	if err != nil {

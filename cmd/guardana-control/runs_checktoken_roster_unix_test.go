@@ -124,7 +124,7 @@ func TestCheckTokenTakesNoRosterBelowTheFloor(t *testing.T) {
 	requireHelper(t, "serial 9 without the grant", signedHelperArgs(s, floor), line, "BH\n", runs.ErrUnauthorized.Error())
 	writeFixture(t, s.roster, string(old))
 	requireHelper(t, "serial 3 put back below a floor of 9", signedHelperArgs(s, floor), line+line, "BH\nBH\n",
-		"serial 3 is not the floor's serial 9")
+		"--roster: its serial is below the floor's (roster_below_floor)")
 	if moved := treeChanges(before, treesState(t, []string{floor})); len(moved) > 0 {
 		t.Errorf("check-token changed the floor directory:\n  %s", strings.Join(moved, "\n  "))
 	}
@@ -261,12 +261,12 @@ func TestCheckTokenTakesOnlyTheRosterThePlaneTakes(t *testing.T) {
 		id, floor, answer, stderrSays string
 	}{
 		"the floor at the roster":        {"roster-a", newFloor(t, "roster-a", s.doc), "OK", "judged with roster roster-a serial 3"},
-		"a floor holding no serial yet":  {"roster-a", newFloor(t, "roster-a"), "BH", "the floor holds no serial of roster-a"},
-		"another --roster-id":            {"roster-b", rosterB, "BH", "roster roster-a is not --roster-id roster-b"},
-		"a floor not listing the id":     {"roster-a", rosterB, "BH", "--floor-dir"},
+		"a floor holding no serial yet":  {"roster-a", newFloor(t, "roster-a"), "BH", "the floor holds no serial (floor_no_serial)"},
+		"another --roster-id":            {"roster-b", rosterB, "BH", "--roster: the roster is not --roster-id's (other_roster)"},
+		"a floor not listing the id":     {"roster-a", rosterB, "BH", "--floor-dir: the floor of --roster-id cannot be read (floor_unavailable)"},
 		"a missing floor directory":      {"roster-a", filepath.Join(t.TempDir(), "none"), "BH", "--floor-dir"},
 		"an unreadable floor directory":  {"roster-a", unreadable, "BH", "--floor-dir"},
-		"the floor's serial, forked off": {"roster-a", newFloor(t, "roster-a", forked), "BH", "serial 3 is the floor's serial 3 with another digest"},
+		"the floor's serial, forked off": {"roster-a", newFloor(t, "roster-a", forked), "BH", "--roster: its serial is the floor's with another digest (roster_forked)"},
 	} {
 		a := signedHelperArgs(s, c.floor)
 		a.rosterID = valueList{c.id}
@@ -356,5 +356,5 @@ func TestCheckTokenTakesNoRosterThePlaneRefuses(t *testing.T) {
 	}
 	requireFloor(t, floor, 0)
 	requireHelper(t, "a roster the plane refuses", signedHelperArgs(s, floor), helperLine(t, tok), "BH\n",
-		"the floor holds no serial of roster-a")
+		"the floor holds no serial (floor_no_serial)")
 }

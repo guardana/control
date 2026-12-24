@@ -58,13 +58,19 @@ func lstatOf(t *testing.T, path string) os.FileInfo {
 	return info
 }
 
-// shortLockWaits shortens every wait a command makes for a lock, for the
-// test's length.
-func shortLockWaits(t *testing.T, wait time.Duration) {
+// shortLockWait is how long a command waits for a lock of its output under
+// shortLockWaits.
+const shortLockWait = 300 * time.Millisecond
+
+// shortLockWaits shortens, for the test's length, the wait each command
+// makes for a lock of its output. The floor directory's wait keeps its
+// length, longer than commandWithin allows, so a renew that waited for --out
+// on that one alone would not return in time.
+func shortLockWaits(t *testing.T) {
 	t.Helper()
-	savedOut, savedRoster, savedFloor := outLockWait, rosterLockWait, floorLockWait
-	outLockWait, rosterLockWait, floorLockWait = wait, wait, wait
-	t.Cleanup(func() { outLockWait, rosterLockWait, floorLockWait = savedOut, savedRoster, savedFloor })
+	savedOut, savedRoster := outLockWait, rosterLockWait
+	outLockWait, rosterLockWait = shortLockWait, shortLockWait
+	t.Cleanup(func() { outLockWait, rosterLockWait = savedOut, savedRoster })
 }
 
 // commandWithin runs run and fails the test when it has not returned within five
@@ -97,7 +103,7 @@ func commandWithin(t *testing.T, run func() (int, string)) (int, string) {
 func TestACommandGivesUpOnAReaderLockOfItsOutputWhenItsWaitEnds(t *testing.T) {
 	for name, setup := range outWriters {
 		t.Run(name, func(t *testing.T) {
-			shortLockWaits(t, 300*time.Millisecond)
+			shortLockWaits(t)
 			out, run := setup(t)
 			before, judged := readFile(t, out), lstatOf(t, out)
 			release := readerLocked(t, out)
@@ -119,7 +125,7 @@ func TestACommandGivesUpOnAReaderLockOfItsOutputWhenItsWaitEnds(t *testing.T) {
 // lock ends; the run then fails naming --view and the lock, and the page
 // keeps its bytes. The control is the run once the reader let go.
 func TestSuperviseViewGivesUpOnAReaderLockOfThePageWhenItsWaitEnds(t *testing.T) {
-	shortLockWaits(t, 300*time.Millisecond)
+	shortLockWaits(t)
 	tr := newSupTree(t)
 	x := tr.export(t, tr.run, supBase, conformingCalls()...)
 	tr.closeRun(t, tr.run)
