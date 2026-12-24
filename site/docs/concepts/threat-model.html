@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -112,6 +113,7 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
@@ -150,9 +152,7 @@
 <h1 id="threat-model">Threat model</h1>
 <p>Nothing in this repository is a security boundary yet
 (<a href="/docs/status">status</a>, <a href="https://github.com/guardana/control/blob/main/SECURITY.md">SECURITY.md</a>). This page says
-what the plane protects, from whom, what it does about each today, and where
-it stops. Each defence names the code that makes it and,
-where one exists, the test that exercises it.</p>
+what the plane protects, from whom, what it does today and where it stops. Each defence names its code and, where one exists, its test.</p>
 <h2 id="what-is-in-scope">What is in scope</h2>
 <ul>
 <li>The MCP gateway, <code>guardana-gateway run</code>, and <code>dev</code>, which runs one on the
@@ -175,7 +175,7 @@ plane's approvals directory, refusing to start if it could write there.</li>
 from (<a href="https://github.com/guardana/control/blob/main/RELEASING.md">RELEASING.md</a>).</li>
 </ul>
 <p>The agent, its model, the MCP servers and a collector someone else runs are
-outside the plane. They appear below as parties the plane has to deal with.</p>
+outside the plane and appear below as parties it deals with.</p>
 <h2 id="what-is-protected">What is protected</h2>
 <div class="tbl">
 <table>
@@ -219,7 +219,7 @@ outside the plane. They appear below as parties the plane has to deal with.</p>
 </div>
 <h2 id="who-it-is-meant-to-stop">Who it is meant to stop</h2>
 <p>The main attacker is <strong>the agent itself</strong>, when it is wrong or content it
-read steers it. Each of the others has a section below.</p>
+read steers it. Each other has a section below.</p>
 <h2 id="trust-boundaries">Trust boundaries</h2>
 <figure class="dg-text" id="diagram-1"><figcaption>Trust boundaries</figcaption><p>The agent reaches the plane over MCP with no credential and may have paths around it; one account on the plane&#39;s machine holds the plane, its stdio upstreams, its files and the approvals page, another account is refused on the files by their mode, on the pause file, the approvals directory, the hold journal, the trail and the key by their owner too, and on the spool&#39;s directory, whose owner and mode are checked; the plane sends HTTP upstreams the authorized bytes, a decision point no arguments, and a collector its evidence. <a href="https://github.com/guardana/control/blob/main/docs/concepts/threat-model.md">Drawn on GitHub</a>.</p><details><summary>The diagram's source</summary><pre><code class="language-mermaid">flowchart TD
     accTitle: Trust boundaries
@@ -253,10 +253,9 @@ read steers it. Each of the others has a section below.</p>
 <code>internal/approvals/dirid.go</code>, <code>internal/pause/snapshot.go</code>,
 <code>internal/console/console.go</code>, <code>cmd/guardana-gateway/collect.go</code>,
 <code>adapters/authzen/mapping.go</code>.</p>
-<p>A dotted line is a path around the plane or a
-write the file checks refuse. The account is this build's strongest
-boundary; <a href="#another-local-account">another local account</a> names each file
-check.</p>
+<p>A dotted line is a path around the plane or a write the file checks refuse.
+The account is this build's strongest boundary
+(<a href="#another-local-account">another local account</a>).</p>
 <h2 id="an-agent-that-is-wrong-or-steered">An agent that is wrong or steered</h2>
 <p>What the plane does today:</p>
 <ul>
@@ -306,10 +305,9 @@ default, so a plane runs in <code>OBSERVE</code> only when configured so
 constraint reads the arguments, which enter as a hash, except the one value
 an override's <code>resource_from</code> points at. A harmful call that a rule allows
 runs.</li>
-<li>It does not see a call that bypasses it. An agent, or a tool
-behind the plane, that can reach an upstream directly, or run code, goes
-around it. Which network paths and credentials an agent holds is the
-operator's to arrange.</li>
+<li>It does not see a call that bypasses it: an agent, or a tool behind it,
+that reaches an upstream directly or runs code goes around it. Which
+network paths and credentials an agent holds is the operator's to arrange.</li>
 <li>It knows the end user only under <code>token_file</code>, where a call's bearer token
 names its principal; otherwise every call on a listener is the one configured
 principal (<a href="/docs/reference/mcp-coverage">MCP coverage</a>).</li>
@@ -367,9 +365,13 @@ encode.</li>
 <li>A tool the agent is shown comes with its description as the server wrote
 it. List shaping can hide denied and unclassified tools, never rewrite a
 description, and the fingerprint catches a changed definition only after
-a <code>list_changed</code>, which a server may never send, never one hostile from the
-start.</li>
-<li>It cannot see what a server did with the bytes it was sent.</li>
+a <code>list_changed</code>, which a server may never send and a stream that ended
+never carries, never one hostile from the start.</li>
+<li>While a list is read again, a call is classified by the held definition
+and its <code>Mcp-Param-*</code> headers come from the one being read; the body stays
+the authorized bytes. A list's cursors fall outside the 16 MiB bound. Both
+are open (<a href="/docs/backlog">backlog</a>, B47).</li>
+<li>It cannot see what a server did with the bytes it got.</li>
 <li><strong>A <code>stdio</code> upstream is a child process of the plane</strong>: it runs as the
 plane's account and can read and write everything that account can
 (below). The plane hands it only <code>PATH</code>, <code>HOME</code>, <code>LANG</code>, <code>LC_ALL</code>, <code>TMPDIR</code>,
@@ -380,9 +382,8 @@ credentials (<code>cmd/guardana-gateway/adapter.go</code>;
 <code>cmd/guardana-gateway/adapter_env_test.go</code>;
 <a href="/docs/adr/0028-a-stdio-upstream-gets-only-the-environment-it-is-given">ADR-0028</a>).
 A hostile server running as the plane's account can still read the plane's
-environment on its own, on Linux from <code>/proc</code>, and the plane's
-configuration file, so run a server you do not trust under another account
-or over HTTP.</li>
+environment itself, on Linux from <code>/proc</code>, and its configuration file, so
+run a server you do not trust under another account or over HTTP.</li>
 <li><strong>An upstream's answer that quotes a credential the plane sends</strong> reaches
 the agent as a fixed answer, so an upstream that echoes its request, its
 environment or its configuration does not hand the agent a way around the
@@ -391,8 +392,8 @@ An upstream that sets out to leak a credential it was given can still spell
 it so the scan misses it, and an agent that can make an upstream echo its
 guesses learns from which echo comes back withheld whether a guess is a
 credential; each withheld answer is logged by the matched key and counted.</li>
-<li>An HTTP upstream may be <code>http</code>; nothing requires TLS to it, and anyone on
-that path can read the arguments and the results and forge them.</li>
+<li>An HTTP upstream may be <code>http</code>: nothing requires TLS to it, and anyone on
+that path can read and forge the arguments and results.</li>
 </ul>
 <h2 id="a-decision-point-that-is-slow-wrong-or-hostile">A decision point that is slow, wrong or hostile</h2>
 <p>The decision point can only veto what the signed bundle allows
@@ -430,7 +431,7 @@ out of the arguments, that is argument content.</li>
 path from the root, is owned by an account other than the plane's or root,
 or another account may write it (a sticky directory, or root's on a
 read-only mount, excepted), and when it has a second name. The group's write bit is refused too: on
-macOS every account shares <code>staff</code>, and under a POSIX access control list
+macOS every account shares <code>staff</code>, and under a POSIX ACL
 the group bits are the mask a named account writes through
 (<code>internal/gatewayconfig/pathwalk.go</code>;
 <code>TestEveryDirectoryOnThePathIsJudged</code>, <code>TestALinkIsJudgedWhereItLies</code>,
@@ -482,14 +483,12 @@ counters; both default to <code>127.0.0.1</code>.</li>
 file or the plane's configuration, or runs as <code>export.collector_uid</code>, gets
 it (<a href="/docs/adr/0072-the-collector-keeps-bounded-segments-of-one-project-behind-a-credential">ADR-0072</a>,
 <a href="/docs/adr/0080-evidence-leaves-a-plane-over-a-unix-socket-or-tls">ADR-0080</a>).</li>
-<li>The spool writes its files <code>0600</code> and refuses a directory another account
-owns or that others can write.</li>
 <li>Any account that can read a statement, bundle, route or roster can lock
 it, refusing every write until it lets go: renews fail, the statement ages,
 and the plane turns stale, refusing calls but granting nothing.</li>
 <li>A peer <code>health.socket</code> or a unix collector admits can pass its connection
 on (<code>SCM_RIGHTS</code>): trust stops at its account.</li>
-<li>The checks read the owner and mode bits, not access control lists. On
+<li>The checks read the owner and mode bits, not ACLs. On
 macOS an extended ACL can let another account write a <code>0700</code> directory,
 which is not refused: the trail file and the hold journal accept one. On
 Linux an ACL's grant to another account shows in the group bits, refused.</li>
@@ -524,8 +523,8 @@ parser and no code that makes or lowers a floor, so the process that serves
 agents cannot answer an approval, read a signing key or reset its own floor
 (<code>cmd/guardana-gateway/symbols_test.go</code>).</li>
 </ul>
-<p>When the agent, its tools, the plane and the approver run as one account, as
-<code>dev</code> does, the account boundary separates none of them.</p>
+<p>Where the agent, its tools, the plane and the approver run as one account, as
+under <code>dev</code>, that boundary separates none of them.</p>
 <h2 id="someone-on-the-network">Someone on the network</h2>
 <p>What the plane does today:</p>
 <ul>
@@ -560,8 +559,7 @@ the events. A unix endpoint checks the collector's account instead
 tag on <code>main</code>, writes a bill of materials for each, signs <code>checksums.txt</code>
 without a stored key, attests the build provenance of every archive, and
 verifies all three before it publishes (<a href="https://github.com/guardana/control/blob/main/RELEASING.md">RELEASING.md</a>).
-The three commands under &quot;Checking a download&quot; let a user make the same
-checks.</p>
+Its commands under &quot;Checking a download&quot; let a user do the same.</p>
 <p>What it does not do:</p>
 <ul>
 <li>A user who does not run those commands gets none of it.</li>
@@ -619,6 +617,7 @@ post events to <code>collect</code>. <a href="/docs/concepts/privacy">Privacy</a
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -673,6 +672,7 @@ post events to <code>collect</code>. <a href="/docs/concepts/privacy">Privacy</a
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>

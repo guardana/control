@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -112,6 +113,7 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
@@ -158,6 +160,8 @@ on what holds a source when no event of the run was read.</p>
 only <code>health.socket</code> lists their runs (<a href="/docs/status">docs/status.md</a>). The
 answer carries <code>&quot;schema&quot;: &quot;2&quot;</code>, so a reader tells it from the earlier shape,
 which had no schema member (<a href="/docs/reference/versions">versions</a>).</p>
+<p>Amended on 2026-12-24, at the end: on a signed layout the project a stop's
+run is judged by is the record's own word.</p>
 <h2 id="context">Context</h2>
 <p>A run's record named a tenant, a principal and an agent, and a plane resolved
 a token for the identity its listener gives. Two planes of different projects
@@ -249,6 +253,20 @@ export and writes no finding.</li>
 another project; <code>Eligible</code> refuses either, and a finding with no project.</li>
 <li><code>doctor</code> and <code>/healthz</code> list a stop of another project's run as unheld.</li>
 </ul>
+<h2 id="amendment-a-report-takes-a-signed-records-project-before-it-is-authenticated">Amendment: a report takes a signed record's project before it is authenticated</h2>
+<p>Dated 2026-12-24, in 0.24. On a signed layout a record that names another
+tenant or project is refused before the operator ports are asked
+(<a href="/docs/adr/0076-a-signed-plane-takes-a-run-only-from-an-operators-signature">ADR-0076</a>,
+amended the same day). <code>doctor</code> and <code>/healthz</code> judge whether a stop's run is
+one of the plane's by that same answer, so they take the project from the
+record before anything authenticates it.</p>
+<p>Limit: whoever may write <code>records/</code> can replace a stopped run's record with
+a forged one that names another project, and the stop is then listed as
+unheld, a stop that matches no call of the plane, where a forged record that
+names the plane's own project is listed as unread. Only the report is wrong:
+the plane refuses the forged record's calls either way. The repair is
+planned with the judge: it authenticates a record before a report takes its
+scope. <code>cmd/guardana-gateway</code> pins the four cases, the limit among them.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0068-a-run-belongs-to-one-project.md">docs/adr/0068-a-run-belongs-to-one-project.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.23.0, and <a href="https://github.com/guardana/control/tree/v0.23.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -282,6 +300,7 @@ another project; <code>Eligible</code> refuses either, and a finding with no pro
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -336,6 +355,7 @@ another project; <code>Eligible</code> refuses either, and a finding with no pro
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>

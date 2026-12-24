@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -112,6 +113,7 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs" aria-current="page">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
@@ -252,9 +254,10 @@ it writes the close into <code>state/</code>, and the open record put back is re
 as <code>closed</code>. So is a child it never admitted
 (<code>state/&lt;id&gt;.seen</code>) once an ancestor's close is carried
 (<a href="/docs/adr/0079-a-signed-plane-admits-a-child-only-if-it-saw-it-before-its-parents-close">ADR-0079</a>).
-Starts refuse over 65,536 records until <code>runs prune</code> archives enough. <code>/healthz</code> counts under
-<code>runs.signed</code> the records judged, each refusal cause, the closes carried and
-<code>carry_failed</code>, held per plane; <code>doctor</code> counts records by state and signer.</p>
+Starts refuse over 65,536 records until <code>runs prune</code> archives enough.
+<a href="/docs/reference/runs-closes">Closes a signed plane holds</a> covers a close it cannot write
+or judge and the <code>/healthz</code> counts; <code>doctor</code> counts records by state and
+signer.</p>
 <h2 id="what-a-plane-does-with-a-token">What a plane does with a token</h2>
 <ul class="stack">
 <li><p class="rt"><code>stateless_http</code>, <code>stateful_http</code></p><dl><dt>Where the token comes from</dt><dd>the <code>Run-Token</code> header of every request, on every method</dd><dt>A token that does not resolve</dt><dd><code>401</code> with <code>WWW-Authenticate: Run-Token</code> and one body whatever the cause, before the protocol library reads the request; the origin check and an authenticator answer first</dd></dl></li>
@@ -321,6 +324,7 @@ one under the new run, never handing an agent a new token mid-task.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -375,6 +379,7 @@ one under the new run, never handing an agent a new token mid-task.</p>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs" aria-current="page">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>

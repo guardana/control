@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -112,6 +113,7 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
@@ -150,8 +152,8 @@
 <h1 id="format-versions">Format versions</h1>
 <p>The <code>0.x</code> product makes no compatibility promise between minor releases
 (<a href="/docs/changelog">CHANGELOG.md</a>, <a href="/docs/adr/0008-branching-and-release-policy">ADR-0008</a>).
-Each format has its own version. Readers reject unsupported versions,
-including new major versions, without fallback
+Each format has its own version. Readers reject unsupported versions
+without fallback
 (invariant 3 in <a href="https://github.com/guardana/control/blob/main/AGENTS.md">AGENTS.md</a>).</p>
 <h2 id="the-formats">The formats</h2>
 <p>Owner is the <a href="/docs/status">status.md</a> component whose code defines the
@@ -187,7 +189,7 @@ an <code>experimental</code> one may change in any release.
 <td><code>evidence-export</code></td>
 <td><code>1.1</code></td>
 <td><code>1.x</code></td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/contracts#the-evidence-export">contracts.md</a></td>
 </tr>
 <tr>
@@ -195,7 +197,7 @@ an <code>experimental</code> one may change in any release.
 <td><code>trail-checkpoints</code></td>
 <td><code>0.1</code></td>
 <td><code>0.x</code></td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/spec/trail-verification#the-checkpoint-export">trail verification</a></td>
 </tr>
 <tr>
@@ -203,7 +205,7 @@ an <code>experimental</code> one may change in any release.
 <td><code>trail-checkpoints</code></td>
 <td><code>1.0</code></td>
 <td><code>1.0</code></td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/spec/trail-verification#the-checkpoint-anchor">trail verification</a></td>
 </tr>
 <tr>
@@ -235,7 +237,7 @@ an <code>experimental</code> one may change in any release.
 <td><code>trust-roster</code></td>
 <td><code>trust-roster/<wbr/>v1alpha1</code></td>
 <td><code>trust-roster/<wbr/>v1alpha1</code></td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/adr/0071-operators-are-named-by-a-signed-roster">ADR-0071</a></td>
 </tr>
 <tr>
@@ -251,7 +253,7 @@ an <code>experimental</code> one may change in any release.
 <td><code>policy-floor</code></td>
 <td><code>1.0</code></td>
 <td><code>1.x</code></td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/reference/cli#guardana-control">cli.md</a></td>
 </tr>
 <tr>
@@ -619,7 +621,7 @@ an <code>experimental</code> one may change in any release.
 <td><code>trail-checkpoints</code></td>
 <td>unversioned</td>
 <td>unversioned</td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/spec/trail-verification#the-checkpoint-export">trail verification</a></td>
 </tr>
 <tr>
@@ -635,7 +637,7 @@ an <code>experimental</code> one may change in any release.
 <td><code>trail-checkpoints</code></td>
 <td>unversioned</td>
 <td>unversioned</td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/guides/sign-a-planes-trail">sign a plane's trail</a></td>
 </tr>
 <tr>
@@ -690,9 +692,9 @@ a <code>v1alpha2</code> lift.</li>
 <p>A <code>1.0</code> list is not carried into <code>3.0</code>: start a new list, and <code>react</code> stops
 again the findings that still may stop a run.</p>
 <h2 id="what-023-changed">What 0.23 changed</h2>
-<p>Observation and finding records move to <code>1.0</code>, the enforcement API to
-<code>/enforce/v1/</code>, and the checkpoint payload to <code>guardana.control.evidence.v1</code>.
-See <a href="/docs/guides/upgrade-a-plane-from-0-22">upgrade a plane from 0.22</a>.</p>
+<p>Observation and finding records, the enforcement API and the checkpoint
+payload moved to <code>1.0</code> or <code>v1</code>: see
+<a href="/docs/guides/upgrade-a-plane-from-0-22">upgrade a plane from 0.22</a>.</p>
 <h2 id="reading-files-an-older-release-wrote">Reading files an older release wrote</h2>
 <p>The classes (<a href="/docs/adr/0105-every-format-names-its-owner-its-class-and-the-rule-an-upgrade-reads-it-by">ADR-0105</a>):</p>
 <ol>
@@ -709,11 +711,12 @@ carries it on.</li>
 refused, a removed one naming its replacement.</li>
 </ol>
 <ul>
-<li><strong>Evidence export, runs directory marker and root states, hold journal,
-spent ledger and floor directories.</strong> Any minor of major <code>1</code> is read.
-This includes floors for bundles, signers, trust rosters, routes, signed
-pause files and stop lists.</li>
-<li><strong>Stop list.</strong> See its row above.</li>
+<li><strong>Evidence export, checkpoint export and floor directories.</strong> Any minor of
+the major in the table is read. A member a later minor adds is refused, by
+name except in Python, so an older reader takes only a file without one.</li>
+<li><strong>Checkpoint anchor.</strong> A later minor is refused, naming the version.</li>
+<li><strong>Runs directory marker and root states, hold journal and spent ledger.</strong>
+Any minor of major <code>1</code> is read.</li>
 <li><strong>Approvals directory.</strong> Any minor of major 2 is read. A 2.1 record names
 the authority holding it and the call's tenant and project; a 2.0 record
 names none of them and is read as held under <code>directory</code>. A 1.0 directory
@@ -741,12 +744,10 @@ minors outside their tables. In <code>0.x</code> records, <code>0.5</code> names
 refusals by reason, callers dropped and source kind. Version <code>0.2</code> adds
 runs in doubt and <code>every_run_doubted</code> to import reports. Descriptors use
 <code>0.2</code> for egress access log mappings and <code>0.3</code> for host process mappings.
-Each <code>0.1</code> descriptor keeps its digest. In 0.14, <code>observe import</code> and
-<code>coverage</code> refuse logs with <code>0.3</code> lines as damaged. 0.20 refuses logs with
+Each <code>0.1</code> descriptor keeps its digest. 0.20 refuses logs with
 <code>0.4</code> lines as damaged and <code>0.3</code> descriptors as unknown versions.
-<code>observe export</code> preserves log lines. Its exports can carry records at
-<code>0.1</code>, <code>0.2</code>, <code>0.3</code>, <code>0.4</code>, <code>0.5</code> and <code>1.0</code>. The 0.22 export counts <code>1.0</code>
-lines as <code>unsupported_version</code> gaps.</li>
+<code>observe export</code> preserves log lines, of every version read. The 0.22 export
+counts <code>1.0</code> lines as <code>unsupported_version</code> gaps.</li>
 </ul>
 <p><code>internal/docscheck</code> holds the table to the code; <code>internal/formatcompat</code>
 runs each fixture in <code>testdata/formats</code> through its format's reader.</p>
@@ -783,6 +784,7 @@ runs each fixture in <code>testdata/formats</code> through its format's reader.<
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -837,6 +839,7 @@ runs each fixture in <code>testdata/formats</code> through its format's reader.<
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>

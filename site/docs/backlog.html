@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -112,6 +113,7 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
@@ -183,32 +185,11 @@ input is incomplete, never complete.</p>
 </table>
 </div>
 <h2 id="milestone-1-one-useful-local-project">Milestone 1: one useful local project</h2>
-<div class="tbl">
-<table>
-<thead>
-<tr>
-<th>ID</th>
-<th>Work</th>
-<th>Depends on</th>
-<th>Acceptance</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>B06</td>
-<td>Trial the connect guide with three new users</td>
-<td>none</td>
-<td>At least three new users attempt <a href="/docs/guides/connect-an-existing-mcp-setup">connect an existing MCP setup</a> on a server of their own; their time, errors and the help they needed are recorded and published, with each blocker they hit fixed or listed. 1.0 bar: <code>not met</code> while no new user takes part; an automated reader's attempt is B43's, labelled simulated with &quot;human participants: 0&quot;, and never counts here</td>
-</tr>
-<tr>
-<td>B23</td>
-<td>Preview and apply an existing MCP configuration</td>
-<td>none</td>
-<td>Discovery reads the MCP configurations of the supported agent clients on one machine into an inventory; it writes nothing, starts no agent and prints no credential. Tables of the supported clients, and of the paths that bypass the gateway, are published. A supported client configuration is read into an explicit change plan, with paths outside the gateway named. Dry-run writes nothing and starts no server; apply is explicit, preserves unrelated settings and makes an owner-only backup. A second apply is a no-op; undo refuses intervening edits. Verification shows a live allowed and refused or held call, policy version, reported result, coverage gaps and the next operator step in a readable local report linked to its source records. Malformed files, links, concurrent edits and credentials in output have adversarial cases. Setup is measured with three new users. 1.0 bar: <code>not met</code> for that measure while no new user takes part</td>
-</tr>
-</tbody>
-</table>
-</div>
+<ul class="stack">
+<li><p class="rt">B06</p><dl><dt>Work</dt><dd>Trial the connect guide with three new users</dd><dt>Depends on</dt><dd>none</dd><dt>Acceptance</dt><dd>At least three new users attempt <a href="/docs/guides/connect-an-existing-mcp-setup">connect an existing MCP setup</a> on a server of their own; their time, errors and the help they needed are recorded and published, with each blocker they hit fixed or listed. 1.0 bar: <code>not met</code> while no new user takes part; an automated reader's attempt is B43's, labelled simulated with &quot;human participants: 0&quot;, and never counts here</dd></dl></li>
+<li><p class="rt">B23</p><dl><dt>Work</dt><dd>Preview and apply an existing MCP configuration</dd><dt>Depends on</dt><dd>none</dd><dt>Acceptance</dt><dd>Discovery reads the MCP configurations of the supported agent clients on one machine into an inventory; it writes nothing, starts no agent and prints no credential. Tables of the supported clients, and of the paths that bypass the gateway, are published. A supported client configuration is read into an explicit change plan, with paths outside the gateway named. Dry-run writes nothing and starts no server; apply is explicit, preserves unrelated settings and makes an owner-only backup. A second apply is a no-op; undo refuses intervening edits. Verification shows a live allowed and refused or held call, policy version, reported result, coverage gaps and the next operator step in a readable local report linked to its source records. Malformed files, links, concurrent edits and credentials in output have adversarial cases. Setup is measured with three new users. 1.0 bar: <code>not met</code> for that measure while no new user takes part</dd></dl></li>
+<li><p class="rt">B47</p><dl><dt>Work</dt><dd>Read an MCP upstream's tool list again when its change stream ends, and keep one reading of it</dd><dt>Depends on</dt><dd>none</dd><dt>Acceptance</dt><dd>The gateway reads an upstream's tool list again when the stream that announces changes ends, and on a period where the upstream offers no stream, so a definition changed while nobody listened does not stay in force until the plane restarts. A call made while a list is being read again is classified and sent by one reading of the list, never the held definition with headers from the one being read. A list's cursors count toward its byte budget and are not kept once the read ends. Each has an adversarial test at an upstream that changes its list between pages. <code>mcp-gateway</code> is not promoted to <code>stable</code> before this</dd></dl></li>
+</ul>
 <h2 id="milestone-2-integrations-without-a-fork">Milestone 2: integrations without a fork</h2>
 <div class="tbl">
 <table>
@@ -277,6 +258,12 @@ mappings.</p>
 <td>Authenticate operators and scope authority</td>
 <td>none</td>
 <td>Under <code>approvals.authority: signed</code>, each receiver enforces operate and admin from the signed roster (<a href="/docs/adr/0071-operators-are-named-by-a-signed-roster">ADR-0071</a>, <a href="/docs/adr/0073-an-approval-counts-only-as-the-plane-judges-it">ADR-0073</a>). Reads are checked by peer uid against <code>health.socket_uid</code> on the health socket and by file modes; the roster's <code>read</code> grant is reserved. A client's <code>Run-Token</code>, <code>Authorization</code> and <code>Cookie</code> reach no MCP upstream, and the paths that need a second account are tested under real accounts in a CI job declared required (<a href="/docs/adr/0081-tests-that-need-a-second-account-run-in-a-required-job">ADR-0081</a>). A plane serves one tenant under every authority: a configuration whose <code>listener.principal.tenant_id</code> differs from <code>tenant_id</code> is refused at load (<a href="/docs/adr/0082-a-signed-document-names-its-plane-and-a-signed-plane-serves-one-tenant">ADR-0082</a>, <a href="/docs/adr/0089-outside-signed-every-receiver-holds-its-input-to-the-planes-one-tenant-and-project">ADR-0089</a>). An MCP HTTP listener outside <code>signed</code> can identify an end user with a token file. A signed route may stop a finding's agent or principal, matched against the identity the listener's configuration names or, for a principal stop under <code>token_file</code>, the principal the listener authenticates (<a href="/docs/adr/0083-a-finding-may-stop-an-agent-or-a-principal">ADR-0083</a>). Open: reads and operations of another project are refused at every receiver, not only at the signed ones <a href="/docs/contracts#signed-files-and-their-project-checks">contracts.md</a> lists. Under <code>directory</code> and <code>memory</code>, an answer and the pause file are held to the plane's tenant and project, and runs and stops to its project, each an unsigned claim of whoever may write where it is read. Support for another kind of authenticator and for identifying the enforcement API's caller remains open. Two operators with overlapping runs pass adversarial tests</td>
+</tr>
+<tr>
+<td>B48</td>
+<td>Tie a close in doubt to the record it came from</td>
+<td>none</td>
+<td>This is an authorization path (<a href="/docs/adr/0076-a-signed-plane-takes-a-run-only-from-an-operators-signature">ADR-0076</a>, amended 2026-12-24). A close a signed plane holds in doubt keeps the digest of the record that raised it: it is dropped once that record is judged not an operator's, and it stops counting toward the bound when its record is gone. Callers presenting forged closed records, at any concurrency, and closes whose records were pruned during an outage no longer bring the plane to refuse every signed resolve; both have tests that fail on today's code. The judge authenticates a record before any report takes its tenant and project from it, so <code>/<wbr/>healthz</code> reads a forged record of another project as unread (<a href="/docs/adr/0068-a-run-belongs-to-one-project">ADR-0068</a>). <code>operator-runs</code> is not promoted to <code>stable</code> before this</td>
 </tr>
 <tr>
 <td>B38</td>
@@ -464,6 +451,7 @@ sessions and feedback, consistent with the no-phone-home decision.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -518,6 +506,7 @@ sessions and feedback, consistent with the no-phone-home decision.</p>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
 <li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
