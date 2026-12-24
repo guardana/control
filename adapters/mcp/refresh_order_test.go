@@ -230,9 +230,10 @@ type overlap struct {
 
 // TestACallIsSentUnderTheDefinitionHeld: over HTTP the library fills a call's
 // Mcp-Param headers from the pages it listed last, whichever read they came
-// from. Wherever a page of Start's older read lands beside a refresh's, the
-// call goes out under the definition the manifest holds, the upstream takes
-// it, and nobody lists the tools again for it.
+// from. Wherever a page of Start's older read lands beside a refresh's, once
+// both reads have ended a call goes out under the definition the manifest
+// holds, the upstream takes it, and nobody lists the tools again for it. A
+// call sent while a read is between its pages is not covered.
 func TestACallIsSentUnderTheDefinitionHeld(t *testing.T) {
 	page := func(res sdk.Result, next string) sdk.Result {
 		out := *res.(*sdk.ListToolsResult)

@@ -107,8 +107,8 @@ those trails.
 | the store cannot be read, has no record before that expiry, or answers with a record the checks refuse, an approval with no approver, or a state no answer has | `APPROVAL_EXPIRED` with the plane's own approval, then `ACTION_BLOCKED` with `INDETERMINATE` and `APPROVAL_STATE_UNKNOWN` | the same |
 
 The call already received pending and never runs. Closing events carry the
-restarted plane's mode and claim no enforcement. The close explains why an
-approver whose answer arrives after restart must answer again.
+restarted plane's mode and claim no enforcement. An approver whose answer
+arrives after restart must therefore answer again.
 
 The plane reports four outcomes and counts each on `/healthz`:
 
@@ -164,10 +164,9 @@ bundle.
 
 ## What a retry must equal
 
-The digest leaves out the identifiers and timestamps, which differ between
-attempts, and the arguments' hash and preview, since it covers the arguments
-themselves. The pipeline compares none of these.
-What it compares:
+The digest covers the arguments themselves. It leaves out their hash and
+preview, and the identifiers and timestamps, which differ between attempts;
+the pipeline does not compare those four. What it compares:
 
 | Compared | With | If it differs |
 | --- | --- | --- |
@@ -196,7 +195,7 @@ stateDiagram-v2
     running --> closed: ACTION_COMPLETED or ACTION_FAILED
     lost --> closed: the next start reads its journal entry and writes the closing events
     lost --> [*]: no journal, or an entry the start cannot read or close, leaves the trail open
-    expired --> closed: APPROVAL_EXPIRED, then ACTION_BLOCKED with APPROVAL_EXPIRED
+    expired --> closed: APPROVAL_EXPIRED, then ACTION_BLOCKED with APPROVAL_EXPIRED or APPROVAL_NOT_RESUMED
     rejected --> closed: APPROVAL_DECIDED, then ACTION_BLOCKED with APPROVAL_REJECTED
     refused --> closed: APPROVAL_EXPIRED, then ACTION_BLOCKED with EVIDENCE_UNAVAILABLE
     closed --> [*]
@@ -212,7 +211,7 @@ Sources: `internal/gateway/approve.go`, `internal/gateway/resume.go`,
 | an approved retry whose approval expires before the call is handed out | `APPROVAL_DECIDED`, then `ACTION_BLOCKED` with `DENY`, `APPROVAL_EXPIRED`, or `ACTION_STARTED` and `ACTION_FAILED` naming it when the expiry passed during that append; the approval stays spent | `DENY`, `APPROVAL_EXPIRED`, and nothing is sent |
 | an approved retry whose bundle went stale, or was replaced, before the call is handed out | before the consume, this call's own trail: `ACTION_PROPOSED`, `POLICY_DECIDED`, `ACTION_BLOCKED`, nothing spent and the hold kept; after it, `APPROVAL_DECIDED` then `ACTION_BLOCKED`, or `ACTION_STARTED` and `ACTION_FAILED`, and the approval stays spent | `INDETERMINATE`, `POLICY_STALE`, and nothing is sent; a retry under a newer bundle is held anew |
 | the next identical call after the held one ran | its own trail: `ACTION_PROPOSED`, `POLICY_DECIDED`, `ACTION_BLOCKED` | `DENY`, `APPROVAL_ALREADY_USED`: the approval was spent, which does not by itself say the earlier call ran ([reference/reason-codes](../reference/reason-codes.md)); once the spent approval has expired, the same call is held anew |
-| it expired before a retry resumed it, answered or not | `APPROVAL_EXPIRED`, `ACTION_BLOCKED` with `DENY`, `APPROVAL_EXPIRED`; written by the next call that opens a trail, at most `maxSweep` holds per call, before the request id is freed | a retry after the expiry is a new request with a new hold |
+| it expired before a retry resumed it, answered or not | `APPROVAL_EXPIRED`, `ACTION_BLOCKED` with `DENY`, `APPROVAL_EXPIRED`, or `APPROVAL_NOT_RESUMED` for a spent approval; written by the next call that opens a trail, at most `maxSweep` holds per call, before the request id is freed | a retry after the expiry is a new request with a new hold |
 | a retry finds the approver rejected it | `APPROVAL_DECIDED` with the answer, `ACTION_BLOCKED` with `DENY`, `APPROVAL_REJECTED`; a rejection that fails a check below is recorded as the enforcement point's own approval, `APPROVAL_EXPIRED`; a rejection nobody retries after is closed at the expiry like an unanswered hold | that block |
 | the agent gave up on its retry before the approval was consumed or the call handed out | this call's own trail: `ACTION_PROPOSED`, `POLICY_DECIDED`, `ACTION_BLOCKED` with `INDETERMINATE`, `EVIDENCE_UNAVAILABLE`; nothing is spent and the hold stands; after the consume, the execution is aborted unsent and the approval is spent | nothing: the agent is gone |
 | the store would not keep the hold, or `MaxHeld` holds stand | `APPROVAL_EXPIRED`, `ACTION_BLOCKED` with `INDETERMINATE`, `EVIDENCE_UNAVAILABLE`: the window it opened is closed first, since nothing else may follow a request for approval | that block |
@@ -246,11 +245,11 @@ anew.
 **Expiry is judged up to four times.** The store's answer is checked before
 spending; expiry is checked again by clock with the pause state just before
 writing `ACTION_STARTED`, once an opened run's state is raised, and right
-after. A journal or sink slow enough to let the approval expire in between
-blocks before `ACTION_STARTED` with `DENY`, `APPROVAL_EXPIRED`; after it,
-execution aborts with `ACTION_FAILED` naming `APPROVAL_EXPIRED`. The approval
-stays spent. A pause read at the first clock check takes precedence as the
-plane's own cause. The adapter's time after hand-out is not covered
+after. An approval that expires in between blocks the call before
+`ACTION_STARTED` with `DENY`, `APPROVAL_EXPIRED`; after it, execution aborts
+with `ACTION_FAILED` naming `APPROVAL_EXPIRED`. The approval stays spent. A
+pause read at the first clock check takes precedence as the plane's own
+cause. The adapter's time after hand-out is not covered
 ([ADR-0027](../adr/0027-expiry-at-hand-out-and-an-unreadable-lost-hold.md)).
 If the bundle is stale or replaced before spending, the call blocks, spends
 nothing and keeps the hold. If any of the three clock checks finds a stale

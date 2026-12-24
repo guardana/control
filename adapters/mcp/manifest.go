@@ -162,7 +162,9 @@ func (m *manifest) refresh(ctx context.Context, upstream string, cs *mcp.ClientS
 // installed, and leaves the library with the definitions then held and none of
 // the pages the read asked for by cursor. The library fills a call's Mcp-Param
 // headers from the pages it was handed last, so a page of a read dropped as
-// older would send a call under a definition the manifest does not hold.
+// older would send a call under a definition the manifest does not hold. The
+// two agree when a read ends; while one is between its pages the library also
+// holds what those pages listed.
 func (m *manifest) settle(ctx context.Context, upstream string, read uint64, entries []*Entry, cs *mcp.ClientSession, cursors []string) error {
 	m.settling.Lock()
 	defer m.settling.Unlock()

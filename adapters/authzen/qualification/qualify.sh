@@ -17,17 +17,22 @@
 #   qualify.sh --topaz-dir <dir> [--out <result.json>]
 #
 # <dir> holds topazd and topaz from the pinned asset. The result goes to
-# --out, by default topaz-<version>.json beside this script. It names the
-# commit that ran, so a tree with uncommitted changes is refused before
-# anything runs, and one that changed during the run leaves no result.
+# --out, by default topaz-<version>.json beside this script; a file already
+# there is refused, never replaced. It names the commit that ran: everything
+# built or read is taken from an export of that commit, never from the tree. A
+# tree with uncommitted changes is refused before anything runs all the same,
+# and one that changed during the run leaves no result, so nobody believes it
+# qualified their edits.
 #
 # Exit status: 0 every case passed, 1 one failed or the plane the scenarios ran
 # through did not exit 0, 3 none failed and some are unknown, 2 the harness
 # itself could not run.
 set -euo pipefail
-# git ignores a workspace file, so clean_commit cannot see one that would build
-# other code than the commit's.
-export GOWORK=off
+# The environment, the user's go configuration and a workspace file can each
+# have go build other code than the export's, and git's variables can name
+# another repository than this script's.
+export GOENV=off GOFLAGS='' GOWORK=off
+unset "${!GIT_@}"
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 root="$(cd "${here}/../../.." >/dev/null 2>&1 && pwd)"
@@ -37,17 +42,6 @@ die() {
   exit 2
 }
 say() { printf 'qualify: %s\n' "$*"; }
-
-# brand <constant> prints a product name from internal/brand, the one place
-# that spells it.
-brand() {
-  local value
-  value="$(sed -n -E "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"([^\"]*)\".*\$/\1/p" "${root}/internal/brand/brand.go")"
-  [[ -n "${value}" && "${value}" != *$'\n'* ]] || die "cannot read ${1} from internal/brand/brand.go"
-  printf '%s\n' "${value}"
-}
-control="$(brand CLI)"
-gateway="$(brand Gateway)"
 
 usage="usage: qualify.sh --topaz-dir <dir> [--out <result.json>]"
 topaz_dir=""
@@ -63,12 +57,26 @@ while (($#)); do
 done
 [[ -n "${topaz_dir}" ]] || die "${usage}"
 topaz_dir="$(cd "${topaz_dir}" >/dev/null 2>&1 && pwd)" || die "no directory ${topaz_dir}"
+# vacant refuses a result path something is at: a run that is refused would
+# leave an earlier pass standing for it.
+vacant() {
+  [[ ! -e "$1" && ! -L "$1" ]] || die "$1 already exists; remove it or name another --out"
+}
+[[ -z "${out}" ]] || vacant "${out}"
 
+# brand <constant> prints a product name from internal/brand, the one place
+# that spells it.
+brand() {
+  local value
+  value="$(sed -n -E "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"([^\"]*)\".*\$/\1/p" "${src}/internal/brand/brand.go")"
+  [[ -n "${value}" && "${value}" != *$'\n'* ]] || die "cannot read ${1} from internal/brand/brand.go"
+  printf '%s\n' "${value}"
+}
 # pinned <key> prints a value of upstream.txt, which the harness reads again
 # strictly for the result.
 pinned() {
   local value
-  value="$(sed -n "s/^$1=//p" "${here}/upstream.txt")"
+  value="$(sed -n "s/^$1=//p" "${exported}/upstream.txt")"
   [[ -n "${value}" && "${value}" != *$'\n'* ]] || die "upstream.txt names no single ${1}"
   printf '%s\n' "${value}"
 }
@@ -90,19 +98,9 @@ clean_commit() {
 }
 commit="$(clean_commit)" || exit 2
 
-for bin in topazd topaz; do
-  [[ -f "${topaz_dir}/${bin}" && -x "${topaz_dir}/${bin}" ]] || die "${topaz_dir}/${bin} is not an executable file"
-  got="$(sha256 "${topaz_dir}/${bin}")" || die "cannot hash ${topaz_dir}/${bin}"
-  want="$(pinned "${bin}_sha256")"
-  [[ "${got}" == "${want}" ]] || die "${bin} has sha256 ${got}, not the pinned ${want}"
-done
-version="$(pinned version)"
-out="${out:-${here}/topaz-${version}.json}"
-say "Topaz ${version}, both binaries match upstream.txt"
-
 work="$(mktemp -d "${TMPDIR:-/tmp}/qualify.XXXXXX")"
 work="$(cd "${work}" && pwd -P)"
-mkdir -p "${work}/bin" "${work}/home" "${work}/db" "${work}/certs" "${work}/decisions" "${work}/gateway"
+src="${work}/src"
 topaz_pid=""
 # stop <pid> ends a process this script started, by force after five seconds.
 stop() {
@@ -116,19 +114,38 @@ stop() {
 }
 cleanup() {
   [[ -z "${topaz_pid}" ]] || stop "${topaz_pid}"
+  rm -rf "${src}" || true
 }
 trap cleanup EXIT
+mkdir -p "${src}" "${work}/bin" "${work}/home" "${work}/db" "${work}/certs" "${work}/decisions" "${work}/gateway"
+git -C "${root}" archive --format=tar "${commit}" | tar -xf - -C "${src}" || die "commit ${commit} was not exported"
+exported="${src}/adapters/authzen/qualification"
+control="$(brand CLI)"
+gateway="$(brand Gateway)"
+
+for bin in topazd topaz; do
+  [[ -f "${topaz_dir}/${bin}" && -x "${topaz_dir}/${bin}" ]] || die "${topaz_dir}/${bin} is not an executable file"
+  got="$(sha256 "${topaz_dir}/${bin}")" || die "cannot hash ${topaz_dir}/${bin}"
+  want="$(pinned "${bin}_sha256")"
+  [[ "${got}" == "${want}" ]] || die "${bin} has sha256 ${got}, not the pinned ${want}"
+done
+version="$(pinned version)"
+if [[ -z "${out}" ]]; then
+  out="${here}/topaz-${version}.json"
+  vacant "${out}"
+fi
+say "Topaz ${version}, both binaries match upstream.txt"
 say "work directory ${work}"
 
-say "building the harness, the plane and the example server from the tree"
-(cd "${root}" && go build -o "${work}/bin/" ./adapters/authzen/qualification/harness \
+say "building the harness, the plane and the example server from ${commit}"
+(cd "${src}" && go build -o "${work}/bin/" ./adapters/authzen/qualification/harness \
   "./cmd/${control}" "./cmd/${gateway}" ./examples/vulnerable-mcp-agent) || die "the binaries do not build"
 harness() { "${work}/bin/harness" "$@"; }
 
 read -r grpc rest health metrics <<<"$(harness ports -n 4)" || die "no free loopback ports"
 [[ -n "${metrics}" ]] || die "fewer than four loopback ports"
 sed -e "s/@GRPC@/${grpc}/g" -e "s/@GATEWAY@/${rest}/g" -e "s/@HEALTH@/${health}/g" -e "s/@METRICS@/${metrics}/g" \
-  "${here}/topaz.yaml.tmpl" >"${work}/topaz.yaml"
+  "${exported}/topaz.yaml.tmpl" >"${work}/topaz.yaml"
 if grep -q '@[A-Z]*@' "${work}/topaz.yaml"; then die "a placeholder of topaz.yaml.tmpl is left"; fi
 if grep -E 'listen_address|address:' "${work}/topaz.yaml" | grep -v -q '"127\.0\.0\.1:[0-9]*"'; then
   die "topaz.yaml names an address off the loopback"
@@ -147,18 +164,18 @@ harness wait -url "${identifier}/.well-known/authzen-configuration" -timeout 60s
   die "topazd did not answer: $(tail -5 "${work}/topazd.log")"
 kill -0 "${topaz_pid}" 2>/dev/null || die "topazd exited: $(tail -5 "${work}/topazd.log")"
 
-"${topaz_env[@]}" "${topaz_dir}/topaz" directory set manifest "${here}/manifest.yaml" \
+"${topaz_env[@]}" "${topaz_dir}/topaz" directory set manifest "${exported}/manifest.yaml" \
   --host "127.0.0.1:${grpc}" --insecure >"${work}/manifest.log" 2>&1 ||
   die "the manifest was not set: $(cat "${work}/manifest.log")"
-harness load -directory "${identifier}" -data "${here}/data" || die "the directory data was not written"
+harness load -directory "${identifier}" -data "${exported}/data" || die "the directory data was not written"
 
-harness ask -cases "${here}/cases.json" -identifier "${identifier}" -phase live -out "${work}/live.jsonl" ||
+harness ask -cases "${exported}/cases.json" -identifier "${identifier}" -phase live -out "${work}/live.jsonl" ||
   die "the live cases did not run"
 
-harness scenarios -cases "${here}/cases.json" -dir "${work}/gateway" >"${work}/scenarios.txt" ||
+harness scenarios -cases "${exported}/cases.json" -dir "${work}/gateway" >"${work}/scenarios.txt" ||
   die "the scenarios were not written"
 sed -e "s|@PDP@|${identifier}|g" -e "s|@UPSTREAM@|${work}/bin/vulnerable-mcp-agent|g" \
-  "${here}/gateway.yaml.tmpl" >"${work}/gateway/gateway.yaml"
+  "${exported}/gateway.yaml.tmpl" >"${work}/gateway/gateway.yaml"
 if grep -q '@[A-Z]*@' "${work}/gateway/gateway.yaml"; then die "a placeholder of gateway.yaml.tmpl is left"; fi
 scenario_args=()
 while IFS= read -r path; do
@@ -175,13 +192,13 @@ if [[ ${#scenario_args[@]} -gt 0 ]]; then
   say "dev exited ${gateway_status}"
 fi
 : >"${work}/gateway.jsonl"
-harness gateway -cases "${here}/cases.json" -log "${work}/gateway.log" -out "${work}/gateway.jsonl" ||
+harness gateway -cases "${exported}/cases.json" -log "${work}/gateway.log" -out "${work}/gateway.jsonl" ||
   die "the scenario report was not read"
 
 say "stopping topazd"
 stop "${topaz_pid}"
 topaz_pid=""
-harness ask -cases "${here}/cases.json" -identifier "${identifier}" -phase stopped -out "${work}/stopped.jsonl" ||
+harness ask -cases "${exported}/cases.json" -identifier "${identifier}" -phase stopped -out "${work}/stopped.jsonl" ||
   die "the stopped cases did not run"
 
 ended="$(clean_commit)" || exit 2
@@ -189,6 +206,6 @@ ended="$(clean_commit)" || exit 2
 say "logs ${work}/topazd.log and ${work}/gateway.log"
 say "results ${out}"
 # The report's status is the script's: errexit ends here with it.
-harness report -cases "${here}/cases.json" -cases-name adapters/authzen/qualification/cases.json \
-  -observed "${work}/live.jsonl,${work}/gateway.jsonl,${work}/stopped.jsonl" -upstream "${here}/upstream.txt" \
+harness report -cases "${exported}/cases.json" -cases-name adapters/authzen/qualification/cases.json \
+  -observed "${work}/live.jsonl,${work}/gateway.jsonl,${work}/stopped.jsonl" -upstream "${exported}/upstream.txt" \
   -tree "${commit}" -plane-exit "${gateway_status}" -os "$(uname -sr)" -out "${out}"

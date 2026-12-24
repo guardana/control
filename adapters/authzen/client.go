@@ -149,13 +149,17 @@ func (c *Client) post(ctx context.Context, body []byte, requestID string) core.E
 		return core.ExternalUnavailable()
 	}
 	resp, err := c.http.Do(req)
+	if err == nil {
+		defer resp.Body.Close() //nolint:errcheck // the answer is read; nothing to lose on close
+	}
 	switch {
-	case err != nil && early.named.Load():
+	case early.named.Load():
+		// Do can still return an answer: a trace the caller's context carries
+		// is asked after early, and its error is the one the transport sees.
 		return core.ExternalAnswerRefused()
 	case err != nil:
 		return failed(ctx)
 	}
-	defer resp.Body.Close() //nolint:errcheck // the answer is read; nothing to lose on close
 	return c.answer(ctx, resp, requestID)
 }
 
