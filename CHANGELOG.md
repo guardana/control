@@ -113,6 +113,11 @@ verify one.
   is refused by the member's name, cut to 64 bytes and escaped.
 - `operators roster sign` waits for `--out` apart from the roster
   directory's lock, and a refusal names the wait that ended.
+- The conformance suites of the operator authenticator, operator
+  authorizer, approval authority and listener authenticator ports carry
+  another tenant's and another project's input, and require `unavailable`,
+  or an `INDETERMINATE` retry for the approval authority, when the port
+  cannot judge it.
 - The nightly report reads each job's conclusion from the run itself, so it
   names a matrix leg that never got a runner and reports whatever the other
   jobs came to.
@@ -163,6 +168,11 @@ verify one.
   part of a millisecond past an execution's expiry; the expiry is cut to
   the millisecond. A clock that throws before the tool sends the one abort,
   and `admit` hands back the handle and the abort owed, with `clockThrew`.
+- The hold journal made its spent ledger's directory and never synced its
+  own, so a power loss after a start and one spend, with no entry written
+  between them, could lose the ledger, and the approval could be spent
+  again. The journal's directory is synced before the ledger is used, and a
+  sync that fails refuses the ledger.
 - The Go enforcement client took a clock that returned the zero time as
   leave to start a tool. It is none, at the admission and before the tool.
 - `scripts/release-notes.sh` took minutes or more for a long section under
