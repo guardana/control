@@ -89,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -256,10 +257,12 @@ not the plane, runs the call.</p>
 <ul>
 <li>
 <p><code>timeout</code> is 30 because the profile says so: the bridge gives up on each
-request to the plane after 12 seconds and starts none after 27, counted
-once the event is read. That leaves three seconds of the
-runtime's limit for starting the command and reading the event; a hook
-that overruns the limit blocks the call under <code>onFailure: &quot;block&quot;</code>.</p>
+request to the plane after 12 seconds and starts none after 27, counted once
+the event is read. That leaves three seconds of the runtime's limit for
+starting the command and reading the event; a hook that overruns the limit
+blocks the call under <code>onFailure: &quot;block&quot;</code>. A peer on the socket that answers
+<code>101</code> and holds the connection is not bounded by the 12 seconds; the
+runtime's limit ends that hook.</p>
 </li>
 <li>
 <p><code>onFailure: &quot;block&quot;</code> sits on <code>PreToolUse</code> only. With it, a hook that times
@@ -455,6 +458,7 @@ agent's shell commands.</li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>

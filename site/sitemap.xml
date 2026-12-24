@@ -173,6 +173,7 @@
   <url><loc>https://control.guardana.dev/docs/reference/console</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/coverage</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/coverage-runs</loc></url>
+  <url><loc>https://control.guardana.dev/docs/reference/crash-points</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/detectors</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/dev</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/egress-access-log</loc></url>

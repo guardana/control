@@ -1,6 +1,6 @@
 ---
 title: Crash points
-summary: What a kill or a power loss leaves in each store a plane or a command writes, what the next start does with it, and the test that cuts each write.
+summary: What a kill or a power loss leaves in the stores named here, what the next start does with it, and each row's test.
 type: reference
 covers: [internal/holdjournal/**, internal/approvals/inbox/**, cmd/guardana-gateway/kill_*_test.go, internal/runs/crash_*_test.go, internal/spool/crash_*_test.go, internal/segmentlog/crash_test.go, internal/policystate/*crash_test.go, internal/hookbridge/crash_claim_test.go, internal/recovery/kill_test.go, internal/notify/*_unix_test.go]
 ---
@@ -9,8 +9,9 @@ covers: [internal/holdjournal/**, internal/approvals/inbox/**, cmd/guardana-gate
 
 A kill stops a process and keeps every write it made. A power loss also drops
 what was not forced to disk. Each row names where a write was cut, what stays,
-and what the next start, or the command run again, does. The tests cut each
-write at every step of it. They model a disk that keeps or drops whole
+and what the next start, or the command run again, does. A row's test cuts the
+write there or places its leftover. `approvals.dir`, the pause file, the stop
+list and the roster have no row. The tests' disk keeps or drops whole
 operations; a sync that answers success and forces nothing is not modelled.
 [Failure modes](failure-modes.md) covers a plane that keeps running. Nothing
 here is a security boundary ([status](../status.md)).
@@ -22,7 +23,7 @@ call runs that call at most once. `TestAPlaneKilledInsideAResumeRunsItsCallAtMos
 kills the built plane at each point and starts another over the same
 directories.
 
-| Killed | Upstream ran | The next `run` prints, after `lost holds:` | The identical call |
+| Killed | Upstream ran | The next `run`'s `lost holds:` line counts | The identical call |
 | --- | --- | --- | --- |
 | before the approval is spent | no | `1 closed` | held under a new approval |
 | after the spend | no | `1 closed` | blocked, `APPROVAL_ALREADY_USED` |
@@ -51,15 +52,14 @@ any tenant or project, names its approval.
 | killed after the link | one answer under two names | one answer is read; no prune removes the leftover name | `TestAnAnswerKilledAfterItsLinkIsOneAnswer` |
 
 An entry this plane cannot read may name any approval. While the journal holds
-one, no mark is forgotten, at this start or a later one. Such an entry is torn,
-of a schema this build does not read or past `approvals.max_record_bytes`, and
-another project's counts as well. The plane logs `the sweep of ledger marks
-stopped early` with the cause and counts `marks_failed` in `/healthz`. Once the
-ledger reaches `approvals.max_records` every spend is refused and an approved
-call blocks `EVIDENCE_UNAVAILABLE`; a hold lost meanwhile closes without its
-mark, and its record stays offered to approvers until it expires. It ends when
-an operator stops the plane and removes that entry from
-`approvals.hold_journal_dir`.
+one, no start forgets a mark. Such an entry is torn, of a schema this build
+does not read or past `approvals.max_record_bytes`, and another project's
+counts as well. The plane logs `the sweep of ledger marks stopped early` with
+the cause and counts `marks_failed` in `/healthz`. Once the ledger reaches
+`approvals.max_records` every spend is refused and an approved call blocks
+`EVIDENCE_UNAVAILABLE`; a hold lost meanwhile closes without its mark, and its
+record stays offered to approvers until it expires. It ends when an operator
+stops the plane and removes that entry from `approvals.hold_journal_dir`.
 
 Planes share a journal one at a time, since a running plane holds its lock, and
 need one `approvals.ttl`. A mark's age is judged by the plane that sweeps, so a
@@ -79,7 +79,7 @@ The journal and its ledger are tested on a local file system only.
 | a plane killed over a child's `.seen` at its first call | the `.seen` | once the parent is closed, the child runs on as one admitted before the close; a sibling never called is refused | `TestASeenAKilledPlaneLeftStands` |
 | power lost before the `.seen` was forced to disk | nothing | the child is one the plane never admitted | `TestASeenLostWithThePowerLetsNoChildIn` |
 | a plane killed as it writes a closed run's `<id>.closed` | the file, or nothing after a power loss | the open record put back is refused; if the file was lost, the restart carries the close again | `TestACarryKilledPartWayKeepsTheRunClosed` |
-| `runs prune` killed inside a tree's removals | [part of the tree](runs-prune.md#a-prune-that-stops-part-way) | the next prune removes the rest | `TestAPruneKilledInsideARemovalIsFinishedByTheNext` |
+| `runs prune` killed inside a tree's removals | [part of the tree](runs-prune.md#a-prune-that-stops-part-way) | the next prune removes the rest while the root's record stands | `TestAPruneKilledInsideARemovalIsFinishedByTheNext` |
 
 ## The spool
 
@@ -88,7 +88,7 @@ start and what still refuses it.
 
 | Cut | Afterwards | Test |
 | --- | --- | --- |
-| a kill at any step of an open, an append or a roll, up to twice, then a power loss at any step of what runs next | the start forces the directory, the last segment and the quarantine to disk before it writes, and opens; no record that was durable is lost | `TestNoKillAndPowerLossRefusesTheOpen`, `TestARollCutAnywhereLosesNoDurableRecord` |
+| a kill at any step of an open, an append or a roll, up to twice, then a power loss at any step of what runs next | the start forces the directory, the last segment and the quarantine to disk before it writes, and opens; no durable record is lost | `TestNoKillAndPowerLossRefusesTheOpen`, `TestARollCutAnywhereLosesNoDurableRecord` |
 | a kill after an acknowledgement | every record of the segment the acknowledged position is in is sent again: the position is kept in memory | `TestARestartSendsAgainFromTheFirstSegmentLeft` |
 | a release of segments cut midway | the log opens on the segments left and sends them again | `TestAReleaseCutMidwayKeepsAWholeSuffix` |
 | a removal whose directory sync fails | the caller gets the error, an open is refused and an open spool takes nothing more; a later start syncs first | `TestARemovalThatCannotBeForcedToDiskIsReported` |

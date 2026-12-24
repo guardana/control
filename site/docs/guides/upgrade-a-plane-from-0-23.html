@@ -89,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -180,12 +181,16 @@ trees and counts them. <code>runs list</code> takes the two flags as a filter, a
 writes a line to standard error on success: a script that treats any output
 there as a failure needs changing
 (<a href="/docs/adr/0109-an-operators-command-acts-on-one-project-and-a-shared-directory-keeps-stated-limits">ADR-0109</a>).</p>
-<h2 id="planes-that-share-a-directory">Planes that share a directory</h2>
+<h2 id="signed-planes-and-planes-that-share-a-directory">Signed planes and planes that share a directory</h2>
 <h3 id="3-a-shared-hold-journal">3. A shared hold journal</h3>
 <p>A plane now closes only the holds its own tenant and project left in
 <code>approvals.hold_journal_dir</code>. Another's entries stay, and the start and
-<code>doctor</code> name their count. Nothing is needed for two planes that share a
-journal.</p>
+<code>doctor</code> name their count. Planes share a journal one at a time, since a
+running plane holds its lock. Give them the same <code>approvals.ttl</code>: the plane
+that sweeps judges the age of every ledger mark there (<a href="/docs/reference/crash-points#an-approved-call">crash
+points</a>). Another's entries
+count toward <code>approvals.max_records</code> for new holds until their own plane starts
+and closes them.</p>
 <p>A plane whose <code>tenant_id</code> or <code>project_id</code> you change sees its earlier holds
 as another's. Before such a change, start the plane once under the old names
 with no agent connected, then stop it
@@ -193,28 +198,37 @@ with no agent connected, then stop it
 <h3 id="4-a-shared-roster-floor">4. A shared roster floor</h3>
 <p>A plane judges the roster it holds against <code>trust.floor_dir</code> at every lookup.
 When two planes share a floor, the first to take a new roster raises it, and
-the other refuses every signed act until its own <code>trust.roster</code> file holds
-that roster or a later one. Put the new roster file in place for every plane
-before the first of them reads it, or accept the refusals in between.</p>
+the other refuses every signed act until its own <code>trust.roster</code> file holds that
+roster or a later one. A plane rereads its roster file for each signature, so
+there is no moment to wait for: put the new roster in place for every plane
+together, and expect refusals on a plane still on the old file.</p>
 <h3 id="5-a-signed-runs-directory">5. A signed runs directory</h3>
 <p>A signed plane holds a run's close in doubt when it reads the closed record
 while the roster cannot be read, and refuses that run until it can judge the
-record. Watch <code>closes_in_doubt_now</code> under <code>runs.signed</code> on <code>/healthz</code>; at 64
-the plane refuses every signed run
-(<a href="/docs/reference/runs-closes">closes a signed plane holds</a>).</p>
+record. At a start such a record refuses the start and names the run, unless
+<code>state/</code> already holds that run's close: start a signed plane with its roster
+readable. This holds for every signed plane, shared directory or not. Watch
+<code>closes_in_doubt_now</code> under <code>runs.signed</code> on <code>/healthz</code>; at 64 the plane
+refuses every signed run (<a href="/docs/reference/runs-closes">closes a signed plane
+holds</a>).</p>
 <h2 id="planes-with-clients-or-a-decision-point">Planes with clients or a decision point</h2>
 <h3 id="6-enforcement-clients">6. Enforcement clients</h3>
 <p>Upgrade the Python <code>guardana-control</code> package, the TypeScript client and
 <code>guardana-control hook</code> in any order with the plane; the wire contract is
-unchanged. A 0.24 client starts no tool at or past the <code>expires_at</code> of its
-execution and sends one abort. If <code>listener.execution_lifetime</code> is shorter than
-the time between a tool's admission and its start, calls that ran late
-before are now not run: raise the lifetime.</p>
-<h3 id="7-mcp-clients-that-ping-without-a-session">7. MCP clients that ping without a session</h3>
-<p>On a stateful MCP listener every <code>POST</code> without a session id now takes a
-place under <code>listener.max_sessions</code> while it is served, and at the cap gets
-503. Raise the cap if your clients send many such requests at once
-(<a href="/docs/concepts/mcp-gateway">MCP gateway</a>).</p>
+unchanged. A 0.24 Python or TypeScript client starts no tool at or past the
+<code>expires_at</code> of its execution and sends one abort. The hook holds the expiry
+when it reads the answer; the runtime starts the tool after the hook returns.
+If <code>listener.execution_lifetime</code> is shorter than the time between a tool's
+admission and its start, calls that ran late before are now not run: raise the
+lifetime. A TypeScript caller of <code>admit</code> reads <code>abortOwed</code> before it returns on
+<code>error</code>: an owed abort now also sets an <code>error</code> of kind <code>abort_owed</code>.</p>
+<h3 id="7-an-mcp-listener-and-its-upstreams">7. An MCP listener and its upstreams</h3>
+<p>On a stateful MCP listener every <code>POST</code> without a session id now takes a place
+under <code>listener.max_sessions</code> while it is served, and at the cap gets 503.
+Raise the cap if your clients send many such requests at once. An upstream's
+tool list is now held to 16 MiB of JSON across its pages; a plane whose
+upstream lists more refuses to start and names the upstream, so shorten that
+list first (<a href="/docs/concepts/mcp-gateway">MCP gateway</a>).</p>
 <h3 id="8-a-decision-point-that-returns-no-request-identifier-optional">8. A decision point that returns no request identifier (optional)</h3>
 <p>A decision point that does not return <code>X-Request-ID</code>, as Topaz does not, can
 now be used: set <code>pdp.allow_missing_request_id: true</code> and remove <code>pdp.proxy</code>.
@@ -223,15 +237,17 @@ an answer to its question
 (<a href="/docs/guides/let-a-decision-point-veto">let a decision point veto</a>).</p>
 <h2 id="verify">Verify</h2>
 <p>Run <code>guardana-gateway doctor --config &lt;file&gt;</code> and read its lines on foreign
-holds and, on an enforcement API plane, on <code>listener.principal</code>. Close one
-run with the new flags. Run one permitted tool call through each upgraded
-client. Read <code>/healthz</code>: <code>runs.signed</code> and the approvals counts carry the new
-keys.</p>
+holds and, on an enforcement API plane, on <code>listener.principal</code>. Close one run
+with the new flags. Run one permitted tool call through each upgraded client.
+Read <code>/healthz</code>: <code>runs.signed</code> carries <code>closes_in_doubt</code>, <code>closes_in_doubt_now</code>
+and <code>refused_close_in_doubt</code>, and the approvals counts carry <code>holds_foreign</code>
+and <code>give_ups_unconfirmed</code>.</p>
 <h2 id="roll-back">Roll back</h2>
 <p>Stop the plane and put the 0.23 binaries back. No file needs restoring. The
-0.23 <code>runs close</code> and <code>runs prune</code> take no <code>--tenant</code> or <code>--project</code> on an
-unsigned directory and act on every project's runs there. A 0.23 plane
-closes every hold in a shared journal at its start, whoever left it.</p>
+0.23 <code>runs prune</code> takes no <code>--tenant</code> or <code>--project</code> on any directory, and the
+0.23 <code>runs close</code> takes them on a signed one alone; without them each acts on
+every project's runs there. A 0.23 plane closes every hold in a shared journal
+at its start, whoever left it.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/guides/upgrade-a-plane-from-0-23.md">docs/guides/upgrade-a-plane-from-0-23.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.23.0, and <a href="https://github.com/guardana/control/tree/v0.23.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -296,6 +312,7 @@ closes every hold in a shared journal at its start, whoever left it.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>

@@ -89,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -212,14 +213,47 @@ opened</a> included, aborts the entire
 prune before it writes anything: it may belong to any tree.</p>
 <h2 id="a-prune-that-stops-part-way">A prune that stops part way</h2>
 <p>Trees go one at a time. The files of a tree are in the archive, forced to disk,
-before any of them is removed, then the runs go children first and the root
-last. A prune that an error or a crash stops leaves the trees it did not reach
-whole. The tree it was removing can stay as a root with fewer runs or, in an
-unsigned directory, as a root's state and lock file with no record. The archive
-holds every record and state removed.</p>
-<p>A prune run again with a new <code>--archive</code> path removes a tree left with fewer
-runs. It finds trees by their records, so it does not remove a state or lock
-file left with none.</p>
+before any of them is removed. Then the runs go children first and the root
+last, and each run's temporary file, where a killed command left one, goes
+before its record. The archive holds every record and state removed, and no
+temporary file.</p>
+<p>A prune that an error or a kill stops leaves the trees it did not reach whole.
+What stays of the tree it was removing depends on where it stopped:</p>
+<ul class="stack">
+<li><p class="rt">before the root's record went</p><dl><dt>Unsigned directory</dt><dd>the root and the runs not yet removed, with any temporary file of theirs, and the root's state and lock file, with a <code>.state.tmp</code> if one was left</dd><dt>Signed directory</dt><dd>in <code>records/</code>, the root and the runs not yet removed, with any temporary file of theirs</dd></dl></li>
+<li><p class="rt">after it</p><dl><dt>Unsigned directory</dt><dd>the root's <code>.state.json</code> and <code>.lock</code>, and a <code>.state.tmp</code> if a crash had left one, until each is removed</dd><dt>Signed directory</dt><dd>nothing in <code>records/</code></dd></dl></li>
+</ul>
+<p>A signed directory's <code>state/</code> stays as it was in both cases.</p>
+<p>A power loss is not a kill. The directory is forced to disk once, after the
+tree's last removal, so the file system decides which of that tree's removals
+reached the disk, in whatever order. The archive holds the tree's records and
+state either way.</p>
+<p>A prune run again with a new <code>--archive</code> path removes a tree whose root still
+has its record. It finds trees by their records, so it does not remove a state
+or lock file left with none. No plane serves a run from such a file.</p>
+<h2 id="a-temporary-file-with-no-record">A temporary file with no record</h2>
+<p>Three things leave a <code>&lt;run id&gt;.run.tmp</code> with no record beside it:</p>
+<ul>
+<li>A <code>runs open</code> killed before its record is in place. For a root run in an
+unsigned directory it leaves the root's state and lock file too. Its token
+was never printed.</li>
+<li>A <code>state restore</code> killed while it wrote back a record the directory no longer
+held.</li>
+<li>A prune of v0.16.0 to v0.23.0 stopped between a child's record and a
+temporary file an earlier kill had left beside it.</li>
+</ul>
+<p>In the last two the token was printed when the run was opened. In all three no
+plane serves the run while it has no record. The temporary file can hold the
+run's identity and the hash of its secret.</p>
+<p>No prune removes these files or counts them. The temporary file may be cut
+short, so it cannot always say whose run it was or when it would have expired.
+To remove the temporary files more than an hour old, of every project in the
+directory, run this as the account that owns the records, while no <code>runs open</code>,
+<code>runs close</code> or <code>state restore</code> is running:</p>
+<pre><code>find &lt;dir&gt;/ -type f -name &#39;run-*.run.tmp&#39; -mmin +60 -delete
+</code></pre>
+<p>In a signed directory give it <code>&lt;dir&gt;/records/</code> in place of <code>&lt;dir&gt;/</code>: <code>state/</code>
+is the plane's, and <code>find</code> reports an error on what it may not read there.</p>
 <h2 id="output-and-exit-status">Output and exit status</h2>
 <p>It prints <code>pruned &lt;root&gt;</code> for each tree removed, then how many trees and runs
 went and the archive's path, then how many expired trees of another tenant or
@@ -249,11 +283,14 @@ project it left in place, a count that a prune stopped part way omits.</p>
 </table>
 </div>
 <h2 id="a-directory-projects-share">A directory projects share</h2>
-<p>Several projects' planes may share one directory. Three things still cross
-from one project to another:</p>
+<p>Several projects' planes may share one directory. Five things still cross from
+one project to another:</p>
 <ul>
 <li><code>state restore</code> closes the runs of every project in the directory.</li>
 <li>One record that does not decode, of any project, aborts every project's prune.</li>
+<li>A child planted in another project's tree keeps that tree from a prune.</li>
+<li>Under <code>signed</code>, a prune takes the tenant and project a record states
+without checking its signature.</li>
 <li>A plane under <code>signed</code> counts every project's records toward the 65,536 its
 start reads. Past that it refuses to start until enough are pruned, by a
 prune for each project.</li>
@@ -322,6 +359,7 @@ prune for each project.</li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>

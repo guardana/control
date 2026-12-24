@@ -89,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -190,9 +191,23 @@ identifier is <code>PDP_ANSWER_REFUSED</code>, as before, and the decision is
 <code>INDETERMINATE</code>.</li>
 <li>The <code>external-pdp</code> component is qualified against Topaz with the setting
 on, over loopback plaintext, by the harness under
-<code>adapters/authzen/qualification/</code>. Each live case has a control with the
-setting off, which has to be refused. The harness builds what it runs from
-the commit it names and writes no result for a tree that differs from it.</li>
+<code>adapters/authzen/qualification/</code>. Each live case also records what the
+client reads with the setting off; that control feeds no verdict. The
+harness builds what it runs, and reads its cases, from an export of the
+commit it names, with the caller's <code>GIT_*</code> variables and <code>GOENV</code>, <code>GOFLAGS</code>
+and <code>GOWORK</code> put aside. It writes no result for a tree that differs from
+that commit, and refuses a result file that is there when it starts.</li>
+<li>The harness trusts the shell it runs in, so a result is evidence only from
+a clean one. The pinned digests are read before the build and the binaries
+run afterwards by path, so a file replaced in between runs under the
+pinned digest. Another <code>GOROOT</code>, toolchain or module cache builds other
+code, and the result names no Go version. The user's git configuration,
+<code>PATH</code>, <code>CDPATH</code> and <code>BASH_ENV</code> shape the export and the tools. A file or
+link that appears at <code>--out</code> during a run is written over. Until B49 in
+<a href="/docs/backlog">the backlog</a> closes these, a qualification is run from an
+empty environment and home directory, by the script's absolute path, on
+binaries nothing else writes, hashed again after the run, with the Go
+version noted beside the result.</li>
 </ul>
 <h2 id="security--compatibility-impact">Security / compatibility impact</h2>
 <p>No change for a configuration that does not name the setting. With it on, an
@@ -211,6 +226,11 @@ identifier in the status line's reason, one folded under another header of
 an interim answer, and bytes after the answer ends.</li>
 <li>A connection per question costs a handshake each, which the decision
 point's latency carries.</li>
+<li>A caller whose context carries an HTTP trace of its own keeps the count of
+interim answers from the client: an answer after one that names a request
+is still refused, and only the timeout bounds how many are read.</li>
+<li>The harness's export follows the repository's attributes and replacement
+references, and the script that runs is the tree's own.</li>
 </ul>
 <p>The qualification says what it measured: Topaz at the pinned version, the
 setting on, loopback, plaintext. It says nothing of TLS to a remote Topaz.</p>
@@ -235,7 +255,10 @@ that pass the bound, and one connection per question over plaintext and over
 TLS; <code>internal/gatewayconfig</code> tests the refusal of <code>pdp.proxy</code>;
 <code>cmd/guardana-gateway</code> tests the warnings, <code>doctor</code>'s line and the counter;
 <code>adapters/authzen/qualification/harness</code> runs the script with stub binaries
-on a dirty tree, a tree dirtied during the run and one moved during it.</p>
+on a dirty tree, a tree dirtied during the run and one moved during it, on
+trees whose changes git is told not to see, under a foreign <code>GIT_DIR</code> and
+<code>GOFLAGS</code>, over a result that exists, and with a binary that is not the
+pinned one.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0110-an-answer-with-no-request-identifier-is-read-only-on-a-setting.md">docs/adr/0110-an-answer-with-no-request-identifier-is-read-only-on-a-setting.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.23.0, and <a href="https://github.com/guardana/control/tree/v0.23.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -300,6 +323,7 @@ on a dirty tree, a tree dirtied during the run and one moved during it.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>

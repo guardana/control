@@ -89,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -158,24 +159,30 @@
 signed and attested from its tag; <a href="https://github.com/guardana/control/blob/main/RELEASING.md">RELEASING.md</a> shows how to
 verify one.</p>
 <h2 id="unreleased"><a href="https://github.com/guardana/control/compare/v0.23.0...HEAD">Unreleased</a></h2>
+<p>The wire contract is unchanged, so a plane and its clients upgrade in any
+order. Read <a href="/docs/guides/upgrade-a-plane-from-0-23">upgrade a plane from
+0.23</a> first: it has a step for each
+change marked <strong>Breaking</strong> below.</p>
 <h3 id="added">Added</h3>
 <ul>
-<li><code>pdp.allow_missing_request_id</code>, off by default, reads a decision point's
-answer that returns no <code>X-Request-ID</code>, which Topaz does not. With it on each
-question opens its own HTTP/1.1 connection, <code>pdp.proxy</code> beside it is refused
-at load, <code>run</code> and <code>dev</code> warn on standard error, <code>doctor</code> names the risk
-before its first check, and <code>/healthz</code> and
+<li><code>pdp.allow_missing_request_id</code>, off by default, lets the plane read a
+decision point's answer that carries no <code>X-Request-ID</code>. Topaz returns none.
+With it on each question opens its own HTTP/1.1 connection, <code>pdp.proxy</code>
+beside it is refused at load, <code>run</code> and <code>dev</code> warn on standard error,
+<code>doctor</code> names the risk before its first check, and <code>/healthz</code> and
 <code>guardana_control_pdp_answers_without_request_id_total</code> count the answers
-read without one. ADR-0110 records the setting and what it leaves open.
-The qualification harness for a decision point is in
+read without one. ADR-0110 records the setting and what it leaves open. The
+qualification harness for a decision point is in
 <code>adapters/authzen/qualification/</code>.</li>
-<li><code>runs list</code> takes <code>--tenant</code> and <code>--project</code> as a filter. It says on
-standard error how many runs it left out and whether its bound cut the
-listing before the filter applied.</li>
-<li>On an enforcement API plane <code>doctor</code> prints where <code>listener.principal</code>
-stands in for the caller nobody authenticates: a rule's <code>when.principal</code>,
-the subject a decision point is asked about, what an approver is shown and
-the trail. It names the loaded policy's rules that use <code>when.principal</code>.</li>
+<li><code>runs list</code> takes <code>--tenant</code> and <code>--project</code> as a filter, and refuses a value
+no run can have, such as one with a trailing space. It says on standard error
+how many runs it left out and whether its bound cut the listing before the
+filter applied.</li>
+<li>Nobody authenticates the caller of an enforcement API plane, so
+<code>listener.principal</code> stands in for it. <code>doctor</code> prints where: a rule's
+<code>when.principal</code>, the subject a decision point is asked about, what an
+approver is shown and the trail. It names the loaded policy's rules that use
+<code>when.principal</code>.</li>
 <li><code>/healthz</code> shows <code>closes_in_doubt</code>, <code>closes_in_doubt_now</code> and
 <code>refused_close_in_doubt</code> under <code>runs.signed</code>, and <code>holds_foreign</code> and
 <code>give_ups_unconfirmed</code> among the approvals counts; <code>/metrics</code> gains
@@ -183,28 +190,40 @@ the trail. It names the loaded policy's rules that use <code>when.principal</cod
 <code>guardana_control_pipeline_give_ups_unconfirmed_total</code>. The page
 <a href="/docs/reference/runs-closes">Closes a signed plane holds</a> is new, and
 <code>runs prune</code> has <a href="/docs/reference/runs-prune">a page of its own</a>.</li>
-<li>Two operators of one roster attack each other's holds, pauses, runs and
-stop lists in <code>cmd/guardana-gateway</code> and <code>cmd/guardana-control</code>, under
-<code>signed</code> and in a shared <code>directory</code>. Every attempt is refused or changes
-nothing but one, pinned as a stated limit: a closed record signed by a
-roster key that never held <code>operate</code> in the project ends the run.</li>
-<li>Floor writes are cut at every step for every floor kind
-(<code>internal/policystate</code>): a floor reads as its old value or its new one,
+<li>Two operators of one roster attack each other's holds, pauses, runs and stop
+lists in <code>cmd/guardana-gateway</code> and <code>cmd/guardana-control</code>, under <code>signed</code>
+and in a shared <code>directory</code>. Under <code>signed</code> every attempt but two is refused
+or changes nothing. The two are pinned as stated limits: a closed record
+signed by a roster key that never held <code>operate</code> in the project ends the run,
+and a prune under a project's own name, which signs nothing and names no
+operator, removes that project's expired runs whoever runs it. Under
+<code>directory</code> no key says who runs a command: a close or a prune under another
+project's name leaves the runs, and one under the project's own name acts.</li>
+<li>Tests cut a floor's write at every step, for every floor kind
+(<code>internal/policystate</code>): the floor reads as its old value or its new one,
 never lower, and a half-made floor refuses.</li>
-<li>The shared client case <code>client/execution-expired</code> and four answer vectors
-on an execution's expiry, with a control client that ignores the expiry
-and has to fail.</li>
+<li>The shared client cases gain <code>client/execution-expired</code> and four answer
+vectors on an execution's expiry, with a control client that ignores the
+expiry and has to fail.</li>
 <li>The Python and TypeScript format tests replace each reader in turn with
 one that raises, and every read fixture of that format has to end in that
 error. A table entry that parses JSON and never calls the reader no longer
 passes.</li>
-<li><code>make check-offline-archive</code> runs what a user runs from a release archive
-in a network namespace that holds nothing: the demo's workflows, a plane's
-own, and one failure that has to show for each service a configuration can
-name. It proves the isolation from the inside before the first step. CI
-runs it on every pull request as &quot;Offline archive&quot;, and the release
-workflow over the archives it built. macOS has no such namespace: the steps
-run, the last line says so and the status is 3.</li>
+<li>The fuzz targets of 36 formats' readers start from the fixtures under
+<code>testdata/formats/</code>, and an inventory test fails for a format that has
+neither a seeded target nor a named reader without one. Two targets met a
+documented refusal their lists did not hold, a signed pause file read as an
+unsigned one and a stop list line of another version than its route's, and
+the lists now hold both.</li>
+<li><code>scripts/check-offline-archive.sh</code> runs what a user runs from the release
+archives, in a network namespace with the loopback alone: the demo's
+workflows, a plane's own, and, for each service a configuration can name, one
+failure that has to show. It proves the isolation from the inside before the
+first step. <code>make check-offline-archive</code> runs it over binaries it builds, CI
+runs that on every pull request as &quot;Offline archive&quot;, and the release
+workflow runs the script over the archives it built. macOS has no such
+namespace: the steps run with the network up, the script's last line says so
+and its status is 3, which the make target reports and passes.</li>
 <li>Eight components are <code>implemented</code>, each with the checklist of ADR-0104 in
 its row of the <a href="/docs/status">status</a> page: starter packs, the policy
 floor, policy refresh, credential echo, the enforcement reference client,
@@ -215,8 +234,9 @@ they own are <code>stable</code>
 which backlog task B47 closes before the gateway is promoted.</li>
 <li>ADR-0109 records that an operator's command acts on one project and the
 limits of a directory two projects share. ADR-0111 keeps the scripted
-attempts in the 1.0 programme, as backlog task B46. The backlog gains B47
-and B48.</li>
+attempts in the 1.0 programme, as backlog task B46. The backlog gains B47 to
+B52. ADR-0110 states what the Topaz qualification script trusts in the shell
+that runs it; B49 closes that before <code>external-pdp</code> is <code>stable</code>.</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>
@@ -225,15 +245,24 @@ without <code>--tenant</code> and <code>--project</code>, on an unsigned runs di
 signed one. Close refuses a run of another tenant or project. Prune leaves
 and counts a tree of another, and refuses a tree that mixes them. Both
 restores still close every run of the directory they restore.</li>
-<li><strong>Breaking:</strong> the Go, TypeScript and Python enforcement clients start
-nothing at or past an execution's <code>expires_at</code>, checked when the admit
-answer is read and again directly before the tool runs, and then send one
-abort with <code>ABORT_CAUSE_NOT_SENT</code>. An <code>EXECUTE</code> with no expiry is
-malformed. <code>HANDLE_UNKNOWN</code> to an abort at or past the expiry is the
-expected end. Python's <code>Admitted</code> gains <code>expires_at</code>, and TypeScript's
-<code>Admission.expiresAt</code> is set whenever <code>handle</code> is. The hook bridge holds
-the expiry only when it reads the answer, since the runtime starts the
-tool after the hook returns.</li>
+<li><strong>Breaking:</strong> the Go, TypeScript and Python enforcement clients start nothing
+at or past an execution's <code>expires_at</code>, checked when the admit answer is read
+and again directly before the tool runs, and then send one abort with
+<code>ABORT_CAUSE_NOT_SENT</code>. An <code>EXECUTE</code> with no expiry is malformed.
+<code>HANDLE_UNKNOWN</code> to an abort at or past the expiry is the expected end.
+Python's <code>Admitted</code> gains <code>expires_at</code>, and TypeScript's
+<code>Admission.expiresAt</code> is set whenever <code>handle</code> is. A clock reading that is no
+time, or one earlier than the reading the answer was judged at, gives no
+leave to start either. The TypeScript client cuts the expiry to the
+millisecond, so it errs early. The hook bridge holds the expiry only when it
+reads the answer, since the runtime starts the tool after the hook returns.</li>
+<li><strong>Breaking:</strong> <code>runs list</code> writes a line to standard error on every success,
+with the filter or without it: the count of records it left out. A script
+that treats any output there as a failure needs changing.</li>
+<li><strong>Breaking</strong> for a TypeScript caller of <code>admit</code>: when an abort is owed the
+result now carries an <code>error</code> of kind <code>abort_owed</code> beside <code>abortOwed</code>. A
+caller that returns on <code>error</code> before it reads <code>abortOwed</code> no longer sends
+the abort; read <code>abortOwed</code> first.</li>
 <li><strong>Breaking:</strong> on a stateful MCP listener every POST without a session id
 takes a place under <code>listener.max_sessions</code> until its handler returns, not
 only an <code>initialize</code>. At the cap a <code>ping</code> and <code>server/discover</code> without a
@@ -242,24 +271,38 @@ session get 503.</li>
 the bounds on pages and entries. Over it a start fails naming the upstream,
 a refresh drops that upstream's tools and keeps the others', and a
 forwarded list errors.</li>
-<li>A plane's roster port judges the roster it holds against the roster floor
-at every lookup. A floor above it, forked from it, at no serial or
-unreadable makes that lookup unavailable; the port keeps the roster, so a
-floor lowered later lets no older roster in. During a rotation a plane
-whose roster file lags a floor it shares refuses every signed act until
-its file catches up. The authorizer also compares the roster id: an
-authentication made under another roster id is denied as revoked.</li>
+<li><strong>Breaking:</strong> a plane's roster port judges the roster it holds against the
+roster floor at every lookup. That lookup is unavailable when the floor is
+above the roster, forked from it, at no serial or unreadable. The port keeps
+the roster, so a floor lowered later lets no older roster in. During a
+rotation a plane whose roster file lags a floor it shares refuses every
+signed act until its file catches up. The authorizer also compares the roster
+id: an authentication made under another roster id is denied as revoked.</li>
 <li><code>runs check-token</code> judges a signed record through the operator ports,
 opened read-only for each request, and answers <code>ERR</code> for a run of another
 tenant or project whatever the roster's state.</li>
 <li>A signed pause file's envelope, and a checkpoint where it enters a log (the
 collector's receiver and the signer), are refused when a string holds a
 byte that is not UTF-8 or half of a surrogate pair. A stored log that holds
-such a line is still read; the line counts as unverified.</li>
+such a line is read as before.</li>
 <li>A checkpoint file or a floor file with a member its format does not have
 is refused by the member's name, cut to 64 bytes and escaped.</li>
-<li><code>operators roster sign</code> waits for <code>--out</code> apart from the roster
-directory's lock, and a refusal names the wait that ended.</li>
+<li>A floor file, an evidence or checkpoint export or a checkpoint anchor of
+another major is refused by its version, whatever members it holds. The
+Python reader of the trail formats names the member it refuses.</li>
+<li>The coverage reader refuses an evidence export whose header version has a
+leading zero or a part over 9 digits, such as <code>1.09</code>, which it read before.
+The checkpoint reader and the Python verifier already refused it. Such a
+version is never named as another major, and no refusal prints it.</li>
+<li><code>operators roster sign</code> and <code>policy renew</code> give <code>--out</code> a wait of its own,
+ten seconds, apart from their directory's lock, and a refusal names the wait
+that ended. A renew whose raise of the floor takes longer than the floor
+directory's wait no longer fails when no reader is in its way.</li>
+<li>The conformance suites of the operator authenticator, operator
+authorizer, approval authority and listener authenticator ports carry
+another tenant's and another project's input, and require <code>unavailable</code>,
+or an <code>INDETERMINATE</code> retry for the approval authority, when the port
+cannot judge it.</li>
 <li>The nightly report reads each job's conclusion from the run itself, so it
 names a matrix leg that never got a runner and reports whatever the other
 jobs came to.</li>
@@ -268,24 +311,24 @@ the CodeQL actions move to 4.39.7.</li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
-<li>A signed plane forgot a run's close when it read the closed record while
-the operator ports gave no answer: the run's open record, put back, ran the
-closed run again. Such a close is now held in doubt in memory, and the
-run's open record and a child never admitted below it are refused until
-the plane takes a closed record of the run; at a start it refuses the
-start unless <code>state/</code> already holds the close. A call reads the doubt, the
-held closes and <code>state/</code> in the order a close moves; a closed record is
-judged even when its caller hangs up; and another project's closed record
-is told apart before the ports are asked. ADR-0076's amendment states the
-limits, among them that the bound of 64 can fill under seventeen or more
-callers presenting forged closes, or with closes whose records were then
-pruned, until the plane restarts.</li>
-<li>A plane closed the holds another tenant or project had left in a shared
-hold journal. The journal is now opened for the plane's own; another's
-entries are left, counted, and take none of <code>approvals.reconcile_max</code>. An
-entry that will not decode takes none of it either. Each of the two has a
-bound of its own, <code>approvals.max_records</code>, and reaching it stops the pass,
-unmeasured.</li>
+<li>A signed plane forgot a run's close when it read the closed record while the
+operator ports gave no answer. Putting the run's open record back then ran
+the closed run again. Such a close is now held in doubt in memory. Until the
+plane takes a closed record of the run, it refuses the run's open record and
+a child it never admitted below that run. At a start, such a close refuses
+the start unless <code>state/</code> already holds it. A call reads the closes in doubt,
+the held closes and <code>state/</code> in the order a close moves through them. A
+closed record is judged even when its caller hangs up. Another project's
+closed record is told apart before the ports are asked. ADR-0076's amendment
+states the limits, among them that the bound of 64 can fill under seventeen
+or more callers presenting forged closes, or with closes whose records were
+then pruned, until the plane restarts.</li>
+<li>A plane closed the holds another tenant or project had left in a shared hold
+journal. The journal is now opened for the plane's own tenant and project.
+Another's entries are left and counted, and take none of
+<code>approvals.reconcile_max</code>; an entry that will not decode takes none of it
+either. Each of those two kinds has a bound of its own,
+<code>approvals.max_records</code>, and reaching it stops the pass, unmeasured.</li>
 <li>The expiry sweep closed a hold the same way whether or not the spent
 ledger confirmed the give-up. The verdict stays, and the hold is counted in
 <code>give_ups_unconfirmed</code> when the ledger errored or answered what it does
@@ -302,11 +345,71 @@ spelling of the name is now judged.</li>
 <li>The first read of a signed pause file was held to one poll interval, so a
 short interval refused a start on a loaded machine. It has five seconds,
 or one interval where that is longer.</li>
-<li><code>policy renew</code> gave the write of <code>--out</code> no wait of its own, so on a
-loaded machine the wait could end before <code>--out</code> was first judged. The
-refusal names the wait that ended.</li>
-<li><code>runs list</code> printed &quot;no runs&quot; and exited 0 for a <code>--tenant</code> or <code>--project</code>
-no run can have, such as one with a trailing space. It refuses the value.</li>
+<li>The TypeScript client's <code>call</code> could reject after the tool had run, when its
+clock threw or the result could not be reported, and then sent no completion.
+Once the tool is entered it now always sends one closing request and never
+rejects: a completion, or the one abort when the tool throws <code>NotSentError</code>.
+A clock that throws after the tool ends the run at the start it read before
+the tool, and a result it cannot report is completed as unknown. A clock that
+throws before the tool sends the one abort, and <code>admit</code> hands back the handle
+and the abort owed, with <code>clockThrew</code>.</li>
+<li>The hold journal made its spent ledger's directory and never synced its
+own, so a power loss after a start could lose the ledger with the spends
+in it. No call ran twice for it: a restarted plane resumes no hold. But
+an identical retry was then held under a new approval and not refused
+with <code>APPROVAL_ALREADY_USED</code>, so an approver could approve a call that had
+already run without being told. The journal's directory is synced before
+the ledger is used, and a sync that fails refuses the ledger.</li>
+<li>The three enforcement clients sent a <code>side_effect_confirmation</code> of any
+length. The receiver refuses one past 1024 bytes, so a run the tool had
+finished ended abandoned. Such a confirmation is now a bad result, as one
+that is not UTF-8 is in all three (the Python client refused that one
+already), and the run is completed as unknown. The Go client completes a tool
+that panics or ends its goroutine as unknown, completes as unknown and no
+longer aborts when <code>ErrNotSent</code> comes joined with another error, and treats a
+result time outside the years 1 to 9999 as a bad result. The TypeScript
+client ends the wait as a transport error when an answer switches protocols,
+keeps the tool's error or the bad result when the complete fails, reports an
+owed abort from <code>admit</code> as error kind <code>abort_owed</code>, and refuses a <code>timeoutMs</code>
+that is not a whole number. What stays open: the Go client does not bound a
+peer that answers <code>101</code> and holds the connection; TypeScript's <code>complete</code>
+reads the object it is given more than once, so give it a plain one; the
+Python client judges a clock set back correctly only on a UTC clock, its
+default.</li>
+<li><code>runs prune</code> removes a run's temporary file before its record, so a prune
+stopped part way and run again no longer leaves behind a file holding a
+removed run's identity and the hash of its secret.</li>
+<li>A plane spent an approval and stopped before it resumed the call. Restarted
+more than one approval lifetime later, it closed that hold as
+<code>APPROVAL_EXPIRED</code>. It is <code>APPROVAL_NOT_RESUMED</code>: a ledger mark is now
+forgotten only when it is older than one approval lifetime and no hold
+journal entry names its approval, and a start forgets marks, then closes the
+holds it lost, then forgets expired approval records. While an entry cannot
+be read no mark is forgotten, so a ledger that fills refuses every spend
+until an operator removes that entry. A spent or given-up mark found in the
+ledger is forced to disk before the plane answers from it. A mark whose write
+may not have reached the disk is not answered from on that plane: the
+identical retry is <code>EVIDENCE_UNAVAILABLE</code> there, and <code>APPROVAL_ALREADY_USED</code>
+again after a restart. A removal that could not be forced to disk is
+reported.</li>
+<li>After a power loss a start could refuse the evidence spool as corrupt. The
+loss could undo a segment's removal or the cut of a torn tail, or take
+records a killed process had written and not synced. A removal is now synced
+before anything relies on it, and a start forces the directory, the last
+segment and the quarantine to disk before it writes; a sync that fails
+refuses the start. A record a killed process had quarantined and not synced
+could also be lost to a power loss after its segment was released.</li>
+<li>A plane's first read of a signed stop list had one <code>reaction.poll_interval</code>
+for what it asks the operator ports, so a short interval refused a start on
+a loaded machine. The first read has five seconds, or one interval where
+that is longer; later reads keep one interval.</li>
+<li>A writer of a segmented log read a <code>segments.json</code> whoever owned it. It
+refuses one that another account owns or that the group or others may
+write, as it refuses every other file of the log's directory.</li>
+<li><code>scripts/release-notes.sh</code> took minutes or more for a long section under
+macOS's bash 3.2. It reads the section in one pass.</li>
+<li><code>policy renew</code> gave the write of <code>--out</code> no wait of its own, so on a loaded
+machine the wait could end before <code>--out</code> was first judged.</li>
 <li>The setgid tests of the runs directory no longer skip on a failed <code>chmod</code>
 or a missing bit, and give their directory a group of the process's own.</li>
 <li>The upgrade guide from 0.18 has its prune step in the 0.19 form again.</li>
@@ -5145,6 +5248,7 @@ independence of this project from Guardana
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>

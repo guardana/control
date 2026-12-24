@@ -137,7 +137,7 @@ change marked **Breaking** below.
 - A signed pause file's envelope, and a checkpoint where it enters a log (the
   collector's receiver and the signer), are refused when a string holds a
   byte that is not UTF-8 or half of a surrogate pair. A stored log that holds
-  such a line is still read; the line counts as unverified.
+  such a line is read as before.
 - A checkpoint file or a floor file with a member its format does not have
   is refused by the member's name, cut to 64 bytes and escaped.
 - A floor file, an evidence or checkpoint export or a checkpoint anchor of

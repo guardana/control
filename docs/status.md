@@ -460,8 +460,9 @@ The bundle file is read up to 2 MiB. `internal/gatewayconfig/` holds
 
 Freshness trusts the plane's clock at start: one set back to a time within a
 statement's budget confirms that statement again. A clock set back while the
-plane runs is met at the next poll, so it extends a confirmation by at most the
-poll interval, a second and the drift. While the floor holds no serial, the
+plane runs is judged on a timer of its own, every second or every poll interval
+if that is shorter, and extends a confirmation by at most the poll interval, a
+second and the drift. While the floor holds no serial, the
 bundle on disk is the policy, unconfirmed until its statement: with
 `policy.fail_open_read` it decides reads. The operator schedules `policy renew`;
 nothing in the repository schedules it outside `dev`. Its keys are read from the
@@ -791,9 +792,9 @@ receiver that answers from the files; the receiver in `adapters/enforce/`
 ([row below](#enforce-receiver)) runs the same contract.
 
 An answer is read up to 262144 bytes, and each request ends at the client's
-timeout, save one a peer answers with `101` and then holds: the client waits on
-that until its caller's context ends. Whatever the client cannot read, reach or
-act on runs no tool.
+timeout, save one a peer answers with `101` and then holds: neither the timeout
+nor the caller's context ends that wait. Whatever the client cannot read, reach
+or act on runs no tool.
 
 The client cooperates: it proves nothing about a tool called without it, and a
 plane reports its calls `decided, not enforced`. It is under `internal/`, so no
