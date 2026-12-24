@@ -74,12 +74,12 @@ func TestExactOnlyHandsOutAnUnchangedExecute(t *testing.T) {
 func TestAnExecuteWithoutAuthorizedBytesIsAborted(t *testing.T) {
 	for _, carry := range []enforceclient.Carry{enforceclient.CarryExactOnly, enforceclient.CarryAuthorized} {
 		for _, proposed := range []string{"", `{"a":1}`} {
-			c, r := scriptedClient(t, answer(enforceclient.PathAdmit, 200, `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-3"}}`))
+			c, r := scriptedClient(t, answer(enforceclient.PathAdmit, 200, `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-3","expiresAt":"2026-10-11T12:05:00Z"}}`))
 			_, adm, cause, err := c.Admit(context.Background(), "t", []byte(proposed), "", carry)
 			if !errors.Is(err, enforceclient.ErrAbortOwed) || cause != argumentsDiffer {
 				t.Fatalf("carry %d, proposed %q: Admit = %v, cause %s; want ErrAbortOwed with ARGUMENTS_DIFFER", carry, proposed, err, cause)
 			}
-			if adm.Authorized != nil || adm.Handle != "h-3" || !adm.ExpiresAt.IsZero() {
+			if adm.Authorized != nil || adm.Handle != "h-3" || !adm.ExpiresAt.Equal(executionExpiry()) {
 				t.Fatalf("carry %d, proposed %q: admission %+v; want only the handle h-3 to abort", carry, proposed, adm)
 			}
 			if got := r.requests(); len(got) != 1 {
@@ -102,7 +102,7 @@ func TestAnOwedAbortKeepsTheHandleAndItsExpiry(t *testing.T) {
 }
 
 func TestAdmitSendsNoAbortOnAnyPath(t *testing.T) {
-	const obligated = `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","authorizedArguments":"eyJhIjoxfQ==","obligations":[{"type":"x"}]}}`
+	const obligated = `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z","authorizedArguments":"eyJhIjoxfQ==","obligations":[{"type":"x"}]}}`
 	for _, tc := range []struct {
 		name  string
 		first scripted
@@ -113,7 +113,7 @@ func TestAdmitSendsNoAbortOnAnyPath(t *testing.T) {
 		{"execute", answer(enforceclient.PathAdmit, 200, execute), enforceclient.CarryAuthorized, nil, noCause},
 		{"rewrite", answer(enforceclient.PathAdmit, 200, execute), enforceclient.CarryExactOnly, enforceclient.ErrAbortOwed, argumentsDiffer},
 		{"obligation", answer(enforceclient.PathAdmit, 200, obligated), enforceclient.CarryAuthorized, enforceclient.ErrAbortOwed, enforcev1.AbortCause_ABORT_CAUSE_OBLIGATION},
-		{"no bytes", answer(enforceclient.PathAdmit, 200, `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1"}}`), enforceclient.CarryAuthorized, enforceclient.ErrAbortOwed, argumentsDiffer},
+		{"no bytes", answer(enforceclient.PathAdmit, 200, `{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":"VERDICT_ALLOW"},"execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z"}}`), enforceclient.CarryAuthorized, enforceclient.ErrAbortOwed, argumentsDiffer},
 		{"caller gone", scripted{For: enforceclient.PathAdmit, Status: 200, Raw: ptr(execute), Then: "cancel_caller"}, enforceclient.CarryAuthorized, enforceclient.ErrAbortOwed, enforcev1.AbortCause_ABORT_CAUSE_NOT_SENT},
 		{"block", answer(enforceclient.PathAdmit, 200, `{"outcome":"OUTCOME_BLOCK","execution":{"handle":"h-1"}}`), enforceclient.CarryAuthorized, enforceclient.ErrBlocked, noCause},
 		{"pending", answer(enforceclient.PathAdmit, 200, `{"outcome":"OUTCOME_PENDING"}`), enforceclient.CarryAuthorized, enforceclient.ErrPending, noCause},

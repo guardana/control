@@ -49,7 +49,9 @@ type Answer struct {
 // Call admits tool with args and, only on an EXECUTE answer it can read in
 // full, runs exec with exactly the authorized bytes and reports the run with
 // one complete. It aborts instead when the execution carries an obligation,
-// carries no authorized bytes, or ctx ended before exec started. It never sends an admit, a complete or an abort twice.
+// carries no authorized bytes, has expired, or ctx ended before the answer
+// was read. The expiry is read again directly before exec. Call never sends
+// an admit, a complete or an abort twice.
 //
 // The error is nil only when exec ran, returned no error and a Result that
 // could be reported, and the receiver answered ENDING_RECORDED. Answer.Ran says whether an effect may have
@@ -57,22 +59,26 @@ type Answer struct {
 func (c *Client) Call(ctx context.Context, tool string, args []byte, exec Exec) (Answer, error) {
 	ans, adm, cause, err := c.Admit(ctx, tool, args, "", CarryAuthorized)
 	if cause != enforcev1.AbortCause_ABORT_CAUSE_UNSPECIFIED {
-		return c.abort(ctx, ans, adm.Handle, cause)
+		return c.abort(ctx, ans, adm, cause)
 	}
 	if err != nil {
 		return ans, err
 	}
-	return c.run(ctx, ans, adm.Handle, adm.Authorized, exec)
+	return c.run(ctx, ans, adm, exec)
 }
 
 // run hands exec its own copy of the authorized bytes, so nothing exec does
 // to them changes what complete reports as sent.
-func (c *Client) run(ctx context.Context, ans Answer, handle string, authorized []byte, exec Exec) (Answer, error) {
+func (c *Client) run(ctx context.Context, ans Answer, adm Admission, exec Exec) (Answer, error) {
+	authorized := slices.Clone(adm.Authorized)
 	started := c.now()
-	res, err := exec(ctx, slices.Clone(authorized))
+	if adm.expired(started) {
+		return c.abort(ctx, ans, adm, enforcev1.AbortCause_ABORT_CAUSE_NOT_SENT)
+	}
+	res, err := exec(ctx, authorized)
 	ended := c.now()
 	if errors.Is(err, ErrNotSent) {
-		return c.abort(ctx, ans, handle, enforcev1.AbortCause_ABORT_CAUSE_NOT_SENT)
+		return c.abort(ctx, ans, adm, enforcev1.AbortCause_ABORT_CAUSE_NOT_SENT)
 	}
 	if res.StartedAt.IsZero() {
 		res.StartedAt = started
@@ -81,7 +87,7 @@ func (c *Client) run(ctx context.Context, ans Answer, handle string, authorized 
 		res.EndedAt = ended
 	}
 	ans.Ran, ans.Result = true, res
-	ending, cerr := c.Complete(ctx, handle, authorized, res, err)
+	ending, cerr := c.Complete(ctx, adm.Handle, adm.Authorized, res, err)
 	ans.Ending = ending
 	if cerr != nil {
 		return ans, errors.Join(err, cerr)
@@ -89,11 +95,19 @@ func (c *Client) run(ctx context.Context, ans Answer, handle string, authorized 
 	return ans, err
 }
 
-func (c *Client) abort(ctx context.Context, ans Answer, handle string, cause enforcev1.AbortCause) (Answer, error) {
-	ending, err := c.Abort(ctx, handle, cause)
+// abort sends the one abort. The receiver forgets an execution at its expiry
+// and records it abandoned, so an unknown handle is then how it ended and no
+// refusal of the abort.
+func (c *Client) abort(ctx context.Context, ans Answer, adm Admission, cause enforcev1.AbortCause) (Answer, error) {
+	ending, err := c.Abort(ctx, adm.Handle, cause)
 	ans.Ending = ending
-	if err != nil {
-		return ans, errors.Join(fmt.Errorf("%w: %s", ErrAborted, cause), err)
+	aborted := fmt.Errorf("%w: %s", ErrAborted, cause)
+	r, refused := refusal(err)
+	switch {
+	case err == nil:
+		return ans, aborted
+	case refused && r.Code == enforcev1.ErrorCode_ERROR_CODE_HANDLE_UNKNOWN && adm.expired(c.now()):
+		return ans, fmt.Errorf("%w: the execution had expired", aborted)
 	}
-	return ans, fmt.Errorf("%w: %s", ErrAborted, cause)
+	return ans, errors.Join(aborted, err)
 }

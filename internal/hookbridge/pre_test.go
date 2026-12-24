@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -43,6 +44,7 @@ func preScenarios() []scenario {
 		{"pre denies a pending call with its approval", prePending},
 		{"pre aborts a wanted rewrite and denies", preRewrite},
 		{"pre aborts an obligation and denies", preObligation},
+		{"pre aborts and denies an execution that expired before its answer was read", preExpired},
 		{"pre denies when the receiver is unreachable", preUnreachable},
 		{"pre aborts and denies when the store is widened", preStoreWidened},
 		{"pre of a call already admitted is refused by its request key", preSameCall},
@@ -73,7 +75,7 @@ func olderReceiver(t *testing.T, hits *atomic.Int64) string {
 func preOlderPlane(t *testing.T, b impl) []string {
 	e := setup(t, b, planeOptions{rules: []string{allowRefunds}})
 	var hits atomic.Int64
-	e.c.inner = clientFor(t, olderReceiver(t, &hits))
+	e.c.inner = clientFor(t, olderReceiver(t, &hits), e.pl.clock.read)
 	out, err := e.pre(admitEvent("c-1", refundInput))
 	if err != nil {
 		return []string{"read: " + err.Error()}
@@ -166,9 +168,34 @@ func preObligation(t *testing.T, b impl) []string {
 	return append(miss, e.wantClosing(kindFailed, statusBlocked, "OBLIGATION_NOT_UNDERSTOOD")...)
 }
 
+// The plane's clock reaches the expiry as the client reads the answer, so the
+// abort finds no handle and the sweep closes the execution as abandoned.
+func preExpired(t *testing.T, b impl) []string {
+	e := setup(t, b, planeOptions{rules: []string{allowRefunds}})
+	var once sync.Once
+	e.c.inner = clientFor(t, e.pl.socket, func() time.Time {
+		once.Do(func() { e.pl.clock.advance(executionLifetime) })
+		return e.pl.clock.read()
+	})
+	out, err := e.pre(admitEvent("c-1", refundInput))
+	if err != nil {
+		return []string{"read: " + err.Error()}
+	}
+	var miss []string
+	_, completes, aborts := e.c.sent()
+	check(&miss, out.Allow || out.Reason != "the call was given up before it could run", "outcome %+v, want a deny", out)
+	check(&miss, completes != 0 || !slices.Equal(aborts, []enforcev1.AbortCause{enforcev1.AbortCause_ABORT_CAUSE_NOT_SENT}), "%d completes, aborts %v", completes, aborts)
+	check(&miss, e.entries() != 0, "%d entries", e.entries())
+	// The sweep passes over an execution whose answer is still being written.
+	for deadline := time.Now().Add(10 * time.Second); e.pl.a.Sweep(context.Background(), e.pl.clock.read()) == 0 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
+	return append(miss, e.wantClosing(kindFailed, controlv1.ResultStatus_RESULT_STATUS_UNKNOWN, "EXECUTION_ABANDONED")...)
+}
+
 func preUnreachable(t *testing.T, b impl) []string {
 	e := setup(t, b, planeOptions{rules: []string{allowRefunds}})
-	e.c.inner = clientFor(t, socketPath(t))
+	e.c.inner = clientFor(t, socketPath(t), e.pl.clock.read)
 	out, err := e.pre(admitEvent("c-1", refundInput))
 	if err != nil {
 		return []string{"read: " + err.Error()}

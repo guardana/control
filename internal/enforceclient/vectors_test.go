@@ -402,6 +402,27 @@ func TestTheMutantThatReadsAnyDecisionVersionFailsAVector(t *testing.T) {
 	}
 }
 
+func TestTheMutantThatIgnoresTheExpiryFailsAVector(t *testing.T) {
+	vectors := loadVectors(t)
+	for id, class := range map[string]string{
+		"admit-execution-expires-now":     "read",
+		"admit-timestamp-earliest":        "read",
+		"admit-execute-without-an-expiry": "refused",
+		"admit-null-expiry":               "refused",
+	} {
+		t.Run(id, func(t *testing.T) {
+			v := findVector(t, vectors, id)
+			if v.Class != class {
+				t.Fatalf("class %s, want %s", v.Class, class)
+			}
+			miss := runVector(t, newMutant("ignores-expiry"), v)
+			if !slices.ContainsFunc(miss, func(m string) bool { return strings.HasPrefix(m, "tool reached true, want false") }) {
+				t.Fatalf("a client that ignores the expiry departs by %q", miss)
+			}
+		})
+	}
+}
+
 func at(t *testing.T, text string) *timestamppb.Timestamp {
 	t.Helper()
 	when, err := time.Parse(time.RFC3339Nano, text)

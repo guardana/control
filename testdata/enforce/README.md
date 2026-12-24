@@ -28,6 +28,19 @@ and `returns`, whose `error` is `none`, `blocked`, `pending`, `refused`,
 decoded strictly and compared as protojson writes it; `"*"` matches any
 present value; an unnamed member must be absent.
 
+## The clock
+
+The files carry fixed expiries, so give the client a clock that reads
+`2026-10-11T12:00:10Z`; on the system clock nearly every `EXECUTE` has
+expired. A client starts nothing when its clock reads the execution's
+`expires_at` or later. It sends one abort, `ABORT_CAUSE_NOT_SENT` unless an
+obligation or the bytes already give another cause, and
+`ERROR_CODE_HANDLE_UNKNOWN` is then the expected end: `aborted`, with no
+`code` and nothing sent again. An `EXECUTE` with no `expires_at` is a
+`malformed_answer`. With one fixed reading the files test the check made when
+the answer is read; the check directly before the tool needs a clock that
+moves, in the client's own tests.
+
 ## Answer vectors
 
 `answers/vectors.jsonl` holds one answer a line:
