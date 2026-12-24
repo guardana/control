@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"strings"
@@ -15,10 +16,31 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// cutBound ends a wait that would never end. It is no measure of speed: every
-// wait here is on a pipe or a channel, and one that runs out fails its case
-// with what it waited for.
-const cutBound = 10 * time.Minute
+// cutBound ends a wait that would never end. It is no measure of speed: a
+// plane answers every wait here in a fraction of a second, so a machine
+// hundreds of times slower still passes, and what runs out is a wait nothing
+// will end.
+const cutBound = 2 * time.Minute
+
+// cutMargin is what a wait leaves of the test binary's own time, so that one
+// that runs out fails its case, prints the plane's log and kills the plane
+// before the binary's timeout ends them all with neither.
+const cutMargin = 15 * time.Second
+
+// waitBound is how long a wait of t may take.
+func waitBound(t *testing.T) time.Duration {
+	t.Helper()
+	deadline, set := t.Deadline()
+	if !set {
+		return cutBound
+	}
+	return boundWithin(time.Until(deadline))
+}
+
+// boundWithin is how long a wait may take in a binary with left to run.
+func boundWithin(left time.Duration) time.Duration {
+	return max(min(cutBound, left-cutMargin), 0)
+}
 
 // cutPlane is a gateway process and what it wrote, read off its pipe.
 type cutPlane struct {
@@ -54,14 +76,26 @@ func (l *cutLog) String() string {
 }
 
 // await takes one value from ch, or fails naming what it waited for.
-func await[T any](t *testing.T, ch <-chan T, what string, log *cutLog) (v T) {
+func await[T any](t *testing.T, ch <-chan T, what string, log *cutLog) T {
 	t.Helper()
-	select {
-	case v = <-ch:
-	case <-time.After(cutBound):
-		t.Fatalf("waited %s for %s; the plane wrote:\n%s", cutBound, what, log)
+	v, err := awaitFor(waitBound(t), ch, what, log)
+	if err != nil {
+		t.Fatal(err)
 	}
 	return v
+}
+
+func awaitFor[T any](bound time.Duration, ch <-chan T, what string, log *cutLog) (v T, err error) {
+	select {
+	case v = <-ch:
+		return v, nil
+	case <-time.After(bound):
+		return v, ranOut(bound, what, log)
+	}
+}
+
+func ranOut(bound time.Duration, what string, log *cutLog) error {
+	return fmt.Errorf("waited %s for %s; the plane wrote:\n%s", bound, what, log)
 }
 
 // startCutPlane starts a plane process that kills itself at the point at.
@@ -83,7 +117,7 @@ func (tr tree) startLogged(t *testing.T, test string, env ...string) *cutPlane {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(os.Args[0], "-test.run=^"+test+"$", "-test.timeout=1h") //nolint:gosec // G204: the test binary's own path and its own flags
+	cmd := exec.Command(os.Args[0], "-test.run=^"+test+"$", "-test.timeout=5m") //nolint:gosec // G204: the test binary's own path and its own flags
 	cmd.Env = append(append(os.Environ(), helperConfig+"="+tr.config), env...)
 	cmd.Stdout, cmd.Stderr = w, w
 	if err := cmd.Start(); err != nil {
@@ -116,19 +150,28 @@ func (tr tree) startLogged(t *testing.T, test string, env ...string) *cutPlane {
 // line waits for the first line the plane wrote holding says.
 func (c *cutPlane) line(t *testing.T, says string) string {
 	t.Helper()
+	line, err := c.lineWithin(waitBound(t), says)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return line
+}
+
+func (c *cutPlane) lineWithin(bound time.Duration, says string) (string, error) {
+	late := time.After(bound)
 	for {
 		for _, line := range strings.Split(c.log.String(), "\n") {
 			if strings.Contains(line, says) {
-				return line
+				return line, nil
 			}
 		}
 		select {
 		case <-c.log.grew:
 		case err := <-c.ended:
 			c.dead = true
-			t.Fatalf("the plane ended with %v before it wrote a line with %q:\n%s", err, says, c.log)
-		case <-time.After(cutBound):
-			t.Fatalf("waited %s for a line with %q; the plane wrote:\n%s", cutBound, says, c.log)
+			return "", fmt.Errorf("the plane ended with %s before it wrote a line with %q:\n%s", fmt.Sprint(err), says, c.log)
+		case <-late:
+			return "", ranOut(bound, fmt.Sprintf("a line with %q", says), c.log)
 		}
 	}
 }
@@ -138,11 +181,17 @@ func (c *cutPlane) agent(t *testing.T) *sdk.ClientSession {
 	t.Helper()
 	const says = "listening for agents on "
 	_, address, _ := strings.Cut(c.line(t, says), says)
-	ctx, cancel := context.WithTimeout(context.Background(), cutBound)
+	// The session outlives the connect, so only the connect is bounded.
+	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
+	bound := waitBound(t)
+	late := time.AfterFunc(bound, cancel)
 	cs, err := sdk.NewClient(&sdk.Implementation{Name: "agent-a", Version: "0"}, nil).Connect(ctx,
 		&sdk.StreamableClientTransport{Endpoint: "http://" + strings.TrimSpace(address)},
 		&sdk.ClientSessionOptions{ProtocolVersion: "2026-07-28"})
+	if !late.Stop() {
+		t.Fatal(ranOut(bound, "an agent to connect", c.log))
+	}
 	if err != nil {
 		t.Fatalf("connecting to the plane: %v\n%s", err, c.log)
 	}
@@ -156,14 +205,53 @@ func transferParams() *sdk.CallToolParams {
 	return &sdk.CallToolParams{Name: toolTransfer, Arguments: map[string]any{"account": accountArg, "tag": "a"}}
 }
 
-// transferWithin makes that call and returns the plane's answer.
-func transferWithin(t *testing.T, cs *sdk.ClientSession) *sdk.CallToolResult {
+// transfer makes that call and returns the plane's answer.
+func (c *cutPlane) transfer(t *testing.T, cs *sdk.ClientSession) *sdk.CallToolResult {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), cutBound)
+	bound := waitBound(t)
+	ctx, cancel := context.WithTimeout(context.Background(), bound)
 	defer cancel()
 	res, err := cs.CallTool(ctx, transferParams())
+	if ctx.Err() != nil {
+		t.Fatal(ranOut(bound, "the plane to answer a call", c.log))
+	}
 	if err != nil {
-		t.Fatalf("the plane answered an error instead of a result: %v", err)
+		t.Fatalf("the plane answered an error instead of a result: %v\n%s", err, c.log)
 	}
 	return res
+}
+
+// TestAWaitThatNeverEndsFailsItsOwnCase: a wait on a running plane for what
+// never comes runs out with an error naming it and carrying the plane's log,
+// for a line and for a channel, and a case that ends then leaves no plane
+// behind. No wait outlasts the binary it runs in.
+func TestAWaitThatNeverEndsFailsItsOwnCase(t *testing.T) {
+	for left, want := range map[time.Duration]time.Duration{
+		10 * time.Minute: 2 * time.Minute, 45 * time.Second: 30 * time.Second, 5 * time.Second: 0,
+	} {
+		if got := boundWithin(left); got != want {
+			t.Errorf("a wait in a binary with %s left takes %s, want %s", left, got, want)
+		}
+	}
+
+	tr := newTree(t)
+	tr.fileProvider(t)
+	tr.approveConfiguration(t, newAcceptingCollector(t).url)
+	var c *cutPlane
+	if !t.Run("the waits", func(t *testing.T) {
+		c = tr.startAfterCut(t)
+		c.line(t, "listening for agents on ")
+		_, line := c.lineWithin(time.Millisecond, "a line no plane writes")
+		_, value := awaitFor(time.Millisecond, make(chan int), "a value nobody sends", c.log)
+		for what, err := range map[string]error{"a line no plane writes": line, "a value nobody sends": value} {
+			if err == nil || !strings.Contains(err.Error(), what) || !strings.Contains(err.Error(), "listening for agents on ") {
+				t.Errorf("a wait for %s ended with %v, want an error naming it with the plane's log", what, err)
+			}
+		}
+	}) {
+		return
+	}
+	if c.cmd.ProcessState == nil {
+		t.Error("the case ended and its plane is running still")
+	}
 }

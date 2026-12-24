@@ -21,7 +21,10 @@ type dirFiles struct {
 const errExists Error = "holdjournal: the name exists already"
 
 // step runs one disk operation of a write on name under root; a test replaces
-// it to stop a write between two of them.
+// it to stop a write between two of them. Outside it stay the making of the
+// ledger's directory, which the first sync of a ledger's open forces to disk,
+// the making of an empty temporary file, and the removal of one behind a write
+// that failed: a start sweeps what either leaves.
 var step = func(_ *os.Root, _, _ string, do func() error) error { return do() }
 
 // The operations step names.
@@ -115,9 +118,16 @@ func (d dirFiles) unlink(name string) error {
 	return step(d.root, stepUnlink, name, func() error { return d.root.Remove(name) })
 }
 
-// dirSync forces an open directory to disk; a test replaces it to make that
-// fail.
-var dirSync = (*os.File).Sync
+// sweep removes the writes nobody put in place. Only a plane sweeps, and only
+// under its lock, so no live writer's file is taken away from it.
+func (d dirFiles) sweep(temps []string) error {
+	for _, name := range temps {
+		if err := d.unlink(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
 
 // syncDir forces the directory's entries to disk, so a name that was linked,
 // renamed or unlinked before a power loss is in that state after it.
@@ -126,7 +136,7 @@ func (d dirFiles) syncDir() error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(step(d.root, stepSyncDir, ".", func() error { return dirSync(f) }), f.Close())
+	return errors.Join(step(d.root, stepSyncDir, ".", f.Sync), f.Close())
 }
 
 // openRegular opens name to read it, and refuses anything but a regular file

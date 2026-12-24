@@ -45,13 +45,19 @@ func serve(ctx context.Context, path, tokenPath string, stdout, stderr io.Writer
 	if err != nil {
 		return fail(stderr, "run", err)
 	}
+	return p.serveStarted(ctx, stdout, stderr)
+}
+
+// serveStarted settles what an earlier plane left and serves p, which is
+// started, until ctx ends, and says how `run` exits.
+func (p *plane) serveStarted(ctx context.Context, stdout, stderr io.Writer) int {
 	// A stdio listener speaks the protocol on standard output, so what the
 	// plane says about itself goes to standard error there.
 	report := stdout
-	if cfg.Listener.Kind == gatewayconfig.ListenerStdio {
+	if p.cfg.Listener.Kind == gatewayconfig.ListenerStdio {
 		report = stderr
 	}
-	writeLine(report, startLine(cfg))
+	writeLine(report, startLine(p.cfg))
 	p.settle(ctx, report)
 	return p.finish(p.run(ctx, report, listenTCP, 0), stderr)
 }
@@ -125,10 +131,10 @@ func (p *plane) closeReporting(stderr io.Writer, command string) bool {
 const foreignBoundCause = "more entries of another tenant or project than approvals.max_records stopped the pass, so a hold of this plane's own may stand unread"
 
 // settle closes the trails of the holds this plane lost to a restart and then
-// forgets the approval records that expired. It runs on `run` and on nothing
-// else: `doctor` builds the same plane and never reaches this, because closing
-// a trail writes evidence and resolves records (ADR-0016). An incomplete pass
-// is reported and the plane serves either way.
+// forgets the approval records and the ledger marks that expired. It runs on
+// `run` and on nothing else: `doctor` builds the same plane and never reaches
+// this, because closing a trail writes evidence and resolves records
+// (ADR-0016). An incomplete pass is reported and the plane serves either way.
 func (p *plane) settle(ctx context.Context, stdout io.Writer) {
 	if p.holds == nil {
 		writeLine(stdout, "no hold journal is configured: a hold this plane loses to a restart is never closed")
@@ -152,23 +158,34 @@ func (p *plane) settle(ctx context.Context, stdout io.Writer) {
 	p.prune(ctx, stdout)
 }
 
-// prune forgets the approval records whose approvals expired, after the
-// reconciliation has resolved the holds it closed: pruning first would drop a
-// record an approver had answered before anything read the answer. A sweep
-// that stopped on a record it could not read reports what it forgot so far,
-// which is unmeasured and never done.
+// prune forgets the approval records whose approvals expired and then the
+// ledger marks older than one approval lifetime, after the reconciliation has
+// resolved the holds it closed: pruning first would drop a record an approver
+// had answered, or the mark that it was spent, before anything read either. A
+// sweep that stopped on a record it could not read reports what it forgot so
+// far, which is unmeasured and never done, and leaves the marks alone, as
+// sweepStores does.
 func (p *plane) prune(ctx context.Context, stdout io.Writer) {
-	if p.records == nil {
+	now := time.Now()
+	if p.records != nil && !p.pruneRecords(ctx, stdout, now) {
 		return
 	}
-	forgotten, err := p.records.Prune(ctx, time.Now())
+	forgotten, err := p.pipeline.PruneLedger(ctx, now)
+	p.sweeps.note(p.logger, sweptMarks, forgotten, err)
+}
+
+// pruneRecords forgets the records expired at now, says so on stdout, and
+// reports whether it read every one.
+func (p *plane) pruneRecords(ctx context.Context, stdout io.Writer, now time.Time) bool {
+	forgotten, err := p.records.Prune(ctx, now)
 	if err != nil {
 		writeLine(stdout, fmt.Sprintf("expired approval records: %d forgotten, and the sweep is unmeasured: %s",
 			forgotten, oneLine(err.Error())))
 		p.logger.Error("the sweep of expired approval records stopped early", "forgotten", forgotten, "err", err)
-		return
+		return false
 	}
 	writeLine(stdout, fmt.Sprintf("expired approval records: %d forgotten", forgotten))
+	return true
 }
 
 // run starts the exporter, the pause file's and the stop list's readers, the

@@ -111,8 +111,10 @@ func (s cutSink) Append(ctx context.Context, line evidence.Line) error {
 }
 
 // serveToACut is this process as a gateway that kills itself at cut: the plane
-// `run` builds and serves, over the real directories, with its pipeline's
-// ledger, journal and sink each watched for the point.
+// `run` builds, starts and serves, by the calls `run` makes, over the real
+// directories. Only its pipeline is made again, from the configuration the
+// build made it from, with the ledger, the journal and the sink each watched
+// for the point.
 func serveToACut(t *testing.T, cut cutPoint) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -140,8 +142,7 @@ func serveToACut(t *testing.T, cut cutPoint) {
 	if p, err = startBuilt(ctx, p, nil); err != nil {
 		t.Fatal(err)
 	}
-	p.settle(ctx, os.Stdout)
-	if status := p.finish(p.run(ctx, os.Stdout, listenTCP, 0), os.Stderr); status != exitOK {
+	if status := p.serveStarted(ctx, os.Stdout, os.Stderr); status != exitOK {
 		t.Fatalf("the plane answered %d", status)
 	}
 }
@@ -201,7 +202,7 @@ func (c planeCut) run(t *testing.T) {
 
 	first := tr.startCutPlane(t, c.at)
 	agent := first.agent(t)
-	held := pendingApproval(t, transferWithin(t, agent))
+	held := pendingApproval(t, first.transfer(t, agent))
 	answerFrom(t, records, held, true)
 	c.killInside(t, first, agent, up)
 	if ran := up.count(); ran != c.ran {
@@ -212,7 +213,7 @@ func (c planeCut) run(t *testing.T) {
 	if line := second.line(t, "lost holds:"); line != c.lost {
 		t.Errorf("the restarted plane reports %q, want %q", line, c.lost)
 	}
-	c.expectRetry(t, transferWithin(t, second.agent(t)), held)
+	c.expectRetry(t, second.transfer(t, second.agent(t)), held)
 	second.stop(t)
 	if ran := up.count(); ran != c.ran {
 		t.Errorf("after the restart and an identical call the upstream ran %d times, want the %d from before the kill", ran, c.ran)
@@ -236,7 +237,8 @@ func (c planeCut) killInside(t *testing.T, first *cutPlane, agent *sdk.ClientSes
 		}
 		up.mu.Unlock()
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), cutBound)
+	bound := waitBound(t)
+	ctx, cancel := context.WithTimeout(context.Background(), bound)
 	defer cancel()
 	answered := make(chan error, 1)
 	go func() {
@@ -255,6 +257,9 @@ func (c planeCut) killInside(t *testing.T, first *cutPlane, agent *sdk.ClientSes
 	case err := <-first.ended:
 		first.ended <- err
 	case err := <-answered:
+		if ctx.Err() != nil {
+			t.Fatal(ranOut(bound, "the plane to die "+c.at, first.log))
+		}
 		if err == nil {
 			t.Fatalf("the plane answered the agent and was never killed %s:\n%s", c.at, first.log)
 		}

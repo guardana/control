@@ -326,7 +326,7 @@ func openJournal(cfg *gatewayconfig.Config) (gateway.HoldJournal, *holdjournal.J
 	if err != nil {
 		return nil, nil, fmt.Errorf("approvals.hold_journal_dir: %w", err)
 	}
-	ledger, err := openLedger(j, cfg.Approvals.TTL)
+	ledger, err := openLedger(j)
 	if err != nil {
 		return nil, nil, errors.Join(fmt.Errorf("approvals.hold_journal_dir: %w", err), j.Close())
 	}
@@ -343,16 +343,17 @@ func journalOptions(cfg *gatewayconfig.Config) []holdjournal.Option {
 	}
 }
 
-// openLedger opens the ledger beside the journal and forgets the marks older
-// than one approval lifetime: an approval spent at a time t expires before t
-// plus that lifetime, so no record such a mark speaks for is still live.
-func openLedger(j *holdjournal.Journal, ttl time.Duration) (*holdjournal.Ledger, error) {
+// openLedger opens the ledger beside the journal and refuses one holding a
+// mark that cannot be read, before anything is decided by it. It forgets no
+// mark: the reconciliation reads the mark of every hold it closes, however
+// old, and settle forgets after it.
+func openLedger(j *holdjournal.Journal) (*holdjournal.Ledger, error) {
 	ledger, err := j.Ledger()
 	if err != nil {
 		return nil, err
 	}
-	if _, err := ledger.Prune(context.Background(), time.Now().Add(-ttl)); err != nil {
-		return nil, fmt.Errorf("the ledger's sweep: %w", err)
+	if _, err := j.InspectLedger(); err != nil {
+		return nil, fmt.Errorf("reading the ledger's marks: %w", err)
 	}
 	return ledger, nil
 }
