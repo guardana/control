@@ -296,7 +296,7 @@ const CALL_RULES = [
   "what a tool throws is a tool error, whatever it is",
   "a result that throws as it is read is a bad result of a tool that ran, NotSentError included",
   "a complete that fails too keeps the tool's error or the bad result",
-  "a call hands back the tool's result with the times the complete said",
+  "a call hands back the tool's result, with the clock's time where the tool gave none",
   "an answer that switches protocols is no answer, and ends the wait at once",
   "the timeout ends the wait for an answer that began and does not go on",
   "an admission that owes an abort carries an error of its own",

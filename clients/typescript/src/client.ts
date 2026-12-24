@@ -134,8 +134,10 @@ export class Client {
   // again directly before exec, where a clock that went back since the answer
   // is no leave to start. When the clock throws at either, call sends the
   // abort and rejects with what it threw; once exec was entered it never
-  // rejects. error is absent only when exec ran, its result could be reported
-  // and the receiver answered ENDING_RECORDED.
+  // rejects. error is absent only when exec returned, nothing it returned was
+  // refused as a badResult and the receiver answered ENDING_RECORDED. A return
+  // that is no ToolResult, such as a string, a number or an array, reads as one
+  // that says nothing: the run is completed UNKNOWN, with no error for it.
   async call(tool: string, args: Uint8Array, exec: Exec, options: { signal?: AbortSignal } = {}): Promise<CallResult> {
     const adm = await this.admit(tool, args, { signal: options.signal, carry: "authorized" });
     if (adm.abortOwed !== undefined) {
@@ -283,9 +285,11 @@ export class Client {
 
   // complete sends one complete for handle, reporting sent as the bytes that
   // left. A tool that threw could not tell whether the effect happened, so the
-  // status is UNKNOWN. error is absent only when r could be reported, the tool
-  // did not throw and the receiver answered ENDING_RECORDED. A time neither r
-  // nor the clock gives is left out.
+  // status is UNKNOWN. error is absent only when r was not refused as a
+  // badResult, the tool did not throw and the receiver answered
+  // ENDING_RECORDED. A string, a number or an array passed as r reads as one
+  // that says nothing: the run is completed UNKNOWN, with no error for it. A
+  // time neither r nor the clock gives is left out.
   async complete(handle: string, sent: Uint8Array, r: ToolResult, thrown?: { error: unknown }): Promise<{ ending?: string; error?: CallError }> {
     const now = this.#timeNow();
     return this.#report(handle, sent, r, now, now, thrown);
