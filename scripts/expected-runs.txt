@@ -26,4 +26,5 @@ github.com/guardana/control/internal/files TestReadOwnedRefusesAFileOfAnotherAcc
 github.com/guardana/control/internal/gatewayconfig TestAConfigurationGivenAwayIsRefused
 github.com/guardana/control/internal/holdjournal TestAnEntryAnotherAccountOwnsIsNotRead
 github.com/guardana/control/internal/policykey TestReadPrivateRefusesAKeyOfAnotherAccount
+github.com/guardana/control/internal/reviewlog TestALogAnotherAccountOwnsIsRefused
 github.com/guardana/control/internal/trailfile TestOpenRefusesAFileAnotherAccountOwns

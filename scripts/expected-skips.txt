@@ -26,6 +26,7 @@ github.com/guardana/control/internal/holdjournal TestAnEntryAnotherAccountOwnsIs
 github.com/guardana/control/internal/observelog TestAnotherSpellingOfTheSingleFileIsJudgedByItsDirectory the volume is case-sensitive, so Observations.jsonl is not another spelling of observations.jsonl
 github.com/guardana/control/internal/policykey TestReadPrivateRefusesAKeyOfAnotherAccount needs root
 github.com/guardana/control/internal/policystate TestHelperRaisesFromAnotherProcess run only as the other process of TestTwoProcessesAndTwoHandlesRaisingOneFloorNeverLowerIt
+github.com/guardana/control/internal/reviewlog TestALogAnotherAccountOwnsIsRefused needs root
 github.com/guardana/control/internal/runs TestASetgidRunsDirectoryGivesRecordsItsBit a new directory does not take its parent's setgid bit on this platform
 github.com/guardana/control/internal/spool FuzzRecordAfter/seed#0 an offset outside the input leaves nothing to search
 github.com/guardana/control/internal/trailfile TestOpenRefusesAFileAnotherAccountOwns needs root
