@@ -41,6 +41,10 @@ Every other call matches no rule, and no rule matched is `DENY` with
 | `unknown-stale-read`: the policy is older than its budget | `INDETERMINATE Block [POLICY_STALE RULE_ALLOW]` |
 | `stale-read-fail-open`: the same, with `fail_open_read` | `INDETERMINATE Execute [POLICY_STALE RULE_ALLOW FAIL_OPEN_READ_CONFIGURED]` |
 
+Both packs set `maxStaleSeconds` to 3600. A policy last confirmed more than an
+hour ago is stale whatever wider `policy.max_stale` the operator sets; a
+narrower one, such as the default of ten minutes, applies in its place.
+
 Left unguarded: what a read carries out in its arguments. A read of an
 untrusted page whose address holds data the agent read earlier is still a
 read. The pack has no toxic-flow rule because a plane's calls carry no data
