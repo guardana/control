@@ -106,6 +106,10 @@ type manifest struct {
 	// generation counts replacements, so a list shaped from an older
 	// manifest is never cached as current.
 	generation uint64
+	// begun numbers the list reads in the order they begin, and installed is
+	// the number of the read behind each upstream's entries.
+	begun     uint64
+	installed map[string]uint64
 }
 
 func newManifest(overrides []Override, secrets *secretscan.Set) *manifest {
@@ -115,6 +119,7 @@ func newManifest(overrides []Override, secrets *secretscan.Set) *manifest {
 		perUp:     map[string][]*Entry{},
 		byName:    map[string]*Entry{},
 		ambiguous: map[string]bool{},
+		installed: map[string]uint64{},
 	}
 	for _, o := range overrides {
 		m.overrides[o.Upstream+"\x00"+o.Tool] = o
@@ -125,8 +130,10 @@ func newManifest(overrides []Override, secrets *secretscan.Set) *manifest {
 // refresh replaces upstream's entries with what it lists now. A list that
 // cannot be read, or is longer than the bound, drops the upstream's entries:
 // a manifest that kept the old ones would classify a definition it can no
-// longer see.
+// longer see. Of two reads that overlap, what the later one to begin found
+// stays, whichever ends last.
 func (m *manifest) refresh(ctx context.Context, upstream string, cs *mcp.ClientSession) error {
+	read := m.begin()
 	tools, err := readAll(ctx, func(ctx context.Context, cursor string) ([]*mcp.Tool, string, error) {
 		res, err := cs.ListTools(ctx, &mcp.ListToolsParams{Cursor: cursor})
 		if err != nil {
@@ -135,7 +142,7 @@ func (m *manifest) refresh(ctx context.Context, upstream string, cs *mcp.ClientS
 		return res.Tools, res.NextCursor, nil
 	})
 	if err != nil {
-		m.replace(upstream, nil)
+		m.replace(upstream, read, nil)
 		return err
 	}
 	entries := make([]*Entry, 0, len(tools))
@@ -144,8 +151,19 @@ func (m *manifest) refresh(ctx context.Context, upstream string, cs *mcp.ClientS
 			entries = append(entries, m.classify(upstream, tool))
 		}
 	}
-	m.replace(upstream, entries)
+	m.replace(upstream, read, entries)
 	return nil
+}
+
+// begin numbers a read about to be made. Reads are ordered by number and not
+// by a lock held across them: the library runs an upstream's notifications
+// and its requests in one queue, so a refresh waiting there for another read
+// would keep the upstream from an answer that read may depend on.
+func (m *manifest) begin() uint64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.begun++
+	return m.begun
 }
 
 // classify builds the entry for one listed tool from its fingerprint and the
@@ -176,12 +194,17 @@ func (m *manifest) classify(upstream string, tool *mcp.Tool) *Entry {
 	return e
 }
 
-// replace installs upstream's entries and rebuilds the name index from every
+// replace installs upstream's entries as read found them, unless a read that
+// began later is installed already, and rebuilds the name index from every
 // upstream's, marking a name listed twice ambiguous in the index and never
 // on an entry.
-func (m *manifest) replace(upstream string, entries []*Entry) {
+func (m *manifest) replace(upstream string, read uint64, entries []*Entry) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if read < m.installed[upstream] {
+		return
+	}
+	m.installed[upstream] = read
 	m.perUp[upstream] = entries
 	byName := map[string]*Entry{}
 	ambiguous := map[string]bool{}

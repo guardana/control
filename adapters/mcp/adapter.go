@@ -25,7 +25,7 @@ type Stats struct {
 	Sent          int64
 	CloseFailures int64
 	// RefreshFailures counts tools/list reads that failed, each of which
-	// dropped that upstream's entries.
+	// dropped that upstream's entries unless a later read had replaced them.
 	RefreshFailures int64
 	// RunsRefusedAtRequest counts run tokens the HTTP listener refused before
 	// the library read the request; RunsRefusedAtMessage counts those refused
@@ -257,8 +257,21 @@ func (a *Adapter) connect(ctx context.Context, up Upstream) (*mcp.ClientSession,
 			}
 		},
 	})
-	client.AddSendingMiddleware(upstreamSending)
+	client.AddSendingMiddleware(upstreamSending, uncachedTools)
 	return client.Connect(ctx, up.Transport, nil)
+}
+
+// uncachedTools clears the cache lifetime an upstream gives its tools/list. The
+// library would otherwise answer a refresh from a page an older read left
+// behind, and the manifest would take it for what the upstream lists now.
+func uncachedTools(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		res, err := next(ctx, method, req)
+		if l, ok := res.(*mcp.ListToolsResult); ok {
+			return withoutTTL(l, func(c *mcp.ListToolsResult) *int { return &c.TTLMs }), err
+		}
+		return res, err
+	}
 }
 
 // startFailed is a failure of Start as logText words it, after what failed

@@ -43,11 +43,11 @@ func TestListToolsBetweenRefreshAndReset(t *testing.T) {
 		upstreams: map[string]*mcp.ClientSession{},
 		lists:     newListCache(time.Minute),
 	}
-	a.manifest.replace("up", []*Entry{{Upstream: "up", Tool: &mcp.Tool{Name: "old"}}})
+	a.manifest.replace("up", a.manifest.begin(), []*Entry{{Upstream: "up", Tool: &mcp.Tool{Name: "old"}}})
 	if got := listedNames(t, a); len(got) != 1 || got[0] != "old" {
 		t.Fatalf("the first list is %v, want [old]", got)
 	}
-	a.manifest.replace("up", []*Entry{{Upstream: "up", Tool: &mcp.Tool{Name: "new"}}})
+	a.manifest.replace("up", a.manifest.begin(), []*Entry{{Upstream: "up", Tool: &mcp.Tool{Name: "new"}}})
 	if got := listedNames(t, a); len(got) != 1 || got[0] != "new" {
 		t.Errorf("a list after the refresh is %v, want [new]", got)
 	}
@@ -64,4 +64,17 @@ func listedNames(t *testing.T, a *Adapter) []string {
 		names = append(names, tool.Name)
 	}
 	return names
+}
+
+// TestReadsAreOrderedPerUpstream: a read of one upstream's list that ends
+// after a later read of another's is installed all the same.
+func TestReadsAreOrderedPerUpstream(t *testing.T) {
+	m := newManifest(nil, emptySecrets(t))
+	first, second := m.begin(), m.begin()
+	m.replace("b", second, []*Entry{{Upstream: "b", Tool: &mcp.Tool{Name: "of-b"}}})
+	m.replace("a", first, []*Entry{{Upstream: "a", Tool: &mcp.Tool{Name: "of-a"}}})
+	entries, _ := m.snapshot([]string{"a", "b"})
+	if len(entries) != 2 || entries[0].Tool.Name != "of-a" || entries[1].Tool.Name != "of-b" {
+		t.Errorf("held %+v, want of-a and of-b", entries)
+	}
 }

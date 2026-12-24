@@ -125,6 +125,41 @@ func TestASessionNobodyOpenedIsCounted(t *testing.T) {
 	}
 }
 
+// TestSessionsNobodyOpenedAreCountedBesideAnOpenInFlight: two listed sessions
+// no request opened and one open the library has not listed yet are three
+// places, whichever came first, so under a cap of three the next is refused.
+func TestSessionsNobodyOpenedAreCountedBesideAnOpenInFlight(t *testing.T) {
+	for name, listedFirst := range map[string]bool{"listed before the open": true, "listed after it": false} {
+		t.Run(name, func(t *testing.T) {
+			l := newLibrary()
+			if listedFirst {
+				l.keepOnly("x", "y")
+			}
+			h := newCap(3, l).handler(l)
+			first := make(chan int, 1)
+			go func() { first <- serveOpen(h, "before listed") }()
+			<-l.reached
+			l.keepOnly("x", "y")
+			if got := serveOpen(h, ""); got != http.StatusServiceUnavailable {
+				t.Errorf("a fourth place of three: %d, want 503", got)
+			}
+			close(l.release)
+			if got := <-first; got != http.StatusOK {
+				t.Errorf("the open held in flight: %d", got)
+			}
+			if n := len(l.live()); n != 3 {
+				t.Errorf("%d sessions listed under a cap of three, want 3", n)
+			}
+			l.keepOnly("x")
+			for i, want := range []int{http.StatusOK, http.StatusOK, http.StatusServiceUnavailable} {
+				if got := serveOpen(h, ""); got != want {
+					t.Errorf("open %d once one session was left: %d, want %d", i+1, got, want)
+				}
+			}
+		})
+	}
+}
+
 // TestARequestGivesItsPlaceBackOnce: whatever an answer writes, and when it
 // writes nothing or its handler unwinds, its place is given back once.
 func TestARequestGivesItsPlaceBackOnce(t *testing.T) {
