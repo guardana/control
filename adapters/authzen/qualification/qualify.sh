@@ -4,25 +4,27 @@
 # Qualifies the AuthZEN adapter against an independent decision point: the
 # Topaz release upstream.txt pins, run from its binaries on 127.0.0.1 only,
 # with its database and certificates in a new work directory. It refuses a
-# topazd or topaz whose sha256 is not the pinned one. It loads manifest.yaml
-# and data/ into Topaz's directory, asks every live case of cases.json through
-# the adapter's client as the plane does, runs the gateway cases as scenarios
-# through the plane under dev, stops Topaz and asks the stopped cases, then
-# judges every case into the result file. Client and plane both run with
-# pdp.allow_missing_request_id on and over plaintext loopback; each live case
-# also records, as a control, what the client reads with that setting off. A
-# case that did not run, or whose check could not tell, is unknown, never
-# passed.
+# topazd or topaz whose sha256 is not the pinned one as it starts, and runs
+# each by its path after that, so <dir> has to be one nothing else writes. It
+# loads manifest.yaml and data/ into Topaz's directory, asks every live case of
+# cases.json through the adapter's client as the plane does, runs the gateway
+# cases as scenarios through the plane under dev, stops Topaz and asks the
+# stopped cases, then judges every case into the result file. Client and plane
+# both run with pdp.allow_missing_request_id on and over plaintext loopback;
+# each live case also records, as a control, what the client reads with that
+# setting off. A case that did not run, or whose check could not tell, is
+# unknown, never passed.
 #
 #   qualify.sh --topaz-dir <dir> [--out <result.json>]
 #
 # <dir> holds topazd and topaz from the pinned asset. The result goes to
-# --out, by default topaz-<version>.json beside this script; a file already
-# there is refused, never replaced. It names the commit that ran: everything
-# built or read is taken from an export of that commit, never from the tree. A
-# tree with uncommitted changes is refused before anything runs all the same,
-# and one that changed during the run leaves no result, so nobody believes it
-# qualified their edits.
+# --out, by default topaz-<version>.json beside this script; a file there as
+# the run starts is refused. It names the commit that ran: the code it builds
+# and the cases it reads come from an export of that commit, made by the git
+# and built by the go on PATH, under the caller's environment but for the
+# three variables set below and git's own. A tree with uncommitted changes is
+# refused before anything runs all the same, and one that changed during the
+# run leaves no result, so nobody believes it qualified their edits.
 #
 # Exit status: 0 every case passed, 1 one failed or the plane the scenarios ran
 # through did not exit 0, 3 none failed and some are unknown, 2 the harness
