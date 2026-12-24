@@ -64,15 +64,41 @@ prune before it writes anything: it may belong to any tree.
 ## A prune that stops part way
 
 Trees go one at a time. The files of a tree are in the archive, forced to disk,
-before any of them is removed, then the runs go children first and the root
-last. A prune that an error or a crash stops leaves the trees it did not reach
-whole. The tree it was removing can stay as a root with fewer runs or, in an
-unsigned directory, as a root's state and lock file with no record. The archive
-holds every record and state removed.
+before any of them is removed. Then the runs go children first and the root
+last, and each run's temporary file, which a crash may have left, goes before
+its record. The archive holds every record and state removed, and no temporary
+file.
 
-A prune run again with a new `--archive` path removes a tree left with fewer
-runs. It finds trees by their records, so it does not remove a state or lock
-file left with none.
+A prune that an error or a crash stops leaves the trees it did not reach whole.
+What stays of the tree it was removing depends on where it stopped:
+
+| Stopped | Unsigned directory | Signed directory |
+| --- | --- | --- |
+| before the root's record went | the root and the runs not yet removed, with any temporary file of theirs, and the root's state and lock file | in `records/`, the root and the runs not yet removed, with any temporary file of theirs |
+| after it | the root's `.state.json` and `.lock`, and a `.state.tmp` if a crash had left one, until each is removed | nothing in `records/` |
+
+A signed directory's `state/` stays as it was in both cases.
+
+A prune run again with a new `--archive` path removes a tree whose root still
+has its record. It finds trees by their records, so it does not remove a state
+or lock file left with none. No plane serves a run from such a file.
+
+## A temporary file with no record
+
+A `runs open` killed before its record is in place leaves
+`<run id>.run.tmp`, and for a root run in an unsigned directory its state and
+lock file. The token was never printed and names no run. The temporary file can
+hold the run's identity and the hash of its secret.
+
+No prune removes these files or counts them. The temporary file may be cut
+short, so it cannot always say whose run it was or when it would have expired.
+To remove the temporary files more than an hour old, of every project in the
+directory, run this as the account that owns the records, while no `runs open`,
+`runs close` or `state restore` is running:
+
+```
+find <dir>/ -type f -name 'run-*.run.tmp' -mmin +60 -delete
+```
 
 ## Output and exit status
 

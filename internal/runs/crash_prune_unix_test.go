@@ -25,13 +25,13 @@ type tree3 struct {
 }
 
 // recordSteps is the names of the tree's records as a prune removes them:
-// the runs last first, each with what a crash left at its temporary name,
-// then the root's.
+// the runs last first and the root at the end, each after what a crash left
+// at its temporary name.
 func (r tree3) recordSteps() []string {
 	root, child, grand := r.ids[0], r.ids[1], r.ids[2]
 	return []string{
-		grand + ".run.json", grand + ".run.tmp",
-		child + ".run.json", child + ".run.tmp",
+		grand + ".run.tmp", grand + ".run.json",
+		child + ".run.tmp", child + ".run.json",
 		root + ".run.tmp", root + ".run.json",
 	}
 }
@@ -126,20 +126,13 @@ func newTree3(t *testing.T) (string, tree3) {
 	return dir, r
 }
 
-// strandedTemporaries is, by the step a prune was killed at, what the next
-// prune does not find of a run below the root: the temporary file of the one
-// run whose record went just before.
-func (r tree3) strandedTemporaries() map[int][]string {
-	return map[int][]string{1: {r.ids[2] + ".run.tmp"}, 3: {r.ids[1] + ".run.tmp"}}
-}
-
 // TestAPruneKilledInsideARemovalIsFinishedByTheNext: stopped at each file up
 // to the root's record, a prune leaves the root with the runs it did not
-// reach, all expired, and run again it removes them and the state.
+// reach, all expired, and run again it leaves nothing of the tree.
 //
-// It finds a tree by its records, so it neither removes nor names a file
-// whose run's record went first: the root's state and lock, and what a crash
-// left at a child's temporary name. No run is served from any of them.
+// It finds a tree by its records, so stopped after the root's record it
+// neither removes nor names what is left of the root's state and lock. No run
+// is served from them.
 func TestAPruneKilledInsideARemovalIsFinishedByTheNext(t *testing.T) {
 	const steps = 9
 	for i := range steps {
@@ -149,10 +142,11 @@ func TestAPruneKilledInsideARemovalIsFinishedByTheNext(t *testing.T) {
 		if len(names) != steps {
 			t.Fatalf("the removal has the steps %v, want %d", names, steps)
 		}
-		stranded := r.strandedTemporaries()
-		stranded[6] = []string{root + ".lock", root + ".state.json", root + ".state.tmp"}
-		stranded[7] = []string{root + ".lock", root + ".state.json"}
-		stranded[8] = []string{root + ".lock"}
+		stranded := map[int][]string{
+			6: {root + ".lock", root + ".state.json", root + ".state.tmp"},
+			7: {root + ".lock", root + ".state.json"},
+			8: {root + ".lock"},
+		}
 		t.Run("at the "+strings.TrimPrefix(names[i], "run-")[32:]+" of step "+string(rune('1'+i)), func(t *testing.T) {
 			before := readAll(t, dir, []string{r.ids[0] + ".run.json", r.ids[1] + ".run.json", r.ids[2] + ".run.json", root + ".state.json", "runs.meta"})
 			left := r.pruneKilledAt(t, names, i, ".", before)
@@ -168,9 +162,8 @@ func TestAPruneKilledInsideARemovalIsFinishedByTheNext(t *testing.T) {
 
 // TestASignedPruneKilledInsideARemovalIsFinishedByTheNext: a signed prune
 // removes records/ alone, the root's record last, so stopped at any file it
-// leaves a tree the next prune finds and removes, short of the temporary
-// file of a run whose record went just before. state/, the plane's, is as it
-// was throughout.
+// leaves a tree the next prune finds and removes whole. state/, the plane's,
+// is as it was throughout.
 func TestASignedPruneKilledInsideARemovalIsFinishedByTheNext(t *testing.T) {
 	for i := range 6 {
 		dir, a := newSigned(t)
@@ -198,9 +191,8 @@ func TestASignedPruneKilledInsideARemovalIsFinishedByTheNext(t *testing.T) {
 			}
 			r.requireNoneServed(t, next, left)
 			r.requireRerun(t, left)
-			want := append(r.strandedTemporaries()[i], "runs.meta")
-			if after := namesIn(t, r.files); !slices.Equal(after, want) {
-				t.Errorf("after the second prune records/ holds %v, want %v", after, want)
+			if after := namesIn(t, r.files); !slices.Equal(after, []string{"runs.meta"}) {
+				t.Errorf("after the second prune records/ holds %v, want the marker alone", after)
 			}
 			if after := describeTree(t, filepath.Join(dir, "state")); after != state {
 				t.Errorf("state/ changed under the prunes, from\n%s\nto\n%s", state, after)
