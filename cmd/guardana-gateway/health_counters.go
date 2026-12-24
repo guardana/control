@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/guardana/control/adapters/authzen"
 	adaptermcp "github.com/guardana/control/adapters/mcp"
 	"github.com/guardana/control/adapters/otel"
 	"github.com/guardana/control/internal/gateway"
@@ -38,7 +39,6 @@ func pipelineOnly(s gateway.Stats) map[string]any {
 		"multi_use_refused": s.MultiUseRefused, "stale_handed_out": s.StaleHandedOut, "open": s.Open, "held": s.Held,
 		"abandoned": s.Abandoned, "runs_halted": s.RunsHalted,
 		"runs": s.Runs, "flow_uncomputed": s.FlowUncomputed,
-		"asks": askCounters(s.Asks),
 	}
 }
 
@@ -58,12 +58,14 @@ func runCounters(opened bool, s gateway.Stats, adapter adaptermcp.Stats) map[str
 }
 
 // askCounters is what the plane asked the external decision point, by what
-// each ask came back as, and the time spent waiting on it.
-func askCounters(a gateway.Asks) map[string]any {
+// each ask came back as, the time spent waiting on it, and the answers its
+// client read with no request identifier.
+func askCounters(a gateway.Asks, client authzen.Stats) map[string]any {
 	return map[string]any{
 		"made": a.Made, "allowed": a.Allowed, "denied": a.Denied,
 		"denied_obligations": a.DeniedObligations, "timed_out": a.TimedOut,
 		"unavailable": a.Unavailable, "answer_refused": a.AnswerRefused, "wait_us": a.Micros,
+		"without_request_id": client.WithoutRequestID,
 	}
 }
 

@@ -79,6 +79,12 @@ func TestNewRefuses(t *testing.T) {
 		"plaintext through a named proxy": func(o *Options) {
 			o.Identifier, o.AllowPlaintext, o.Proxy = "http://[::1]:8080", true, "http://localhost:3128"
 		},
+		"a missing request id through a proxy": func(o *Options) {
+			o.AllowMissingRequestID, o.Proxy = true, "http://u:"+hidden+"@proxy.example:3128"
+		},
+		"a missing request id through a loopback proxy": func(o *Options) {
+			o.Identifier, o.AllowPlaintext, o.AllowMissingRequestID, o.Proxy = "http://127.0.0.1:8080", true, true, "http://127.0.0.1:3128"
+		},
 	}
 	for _, header := range []string{
 		"connection", "Keep-Alive", "PROXY-AUTHENTICATE", "Proxy-Authorization", "proxy-connection", "te",
@@ -122,6 +128,10 @@ func TestNewAccepts(t *testing.T) {
 		"informational names":         {Identifier: "https://pdp.example", Informational: []string{"reason_user", "reason_admin"}},
 		"names near obligations":      {Identifier: "https://pdp.example", Informational: []string{"obligation", "obligations_note"}},
 		"a proxy":                     {Identifier: "https://pdp.example", Proxy: "http://proxy.example:3128"},
+		"a missing request id":        {Identifier: "https://pdp.example", AllowMissingRequestID: true},
+		"a missing request id over plaintext": {
+			Identifier: "http://127.0.0.1:8080", AllowPlaintext: true, AllowMissingRequestID: true,
+		},
 		"plaintext through a loopback proxy": {
 			Identifier: "http://127.0.0.1:8080", AllowPlaintext: true, Proxy: "http://127.0.0.1:3128",
 		},

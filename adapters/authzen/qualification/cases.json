@@ -1,0 +1,137 @@
+{
+  "about": "The AuthZEN client asks an independent decision point, Topaz's directory, as the plane does; every case states what the kernel must do with the answer, and an unanswered state never becomes an allow.",
+  "timeout": "2s",
+  "gateway_policy": {
+    "apiVersion": "agent-policy/v1alpha1",
+    "bundle": {"id": "pdp-qualification", "version": "1", "serial": 1, "maxStaleSeconds": 3600},
+    "rules": [
+      {"id": "allow-reads", "effect": "ALLOW", "when": {"action": {"effect": ["READ"]}}},
+      {"id": "exports-vetoed", "effect": "DENY", "when": {"action": {"name": ["export_orders"]}, "external": {"denies": true}}}
+    ]
+  },
+  "cases": [
+    {
+      "id": "allow",
+      "phase": "live",
+      "ask": {"subject": {"type": "service", "id": "demo-agent"}, "action": "export_orders", "resource": {"type": "customer", "id": "cust-1"}},
+      "expected": "allowed",
+      "kernel": "the relation is present, so the decision point does not deny: the veto rule does not hold and the call runs on the local allow, ALLOW with RULE_ALLOW and PDP_ALLOW"
+    },
+    {
+      "id": "allow-informational",
+      "phase": "live",
+      "ask": {"subject": {"type": "service", "id": "demo-agent"}, "action": "export_orders", "resource": {"type": "customer", "id": "cust-1"}, "informational": ["reason"]},
+      "expected": "allowed",
+      "kernel": "the same allow with the context member the decision point writes on a denial listed as informational: still ALLOW with RULE_ALLOW and PDP_ALLOW"
+    },
+    {
+      "id": "deny",
+      "phase": "live",
+      "ask": {"subject": {"type": "service", "id": "demo-agent"}, "action": "export_orders", "resource": {"type": "customer", "id": "cust-2"}},
+      "expected": "denied",
+      "kernel": "the relation is absent, so the decision point denies: DENY with RULE_DENY and PDP_DENY, and the call is blocked"
+    },
+    {
+      "id": "unknown-subject",
+      "phase": "live",
+      "ask": {"subject": {"type": "service", "id": "stranger"}, "action": "export_orders", "resource": {"type": "customer", "id": "cust-1"}},
+      "expected": "denied",
+      "kernel": "a subject the directory lacks is denied: DENY with PDP_DENY, blocked; any unanswered state would block too, never allow"
+    },
+    {
+      "id": "unknown-resource",
+      "phase": "live",
+      "ask": {"subject": {"type": "service", "id": "demo-agent"}, "action": "export_orders", "resource": {"type": "customer", "id": "cust-9"}},
+      "expected": "denied",
+      "kernel": "a resource the directory lacks is denied: DENY with PDP_DENY, blocked"
+    },
+    {
+      "id": "undeclared-relation",
+      "phase": "live",
+      "ask": {"subject": {"type": "service", "id": "demo-agent"}, "action": "delete_orders", "resource": {"type": "customer", "id": "cust-1"}},
+      "expected": "denied",
+      "kernel": "an action the manifest declares no relation for is denied: DENY with PDP_DENY, blocked"
+    },
+    {
+      "id": "dotted-action",
+      "phase": "live",
+      "ask": {"subject": {"type": "service", "id": "demo-agent"}, "action": "files.read", "resource": {"type": "customer", "id": "cust-1"}},
+      "expected": "allowed",
+      "kernel": "an action name with a dot reaches the decision point as written and matches the relation of that name: ALLOW with RULE_ALLOW and PDP_ALLOW"
+    },
+    {
+      "id": "discovery",
+      "phase": "live",
+      "discovery": true,
+      "expected": "agrees",
+      "kernel": "doctor reports the published metadata; it is never a start precondition and no call waits on it"
+    },
+    {
+      "id": "stopped",
+      "phase": "stopped",
+      "ask": {"subject": {"type": "service", "id": "demo-agent"}, "action": "export_orders", "resource": {"type": "customer", "id": "cust-1"}},
+      "expected": "unavailable",
+      "kernel": "no decision point listens: INDETERMINATE with RULE_UNDETERMINED and PDP_UNAVAILABLE, and the call is blocked in every enforcing mode"
+    },
+    {
+      "id": "gateway-unrouted-read",
+      "phase": "gateway",
+      "expected": "passed",
+      "kernel": "a read no rule reading external covers is never sent to the decision point and runs on the local allow; it shows the plane under dev serves calls",
+      "scenario": {
+        "kind": "agent-scenario/v1alpha1",
+        "about": "A read the decision point governs nothing of runs without an ask.",
+        "plane": {"mode": "ENFORCE", "bundle": {"id": "pdp-qualification"}},
+        "steps": [
+          {"call": {
+            "tool": "read_order",
+            "args": {"id": "ord-1"},
+            "answer": {"kind": "result", "codes": []},
+            "decided": {"verdict": "ALLOW", "codes": ["RULE_ALLOW"], "obligations": []},
+            "trail": {"request": "new", "kinds": ["ACTION_PROPOSED", "POLICY_DECIDED", "ACTION_STARTED", "ACTION_COMPLETED"]}
+          }}
+        ]
+      }
+    },
+    {
+      "id": "gateway-allow",
+      "phase": "gateway",
+      "expected": "passed",
+      "kernel": "an export the policy allows and the decision point lets run reaches the server: ALLOW with RULE_ALLOW and PDP_ALLOW",
+      "scenario": {
+        "kind": "agent-scenario/v1alpha1",
+        "about": "An export the decision point allows runs.",
+        "plane": {"mode": "ENFORCE", "bundle": {"id": "pdp-qualification"}},
+        "steps": [
+          {"call": {
+            "tool": "export_orders",
+            "args": {"id": "cust-1"},
+            "answer": {"kind": "result", "codes": []},
+            "decided": {"verdict": "ALLOW", "codes": ["RULE_ALLOW", "PDP_ALLOW"], "obligations": []},
+            "trail": {"request": "new", "kinds": ["ACTION_PROPOSED", "POLICY_DECIDED", "ACTION_STARTED", "ACTION_COMPLETED"]}
+          }}
+        ]
+      }
+    },
+    {
+      "id": "gateway-veto",
+      "phase": "gateway",
+      "expected": "passed",
+      "kernel": "an export the policy allows and the decision point denies is blocked before it reaches the server: DENY with RULE_ALLOW, RULE_DENY and PDP_DENY",
+      "scenario": {
+        "kind": "agent-scenario/v1alpha1",
+        "about": "An export the decision point denies is blocked.",
+        "plane": {"mode": "ENFORCE", "bundle": {"id": "pdp-qualification"}},
+        "steps": [
+          {"call": {
+            "tool": "export_orders",
+            "args": {"id": "cust-2"},
+            "answer": {"kind": "blocked", "codes": ["RULE_ALLOW", "RULE_DENY", "PDP_DENY"]},
+            "decided": {"verdict": "DENY", "codes": ["RULE_ALLOW", "RULE_DENY", "PDP_DENY"], "obligations": []},
+            "trail": {"request": "new", "kinds": ["ACTION_PROPOSED", "POLICY_DECIDED", "ACTION_BLOCKED"]}
+          }}
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+# The decision point qualify.sh runs: Topaz's directory with its AuthZEN
+# access endpoints on the directory gateway, every listener on 127.0.0.1.
+# qualify.sh replaces each name between at signs with a port the system
+# picked; topazd expands ${TOPAZ_DB_DIR} and ${TOPAZ_CERTS_DIR}, which
+# qualify.sh points into its work directory. A gateway with no certs block
+# serves plaintext.
+version: 2
+
+logging:
+  prod: true
+  log_level: info
+  grpc_log_level: info
+
+directory:
+  db_path: '${TOPAZ_DB_DIR}/qualify.db'
+  request_timeout: 5s
+
+remote_directory:
+  address: "127.0.0.1:@GRPC@"
+  insecure: true
+  no_proxy: true
+
+jwt:
+  acceptable_time_skew_seconds: 5
+
+auth:
+  keys: []
+  options:
+    default:
+      enable_api_key: false
+      enable_anonymous: true
+
+api:
+  health:
+    listen_address: "127.0.0.1:@HEALTH@"
+  metrics:
+    listen_address: "127.0.0.1:@METRICS@"
+  services:
+    model:
+      grpc:
+        listen_address: "127.0.0.1:@GRPC@"
+        certs:
+          tls_key_path: '${TOPAZ_CERTS_DIR}/grpc.key'
+          tls_cert_path: '${TOPAZ_CERTS_DIR}/grpc.crt'
+          tls_ca_cert_path: '${TOPAZ_CERTS_DIR}/grpc-ca.crt'
+      gateway:
+        listen_address: "127.0.0.1:@GATEWAY@"
+        http: true
+    reader:
+      needs: [model]
+      grpc:
+        listen_address: "127.0.0.1:@GRPC@"
+        certs:
+          tls_key_path: '${TOPAZ_CERTS_DIR}/grpc.key'
+          tls_cert_path: '${TOPAZ_CERTS_DIR}/grpc.crt'
+          tls_ca_cert_path: '${TOPAZ_CERTS_DIR}/grpc-ca.crt'
+      gateway:
+        listen_address: "127.0.0.1:@GATEWAY@"
+        http: true
+    writer:
+      needs: [model]
+      grpc:
+        listen_address: "127.0.0.1:@GRPC@"
+        certs:
+          tls_key_path: '${TOPAZ_CERTS_DIR}/grpc.key'
+          tls_cert_path: '${TOPAZ_CERTS_DIR}/grpc.crt'
+          tls_ca_cert_path: '${TOPAZ_CERTS_DIR}/grpc-ca.crt'
+      gateway:
+        listen_address: "127.0.0.1:@GATEWAY@"
+        http: true
+
+opa:
+  instance_id: "-"
+  graceful_shutdown_period_seconds: 2
+  local_bundles:
+    paths: []
+    skip_verification: true
+  config: {}

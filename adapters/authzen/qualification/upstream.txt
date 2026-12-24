@@ -1,0 +1,9 @@
+name=Topaz
+source=https://github.com/aserto-dev/topaz
+version=0.33.31
+commit=ea6cf486eb1236a4d12c4d12123f77b16747f9d7
+licence=Apache-2.0
+asset=topaz_darwin_arm64.zip
+asset_sha256=535b83157c9e65f56f631e8d06bb3e4c78c14e51a3d7253803a06eb26e8ad0c8
+topazd_sha256=16a98efa81b9d454a15928ecfcb8df627ff8ebfc928509e911b6e1f610f28e64
+topaz_sha256=3fabd8b5403de72db24a08f87515398cafa948da11b1aa49a2a9d4c8f5f0d947

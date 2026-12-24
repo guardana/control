@@ -42,6 +42,7 @@ var pdpKeys = []struct{ key, yaml string }{
 	{"pdp.timeout", "pdp:\n  timeout: 250ms\n"},
 	{"pdp.max_in_flight", "pdp:\n  max_in_flight: 4\n"},
 	{"pdp.allow_plaintext", "pdp:\n  allow_plaintext: true\n"},
+	{"pdp.allow_missing_request_id", "pdp:\n  allow_missing_request_id: false\n"},
 	{"pdp.proxy", "pdp:\n  proxy: http://127.0.0.1:3128\n"},
 	{"pdp.headers", "pdp:\n  headers:\n    x-tenant: acme\n"},
 	{"pdp.informational_context", "pdp:\n  informational_context:\n    - tier\n"},

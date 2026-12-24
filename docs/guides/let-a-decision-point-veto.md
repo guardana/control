@@ -34,7 +34,8 @@ management API is another role. Their scopes are described in
 - A decision point that answers `POST` at its access evaluation endpoint, by
   default `/access/v1/evaluation` under its identifier, and returns the
   `X-Request-ID` header it was sent. An answer without that echo is refused,
-  so every call it governs is blocked.
+  so every call it governs is blocked, unless you take the risk
+  `allow_missing_request_id` names in step 3.
 - Its identifier, the `policy_decision_point` its metadata names: an `https`
   URL with no user, query or fragment. Never put a credential in it, since
   every decision that consulted the answer records it. A credential goes in a
@@ -93,6 +94,12 @@ on every question, and `doctor` never prints its value. The other keys:
   identifier's scheme, host and port.
 - `allow_plaintext`, for a decision point over `http` on a loopback address,
   and nowhere else.
+- `allow_missing_request_id`, a risk, for a decision point that returns no
+  `X-Request-ID`. Only the connection then ties an answer to its question: if
+  the decision point, or a balancer in front of it, mixes up two answers, the
+  plane acts on the wrong one. An empty, repeated or different identifier is
+  still refused, and so is `proxy` beside this key. `run` and `doctor` warn
+  while it is on.
 - `proxy`, to send the questions through a proxy. Without it none is used,
   whatever the environment says.
 - `informational_context`, the context members an allowing answer may carry.
@@ -102,7 +109,10 @@ on every question, and `doctor` never prints its value. The other keys:
 
 `timeout` covers connecting too: the first ask on a new connection pays for
 the handshake, so a decision point on another host may need more than the
-default. Every key and its variable are on
+default. Under `allow_missing_request_id` every question opens a connection of
+its own, over HTTP/1.1: over TLS that is three round trips, four with TLS 1.2,
+where an open connection needs one. At 35 ms a round trip the 100 ms default
+always runs out, so raise `timeout` to fit. Every key and its variable are on
 [configuration.md](../reference/configuration.md). The plane refuses to start
 with a bundle that reads `external` and no `pdp.identifier`, and with a
 `pdp.identifier` no rule reads; the message says which to change. Starting
@@ -130,7 +140,8 @@ refuses, such as an `http` identifier without `allow_plaintext`, fails the
 
 `/healthz` carries `pipeline.asks`: `made`, then how each ask came back
 (`allowed`, `denied`, `denied_obligations`, `timed_out`, `unavailable`,
-`answer_refused`), and `wait_us`, the time spent waiting on them. A rise in
+`answer_refused`), `wait_us`, the time spent waiting on them, and
+`without_request_id`, the answers read with no identifier. A rise in
 `timed_out` or `unavailable` is asks left unanswered, and outside `OBSERVE`
 each one blocked its call. A decision that consulted the answer names the
 decision point in `pdp_instance` and carries one of the codes on

@@ -39,6 +39,8 @@ func TestNoDecisionPointByDefault(t *testing.T) {
 		t.Errorf("pdp.max_in_flight is %d, want 16", pdp.MaxInFlight)
 	case pdp.AllowPlaintext:
 		t.Error("a plaintext decision point is allowed by default; the safe default is off")
+	case pdp.AllowMissingRequestID:
+		t.Error("an answer with no request identifier is allowed by default; the safe default is off")
 	case len(pdp.Headers) != 0 || len(pdp.InformationalContext) != 0:
 		t.Errorf("headers %v and informational context %q by default", pdp.Headers, pdp.InformationalContext)
 	}
@@ -98,6 +100,8 @@ func TestADecisionPointKeyWithNoDecisionPointIsRefused(t *testing.T) {
 		{key: "pdp.timeout", env: [2]string{"pdp.timeout", "100ms"}},
 		{key: "pdp.max_in_flight", file: "  max_in_flight: 16\n"},
 		{key: "pdp.allow_plaintext", file: "  allow_plaintext: false\n"},
+		{key: "pdp.allow_missing_request_id", file: "  allow_missing_request_id: true\n"},
+		{key: "pdp.allow_missing_request_id", env: [2]string{"pdp.allow_missing_request_id", "false"}},
 		{key: "pdp.proxy", file: "  proxy: http://proxy.example.test:3128\n"},
 		{key: "pdp.headers", file: "  headers:\n    X-Tenant-Key: x\n"},
 		{key: "pdp.headers", env: [2]string{"pdp.headers.x_tenant_key", "x"}},

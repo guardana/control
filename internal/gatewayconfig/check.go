@@ -135,10 +135,10 @@ func loopback(host string) bool {
 
 // checkPDP refuses a decision point key set with no decision point to apply
 // it to: a key that applies to nothing is a setting the operator believes is
-// in force. What the decision point's client refuses is left to it.
+// in force. What else the decision point's client refuses is left to it.
 func (c *Config) checkPDP() error {
 	if c.PDP.Identifier != "" {
-		return nil
+		return c.checkPDPProxy()
 	}
 	var set []string
 	for _, f := range configFields {
@@ -160,6 +160,16 @@ func (c *Config) checkPDP() error {
 		if strings.HasPrefix(key, "pdp.") {
 			return fmt.Errorf("%s: set, and pdp.identifier names no decision point for it to apply to", key)
 		}
+	}
+	return nil
+}
+
+// checkPDPProxy refuses a proxy beside a missing request identifier here,
+// since the client's own refusal cannot name the two keys.
+func (c *Config) checkPDPProxy() error {
+	if c.PDP.AllowMissingRequestID && c.PDP.Proxy != "" {
+		return fmt.Errorf("pdp.proxy: set beside pdp.allow_missing_request_id: true; an answer with no request identifier is tied to its question " +
+			"only by the connection it came on, and a proxy may carry several questions on one, so unset one of the two")
 	}
 	return nil
 }

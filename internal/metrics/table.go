@@ -141,6 +141,9 @@ var seamRows = []Metric{
 			return one(seconds(r.Pipeline.Asks.Micros)), nil
 		},
 	},
+	count("pdp_answers_without_request_id_total", "DecisionPoint.WithoutRequestID",
+		"Answers read as an allow or a denial though they returned no request identifier, which only pdp.allow_missing_request_id permits.",
+		func(r Reading) uint64 { return r.DecisionPoint.WithoutRequestID }),
 
 	signed("adapter_admitted_total", "Adapter.Admitted",
 		"Calls the adapter put to the pipeline.",

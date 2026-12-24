@@ -1,0 +1,14 @@
+# The directory model the qualification's decision point checks against.
+# An AuthZEN evaluation here is a directory check: the subject's type and id,
+# the action's name as the relation, the resource's type and id. The plane
+# writes a call's principal type, "service" by default, and names a tool's
+# action by the tool, so a relation is named after the tool it lets run.
+model:
+  version: 3
+
+types:
+  service: {}
+  customer:
+    relations:
+      export_orders: service
+      files.read: service
