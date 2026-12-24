@@ -56,6 +56,11 @@ func (j *Journal) Ledger() (*Ledger, error) {
 	if err := j.root.Mkdir(ledgerDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return nil, fmt.Errorf("%w: the ledger: %w", ErrNotAJournal, err)
 	}
+	// A directory found here may be one a killed start made and never synced,
+	// and every mark in it is lost with its name, so it is synced as a new one.
+	if err := j.syncDir(); err != nil {
+		return nil, fmt.Errorf("the ledger: %w", err)
+	}
 	info, err := j.root.Lstat(ledgerDir)
 	if err != nil {
 		return nil, fmt.Errorf("%w: the ledger: %w", ErrNotAJournal, err)
