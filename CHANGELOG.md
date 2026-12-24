@@ -169,10 +169,12 @@ verify one.
   the millisecond. A clock that throws before the tool sends the one abort,
   and `admit` hands back the handle and the abort owed, with `clockThrew`.
 - The hold journal made its spent ledger's directory and never synced its
-  own, so a power loss after a start and one spend, with no entry written
-  between them, could lose the ledger, and the approval could be spent
-  again. The journal's directory is synced before the ledger is used, and a
-  sync that fails refuses the ledger.
+  own, so a power loss after a start could lose the ledger with the spends
+  in it. No call ran twice for it: a restarted plane resumes no hold. But
+  an identical retry was then held under a new approval and not refused
+  with `APPROVAL_ALREADY_USED`, so an approver could approve a call that had
+  already run without being told. The journal's directory is synced before
+  the ledger is used, and a sync that fails refuses the ledger.
 - The Go enforcement client took a clock that returned the zero time as
   leave to start a tool. It is none, at the admission and before the tool.
 - `scripts/release-notes.sh` took minutes or more for a long section under
