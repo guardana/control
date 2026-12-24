@@ -115,6 +115,10 @@ verify one.
 - A floor file, an evidence or checkpoint export or a checkpoint anchor of
   another major is refused by its version, whatever members it holds. The
   Python reader of the trail formats names the member it refuses.
+- The coverage reader refuses an evidence export whose header version has a
+  leading zero or a part over 9 digits, such as `1.09`, which it read before.
+  The checkpoint reader and the Python verifier already refused it. Such a
+  version is never named as another major, and no refusal prints it.
 - `operators roster sign` and `policy renew` give `--out` a wait of its own,
   ten seconds, apart from their directory's lock, and a refusal names the
   wait that ended. A renew whose raise outlasted the floor directory's wait

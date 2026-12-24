@@ -1160,7 +1160,8 @@ a trail file, `<name>.trail`, and its export, `<name>.jsonl`.
 
 Each line is one JSON object whose `type` says what it is. The format is
 `guardana.control.evidence-export`, version `"1.1"`, both in the header, read
-by the MAJOR.MINOR rules of Schema versioning above: a reader MUST refuse an
+by the MAJOR.MINOR rules of Schema versioning above, each part a plain decimal
+of at most 9 digits with no leading zero: a reader MUST refuse an
 export of a major it does not read and a record of a `type` it does not know.
 The format is a public contract and changes only by a record. `1.1` adds the
 header's `pruned_before`; a reader of `1.1` reads a `1.0` header, which has
