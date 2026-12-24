@@ -86,7 +86,7 @@ test("a complete that fails too keeps the tool's error or the bad result", async
   }
 });
 
-test("a call hands back the tool's result with the times the complete said", async (t) => {
+test("a call hands back the tool's result, with the clock's time where the tool gave none", async (t) => {
   const own = new Date("2026-10-11T12:00:09Z");
   const at = harnessNow();
   for (const [what, told, want] of [

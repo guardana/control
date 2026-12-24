@@ -117,6 +117,88 @@ func TestCompleteLeavesOutATimeNeitherTheResultNorTheClockGives(t *testing.T) {
 	}
 }
 
+// The clock stands in for a time out of range as it does for a missing one.
+// Neither time is zero here, so only the range can ask for the clock.
+func TestCompleteTakesTheClocksTimeForOneNoRequestCanCarry(t *testing.T) {
+	clock := executionExpiry().Add(-time.Minute)
+	own := clock.Add(-time.Second)
+	late := time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name           string
+		res            enforceclient.Result
+		started, ended time.Time
+	}{
+		{"a start in year 10000", enforceclient.Result{StartedAt: late, EndedAt: own}, clock, own},
+		{"an end in year 10000", enforceclient.Result{StartedAt: own, EndedAt: late}, own, clock},
+		{"both in year 10000", enforceclient.Result{StartedAt: late, EndedAt: late}, clock, clock},
+		{"a start in year 0", enforceclient.Result{StartedAt: time.Time{}.Add(-time.Nanosecond), EndedAt: own}, clock, own},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, r := clockedClient(t, readings(clock), answer(enforceclient.PathComplete, 200, recorded))
+			tc.res.Status = success
+			ending, err := c.Complete(context.Background(), "h-9", []byte(`{"b":2}`), tc.res, nil)
+			if !errors.Is(err, enforceclient.ErrBadResult) || ending != enforcev1.Ending_ENDING_RECORDED {
+				t.Fatalf("Complete = %s, %v; want a recorded run and ErrBadResult", ending, err)
+			}
+			var req enforcev1.CompleteRequest
+			body := onlyRequest(t, r, enforceclient.PathComplete, &req)
+			want := &enforcev1.CompleteRequest{
+				Handle: "h-9", SentArguments: []byte(`{"b":2}`), Status: unknown,
+				StartedAt: timestamppb.New(tc.started), EndedAt: timestamppb.New(tc.ended),
+			}
+			if !proto.Equal(&req, want) {
+				t.Fatalf("complete %s, want %v", body, want)
+			}
+		})
+	}
+}
+
+// Each of the three things that went wrong is the caller's to know: what the
+// tool said, what was wrong with its result and what became of the complete.
+func TestAFailedCompleteKeepsTheToolsErrorAndTheBadResult(t *testing.T) {
+	lost := errors.New("lost")
+	good, bad := enforceclient.Result{Status: success}, enforceclient.Result{Status: success, ResultHash: "tool output"}
+	for _, reply := range []struct {
+		name   string
+		second scripted
+		want   error
+		ending enforcev1.Ending
+	}{
+		{"refused", answer(enforceclient.PathComplete, 503, `{"code":"ERROR_CODE_UNAVAILABLE"}`), enforceclient.ErrRefused, 0},
+		{"spent", answer(enforceclient.PathComplete, 409, `{"code":"ERROR_CODE_HANDLE_SPENT","ending":"ENDING_ABANDONED"}`), enforceclient.ErrRefused, enforcev1.Ending_ENDING_ABANDONED},
+		{"not recorded", answer(enforceclient.PathComplete, 200, `{"ending":"ENDING_RECORD_FAILED"}`), enforceclient.ErrNotRecorded, enforcev1.Ending_ENDING_RECORD_FAILED},
+		{"malformed", answer(enforceclient.PathComplete, 200, `not json`), enforceclient.ErrMalformedAnswer, 0},
+	} {
+		for _, tool := range []struct {
+			name string
+			res  enforceclient.Result
+			err  error
+			bad  bool
+		}{
+			{"an error", good, lost, false},
+			{"a bad result", bad, nil, true},
+			{"a bad result and an error", bad, lost, true},
+		} {
+			t.Run(reply.name+" after "+tool.name, func(t *testing.T) {
+				c, r := scriptedClient(t, answer(enforceclient.PathAdmit, 200, execute), reply.second)
+				a, err := c.Call(context.Background(), "t", []byte(`{"a":1}`), func(context.Context, []byte) (enforceclient.Result, error) {
+					return tool.res, tool.err
+				})
+				if !a.Ran || a.Ending != reply.ending || !errors.Is(err, reply.want) {
+					t.Fatalf("Call = %+v, %v; want a run, ending %s and %v", a, err, reply.ending, reply.want)
+				}
+				if got := errors.Is(err, enforceclient.ErrBadResult); got != tool.bad {
+					t.Errorf("Call = %v; says a bad result %v, want %v", err, got, tool.bad)
+				}
+				if got := errors.Is(err, lost); got != (tool.err != nil) {
+					t.Errorf("Call = %v; carries the tool's error %v, want %v", err, got, tool.err != nil)
+				}
+				oneComplete(t, r, unknown, harnessNow(), harnessNow())
+			})
+		}
+	}
+}
+
 // breaking is an error that calls itself as it is unwrapped.
 type breaking func()
 
@@ -126,6 +208,13 @@ func (b breaking) Unwrap() error {
 	b()
 	return nil
 }
+
+// emptyJoin is an error that joins none.
+type emptyJoin struct{}
+
+func (emptyJoin) Error() string { return "nothing joined" }
+
+func (emptyJoin) Unwrap() []error { return nil }
 
 // leave runs f on a goroutine of its own and says how f left it: what it
 // panicked with, and whether it returned.
@@ -201,6 +290,8 @@ func TestOnlyAnErrorThatSaysNothingElseIsNotSent(t *testing.T) {
 		{"joined after another", errors.Join(lost, enforceclient.ErrNotSent), false},
 		{"joined below a wrap", fmt.Errorf("both: %w", errors.Join(enforceclient.ErrNotSent, lost)), false},
 		{"wrapped beside another", fmt.Errorf("%w: %w", enforceclient.ErrNotSent, lost), false},
+		{"a join of none", emptyJoin{}, false},
+		{"a join of none beside it", errors.Join(enforceclient.ErrNotSent, emptyJoin{}), false},
 		{"a join within a join", errors.Join(enforceclient.ErrNotSent, errors.Join(enforceclient.ErrNotSent, lost)), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

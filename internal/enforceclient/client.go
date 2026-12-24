@@ -41,7 +41,9 @@ type Config struct {
 	// Token is the run token every request presents.
 	Token string
 	// Timeout bounds each request, including the complete or abort sent
-	// after the caller's context ended.
+	// after the caller's context ended. It does not bound a receiver that
+	// answers 101 with Upgrade and then holds the connection: the transport
+	// hands the connection over and no longer watches the request's context.
 	Timeout time.Duration
 	// Now reads the clock an execution's expiry is held to, and the start and
 	// end of a tool run that does not report its own. No tool starts at a
