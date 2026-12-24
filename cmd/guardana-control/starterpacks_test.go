@@ -194,6 +194,12 @@ func starterCall(t *testing.T, class, environment string) (envelope map[string]a
 // policy was loaded age before the decision, under a budget of one hour.
 func decideStarter(t *testing.T, pack string, envelope map[string]any, args []byte, age time.Duration, failOpenRead bool) outcome {
 	t.Helper()
+	return decideStarterWithin(t, pack, envelope, args, age, time.Hour, failOpenRead)
+}
+
+// decideStarterWithin is decideStarter under an operator's budget.
+func decideStarterWithin(t *testing.T, pack string, envelope map[string]any, args []byte, age, budget time.Duration, failOpenRead bool) outcome {
+	t.Helper()
 	hash, err := canon.ArgumentsHashV1(args)
 	if err != nil {
 		t.Fatal(err)
@@ -210,7 +216,7 @@ func decideStarter(t *testing.T, pack string, envelope map[string]any, args []by
 	at := time.Date(2026, 9, 11, 12, 0, 0, 0, time.UTC)
 	out, err := decide(&testCase{
 		document: document, envelope: raw, authorizedArgs: args, flow: contract.NewFlowState(false, controlv1.Sensitivity_SENSITIVITY_PUBLIC),
-		options:  core.Options{Mode: controlv1.EnforcementMode_ENFORCEMENT_MODE_ENFORCE, FailOpenRead: failOpenRead, MaxStale: time.Hour},
+		options:  core.Options{Mode: controlv1.EnforcementMode_ENFORCEMENT_MODE_ENFORCE, FailOpenRead: failOpenRead, MaxStale: budget},
 		loadedAt: at.Add(-age), decidedAt: at,
 	})
 	if err != nil {
@@ -313,6 +319,36 @@ func TestStarterPacksBlockWhatTheyCannotJudge(t *testing.T) {
 			got := decideStarter(t, pack, envelope, args, time.Hour+time.Nanosecond, class != "EFFECT_CLASS_READ")
 			if !slices.Contains(got.codes, "POLICY_STALE") || got.action != core.Block || undetermined(got) == readOnlyWrite {
 				t.Errorf("%s: %s past the budget: %s, want it blocked as POLICY_STALE", pack, class, got)
+			}
+		}
+	}
+}
+
+// TestStarterPacksHoldTheirOwnHourUnderAWiderBudget: the operator allows a
+// week, so only the maxStaleSeconds a pack states can stop a call. Each call
+// is judged by its rule at 3600 seconds and blocked as stale past them.
+func TestStarterPacksHoldTheirOwnHourUnderAWiderBudget(t *testing.T) {
+	const week = 7 * 24 * time.Hour
+	for _, c := range []struct {
+		pack, class  string
+		fresh, stale outcome
+	}{
+		{"read-only", "EFFECT_CLASS_READ",
+			outcome{controlv1.Verdict_VERDICT_ALLOW, core.Execute, []string{"RULE_ALLOW"}},
+			outcome{controlv1.Verdict_VERDICT_INDETERMINATE, core.Block, []string{"POLICY_STALE", "RULE_ALLOW"}}},
+		{"approval-for-writes", "EFFECT_CLASS_READ",
+			outcome{controlv1.Verdict_VERDICT_ALLOW, core.Execute, []string{"RULE_ALLOW"}},
+			outcome{controlv1.Verdict_VERDICT_INDETERMINATE, core.Block, []string{"POLICY_STALE", "RULE_ALLOW"}}},
+		{"approval-for-writes", "EFFECT_CLASS_WRITE",
+			outcome{controlv1.Verdict_VERDICT_REQUIRE_APPROVAL, core.AwaitApproval, []string{"APPROVAL_REQUIRED"}},
+			outcome{controlv1.Verdict_VERDICT_INDETERMINATE, core.Block, []string{"POLICY_STALE", "APPROVAL_REQUIRED"}}},
+	} {
+		for age, want := range map[time.Duration]outcome{
+			3600 * time.Second: c.fresh, 3600*time.Second + 1: c.stale, 3601 * time.Second: c.stale,
+		} {
+			envelope, args := starterCall(t, c.class, "staging")
+			if got := decideStarterWithin(t, c.pack, envelope, args, age, week, false); !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: %s at %s of age: %s, want %s", c.pack, c.class, age, got, want)
 			}
 		}
 	}

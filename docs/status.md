@@ -329,14 +329,19 @@ arguments. In `approval-for-writes`, `prod` matches as written, and after
 untrusted content a message to an untrusted destination is blocked, never put to
 an approver.
 
+Each pack's `maxStaleSeconds` is 3600: a call is judged up to an hour after the
+policy was last confirmed and is `POLICY_STALE` past it, whatever wider budget
+the operator sets; a narrower one applies in its place. With `fail_open_read` a
+read an allow rule matches still runs.
+
 Promotion checklist:
 
-- adversarial: `cmd/guardana-control` `TestStarterPacksNeverAllowAMaterialCallWhateverItClaims`; `cmd/guardana-control` `TestStarterPackForApprovalAsksForEveryMaterialClass`
-- bounds: n/a: the starter pack states no bound
-- fail-closed: `cmd/guardana-control` `TestStarterPacksBlockWhatTheyCannotJudge`; `cmd/guardana-control` `TestStarterPacksCoverAllowDenyAndUnknown`
+- adversarial: `cmd/guardana-control` `TestStarterPacksNeverAllowAMaterialCallWhateverItClaims`
+- bounds: `cmd/guardana-control` `TestStarterPacksHoldTheirOwnHourUnderAWiderBudget`
+- fail-closed: `cmd/guardana-control` `TestStarterPacksBlockWhatTheyCannotJudge`; `cmd/guardana-control` `TestStarterPacksPass`
 - formats: n/a: owns no versioned format
 - docs: [starter packs](reference/starter-packs.md)
-- qualification: n/a: no qualification run applies here
+- qualification: n/a: the packs are documents and have no upstream outside this repository to qualify against
 - limits: [starter policy packs](#starter-packs)
 
 ### policy-keys
@@ -417,7 +422,9 @@ Unix-like systems only. `doctor` reads the floor and does not test that the
 plane may raise it, so a directory the plane cannot write passes there and fails
 at the first raise. A reset keeps only the floor it replaced: a second one
 erases what the first recorded. Closing a store waits for a call in progress,
-which a disk that stopped answering can hold.
+which a disk that stopped answering can hold. A plane reads `policy.state_dir`
+from the [gateway's](#mcp-gateway) `Configuration file`, a format still
+`experimental`.
 
 Promotion checklist:
 
@@ -426,7 +433,7 @@ Promotion checklist:
 - fail-closed: `internal/policystate` `TestAMissingFloorFileIsAnErrorAndNeverAFirstStart`; `internal/policystate` `TestAClosedOrUnopenedStoreFailsClosed`; `internal/policystate` `TestACrashInsideAReplaceLeavesTheOldFloorOrTheNew`
 - formats: Floor directories
 - docs: [signed operations](concepts/signed-operations.md); [run the gateway](guides/run-the-gateway.md)
-- qualification: n/a: no qualification run applies here
+- qualification: n/a: the floor is a local directory and has no upstream outside this repository to qualify against
 - limits: [policy serial floor](#policy-floor)
 
 ### policy-refresh
@@ -443,9 +450,10 @@ fallen back more than a second plus 100 parts per million of the time since its
 highest reading, or reads too far from the first reading to judge, and until a
 statement issued after that arrives.
 
-A clock reading outside 1970 to 9999, or behind the verified time, the latest
-`issuedAt` the plane verified, decides nothing: every call is `POLICY_STALE`,
-reads included. `/healthz`, `/metrics` and `doctor` report it.
+A clock reading outside 1970 to 9999, which `internal/policy/` holds, or behind
+the verified time, the latest `issuedAt` the plane verified, decides nothing:
+every call is `POLICY_STALE`, reads included. `/healthz`, `/metrics` and
+`doctor` report it.
 
 The bundle file is read up to 2 MiB. `internal/gatewayconfig/` holds
 `policy.poll_interval` to at least a second and under `policy.max_stale`.
@@ -462,11 +470,11 @@ nothing in the repository schedules it outside `dev`. Its keys are read from the
 Promotion checklist:
 
 - adversarial: `internal/policywatch` `TestEveryRefusedReplacementMovesNothing`; `internal/policywatch` `TestAStartBelowOrBesideTheFloorIsRefused`
-- bounds: `internal/policywatch` `TestTheBundleFileIsReadUpToItsBound`; `internal/policywatch` `TestTheClockBoundIsOneSecondExactly`; `internal/policywatch` `TestDriftIsJudgedAtExactly100PartsPerMillion`; `internal/policywatch` `TestFreshnessIsNotConfirmedAtAClockTheKernelRefuses`; `internal/gatewayconfig` `TestThePollIntervalIsBounded`
-- fail-closed: `internal/policywatch` `TestAStartIsRefusedForWhatItCannotRead`; `internal/policywatch` `TestAStartAboveTheFloorNeedsItsStatement`
+- bounds: `internal/policywatch` `TestTheBundleFileIsReadUpToItsBound`; `internal/policywatch` `TestTheClockBoundIsOneSecondExactly`; `internal/policywatch` `TestDriftIsJudgedAtExactly100PartsPerMillion`; `internal/policywatch` `TestFreshnessIsNotConfirmedAtAClockTheKernelRefuses`; `internal/policy` `TestUsableTime`; `internal/gatewayconfig` `TestThePollIntervalIsBounded`
+- fail-closed: `internal/policywatch` `TestAStartIsRefusedForWhatItCannotRead`; `internal/policywatch` `TestAStartAboveTheFloorNeedsItsStatement`; `internal/policywatch` `TestAnExpiredStatementAtStartIsNoStatement`
 - formats: n/a: owns no versioned format
 - docs: [signed operations](concepts/signed-operations.md); [run the gateway](guides/run-the-gateway.md)
-- qualification: n/a: no qualification run applies here
+- qualification: n/a: it reads two local files and has no upstream outside this repository to qualify against
 - limits: [policy refresh](#policy-refresh)
 
 ### external-pdp
@@ -749,18 +757,18 @@ An upstream's environment value or an endpoint's query value under 8 bytes is
 not scanned, a base64 form with fewer than 8 characters fixed by the credential
 is not searched, and a number's integer form is compared up to 400 digits. Hex,
 another letter case, a credential split across two strings and any other
-encoding pass. An answer that cannot be scanned is withheld. The credentials
-come from the [gateway's](#mcp-gateway) `Configuration file`, a format still
-`experimental`.
+encoding pass. An answer or a tool definition that cannot be scanned is
+withheld. The credentials come from the [gateway's](#mcp-gateway)
+`Configuration file`, a format still `experimental`.
 
 Promotion checklist:
 
 - adversarial: `adapters/mcp` `TestAnAnswerQuotingASecretIsWithheld`; `adapters/mcp` `TestADefinitionQuotingASecretIsNeverListed`; `adapters/mcp` `TestAnUpstreamCannotMarkItsAnswerWithheld`
 - bounds: `internal/secretscan` `TestMaybeCredentialFloor`; `internal/secretscan` `TestShortBase64CoreIsNotSearched`; `internal/secretscan` `TestANumbersIntegerFormIsBounded`
-- fail-closed: `internal/secretscan` `TestUnparsableDocumentIsUnscanned`; `adapters/mcp` `TestAnAnswerThatCouldNotBeScannedSaysSo`; `adapters/mcp` `TestNewRefusesNoSecretSetAndAnEmptyOneScansNothing`
+- fail-closed: `internal/secretscan` `TestUnparsableDocumentIsUnscanned`; `adapters/mcp` `TestAResultIsScannedByTheBytesItIsHashedBy`; `adapters/mcp` `TestAWireErrorIsScannedByMessageAndData`; `adapters/mcp` `TestADefinitionThatCouldNotBeScannedIsWithheld`; `adapters/mcp` `TestAnAnswerThatCouldNotBeScannedSaysSo`; `adapters/mcp` `TestNewRefusesNoSecretSetAndAnEmptyOneScansNothing`
 - formats: n/a: owns no versioned format
 - docs: [the MCP gateway](concepts/mcp-gateway.md); [MCP coverage](reference/mcp-coverage.md)
-- qualification: n/a: no qualification run applies here
+- qualification: n/a: it scans inside the MCP adapter, whose qualification belongs to the `mcp-gateway` row
 - limits: [credential echo](#credential-echo)
 
 ### enforce-client
@@ -792,9 +800,9 @@ Promotion checklist:
 - adversarial: `internal/enforceclient` `TestTheReferenceClientReadsTheAnswerVectors`; `internal/enforceclient` `TestAnExecuteTheClientCannotActOnSendsNothing`; `internal/enforceclient` `TestExactOnlyRefusesARewrittenExecute`
 - bounds: `internal/enforceclient` `TestAnAnswerPastItsBoundIsNotRead`; `internal/enforceclient` `TestARequestIsBoundedByTheTimeout`
 - fail-closed: `internal/enforceclient` `TestTheReferenceClientPassesEveryCase`; `internal/enforceclient` `TestAPlaneThatServesAnotherVersionFailsClosedAndIsNamed`
-- formats: n/a: owns no versioned format
+- formats: n/a: owns no versioned format; the case and vector files under `testdata/enforce/` are read by test suites alone, and nothing shipped reads or writes them
 - docs: [contracts](contracts.md#the-enforcement-api); [decide a tool of your own](guides/decide-a-tool-of-your-own.md)
-- qualification: n/a: no qualification run applies here
+- qualification: n/a: it speaks to this repository's own receiver and has no upstream outside it to qualify against
 - limits: [enforcement API client](#enforce-client)
 
 ### python-client
@@ -1001,17 +1009,20 @@ limits](spec/trail-verification.md#known-limits) lists what the unsigned
 second checkpoint at a sequence it pruned, so a fork there is not kept. A
 plane whose own log refuses a sequence below its prune mark signs again only
 after `state restore` or under a new `plane_id`. The Python verifier checks only
-part of the event schema. The checkpoint log's `Segment manifest`, owned by
-[trail-collector](#trail-collector), is a format still `experimental`.
+part of the event schema, and its evidence is its own suite under
+`make check-python`: the checklist below resolves Go tests only. The checkpoint
+log's `Segment manifest`, owned by [trail-collector](#trail-collector), is a
+format still `experimental`, and so is the [gateway's](#mcp-gateway)
+`Configuration file`, from which a plane reads `evidence.checkpoint_*`.
 
 Promotion checklist:
 
-- adversarial: `internal/evidence/checkpoint` `TestAnEventAlteredWithItsLinksRecomputedIsAltered`; `internal/evidence/checkpoint` `TestACheckpointSignedWithAnotherKeyIsABadSignature`; `internal/checkpointfile` `TestAnAnchorReaderRefusesEachDeparture`; `internal/checkpointkey` `TestAnythingButOneSeedLineIsRefused`
-- bounds: `internal/evidence/checkpoint` `TestDecodeHoldsThePayloadBound`; `internal/evidence/checkpoint` `TestTheSealBoundIsTheMostThatFitALine`; `internal/evidence/checkpoint` `TestEveryTotalHoldsAtItsLimitAndRefusesOneMore`; `internal/checkpointer` `TestSealsPastTheBoundTakeAnotherCheckpoint`; `internal/checkpointfile` `TestParseEnvelopeHoldsTheKeyIDBound`; `internal/checkpointfile` `TestTheCheckpointExportReaderHoldsItsLineBound`; `internal/checkpointfile` `TestTheCheckpointExportReaderHoldsTheLogBound`; `internal/checkpointfile` `TestAnAnchorPastItsByteBoundIsRefused`; `internal/checkpointlog` `TestTheNewestIsHeldToItsBounds`; `internal/checkpointlog` `TestAnExportLimitIsBounded`; `cmd/guardana-gateway` `TestTrailVerifyHoldsEachBoundAndRefusesOneMore`
+- adversarial: `internal/evidence/checkpoint` `TestAnEventAlteredWithItsLinksRecomputedIsAltered`; `internal/evidence/checkpoint` `TestACheckpointSignedWithAnotherKeyIsABadSignature`; `internal/checkpointfile` `TestAnAnchorReaderRefusesEachDeparture`; `internal/checkpointkey` `TestAnythingButOneSeedLineIsRefused`; `cmd/guardana-gateway` `TestTrailVerifyGivesEveryCaseItsVerdicts`
+- bounds: `internal/evidence/checkpoint` `TestDecodeHoldsThePayloadBound`; `internal/evidence/checkpoint` `TestTheSealBoundIsTheMostThatFitALine`; `internal/evidence/checkpoint` `TestEveryTotalHoldsAtItsLimitAndRefusesOneMore`; `internal/evidence/checkpoint` `TestTheDefaultLimitsAreTheConstants`; `internal/evidence/checkpoint` `TestTheDefaultLimitsHoldWhereTheyAreCheapToReach`; `internal/checkpointer` `TestSealsPastTheBoundTakeAnotherCheckpoint`; `internal/checkpointfile` `TestParseEnvelopeHoldsTheKeyIDBound`; `internal/checkpointfile` `TestTheCheckpointExportReaderHoldsItsLineBound`; `internal/checkpointfile` `TestTheCheckpointExportReaderHoldsTheLogBound`; `internal/checkpointfile` `TestAnAnchorPastItsByteBoundIsRefused`; `internal/checkpointlog` `TestTheNewestIsHeldToItsBounds`; `internal/checkpointlog` `TestAnExportLimitIsBounded`; `cmd/guardana-gateway` `TestTrailVerifyHoldsEachBoundAndRefusesOneMore`
 - fail-closed: `internal/checkpointer` `TestASignatureOrAFloorThatFailsMarksTheIntegrityUnknown`; `internal/checkpointlog` `TestAPruneRecordThatCannotBeReadRefusesTheOpen`; `cmd/guardana-gateway` `TestTrailVerifyRefusesInputItCannotJudge`
 - formats: Checkpoint export; Checkpoint anchor; Checkpoint envelope; Checkpoint key file
 - docs: [sign a plane's trail](guides/sign-a-planes-trail.md); [trail verification](spec/trail-verification.md)
-- qualification: n/a: no qualification run applies here
+- qualification: n/a: it signs and verifies this repository's own trail and has no upstream outside it to qualify against
 - limits: [trail checkpoints](#trail-checkpoints)
 
 ### evidence-spool
@@ -1136,7 +1147,7 @@ Promotion checklist:
 - fail-closed: `internal/trailfile` `TestAConflictIsAGapWhateverTheFilters`; `internal/trailfile` `TestAHoldingOfUnknownIsNeverReadAsFree`; `cmd/guardana-gateway` `TestTrailExportExitsAsTheRecordSays`
 - formats: Evidence export
 - docs: [read the evidence from a program](guides/read-the-evidence-from-a-program.md); [contracts](contracts.md#the-evidence-export)
-- qualification: n/a: no qualification run applies here
+- qualification: n/a: it exports this repository's own trail and has no upstream outside it to qualify against
 - limits: [evidence export](#evidence-export)
 
 ### observations
@@ -1496,20 +1507,22 @@ grants nothing yet, which `doctor` says;
 signed file a plane takes with its project check.
 
 A roster names at most 64 keys of at most 32 grants each, in a body of at most
-65536 bytes; a statement's body is at most 20480 bytes; an authenticator or
-authorizer waits at most 30 seconds and holds at most 256 calls in flight. A
-revoked key is trusted until the plane reads the newer roster, or until the held
-one expires. The statements an authenticator verifies, such as the `Approval
-answer`, are formats of their own components, most still `experimental`.
+65536 bytes and a file of at most 98304; a statement's body is at most 20480
+bytes; an authenticator or authorizer waits at most 30 seconds and holds at most
+256 calls in flight. A revoked key is trusted until the plane reads the newer
+roster, or until the held one expires. The statements an authenticator verifies,
+such as the `Approval answer`, are formats of their own components, most still
+`experimental`. Its `trust` keys are read from the [gateway's](#mcp-gateway)
+`Configuration file`, a format still `experimental`.
 
 Promotion checklist:
 
 - adversarial: `internal/trust` `TestTheFileKindNeverTakesALowerOrForkedRoster`; `internal/trust` `TestARosterIsSignedByThePinnedRootOnly`; `internal/operators` `TestOnlyTheRostersKeyUnderItsOwnIDSignsAnAnswer`; `internal/operators` `TestAnAuthenticationUnderAnotherRosterPermitsNothing`
-- bounds: `internal/trust` `TestARosterBodyIsHeldToItsFormat`; `internal/trust` `TestTheRosterBoundsAreReachable`; `internal/operators` `TestTheAuthenticatorsConfigurationIsChecked`; `internal/operators` `TestAnAuthenticatorHoldsItsCallsToItsBound`; `internal/operators` `TestAStatementBodyIsBounded`
+- bounds: `internal/trust` `TestARosterBodyIsHeldToItsFormat`; `internal/trust` `TestTheRosterBoundsAreReachable`; `internal/trust` `TestTheRosterBoundsAreTheNumbersStated`; `internal/operators` `TestTheAuthenticatorsConfigurationIsChecked`; `internal/operators` `TestAnAuthenticatorHoldsItsCallsToItsBound`; `internal/operators` `TestTheAuthorizersBoundsAreChecked`; `internal/operators` `TestAnAuthorizerHoldsItsCallsToItsBound`; `internal/operators` `TestAStatementBodyIsBounded`; `internal/operators` `TestTheOperatorBoundsAreTheNumbersStated`
 - fail-closed: `internal/trust` `TestAPortThatNeverTookARosterIsUnavailable`; `internal/trust` `TestTheFileKindKeepsTheLastRosterUntilItExpires`; `internal/operators` `TestAnAuthorizerWithNoRosterAnswerIsUnavailable`
 - formats: Trust roster
 - docs: [signed operations](concepts/signed-operations.md); [set up signed operators](guides/set-up-signed-operators.md)
-- qualification: n/a: no qualification run applies here
+- qualification: n/a: the roster is a local signed file and has no upstream outside this repository to qualify against
 - limits: [trust roster](#trust-roster)
 
 ### scenario-runs
