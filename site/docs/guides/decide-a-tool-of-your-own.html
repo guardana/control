@@ -292,6 +292,12 @@ prints it <code>decided, not enforced</code>, naming the cooperating client
 <ul>
 <li>It is not a security boundary. A client can ignore <code>BLOCK</code>, send other bytes
 and report the authorized ones; the plane records what it is told.</li>
+<li>The plane does not know who calls. <code>listener.principal</code> stands in for the
+caller in a policy's <code>when.principal</code>, in the <code>subject</code> sent to the decision
+point and in the principal an approver is shown, whatever a request says,
+and two processes with one run token are one caller. A principal pause or
+stop of anyone blocks every call. <code>doctor</code> names the rules that use
+<code>when.principal</code>.</li>
 <li>Arguments a client reports whose canonical form differs from the authorized
 ones halt that run's material calls until restart, and no other run's until
 <code>flow.max_runs</code> runs are halted; past that, a mismatch halts material calls
