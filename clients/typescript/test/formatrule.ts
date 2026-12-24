@@ -186,6 +186,17 @@ function staged(read: (path: string) => void, src: string, garbage: boolean): { 
   }
 }
 
+// readFixtures is the read- fixtures of dir, by file name.
+export function readFixtures(dir: string): string[] {
+  return readdirSync(dir).sort().filter((n) => parse(n, statSync(join(dir, n)).isDirectory())?.read);
+}
+
+// endsIn is whether reading the fixture at path throws sentinel itself: an
+// error made from it, or any other, does not say the reader was reached.
+export function endsIn(path: string, read: (path: string) => void, sentinel: Error): boolean {
+  return staged(read, path, false).error === sentinel;
+}
+
 // run judges every fixture of dir and returns its problems and how many ran.
 export function run(dir: string, r: Reader): { problems: string[]; ran: number } {
   const problems: string[] = [];

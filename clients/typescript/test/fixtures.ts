@@ -17,8 +17,10 @@ export const enforceDir = () => join(testdata(), "enforce");
 export const formatsDir = () => join(testdata(), "formats");
 
 // Every read, parse and verify function src exports: the fixture directory
-// of testdata/formats whose format it reads, or why it runs none.
-export const SRC_READERS: Readonly<Record<string, { reads: string } | { none: string }>> = {
+// of testdata/formats whose format it reads, or why it runs none. Its member
+// "of" lists the read- fixtures that go through it when not all of them do.
+export type SrcReader = { reads: string; of?: readonly string[] } | { none: string };
+export const SRC_READERS: Readonly<Record<string, SrcReader>> = {
   readNotice: { reads: "notifier" },
   readIncidentPackage: { reads: "incident-package" },
   parseLine: { reads: "stop-list" },
@@ -26,8 +28,8 @@ export const SRC_READERS: Readonly<Record<string, { reads: string } | { none: st
   parseEnvelope: { reads: "signed-envelope" },
   readDescriptor: { reads: "source-descriptor" },
   readDescriptorFile: { reads: "detector-descriptor" },
-  verifyLift: { reads: "lift" },
-  readSignedLift: { reads: "lift" },
+  verifyLift: { reads: "lift", of: ["read-v1alpha4"] },
+  readSignedLift: { reads: "lift", of: ["read-v1alpha2", "read-v1alpha3"] },
   readEnvelope: { none: "an action envelope of the v1 wire contract, which the digest goldens hold; the wire-messages fixtures are evidence events, which this client does not read" },
   verifyPae: { none: "a signature over bytes, no format of its own" },
   parseJsonBytes: { none: "JSON text, which every format here is read through" },
@@ -333,5 +335,6 @@ export function requiredTests(): string[] {
   }
   names.push("the formats this runner reads are the ones the inventory requires");
   names.push("every reader src exports is in the inventory, and each format reader is the one its fixtures run through");
+  names.push("a format whose fixtures do not go through its reader is reported");
   return names;
 }
