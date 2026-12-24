@@ -15,8 +15,8 @@ import (
 )
 
 // standInPlaces is how doctor's line starts on the enforcement API plane.
-const standInPlaces = "ok      listener.principal agent-runner stands in for the caller, whom the enforcement API does not authenticate, in three places: " +
-	"a policy's when.principal, the subject a decision point is asked about and the principal an approver is shown; "
+const standInPlaces = "ok      listener.principal agent-runner stands in for the caller, whom the enforcement API does not authenticate, in " +
+	"a policy's when.principal, the subject a decision point is asked about, the principal an approver is shown and the envelope a call's trail records; "
 
 // standInLine is the one listener.principal line doctor prints of tr under a
 // policy of rules, the tree's own where there are none; doctor has to pass.
@@ -50,7 +50,7 @@ func ruleWhen(id, when string) string {
 }
 
 // TestDoctorSaysWhereTheConfiguredPrincipalStandsInForTheCaller: on an
-// enforcement API plane one line names the three places, and the rules that
+// enforcement API plane one line names where it does, and the rules that
 // read any field of when.principal, whether the configured principal meets
 // them or not; a rule on the agent, or on an id spelled principal, is not
 // one. The MCP plane of doctor.golden prints no such line.

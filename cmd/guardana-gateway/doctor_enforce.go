@@ -31,8 +31,8 @@ var errOtherPolicy = errors.New("the bundle file no longer holds the policy that
 // policy whose rules cannot be read for it is unknown.
 func (d *examination) standIn(context.Context) (string, string, string) {
 	id := oneLine(d.cfg.Listener.PrincipalID)
-	found := id + " stands in for the caller, whom the enforcement API does not authenticate, in three places: " +
-		"a policy's when.principal, the subject a decision point is asked about and the principal an approver is shown; "
+	found := id + " stands in for the caller, whom the enforcement API does not authenticate, in " +
+		"a policy's when.principal, the subject a decision point is asked about, the principal an approver is shown and the envelope a call's trail records; "
 	ids, err := d.principalRules()
 	switch {
 	case err != nil:

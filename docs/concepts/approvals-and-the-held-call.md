@@ -107,26 +107,34 @@ those trails.
 | the store cannot be read, has no record before that expiry, or answers with a record the checks refuse, an approval with no approver, or a state no answer has | `APPROVAL_EXPIRED` with the plane's own approval, then `ACTION_BLOCKED` with `INDETERMINATE` and `APPROVAL_STATE_UNKNOWN` | the same |
 
 The call already received pending and never runs. Closing events carry the
-restarted plane's mode and report that the call did not run. They make no
-enforcement claim. The close explains why an approver whose answer arrives
-after restart must answer again.
+restarted plane's mode and claim no enforcement. The close explains why an
+approver whose answer arrives after restart must answer again.
 
 The plane reports four outcomes and counts each on `/healthz`:
 
 | What a pass met | What it does | Where it shows |
 | --- | --- | --- |
-| an entry left `resuming` or `closing` by a plane that stopped mid-close | nothing: what landed on that trail is not something this plane can say | `holds_unmeasured`, and `doctor` names it |
-| an entry that will not decode | nothing, and the pass is not complete | `holds_unmeasured`, `reconcile_incomplete` |
-| more journal entries than `approvals.reconcile_max` | the pass stops and reports itself unmeasured rather than done | `reconcile_incomplete` |
+| an entry left `resuming` or `closing` by a plane that stopped mid-close | nothing: it cannot say what landed on that trail | `holds_unmeasured`, and `doctor` names it |
+| an entry that will not decode | nothing: it names no owner, so it stays outside `approvals.reconcile_max`, and the pass is not complete | `holds_unmeasured`, `reconcile_incomplete` |
+| more of the plane's own entries, held or mid-close, than `approvals.reconcile_max` | the pass stops and reports itself unmeasured | `reconcile_incomplete` |
 | an entry of another tenant or project | nothing: it stays for the plane that wrote it, outside `approvals.reconcile_max` | `holds_foreign`; the start and `doctor` name the count and the directory |
 
-More such entries than `approvals.max_records` stop the pass, which says that
-an own hold may stand unread.
+Entries of another tenant or project past `approvals.max_records` stop the
+pass, which says that an own hold may stand unread. Entries that will not
+decode have a bound of the same size, and stop it too.
+
+**A plane whose `tenant_id` or `project_id` changes sees its earlier holds as
+another's.** No start under the new names closes them, and they keep filling
+`approvals.max_records`. Before the change, start the plane once under the old
+names with no agent connected, then stop it: that start closes the `held`
+entries it reads and leaves those mid-close or undecodable. After the change,
+go back to the old names for one such start.
 
 A held trail stays open if its close fails or its journal entry may stand and
 cannot be moved out of `held` before hand-out. The plane keeps any journal
 entry to report at the next start and reserves the request id until shutdown,
-as after a failed startup close. The trail counts in `held_trails_left_open`. Refused closing records also count as sink failures.
+as after a failed startup close. The trail counts in
+`held_trails_left_open`. Refused closing records count as sink failures.
 
 **A plane under `memory` keeps no hold journal and does not close a hold it
 loses.** The other two authorities require `approvals.hold_journal_dir`, and
@@ -141,9 +149,6 @@ loses.** The other two authorities require `approvals.hold_journal_dir`, and
 | the ledger, beside the journal | a mark per approval spent or given up | spending once |
 | the hold journal, outside `memory` | one entry per hold: the trail's identifiers and position, the binding, the approval and the expiry | closing a hold this plane lost to a restart |
 | the agent | `approval_id`, `action_digest`, `expires_at`, `retry_after` | retrying the same call after `retry_after` |
-
-The store reports which records remain and whether they were approved.
-Only the pipeline's hold defines what was held and can resume.
 
 ## The binding
 
@@ -161,7 +166,7 @@ bundle.
 
 The digest leaves out the identifiers and timestamps, which differ between
 attempts, and the arguments' hash and preview, since it covers the arguments
-themselves. The pipeline neither requires those to change nor compares them.
+themselves. The pipeline compares none of these.
 What it compares:
 
 | Compared | With | If it differs |
@@ -257,11 +262,15 @@ or replaced bundle, the call blocks with the approval spent
 The plane marks spends and give-ups in `ledger/` inside
 `approvals.hold_journal_dir`. A refused close, a swept expiry and a restart
 closing a lost hold each try to mark the approval `not resumed`. A spent
-mark or a ledger refusal stops the give-up. A failed give-up leaves the hold
-open on a refused close and blocks `INDETERMINATE`. The sweep closes unmarked
-and counts it in `give_ups_unconfirmed`; the restart closes and counts the
-record as unheld. One compare-and-swap lets either the spend or give-up land. No approvals directory file says an approval was spent. A lost ledger
-only turns `APPROVAL_ALREADY_USED` into a new hold.
+mark stops the give-up, and the sweep then closes the hold
+`APPROVAL_NOT_RESUMED`. When the ledger errors or gives an answer it does not
+document, a refused close blocks `INDETERMINATE` and leaves the hold open,
+and the sweep closes the hold `APPROVAL_EXPIRED` and counts it in
+`give_ups_unconfirmed`, where a spent approval never counts. The restart
+closes the hold and counts either case in `unheld_records`. One
+compare-and-swap lets either the spend or give-up land. No approvals
+directory file says an approval was spent. A lost ledger only turns
+`APPROVAL_ALREADY_USED` into a new hold.
 
 ## Bounds
 
@@ -272,8 +281,8 @@ only turns `APPROVAL_ALREADY_USED` into a new hold.
 | `approvals.max_held` | unclosed holds, an unswept expired hold among them | hold refused with `EVIDENCE_UNAVAILABLE` |
 | `approvals.max_held_per_run` | unexpired holds per opened run, 16 by default, read only with `runs.dir`, below `approvals.max_held` | hold refused with `EVIDENCE_UNAVAILABLE` |
 | `approvals.max_open` | unclosed executions handed out | fresh and resumed calls block `EVIDENCE_UNAVAILABLE` |
-| `maxSweep` | expired holds one call closes on entry. The sweep tries to give up each approval before closing its hold. A spent approval stays spent and the hold closes `DENY`, `APPROVAL_NOT_RESUMED`. If the ledger refuses the give-up, the hold closes `DENY`, `APPROVAL_EXPIRED`, without a mark. | the rest wait for the next call |
-| `approvals.max_records` | separate counts for directory records, journal entries and `ledger/` marks. The ledger needs room for spends and a mark per hold ending within one approval lifetime. | a hold is refused and a listing reports it is incomplete. With a full ledger, a spend or refused close blocks `INDETERMINATE`, `EVIDENCE_UNAVAILABLE`. The hold stands until its expiry. |
+| `maxSweep` | expired holds one call closes on entry, as [above](#an-approval-is-spent-once) | the rest wait for the next call |
+| `approvals.max_records` | separate counts for directory records, journal entries and `ledger/` marks. The ledger needs room for spends and a mark per hold ending within one approval lifetime. | a hold is refused and a listing reports it is incomplete. With a full ledger, a spend or refused close blocks `INDETERMINATE`, `EVIDENCE_UNAVAILABLE`. The hold stands, and fills `approvals.max_held` until a call after its expiry sweeps it. |
 | `approvals.max_record_bytes` | one record or journal entry body | refused in either direction |
 | `approvals.reconcile_max` | the plane's own journal entries read per start | the pass stops and reports itself unmeasured |
 
@@ -282,45 +291,39 @@ Each bound must be positive for the plane to start.
 ## Why
 
 - An approval binds to one exact canonical action digest under one bundle
-  and expires. It excludes similar actions, changed retries and later actions
-  (invariant 6, ADR-0005, ADR-0011).
+  and expires (invariant 6, ADR-0005, ADR-0011).
 - Holding the connection would time out any client and lead to a retry the
   approver never sees. The plane holds only the request, which a retry
   resumes (ADR-0013).
-- A retry resumes only if it matches the recorded decision. The trail holds
-  one `POLICY_DECIDED`, so a different decision makes a new request
-  (ADR-0013, ADR-0014).
+- The trail holds one `POLICY_DECIDED`, so a retry under a different decision
+  makes a new request (ADR-0013, ADR-0014).
 - An approval satisfies only the kernel's `REQUIRE_APPROVAL` or the `APPROVE`
   hold on an allowed call. It cannot satisfy `DENY` or `INDETERMINATE`
   (ADR-0013, invariant 4).
 - The enforcement point owns the hold, which does not survive restart: a
   store record resumes nothing. A record marked spent in the ledger blocks the
-  next call of that action under that bundle. That block is
-  `APPROVAL_ALREADY_USED`. A give-up mark on the same binding holds the call
-  anew uncounted. A record with no mark proves nothing, so the call is held
-  anew and counted. The block is by binding and not by
-  request: a record the plane does not hold carries no envelope, so a call
-  differing only in data labels or run context cannot be told from the identical
-  one and blocks with it (ADR-0013, ADR-0016).
+  next call of that action under that bundle, `APPROVAL_ALREADY_USED`. A
+  give-up mark holds the call anew uncounted; no mark proves nothing, so the
+  call is held anew and counted. The block is by binding, not by request: a
+  record the plane does not hold carries no envelope, so a call differing only
+  in data labels or run context cannot be told from the identical one
+  (ADR-0013, ADR-0016).
 - With `runs.dir`, the hold belongs to its run. A retry from another run of
   the same principal and agent is held anew. The binding omits the run, so a
   spend blocks the same action from any run as already used (ADR-0034).
 - A lost hold is closed and never resumed: rehydrating it would need the
   envelope's labels and run context on disk (ADR-0016).
-- The plane spends with one compare-and-swap in its ledger and checks every
-  field an approval depends on. A lying store cannot run a call the plane
-  never held (ADR-0013, ADR-0066).
+- The plane checks every field an approval depends on, so a lying store
+  cannot run a call the plane never held (ADR-0013, ADR-0066).
 
 ## Where the code lives
 
-`internal/gateway/approve.go` holds or refuses calls awaiting approval.
-`internal/gateway/resume.go` resumes holds and checks store answers.
-`internal/gateway/trails.go` tracks holds, moves them to running and closes
-expired holds. `internal/gateway/approvals.go` defines the store interface
-and in-memory store. `internal/gateway/ledger.go` defines the ledger
-interface. `internal/gateway/reconcile.go` closes holds lost on restart.
-`internal/approvals/` is the record directory. `internal/holdjournal/` holds
-the plane's journal and ledger. `internal/core/approval/` computes the binding
-and decides when an approval can be spent. `gateway.Pending` in
-`internal/gateway/pipeline.go` is the pending state sent to the agent.
-`adapters/mcp/answer.go` defines its MCP shape.
+In `internal/gateway/`, `approve.go` holds or refuses calls awaiting approval,
+`resume.go` resumes holds and checks store answers, `trails.go` tracks holds
+and closes expired ones, `reconcile.go` closes those lost on restart,
+`approvals.go` and `ledger.go` define the store and the ledger, and
+`pipeline.go` has `gateway.Pending`, whose MCP shape is in
+`adapters/mcp/answer.go`. `internal/approvals/` is the record directory,
+`internal/holdjournal/` the plane's journal and ledger, and
+`internal/core/approval/` computes the binding and decides when an approval
+can be spent.

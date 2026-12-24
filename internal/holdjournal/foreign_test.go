@@ -179,3 +179,108 @@ func TestAnEntryNobodyCanReadIsNotForeign(t *testing.T) {
 		t.Errorf("the pass reported %+v; want one unreadable, one foreign and incomplete", l)
 	}
 }
+
+// breakEntry cuts the last byte off requestID's entry file, so it will not
+// decode and names no owner.
+func breakEntry(t *testing.T, dir, requestID string) {
+	t.Helper()
+	path := entryFileOf(t, dir, requestID)
+	whole := readFile(t, path)
+	writeFile(t, path, whole[:len(whole)-1])
+}
+
+// TestInterruptedEntriesCountAgainstThePlanesOwnBound: three of the plane's
+// own entries left mid-close stop a pass bounded at two, though none of them
+// is held.
+func TestInterruptedEntriesCountAgainstThePlanesOwnBound(t *testing.T) {
+	j := openJournal(t, newDir(t), holdjournal.WithOwner("tenant-1", "proj-1"))
+	for _, id := range []string{"m-1", "m-2", "m-3"} {
+		recordOf(t, j, "tenant-1", "proj-1", id)
+		mark(t, j, id, holdjournal.StateClosing)
+	}
+	for _, tc := range []struct {
+		bound, interrupted int
+		complete           bool
+	}{{2, 2, false}, {3, 3, true}} {
+		l, err := j.List(context.Background(), tc.bound)
+		if err != nil {
+			t.Fatalf("listing under a bound of %d: %v", tc.bound, err)
+		}
+		if l.Interrupted != tc.interrupted || l.Complete != tc.complete || len(l.Held) != 0 {
+			t.Errorf("under a bound of %d the pass reported %+v; want %d interrupted, complete %t", tc.bound, l, tc.interrupted, tc.complete)
+		}
+	}
+}
+
+// TestUndecodableEntriesTakeNoPartOfTheBound: two entries nobody can read sort
+// first and fill the bound, and the plane's own hold is still handed back by a
+// pass that says it did not read everything.
+func TestUndecodableEntriesTakeNoPartOfTheBound(t *testing.T) {
+	dir := newDir(t)
+	j := openJournal(t, dir)
+	for _, id := range []string{"a-1", "a-2"} {
+		recordOf(t, j, "tenant-1", "proj-2", id)
+		breakEntry(t, dir, id)
+	}
+	recordOf(t, j, "tenant-1", "proj-1", "m-1")
+	j = reopened(t, j, dir, holdjournal.WithOwner("tenant-1", "proj-1"))
+	for _, bound := range []int{1, 2} {
+		l, err := j.List(context.Background(), bound)
+		if err != nil {
+			t.Fatalf("listing under a bound of %d: %v", bound, err)
+		}
+		if heldIDs(l) != "m-1 " || l.Unreadable != 2 || l.Foreign != 0 || l.Complete || l.ForeignBound {
+			t.Errorf("under a bound of %d the pass reported %+v; want m-1 held, 2 unreadable and incomplete", bound, l)
+		}
+	}
+}
+
+// TestTooManyUndecodableEntriesStopThePass: entries nobody can read stop the
+// pass past what the directory may hold, and at exactly that many it goes on.
+// Foreign entries around them have a bound of their own: neither kind fills
+// the other's, whichever of the two is read as their sum meets it.
+func TestTooManyUndecodableEntriesStopThePass(t *testing.T) {
+	dir := newDir(t)
+	j := openJournal(t, dir)
+	for _, id := range []string{"a-1", "b-1", "b-2", "b-3", "c-1"} {
+		recordOf(t, j, "tenant-1", "proj-2", id)
+	}
+	for _, id := range []string{"b-1", "b-2", "b-3"} {
+		breakEntry(t, dir, id)
+	}
+	recordOf(t, j, "tenant-1", "proj-1", "m-1")
+	for _, tc := range []struct {
+		maxEntries, unreadable, foreign int
+		held                            string
+	}{{2, 2, 1, ""}, {3, 3, 2, "m-1 "}, {4, 3, 2, "m-1 "}} {
+		j = reopened(t, j, dir, holdjournal.WithOwner("tenant-1", "proj-1"), holdjournal.WithMaxEntries(tc.maxEntries))
+		l, err := j.List(context.Background(), 8)
+		if err != nil {
+			t.Fatalf("listing under %d entries: %v", tc.maxEntries, err)
+		}
+		if heldIDs(l) != tc.held || l.Unreadable != tc.unreadable || l.Foreign != tc.foreign || l.Complete || l.ForeignBound {
+			t.Errorf("under %d entries the pass reported %+v; want held %q, %d unreadable, %d foreign and incomplete",
+				tc.maxEntries, l, tc.held, tc.unreadable, tc.foreign)
+		}
+	}
+}
+
+// TestThePlanesOwnBoundStopsThePassAmongUndecodableEntries: the pass hands
+// back two holds under a bound of two and stops at the third, so the
+// undecodable entry before it is counted and the one after it is never read.
+func TestThePlanesOwnBoundStopsThePassAmongUndecodableEntries(t *testing.T) {
+	dir := newDir(t)
+	j := openJournal(t, dir, holdjournal.WithOwner("tenant-1", "proj-1"))
+	for _, id := range []string{"m-1", "m-2", "m-3", "m-4", "m-5"} {
+		recordOf(t, j, "tenant-1", "proj-1", id)
+	}
+	breakEntry(t, dir, "m-2")
+	breakEntry(t, dir, "m-5")
+	l, err := j.List(context.Background(), 2)
+	if err != nil {
+		t.Fatalf("listing: %v", err)
+	}
+	if heldIDs(l) != "m-1 m-3 " || l.Unreadable != 1 || l.Complete {
+		t.Errorf("the pass reported %+v; want m-1 and m-3 held, 1 unreadable and incomplete", l)
+	}
+}

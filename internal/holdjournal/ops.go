@@ -118,10 +118,11 @@ func (j *Journal) Forget(ctx context.Context, requestID string) error {
 // List hands back at most bound entries and reports what it found. A
 // non-positive bound reads nothing and reports Complete false, because a pass
 // that examined nothing has not found the journal empty; so does a pass a bound
-// stopped, and one that met an entry it could not decode. Entries of another
-// owner than WithOwner names are counted apart and take no part of bound; a
-// bound of their own, the entries the directory may hold, keeps the pass
-// finite.
+// stopped, and one that met an entry it could not decode. Only entries that
+// decode and belong to the owner WithOwner names, or to any where it names
+// none, take part of bound. Another owner's entries and those that will not
+// decode are each counted apart, and each kind has a bound of its own, the
+// entries the directory may hold, which keeps the pass finite.
 func (j *Journal) List(ctx context.Context, bound int) (Listing, error) {
 	if err := ctx.Err(); err != nil {
 		return Listing{}, err
@@ -156,23 +157,23 @@ func (j *Journal) List(ctx context.Context, bound int) (Listing, error) {
 // kind counts against was reached already, which ends the pass. An entry that
 // will not decode, or that disagrees with the name it is filed under, is
 // counted and never held: the pass cannot speak for that trail, nor say whose
-// it is.
+// it is, so it takes no part of the owner's bound.
 func (j *Journal) readInto(out *Listing, name string, limit int) bool {
 	entry, err := j.readNamed(name)
-	if err == nil && !j.opts.owner.owns(entry.IDs) {
+	switch {
+	case err != nil:
+		if out.Unreadable == j.opts.maxEntries {
+			return false
+		}
+		out.Unreadable++
+	case !j.opts.owner.owns(entry.IDs):
 		if out.Foreign == j.opts.maxEntries {
 			out.ForeignBound = true
 			return false
 		}
 		out.Foreign++
-		return true
-	}
-	if len(out.Held)+out.Interrupted+out.Unreadable == limit {
+	case len(out.Held)+out.Interrupted == limit:
 		return false
-	}
-	switch {
-	case err != nil:
-		out.Unreadable++
 	case entry.State == StateHeld:
 		out.Held = append(out.Held, entry)
 	default:
