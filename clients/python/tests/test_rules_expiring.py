@@ -40,6 +40,12 @@ class Expiring(Rules):
             ("the expiry itself in another zone", EXECUTE, (EXPIRY.astimezone(PLUS_TWO),), False),
             ("an hour past the expiry", EXECUTE, (EXPIRY + timedelta(hours=1),), False),
             ("it passes after the answer is read", EXECUTE, (LAST, EXPIRY), False),
+            (
+                "the clock goes back after the answer is read",
+                EXECUTE,
+                (LAST, LAST - timedelta(microseconds=1), LAST),
+                False,
+            ),
             # Digits past the microsecond are dropped, so the expiry is early and never late.
             (
                 "within its microsecond",

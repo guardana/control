@@ -370,6 +370,12 @@ class Running(Rules):
         for reported, names in (
             (misreporting(result_hash=7), "Result.result_hash"),
             (misreporting(side_effect_confirmation=b"r-1"), "Result.side_effect_confirmation"),
+            (misreporting(side_effect_confirmation="\ud800"), "Result.side_effect_confirmation"),
+            (misreporting(side_effect_confirmation="x" * 1025), "Result.side_effect_confirmation"),
+            (
+                misreporting(side_effect_confirmation="\u017c" * 512 + "x"),
+                "Result.side_effect_confirmation",
+            ),
             (misreporting(result_hash="\udc00"), "Result.result_hash"),
             (misreporting(result_hash="sha256:77aa"), "Result.result_hash"),
             (misreporting(result_hash="sha256:" + HEX64 + "0"), "Result.result_hash"),

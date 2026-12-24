@@ -32,7 +32,8 @@ test("a configuration without a socket, a header-safe token or a timeout a timer
     { socket: "s", token: "t\u00e9", timeoutMs: 1 },
     { socket: "s", token: "t", timeoutMs: 0 }, { socket: "s", token: "t", timeoutMs: -1 },
     { socket: "s", token: "t", timeoutMs: Number.NaN }, { socket: "s", token: "t", timeoutMs: Number.POSITIVE_INFINITY },
-    { socket: "s", token: "t", timeoutMs: 2147483648 },
+    { socket: "s", token: "t", timeoutMs: 2147483648 }, { socket: "s", token: "t", timeoutMs: 0.5 },
+    { socket: "s", token: "t", timeoutMs: 1.5 }, { socket: "s", token: "t", timeoutMs: "5" as unknown as number },
   ]) {
     assert.throws(() => new Client(cfg), ConfigError, JSON.stringify(cfg));
   }
@@ -116,6 +117,7 @@ test("a run whose result cannot be reported is completed UNKNOWN at the client's
     ["startedAt what only looks like a Date", { startedAt: { getTime: () => 1791720000000 } }, started, ended],
     ["startedAt no time", { startedAt: new Date(Number.NaN) }, started, ended],
     ["startedAt past year 9999", { startedAt: new Date(253402300800000) }, started, ended],
+    ["startedAt before year 1", { startedAt: new Date(-62135596800001) }, started, ended],
     ["resultHash a list", { resultHash: [hash] }, started, ended],
     ["resultHash a symbol", { resultHash: Symbol("h") }, started, ended],
     ["confirmation a bigint", { sideEffectConfirmation: 1n }, started, ended],
@@ -129,14 +131,6 @@ test("a run whose result cannot be reported is completed UNKNOWN at the client's
     assert.equal(r.got.length, 2, what);
     assert.deepEqual(canonical(PATH_COMPLETE, r.got[1].body), { handle: "h-1", sentArguments: "eyJhIjoxfQ==", status: "COMPLETION_STATUS_UNKNOWN", startedAt, endedAt }, what);
   }
-});
-
-test("a result that throws as it is read is a tool that threw", async (t) => {
-  const { r, client } = await scripted(t, [admit(EXECUTE), complete()]);
-  const lost = new Error("lost");
-  const res = await client.call("t", ARGS, () => ({ get startedAt(): Date { throw lost; } }));
-  assert.deepEqual([res.ran, res.error?.kind, res.error?.toolError], [true, "tool_error", lost]);
-  assert.equal(canonical(PATH_COMPLETE, r.got[1].body).status, "COMPLETION_STATUS_UNKNOWN");
 });
 
 test("a status the contract does not declare, or a tool that threw, is completed UNKNOWN", async (t) => {

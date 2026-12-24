@@ -26,7 +26,8 @@ export interface ClientConfig {
   // caller gave up.
   timeoutMs: number;
   // The clock an execution's expiry is held to, and the start and end of a
-  // run that does not report its own. Absent, it is the system clock.
+  // run that does not report its own. A clock coarser than a millisecond can
+  // start a tool late by up to its own unit. Absent, it is the system clock.
   now?: () => Date;
 }
 
@@ -34,7 +35,9 @@ export interface ClientConfig {
 // COMPLETION_STATUS_ name other than UNSPECIFIED is completed as UNKNOWN; a
 // missing time is the client's clock. resultHash is absent or "sha256:" and
 // 64 lower-case hex digits, a time a Date in years 1 to 9999 and the
-// confirmation a well-formed string; anything else is not reported.
+// confirmation a well-formed string of at most 1024 bytes of UTF-8. With
+// anything else the run is completed UNKNOWN with neither the hash nor the
+// confirmation, and the error says badResult.
 export interface ToolResult {
   status?: string;
   startedAt?: Date;
@@ -47,7 +50,7 @@ export type Exec = (authorized: Uint8Array, signal: AbortSignal) => ToolResult |
 
 // The error kinds a call returns; none is no error.
 export type ErrorKind =
-  | "blocked" | "pending" | "refused" | "aborted" | "not_recorded" | "malformed_answer" | "tool_error"
+  | "blocked" | "pending" | "refused" | "aborted" | "abort_owed" | "not_recorded" | "malformed_answer" | "tool_error"
   | "transport" | "cancelled";
 
 export interface CallError {
@@ -57,7 +60,8 @@ export interface CallError {
   refusal?: Refusal;
   // The cause of an abort the client sent.
   abortCause?: string;
-  // What the tool threw.
+  // What the tool threw, or its result as it was read. It and badResult are
+  // set whatever became of the complete.
   toolError?: unknown;
   // The tool's result could not be reported as it stood.
   badResult?: boolean;
@@ -94,6 +98,8 @@ export interface Admission {
 type Reply = { kind: "answer"; status: number; body: Uint8Array } | { kind: "transport"; reason: string };
 
 const RESULT_HASH = /^sha256:[0-9a-f]{64}$/;
+// The receiver's bound on a confirmation.
+const MAX_CONFIRMATION_BYTES = 1024;
 const quiet = new AbortController().signal;
 
 export class Client {
@@ -101,14 +107,16 @@ export class Client {
   #token: string;
   #timeoutMs: number;
   #now: () => Date;
+  // The clock's reading as the answer of an admission was read.
+  #readAt = new WeakMap<Admission, Date>();
 
   constructor(config: ClientConfig) {
     if (!config.socket) throw new ConfigError("no socket path");
     if (!config.token) throw new ConfigError("no run token");
     if (!/^[\x21-\x7e]+$/.test(config.token)) throw new ConfigError("the run token holds a byte a header value cannot carry");
     // Node's timers fire at once for a delay above 2^31-1 ms.
-    if (!(config.timeoutMs > 0) || !(config.timeoutMs <= 2147483647)) {
-      throw new ConfigError("the request timeout must be from 1 to 2147483647 milliseconds");
+    if (!Number.isInteger(config.timeoutMs) || config.timeoutMs < 1 || config.timeoutMs > 2147483647) {
+      throw new ConfigError("the request timeout must be a whole number from 1 to 2147483647 milliseconds");
     }
     this.#socket = config.socket;
     this.#token = config.token;
@@ -123,7 +131,8 @@ export class Client {
   // reports the run with one complete; it aborts instead when the execution
   // carries an obligation, carries no authorized bytes, has expired, or the
   // caller's signal fired before the answer was read. The expiry is read
-  // again directly before exec. When the clock throws at either, call sends the
+  // again directly before exec, where a clock that went back since the answer
+  // is no leave to start. When the clock throws at either, call sends the
   // abort and rejects with what it threw; once exec was entered it never
   // rejects. error is absent only when exec ran, its result could be reported
   // and the receiver answered ENDING_RECORDED.
@@ -144,8 +153,9 @@ export class Client {
 
   // admit sends one admit and never a complete or an abort. A result with no
   // error lets the caller run the tool with exactly authorized and report it
-  // with one complete on handle; abortOwed names the cause of the one abort
-  // the caller must send on handle instead. expiresAt was held to the clock as
+  // with one complete on handle; with an error of kind abort_owed, abortOwed
+  // names the cause of the one abort the caller must send on handle instead,
+  // and with any other nothing is owed. expiresAt was held to the clock as
   // the answer was read; a caller that starts the tool later holds it again.
   async admit(
     tool: string,
@@ -200,13 +210,14 @@ export class Client {
     const authorized = (ex.authorizedArguments as Uint8Array | undefined) ?? new Uint8Array();
     let owed: string | undefined;
     let clockThrew: { error: unknown } | undefined;
+    let readAt: Date | undefined;
     if (((ex.obligations as unknown[] | undefined) ?? []).length > 0) {
       owed = "ABORT_CAUSE_OBLIGATION";
     } else if (authorized.length === 0 || (options.carry !== "authorized" && !sameBytes(authorized, args))) {
       owed = "ABORT_CAUSE_ARGUMENTS_DIFFER";
     } else {
       try {
-        if (options.signal?.aborted || expired(expiresAt, this.#now()) !== false) {
+        if (options.signal?.aborted || expired(expiresAt, (readAt = this.#now())) !== false) {
           owed = "ABORT_CAUSE_NOT_SENT";
         }
       } catch (error) {
@@ -215,9 +226,12 @@ export class Client {
       }
     }
     if (owed !== undefined) {
+      result.error = { kind: "abort_owed", message: `the execution is owed an abort: ${owed}` };
       return { result, handle, expiresAt, abortOwed: owed, clockThrew };
     }
-    return { result, handle, expiresAt, authorized };
+    const adm: Admission = { result, handle, expiresAt, authorized };
+    this.#readAt.set(adm, readAt as Date);
+    return adm;
   }
 
   async #run(adm: Admission, exec: Exec, signal?: AbortSignal): Promise<CallResult> {
@@ -231,25 +245,35 @@ export class Client {
       await this.#abortCall(adm, "ABORT_CAUSE_NOT_SENT");
       throw e;
     }
-    if (expired(adm.expiresAt, started) !== false) {
+    // A clock that went back no longer says how much of the execution's
+    // lifetime has passed.
+    if (expired(adm.expiresAt, started) !== false || started < (this.#readAt.get(adm) as Date)) {
       return this.#abortCall(adm, "ABORT_CAUSE_NOT_SENT");
     }
-    let told: ToolResult = {};
+    let returned: unknown;
     let thrown: { error: unknown } | undefined;
     try {
-      told = { ...(await exec(handed, signal ?? quiet)) };
+      returned = await exec(handed, signal ?? quiet);
     } catch (error) {
-      if (error instanceof NotSentError) {
+      if (saysNotSent(error)) {
         return this.#abortCall(adm, "ABORT_CAUSE_NOT_SENT");
       }
       thrown = { error };
+    }
+    let told: ToolResult = {};
+    let unread: { error: unknown } | undefined;
+    try {
+      // A string would be copied character by character.
+      told = typeof returned === "string" ? {} : { ...(returned as ToolResult) };
+    } catch (error) {
+      unread = { error };
     }
     // From here the complete is owed whatever the clock or the result does: a
     // call that rejects would not say the tool ran.
     const ended = this.#timeNow() ?? started;
     result.ran = true;
     result.result = { ...told, startedAt: told.startedAt ?? started, endedAt: told.endedAt ?? ended };
-    const done = await this.#report(adm.handle as string, authorized, told, started, ended, thrown);
+    const done = await this.#report(adm.handle as string, authorized, told, started, ended, thrown, unread);
     result.ending = done.ending;
     if (done.error !== undefined) {
       result.error = done.error;
@@ -268,15 +292,19 @@ export class Client {
   }
 
   // #report sends the complete, with started and ended in place of a time r
-  // does not give or that cannot be reported.
+  // does not give or that cannot be reported. unread is what r threw as it was
+  // read.
   async #report(
     handle: string, sent: Uint8Array, r: ToolResult, started?: Date, ended?: Date, thrown?: { error: unknown },
+    unread?: { error: unknown },
   ): Promise<{ ending?: string; error?: CallError }> {
     let status = CompletionStatus.values.get(r.status ?? "") ?? 0;
     if (status === 0 || thrown !== undefined) {
       status = CompletionStatus.values.get("COMPLETION_STATUS_UNKNOWN") as number;
     }
-    const bad = !reportable(r);
+    const bad = unread !== undefined || !reportable(r);
+    const failed = thrown ?? unread;
+    const own = { ...(failed && { toolError: failed.error }), ...(bad && { badResult: true }) };
     const req: Decoded = {
       handle,
       sentArguments: sent,
@@ -288,18 +316,15 @@ export class Client {
     };
     const answer = await this.#exchange(PATH_COMPLETE, encodeMessage(req, CompleteRequest), CompleteResponse);
     if (answer.kind !== "message") {
-      return { ending: refusedEnding(answer), error: answerError(answer) };
+      return { ending: refusedEnding(answer), error: { ...answerError(answer), ...own } };
     }
     const n = answer.message.ending as number | undefined;
     const ending = declared(Ending, n);
     if (n !== 1) {
-      return { ending, error: { kind: "not_recorded", message: `the closing record did not land: ${ending ?? "an unspecified ending"}` } };
+      return { ending, error: { kind: "not_recorded", message: `the closing record did not land: ${ending ?? "an unspecified ending"}`, ...own } };
     }
-    if (thrown !== undefined) {
-      return { ending, error: { kind: "tool_error", message: "the tool failed", toolError: thrown.error } };
-    }
-    if (bad) {
-      return { ending, error: { kind: "tool_error", message: "the tool's result cannot be reported", badResult: true } };
+    if (thrown !== undefined || bad) {
+      return { ending, error: { kind: "tool_error", message: thrown !== undefined ? "the tool failed" : "the tool's result cannot be reported", ...own } };
     }
     return { ending };
   }
@@ -359,23 +384,30 @@ export class Client {
   #post(path: string, body: string): Promise<Reply> {
     const payload = encodeUtf8(body);
     return new Promise((resolve) => {
-      let settled = false;
+      let answering = false;
+      // Resolving again does nothing, so the first to settle is the reply.
       const settle = (r: Reply) => {
-        if (!settled) {
-          settled = true;
-          resolve(r);
-        }
+        clearTimeout(timer);
+        resolve(r);
       };
       const req = request({
         socketPath: this.#socket,
         path,
         method: "POST",
         agent: false,
-        signal: AbortSignal.timeout(this.#timeoutMs),
         headers: { "Content-Type": "application/json", "Content-Length": payload.length, [RUN_TOKEN_HEADER]: this.#token },
       });
       req.on("error", (e) => settle({ kind: "transport", reason: e.message }));
+      // Node closes a connection whose answer switches protocols with neither
+      // a response nor an error. A response ends by its own events, which may
+      // follow the request's close.
+      req.on("close", () => {
+        if (!answering) {
+          settle({ kind: "transport", reason: "the connection closed with no answer" });
+        }
+      });
       req.on("response", (res) => {
+        answering = true;
         const chunks: Buffer[] = [];
         let size = 0;
         res.on("data", (c: Buffer) => {
@@ -391,6 +423,10 @@ export class Client {
         res.on("aborted", () => settle({ kind: "transport", reason: "the answer was cut off" }));
         res.on("end", () => settle({ kind: "answer", status: res.statusCode ?? 0, body: new Uint8Array(Buffer.concat(chunks)) }));
       });
+      const timer = setTimeout(() => {
+        settle({ kind: "transport", reason: `no answer within ${this.#timeoutMs} ms` });
+        req.destroy();
+      }, this.#timeoutMs);
       req.end(payload);
     });
   }
@@ -413,13 +449,24 @@ function expired(expiresAt: Seconds | undefined, now: Date | undefined): boolean
   return at.seconds === expiresAt.seconds ? at.nanos >= expiry : at.seconds > expiresAt.seconds;
 }
 
+// saysNotSent guards instanceof, which throws on a revoked Proxy.
+function saysNotSent(thrown: unknown): boolean {
+  try {
+    return thrown instanceof NotSentError;
+  } catch {
+    return false;
+  }
+}
+
 // reportable says whether a complete can carry what r says, which a tool
-// written in JavaScript can make anything.
+// written in JavaScript can make anything. Judged before the text is written,
+// since writing one long enough throws.
 function reportable(r: ToolResult): boolean {
   const hash: unknown = r.resultHash === undefined ? "" : r.resultHash;
   const said: unknown = r.sideEffectConfirmation ?? "";
   return typeof hash === "string" && (hash === "" || RESULT_HASH.test(hash)) &&
     typeof said === "string" && said.isWellFormed() &&
+    Buffer.byteLength(said) <= MAX_CONFIRMATION_BYTES &&
     [r.startedAt, r.endedAt].every((d) => d === undefined || d === null || toSeconds(d) !== undefined);
 }
 

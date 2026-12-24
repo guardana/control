@@ -141,6 +141,16 @@
       }
     },
     {
+      "id": "confirmation-past-bound",
+      "side": "client",
+      "contract": "v1",
+      "rule": "a confirmation over 1024 bytes of UTF-8 is not sent: the run is completed UNKNOWN with neither it nor the hash",
+      "negative_control": {
+        "defect": "reports-any-confirmation",
+        "breaks": "sends a confirmation of any length"
+      }
+    },
+    {
       "id": "tool-reports-nothing",
       "side": "client",
       "contract": "v1",

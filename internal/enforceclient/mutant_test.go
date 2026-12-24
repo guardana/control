@@ -37,6 +37,7 @@ var defects = []string{
 	"completes-under-caller-context",
 	"completes-when-not-sent",
 	"reports-success",
+	"reports-any-confirmation",
 	"retries-unauthenticated",
 	"lenient-decoding",
 	"retries-complete",
@@ -201,7 +202,12 @@ func (m *mutant) execute(ctx context.Context, ans enforceclient.Answer, ex *enfo
 	if m.is("skips-complete") {
 		return ans, err
 	}
-	return m.complete(ctx, ans, ex.GetHandle(), authorized, m.status(res, err, notSent), err)
+	status := m.status(res, err, notSent)
+	if len(res.SideEffectConfirmation) > 1024 && !m.is("reports-any-confirmation") {
+		status, err = enforcev1.CompletionStatus_COMPLETION_STATUS_UNKNOWN, enforceclient.ErrBadResult
+		ans.Result.ResultHash, ans.Result.SideEffectConfirmation = "", ""
+	}
+	return m.complete(ctx, ans, ex.GetHandle(), authorized, status, err)
 }
 
 // refusal is the abort cause of an execution the client must not run.

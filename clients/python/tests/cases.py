@@ -13,6 +13,7 @@ from datetime import datetime
 
 from guardana_control.enforce import (
     Answer,
+    BadResult,
     CallAborted,
     CallBlocked,
     CallerGone,
@@ -94,6 +95,7 @@ def _kind(error: BaseException | None, tool_error: BaseException | None) -> str:
         (NotRecorded, "not_recorded"),
         (NoAnswer, "transport"),
         (CallerGone, "caller_gone"),
+        (BadResult, "tool_error"),
     )
     if error is None:
         return "none"
@@ -120,7 +122,7 @@ def describe(
     refusal = error.__cause__ if isinstance(error, CallAborted) else error
     if isinstance(refusal, CallRefused):
         told.code = _declared(refusal.code, DECLARED_CODES)
-    if told.kind == "tool_error":
+    if told.kind == "tool_error" and not isinstance(error, EnforceError):
         # The tool's own exception leaves a call only over a recorded complete.
         told.ending = "ENDING_RECORDED"
     elif told.answer is not None:
