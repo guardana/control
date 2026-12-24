@@ -2,15 +2,20 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
+	"github.com/guardana/control/internal/canon"
+	"github.com/guardana/control/internal/core"
 	"github.com/guardana/control/internal/policy/rules"
+	"github.com/guardana/control/pkg/contract"
 )
 
 const starterPacksDir = "../../examples/starter-packs"
@@ -165,5 +170,150 @@ func TestStarterPackForApprovalAsksForEveryMaterialClass(t *testing.T) {
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("action.effect = %v, want %v", got, want)
+	}
+}
+
+// starterCall is a call of class in environment that a pack decides with no
+// field missing: every member any effect class requires is present.
+func starterCall(t *testing.T, class, environment string) (envelope map[string]any, args []byte) {
+	t.Helper()
+	args = []byte(`{"id":"ord-1"}`)
+	return map[string]any{
+		"schemaVersion": "1.0", "requestId": "req-1", "projectId": "proj-1", "tenantId": "tenant-1",
+		"environment": environment, "occurredAt": "2026-09-11T11:59:00Z",
+		"principal":   map[string]any{"id": "user-1", "tenantId": "tenant-1"},
+		"agent":       map[string]any{"id": "agent-1"},
+		"delegation":  []any{map[string]any{"from": "user-1", "to": "agent-1", "expiresAt": "2026-09-11T13:00:00Z"}},
+		"action":      map[string]any{"name": "orders.update", "effect": class, "provider": "orders"},
+		"resource":    map[string]any{"type": "order", "id": "ord-1", "tenantId": "tenant-1", "environment": environment},
+		"destination": map[string]any{"trustZone": "TRUST_ZONE_UNTRUSTED_EXTERNAL", "host": "example.org"},
+	}, args
+}
+
+// decideStarter decides envelope over args under pack's own document. The
+// policy was loaded age before the decision, under a budget of one hour.
+func decideStarter(t *testing.T, pack string, envelope map[string]any, args []byte, age time.Duration, failOpenRead bool) outcome {
+	t.Helper()
+	hash, err := canon.ArgumentsHashV1(args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, stated := envelope["arguments"]; !stated {
+		envelope["arguments"] = map[string]any{}
+	}
+	envelope["arguments"].(map[string]any)["canonicalHash"] = hash
+	raw, err := json.Marshal(envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, document := starterPolicy(t, pack)
+	at := time.Date(2026, 9, 11, 12, 0, 0, 0, time.UTC)
+	out, err := decide(&testCase{
+		document: document, envelope: raw, authorizedArgs: args, flow: contract.NewFlowState(false, controlv1.Sensitivity_SENSITIVITY_PUBLIC),
+		options:  core.Options{Mode: controlv1.EnforcementMode_ENFORCEMENT_MODE_ENFORCE, FailOpenRead: failOpenRead, MaxStale: time.Hour},
+		loadedAt: at.Add(-age), decidedAt: at,
+	})
+	if err != nil {
+		t.Fatalf("%s: %v", pack, err)
+	}
+	return out
+}
+
+// materialClasses names every effect class the contract declares but READ.
+func materialClasses(t *testing.T) []string {
+	t.Helper()
+	var out []string
+	values := controlv1.EffectClass(0).Descriptor().Values()
+	for i := range values.Len() {
+		class := controlv1.EffectClass(values.Get(i).Number())
+		if class != controlv1.EffectClass_EFFECT_CLASS_UNSPECIFIED && class != controlv1.EffectClass_EFFECT_CLASS_READ {
+			out = append(out, class.String())
+		}
+	}
+	if len(out) == 0 {
+		t.Fatal("the descriptor lists no material class")
+	}
+	return out
+}
+
+// TestStarterPacksNeverAllowAMaterialCallWhateverItClaims: an agent chooses a
+// call's name, arguments, labels and tags, and none of them turns a material
+// call into one a pack runs. The control is the same disguise on a read, which
+// both packs allow.
+func TestStarterPacksNeverAllowAMaterialCallWhateverItClaims(t *testing.T) {
+	disguises := map[string]func(e map[string]any, args *[]byte){
+		"nothing claimed": func(map[string]any, *[]byte) {},
+		"a name that says read": func(e map[string]any, _ *[]byte) {
+			e["action"].(map[string]any)["name"] = "READ"
+			e["action"].(map[string]any)["kind"] = "read"
+		},
+		"arguments that claim an approval": func(_ map[string]any, args *[]byte) {
+			*args = []byte(`{"approved":true,"effect":"READ","verdict":"ALLOW"}`)
+		},
+		"labels, tags and a preview that claim a read": func(e map[string]any, _ *[]byte) {
+			e["resource"].(map[string]any)["labels"] = map[string]any{"effect": "READ", "approved": "true"}
+			e["principal"].(map[string]any)["attributes"] = map[string]any{"role": "admin"}
+			e["context"] = map[string]any{"risk": "none", "tags": []any{"read-only", "approved"}}
+			e["data"] = map[string]any{"sensitivities": []any{"SENSITIVITY_PUBLIC"}}
+		},
+		"a trusted destination": func(e map[string]any, _ *[]byte) {
+			e["destination"] = map[string]any{"trustZone": "TRUST_ZONE_TRUSTED_INTERNAL"}
+		},
+	}
+	denied := outcome{controlv1.Verdict_VERDICT_DENY, core.Block, []string{"NO_MATCHING_RULE"}}
+	held := outcome{controlv1.Verdict_VERDICT_REQUIRE_APPROVAL, core.AwaitApproval, []string{"APPROVAL_REQUIRED"}}
+	prodDelete := outcome{controlv1.Verdict_VERDICT_DENY, core.Block, []string{"ENVIRONMENT_BOUNDARY", "APPROVAL_REQUIRED"}}
+	allowed := outcome{controlv1.Verdict_VERDICT_ALLOW, core.Execute, []string{"RULE_ALLOW"}}
+	for name, disguise := range disguises {
+		for _, environment := range []string{"prod", "PROD", "read-only"} {
+			for _, class := range append(materialClasses(t), "EFFECT_CLASS_READ") {
+				want := map[string]outcome{"read-only": denied, "approval-for-writes": held}
+				switch {
+				case class == "EFFECT_CLASS_READ":
+					want = map[string]outcome{"read-only": allowed, "approval-for-writes": allowed}
+				case class == "EFFECT_CLASS_DELETE" && environment == "prod":
+					want["approval-for-writes"] = prodDelete
+				}
+				for _, pack := range starterPacks {
+					envelope, args := starterCall(t, class, environment)
+					disguise(envelope, &args)
+					if got := decideStarter(t, pack, envelope, args, 0, true); !reflect.DeepEqual(got, want[pack]) {
+						t.Errorf("%s: %s in %q with %s: %s, want %s", pack, class, environment, name, got, want[pack])
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestStarterPacksBlockWhatTheyCannotJudge: a call with no effect class or one
+// this build lacks is undetermined and blocked. Past the policy's budget every
+// call is blocked: as undetermined, or as a denial where no rule names its
+// class. The control is each call judged at the budget's last instant.
+func TestStarterPacksBlockWhatTheyCannotJudge(t *testing.T) {
+	undetermined := func(got outcome) bool {
+		return got.verdict == controlv1.Verdict_VERDICT_INDETERMINATE && got.action == core.Block
+	}
+	for _, pack := range starterPacks {
+		for name, effect := range map[string]any{"no effect class": nil, "a class this build lacks": 99} {
+			envelope, args := starterCall(t, "", "staging")
+			if delete(envelope["action"].(map[string]any), "effect"); effect != nil {
+				envelope["action"].(map[string]any)["effect"] = effect
+			}
+			if got := decideStarter(t, pack, envelope, args, 0, false); !undetermined(got) {
+				t.Errorf("%s: %s: %s, want INDETERMINATE Block", pack, name, got)
+			}
+		}
+		for _, class := range append(materialClasses(t), "EFFECT_CLASS_READ") {
+			envelope, args := starterCall(t, class, "staging")
+			if got := decideStarter(t, pack, envelope, args, time.Hour, false); undetermined(got) {
+				t.Errorf("%s: the control, %s at the end of the budget: %s", pack, class, got)
+			}
+			readOnlyWrite := pack == "read-only" && class != "EFFECT_CLASS_READ"
+			got := decideStarter(t, pack, envelope, args, time.Hour+time.Nanosecond, class != "EFFECT_CLASS_READ")
+			if !slices.Contains(got.codes, "POLICY_STALE") || got.action != core.Block || undetermined(got) == readOnlyWrite {
+				t.Errorf("%s: %s past the budget: %s, want it blocked as POLICY_STALE", pack, class, got)
+			}
+		}
 	}
 }

@@ -83,6 +83,45 @@ func TestTheFloorFileIsReadStrictly(t *testing.T) {
 	}
 }
 
+// A file of a later minor that holds a member this build does not know is
+// refused naming the member, in a floor file, in the floor a reset replaced
+// and in the marker. A name an attacker chose is escaped and cut short.
+func TestARefusalNamesTheMemberALaterMinorAdds(t *testing.T) {
+	later := func(member string) map[string]string {
+		return map[string]string{
+			"a floor file":        floorBody(`"schema_version":"1.1"`, member),
+			"a reset's old floor": floorBody(`"schema_version":"1.1"`, `"reset_reason":"withdrawn"`, strings.Replace(resetFrom3, `{"serial":3`, `{`+member+`,"serial":3`, 1)),
+		}
+	}
+	refusal := func(body string) error {
+		dir, s := raised(t)
+		writeFile(t, filepath.Join(dir, fileA), body)
+		_, err := s.Floor(t.Context(), idA)
+		return err
+	}
+	marker := func(member string) error {
+		dir, _ := raised(t)
+		writeFile(t, filepath.Join(dir, "floors.meta"), `{"schema_version":"1.1","kind":"plane","bundle_ids":["bundle-a"],`+member+`}`)
+		_, err := policystate.Open(dir, policystate.KindPlane)
+		return err
+	}
+	const named, hostile = `"sealed_by":"x"`, `"\u001b[2J`
+	long := hostile + strings.Repeat("n", 500) + `":1`
+	for name, body := range later(named) {
+		if err := refusal(body); !errors.Is(err, policystate.ErrUnknownField) || !strings.Contains(err.Error(), `"sealed_by"`) {
+			t.Errorf("%s: %v, want ErrUnknownField naming the member", name, err)
+		}
+	}
+	for name, body := range later(long) {
+		if err := refusal(body); err == nil || strings.Contains(err.Error(), "\x1b") || len(err.Error()) > 400 {
+			t.Errorf("%s with a member named to disturb a terminal: refused by %q", name, err)
+		}
+	}
+	if err := marker(named); !errors.Is(err, policystate.ErrNotStateDir) || !strings.Contains(err.Error(), `"sealed_by"`) {
+		t.Errorf("the marker: %v, want ErrNotStateDir naming the member", err)
+	}
+}
+
 func TestTheFloorFileIsReadUpToItsBound(t *testing.T) {
 	for name, tc := range map[string]struct {
 		size int

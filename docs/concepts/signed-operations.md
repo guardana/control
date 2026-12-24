@@ -46,12 +46,12 @@ Sources: `internal/trust/file.go`, `internal/policy/bundle/bundle.go`,
 | What is signed | By whom | What the plane checks | Status | Where |
 | --- | --- | --- | --- | --- |
 | The policy bundle | the holder of the policy key, with `policy sign` | an Ed25519 signature over the DSSE encoding of the bundle's canonical bytes, under the bundle's payload type, by a key the plane pins; a holder pinned to one bundle id refuses every other | `implemented` | `internal/policy/bundle/`, `internal/policy/holder.go` |
-| The freshness statement and the serial floor | the holder of a second key, the freshness key, with `policy renew` | a statement bound to the bundle's id, serial and digest, signed by the freshness key, which may not be the bundle's key; the floor keeps a bundle from going back | `experimental` | `internal/policy/statement.go`, `internal/policy/floor.go`, `internal/policystate/` |
-| The trust roster | the holder of the root key, with `operators roster sign` | a roster signed by the pinned root, of the configured id, unexpired, with a serial that only climbs; it names each operator's key and grants of tenant, project and level | `experimental` | `internal/trust/` |
+| The freshness statement and the serial floor | the holder of a second key, the freshness key, with `policy renew` | a statement bound to the bundle's id, serial and digest, signed by the freshness key, which may not be the bundle's key; the floor keeps a bundle from going back | `implemented` | `internal/policy/statement.go`, `internal/policy/floor.go`, `internal/policystate/` |
+| The trust roster | the holder of the root key, with `operators roster sign` | a roster signed by the pinned root, of the configured id, unexpired, with a serial that only climbs; it names each operator's key and grants of tenant, project and level | `implemented` | `internal/trust/` |
 | Approval answers, pause files, run records, routes, stop list headers and lifts | roster operators, each with `--key` on its own command | under `approvals.authority: signed` only: the signer is a roster operator whose grant covers the act, the tenant and the project; a pause file, a route, a stop list header and a lift also name the plane's `plane_id` and the file the plane reads, an answer the held call, and a lift the list it was made against | `experimental` | `internal/gateway/authority.go`, `internal/pause/signedpause/`, `internal/runs/signedruns/`, `internal/reaction/` |
 | A `v1alpha4` route and its lifts | outside `signed`: the holder of the route key, with `route sign`, and the holder of the lift key the route names, with `stops lift` | the route verifies under `reaction.public_key` and names the listener's tenant, the plane's project and a scope per rule; a lift verifies under the route's lift key; the route, lift, policy and freshness keys are four different keys | `experimental` | `internal/gatewayconfig/reaction.go`, `internal/reaction/route.go`, `internal/reaction/judge.go` |
 | Releases | the release workflow, from a tag on `main` | not a plane's check: `checksums.txt` is signed without a stored key, and each archive and the image carry a build provenance attestation, which a user verifies with the commands in [RELEASING.md](../../RELEASING.md) | `experimental` | `.goreleaser.yaml`, `.github/workflows/release.yml` |
-| Checkpoints over the plane's evidence trail | The plane, with its checkpoint key from `policy keygen --checkpoint`, separate from the policy's | not a plane's check: `trail verify` checks each checkpoint's Ed25519 signature over its DSSE encoding with the supplied public key for that plane, and each sealed request's hash links from first to last line. | `experimental` | `internal/checkpointer/`, `internal/checkpointfile/`, `internal/evidence/checkpoint/` |
+| Checkpoints over the plane's evidence trail | The plane, with its checkpoint key from `policy keygen --checkpoint`, separate from the policy's | not a plane's check: `trail verify` checks each checkpoint's Ed25519 signature over its DSSE encoding with the supplied public key for that plane, and each sealed request's hash links from first to last line. | `implemented` | `internal/checkpointer/`, `internal/checkpointfile/`, `internal/evidence/checkpoint/` |
 
 ## What a signature proves here
 
@@ -86,7 +86,7 @@ archive was built from.
   rewrite one and every link after it. Whoever controls the plane host and
   its key can sign a false history. `trail verify --anchor` detects removal
   of checkpoints up to the anchored sequence; removing checkpoints after it,
-  with the events after them, goes undetected (`experimental`)
+  with the events after them, goes undetected
   ([trail verification](../spec/trail-verification.md), [threat
   model](threat-model.md#evidence-what-a-trail-proves)).
 - **The floors.** The policy serial floor, the roster's floor and the pause,

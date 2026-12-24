@@ -63,14 +63,14 @@ func lstatOf(t *testing.T, path string) os.FileInfo {
 const shortLockWait = 300 * time.Millisecond
 
 // shortLockWaits shortens, for the test's length, the wait each command
-// makes for a lock of its output. The floor directory's wait keeps its
-// length, longer than commandWithin allows, so a renew that waited for --out
-// on that one alone would not return in time.
+// makes for a lock of its output. The waits for a directory's lock keep their
+// length, longer than commandWithin allows, so a renew or a roster sign that
+// waited for --out on that one alone would not return in time.
 func shortLockWaits(t *testing.T) {
 	t.Helper()
-	savedOut, savedRoster := outLockWait, rosterLockWait
-	outLockWait, rosterLockWait = shortLockWait, shortLockWait
-	t.Cleanup(func() { outLockWait, rosterLockWait = savedOut, savedRoster })
+	saved := outLockWait
+	outLockWait = shortLockWait
+	t.Cleanup(func() { outLockWait = saved })
 }
 
 // commandWithin runs run and fails the test when it has not returned within five

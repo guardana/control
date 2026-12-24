@@ -70,7 +70,7 @@ checkpoint package, point it to `api/gen/go/guardana/control/evidence/v1`
 
 ### 4. Keep a checkpoint anchor elsewhere (optional)
 
-On the collector's host, take an `experimental` anchor at the highest
+On the collector's host, take an anchor at the highest
 sequence where the plane's public key verifies a checkpoint. After the
 command exits `0`, keep the anchor off the collector's and plane's hosts.
 

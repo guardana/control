@@ -8,8 +8,7 @@ covers: [examples/starter-packs/**, cmd/guardana-control/starterpacks_test.go]
 # Starter policy packs
 
 Two policy documents to start from, each with the cases that prove what it
-decides. They are `experimental`: a later release may change a rule. Each
-pack is a directory under
+decides. Each pack is a directory under
 [examples/starter-packs](../../examples/starter-packs): `policy.json`, the
 document, and `cases/`, one [policy test](policy-format.md#a-test-case) case
 per decision it relies on, allow, deny and unknown among them. A test in

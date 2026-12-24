@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -130,7 +132,7 @@ func decodeFloorFile(raw []byte) (string, Record, error) {
 }
 
 // readObject reads raw as one strict JSON object holding each of names once
-// and nothing else.
+// and nothing else. A refusal names the first member it does not know.
 func readObject(raw []byte, names []string) (strictjson.Object, error) {
 	o, err := strictjson.ReadObject(raw)
 	switch {
@@ -139,8 +141,10 @@ func readObject(raw []byte, names []string) (strictjson.Object, error) {
 	case err != nil:
 		return nil, fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
-	if err := o.Only(names...); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnknownField, err)
+	for _, name := range slices.Sorted(maps.Keys(o)) {
+		if !slices.Contains(names, name) {
+			return nil, fmt.Errorf("%w: %s", ErrUnknownField, strconv.QuoteToASCII(clip(name)))
+		}
 	}
 	if err := o.Require(names...); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrMissingField, err)
