@@ -145,8 +145,9 @@ The classes ([ADR-0105](../adr/0105-every-format-names-its-owner-its-class-and-t
    refused, a removed one naming its replacement.
 
 - **Evidence export, checkpoint export and floor directories.** Any minor of
-  the major in the table is read. A member a later minor adds is refused, by
-  name except in Python, so an older reader takes only a file without one.
+  the listed major is read; another major is refused by its version. A member
+  a later minor adds is refused by name, so an older reader takes only a file
+  without one.
 - **Checkpoint anchor.** A later minor is refused, naming the version.
 - **Runs directory marker and root states, hold journal and spent ledger.**
   Any minor of major `1` is read.
