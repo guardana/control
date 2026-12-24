@@ -131,11 +131,14 @@ project it left in place, a count that a prune stopped part way omits.
 
 ## A directory projects share
 
-Several projects' planes may share one directory. Three things still cross
-from one project to another:
+Several projects' planes may share one directory. Five things still cross from
+one project to another:
 
 - `state restore` closes the runs of every project in the directory.
 - One record that does not decode, of any project, aborts every project's prune.
+- A child planted in another project's tree keeps that tree from a prune.
+- Under `signed`, a prune takes the tenant and project a record states
+  without checking its signature.
 - A plane under `signed` counts every project's records toward the 65,536 its
   start reads. Past that it refuses to start until enough are pruned, by a
   prune for each project.

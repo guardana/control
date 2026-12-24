@@ -275,8 +275,9 @@ and none of it is in the release archives.
 ## The decision point qualification
 
 `adapters/authzen/qualification/qualify.sh` qualifies the AuthZEN adapter
-against a decision point this module does not contain. Nothing here is in a
-request path, in `make quality`, in CI or in the release archives.
+against a decision point this module does not contain. Topaz is in no request
+path, in no `make quality` or CI run and in no release archive; the harness's
+own Go tests run with the module's.
 
 - Topaz 0.33.31 (Apache-2.0, read at the pinned commit), from
   `github.com/aserto-dev/topaz`. `adapters/authzen/qualification/upstream.txt`
