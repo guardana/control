@@ -111,8 +111,13 @@ verify one.
   such a line is still read; the line counts as unverified.
 - A checkpoint file or a floor file with a member its format does not have
   is refused by the member's name, cut to 64 bytes and escaped.
-- `operators roster sign` waits for `--out` apart from the roster
-  directory's lock, and a refusal names the wait that ended.
+- A floor file, an evidence or checkpoint export or a checkpoint anchor of
+  another major is refused by its version, whatever members it holds. The
+  Python reader of the trail formats names the member it refuses.
+- `operators roster sign` and `policy renew` give `--out` a wait of its own,
+  ten seconds, apart from their directory's lock, and a refusal names the
+  wait that ended. A renew whose raise outlasted the floor directory's wait
+  no longer fails with no reader in its way.
 - The conformance suites of the operator authenticator, operator
   authorizer, approval authority and listener authenticator ports carry
   another tenant's and another project's input, and require `unavailable`,
@@ -177,6 +182,15 @@ verify one.
   the ledger is used, and a sync that fails refuses the ledger.
 - The Go enforcement client took a clock that returned the zero time as
   leave to start a tool. It is none, at the admission and before the tool.
+- `runs prune` removes a run's temporary file before its record, so a prune
+  stopped part way and run again no longer leaves behind a file holding a
+  removed run's identity and the hash of its secret.
+- A plane that restarted more than one approval lifetime after it spent an
+  approval and stopped before resuming the call closed that hold as
+  `APPROVAL_EXPIRED`. It is `APPROVAL_NOT_RESUMED`: the plane forgets old
+  ledger marks only after it has closed the holds it lost. A spent or
+  given-up mark found in the ledger is forced to disk before the plane
+  answers from it.
 - A start could refuse the evidence spool as corrupt after a power loss
   that undid a segment's removal or the cut of a torn tail, or that took
   records a killed process had written and not synced. A removal is now
