@@ -16,11 +16,10 @@ const (
 	nightlyWorkflowPath = ".github/workflows/nightly.yml"
 	nightlyFuzzJob      = "fuzz"
 	nightlyFuzzCommand  = "/usr/bin/env -u MAKEFLAGS -u GNUMAKEFLAGS -u MFLAGS -u MAKEFILES make -f Makefile fuzz-smoke"
-	// nightlyReportIf is the report job's condition: a red scheduled night,
-	// a job cancelled by its timeout or for want of a runner included, which
-	// makes cancelled() true for the whole run.
-	nightlyReportIf = "${{ always() && github.event_name == 'schedule' && " +
-		"(contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}"
+	// nightlyReportIf is the report job's condition: every scheduled night,
+	// since needs.*.result can leave out a matrix leg that never got a
+	// runner. scripts/nightly-report.sh reads what each job came to.
+	nightlyReportIf = "${{ always() && github.event_name == 'schedule' }}"
 	// nightlyGroup is the workflow's concurrency group. GitHub keeps one
 	// pending run per group and drops the one queued before it, so a manual
 	// run sharing the scheduled run's group could drop that night unreported.
@@ -240,7 +239,7 @@ func nightlyProblems(lines []string) []string {
 }
 
 // reportProblems holds the report job to waiting for the fuzz job and to
-// running on a red scheduled night.
+// running on every scheduled night.
 func reportProblems(reports []*yamlNode) []string {
 	if len(reports) != 1 {
 		return []string{fmt.Sprintf("found %d report job(s), want 1", len(reports))}

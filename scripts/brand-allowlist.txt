@@ -66,6 +66,9 @@ scripts/lib/demo-archive.sh
 # The external MCP client check runs both binaries by name and reads the meta
 # namespace the plane writes.
 scripts/check-mcp-client.sh
+# The offline check runs the archives' binaries by name and reads the plane's
+# metrics, its meta namespace and its export variable.
+scripts/check-offline-archive.sh
 # The expected skips and the expected runs name each test by its import path,
 # a command's among them.
 scripts/expected-skips.txt

@@ -180,6 +180,7 @@ GO_SRC := . $(REPO_FILES); repo_files '*.go' | { grep -v '^api/gen/' || true; }
 .PHONY: bootstrap fmt fmt-check vet lint test test-race fuzz-list fuzz-smoke security scan-repo-files-probe \
         proto proto-check proto-breaking docs-check docs-gen docs-impact tidy-check check-brand \
         release-snapshot check-demo-archive check-demo-files check-demo-files-probe \
+        check-offline-archive check-offline-archive-probe \
         scan-binaries scan-binaries-probe \
         check-imports check-imports-probe check-modules-probe check-sizes check-actions \
         check-shell pre-push-probe check-python check-python-probe check-typescript \
@@ -390,6 +391,36 @@ release-snapshot:
 # would, with no Go on PATH. It reads what release-snapshot built.
 check-demo-archive:
 	$(CD) scripts/check-demo-archive.sh dist
+
+# The archives' three binaries, built as the archives hold them but for the
+# version, and their workflows run with no network but the loopback. Not part
+# of quality: on Linux it takes root or a passwordless sudo to make an empty
+# network namespace, and CI runs it as its own job. Elsewhere the workflows
+# run with the network up, which status 3 says and this target repeats.
+OFFLINE_BUILD = CGO_ENABLED=0 $(GO) build -trimpath -o "$$tmp/bin/" \
+	./cmd/guardana-control ./cmd/guardana-gateway ./examples/vulnerable-mcp-agent
+
+check-offline-archive:
+	@$(RUN) \
+	tmp=$$(mktemp -d); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	$(OFFLINE_BUILD); \
+	rc=0; \
+	scripts/check-offline-archive.sh "$$tmp" || rc=$$?; \
+	if [[ $$rc -eq 3 && "$$(uname -s)" != Linux ]]; then \
+	  echo "check-offline-archive: ran, not isolated; only a run on Linux shows the archives work offline"; \
+	  exit 0; \
+	fi; \
+	exit $$rc
+
+# The negative control of check-offline-archive, on Linux with a network: run
+# without the namespace, the check has to die at its proof.
+check-offline-archive-probe:
+	@$(RUN) \
+	tmp=$$(mktemp -d); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	$(OFFLINE_BUILD); \
+	scripts/check-offline-archive.sh --control "$$tmp"
 
 # The demo archive's files: in .goreleaser.yaml against the demo's files in the
 # repository, read without building, so a pull request that adds a demo file

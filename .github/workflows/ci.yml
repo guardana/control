@@ -273,3 +273,30 @@ jobs:
           GUARDANA_TEST_THIRD_UID="$(id -u twoacct-third)"
           export GUARDANA_TEST_OTHER_UID GUARDANA_TEST_THIRD_UID
           scripts/two-accounts.sh
+
+  offline-archive:
+    name: Offline archive
+    # The archives' binaries, run where there is no network but the loopback.
+    # The control runs beside the check: without the empty network namespace
+    # the script has to die at its proof. No condition and no path filter, so
+    # the check reports on every pull request.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          # This job builds three binaries alone; its small cache must not
+          # take the place of the one the quality job restores.
+          cache: false
+
+      - name: Run the archives' workflows with no network
+        run: >-
+          env -u MAKEFLAGS -u GNUMAKEFLAGS -u MFLAGS
+          make -f Makefile check-offline-archive check-offline-archive-probe GO=go

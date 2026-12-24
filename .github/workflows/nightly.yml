@@ -79,32 +79,29 @@ jobs:
     name: Report a red night
     needs: [race, fuzz]
     # Only a scheduled run speaks for main; a pull request's or a manual run's
-    # failure is read where it was started. A job that ran past its timeout or
-    # never got a runner ends cancelled, yet that night is red too: cancelled()
-    # is then true for the run, so only always() lets this job start.
-    if: ${{ always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    # failure is read where it was started. The job starts whatever the others
+    # came to: the script reads each job's conclusion itself, since
+    # needs.*.result can leave out a matrix leg that never got a runner.
+    if: ${{ always() && github.event_name == 'schedule' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      issues: write # the step below opens the issue or comments on the open one
+      contents: read # Check out the repository: the script is in it
+      actions: read # Report a night with a job that did not succeed: reads this run's jobs
+      issues: write # Report a night with a job that did not succeed: opens the issue or comments on the open one
     steps:
-      - name: Open the issue, or add this night to the open one
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Report a night with a job that did not succeed
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           HEAD_SHA: ${{ github.sha }}
-          RACE: ${{ needs.race.result }}
-          FUZZ: ${{ needs.fuzz.result }}
-        run: |
-          title="The nightly run is red"
-          body="On ${HEAD_SHA} the race tests under processor load ended ${RACE} and the fuzzing ${FUZZ}: ${RUN_URL}
-
-          A failure here is reproduced and fixed like any defect; it is not rerun until it passes. A job that ended cancelled ran past its timeout or never got a runner; its run says which."
-          open="$(gh issue list --state open --search "in:title \"${title}\"" --json number,title \
-            --jq "[.[] | select(.title == \"${title}\")][0].number // empty")"
-          if [[ -n "${open}" ]]; then
-            gh issue comment "${open}" --body "${body}"
-          else
-            gh issue create --title "${title}" --label "kind:bug" --body "${body}"
-          fi
+          # This job's own name, the one job the script leaves out.
+          REPORT_JOB: Report a red night
+        run: scripts/nightly-report.sh
