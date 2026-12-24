@@ -399,6 +399,41 @@ func holdLocks(t *testing.T, dir string) {
 	}
 }
 
+// TestTheCheckerCarriesNoAncestorsClose: the walk above a grandchild meets
+// its parent closed by alice, or by bob, who may no longer operate there. The
+// checker refuses the grandchild and leaves the directory as it was, where
+// the plane carries either close.
+func TestTheCheckerCarriesNoAncestorsClose(t *testing.T) {
+	for by, want := range map[string]checkCase{
+		"alice": {want: runs.AnswerBad, cause: runs.CauseClosed},
+		"bob":   {want: runs.AnswerUnknown, cause: runs.CauseUnreadable},
+	} {
+		t.Run("closed by "+by, func(t *testing.T) {
+			dir, a := newSigned(t)
+			root, _ := openSignedRoot(t, a, "alice")
+			child, _ := openSignedChild(t, a, root.ID, opened)
+			_, grandToken := openSignedChild(t, a, child.ID, opened)
+			if _, _, err := a.CloseSigned(t.Context(), child.ID, opened.Add(time.Minute), testSigner(by), takeKey("alice", "bob")); err != nil {
+				t.Fatal(err)
+			}
+			c := signedChecker(t, dir, standingJudge)
+			pinTree(t, dir)
+			before := describeTree(t, dir)
+			want.token, want.tenant, want.project, want.at = grandToken, "tenant-a", "project-a", opened.Add(2*time.Minute)
+			requireAnswer(t, "a grandchild", c, want)
+			if after := describeTree(t, dir); after != before {
+				t.Errorf("the checker changed the directory\nbefore:\n%s\nafter:\n%s", before, after)
+			}
+			if _, err := signedPlane(t, dir, standingJudge).Resolve(t.Context(), grandToken, alice, want.at); err == nil {
+				t.Fatal("the plane resolved the grandchild")
+			}
+			if !closeCarried(t, dir, child.ID) {
+				t.Error("the control: the plane did not carry the close")
+			}
+		})
+	}
+}
+
 // pinTree dates every name under dir at a fixed time, deepest first, so a
 // write in the clock tick of the fixture still moves a time.
 func pinTree(t *testing.T, dir string) {

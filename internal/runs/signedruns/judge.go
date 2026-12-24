@@ -34,11 +34,16 @@ func New(authn operators.Authenticator, authz operators.Authorizer, tenant, proj
 	return &Authority{authn: authn, authz: authz, tenant: tenant, project: project}, nil
 }
 
-// Judge takes r through the authenticator, the plane's tenant and project
-// and the authorizer, in that order.
+// Judge holds r to the plane's tenant and project, then takes it through the
+// authenticator and the authorizer. The scope comes first so that a record
+// of another project gets that answer while the ports give none, and its
+// close is never in doubt here.
 func (a *Authority) Judge(ctx context.Context, r runs.SignedRecord) (runs.SignedBy, error) {
 	if a == nil {
 		return runs.SignedBy{}, runs.ErrUnjudged
+	}
+	if r.Record.Who.TenantID != a.tenant || r.Record.Who.ProjectID != a.project {
+		return runs.SignedBy{}, runs.ErrOtherScope
 	}
 	who := a.authn.Authenticate(ctx, operators.ActRun, r.Envelope)
 	switch who.State() {
@@ -47,9 +52,6 @@ func (a *Authority) Judge(ctx context.Context, r runs.SignedRecord) (runs.Signed
 		return runs.SignedBy{}, fmt.Errorf("%w: %s", runs.ErrUnauthenticated, who.Cause())
 	default:
 		return runs.SignedBy{}, fmt.Errorf("%w: the authenticator: %s", runs.ErrAuthority, who.Cause())
-	}
-	if r.Record.Who.TenantID != a.tenant || r.Record.Who.ProjectID != a.project {
-		return runs.SignedBy{}, runs.ErrOtherScope
 	}
 	perm := a.authz.Authorize(ctx, who, operators.Request{Act: operators.ActRun, Tenant: a.tenant, Project: a.project})
 	switch perm.State() {

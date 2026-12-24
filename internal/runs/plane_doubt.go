@@ -65,7 +65,8 @@ func (p *Plane) inDoubt(id string) error {
 
 // settleDoubts reads again the record of each run whose close is in doubt
 // and carries each closed one the judge takes, returning the carries that
-// failed. It stops at the first the judge still cannot answer for.
+// failed. It stops at the first the judge still cannot answer for, which it
+// also does when ctx ends: the closes left stay in doubt.
 func (p *Plane) settleDoubts(ctx context.Context) error {
 	var errs []error
 	for _, id := range p.uncarried.doubtList() {

@@ -16,7 +16,8 @@ guardana-control runs prune --tenant acme --project orders --expired-before <tim
 ```
 
 Every flag is required. It works on trees, a root run and every run opened
-under it, and removes a tree whole or not at all.
+under it, and removes a tree whole or keeps it whole, unless it is
+[stopped part way](#a-prune-that-stops-part-way).
 
 ## What it removes
 
@@ -33,6 +34,10 @@ Before removing trees, it creates and syncs a new owner-only archive directory.
 It refuses an archive path that exists, one at or under the runs directory,
 through any link or mount, and one whose place it cannot judge, and changes
 nothing.
+
+It creates the archive even when no tree goes: that prune exits `0` and leaves
+an archive with no run in it. So does one that keeps every tree, with exit `1`.
+Each later prune, a retry included, needs a new `--archive` path.
 
 | Runs directory | What the archive holds | What stays |
 | --- | --- | --- |
@@ -55,6 +60,19 @@ root has no record, any of whose runs did.
 A record anywhere in the directory that does not decode, one [an earlier release
 opened](runs.md#runs-an-earlier-release-opened) included, aborts the entire
 prune before it writes anything: it may belong to any tree.
+
+## A prune that stops part way
+
+Trees go one at a time. The files of a tree are in the archive, forced to disk,
+before any of them is removed, then the runs go children first and the root
+last. A prune that an error or a crash stops leaves the trees it did not reach
+whole. The tree it was removing can stay as a root with fewer runs or, in an
+unsigned directory, as a root's state and lock file with no record. The archive
+holds every record and state removed.
+
+A prune run again with a new `--archive` path removes a tree left with fewer
+runs. It finds trees by their records, so it does not remove a state or lock
+file left with none.
 
 ## Output and exit status
 

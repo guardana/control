@@ -36,16 +36,17 @@ func (p *Plane) parentStands(ctx context.Context, rec Record, carry func(id stri
 // plane admitted, or the root, refusing at the first ancestor whose close is
 // carried or in doubt. Between the two it reads each ancestor's record as
 // Resolve reads one, so a run put back above a refused child cannot vouch for
-// a grandchild.
+// a grandchild. It reads an ancestor's close in notReplayed's order.
 func (p *Plane) ancestorsStand(ctx context.Context, rec Record, carry func(id string) error) error {
 	id := rec.Parent
 	for range maxAncestry {
+		doubted := p.uncarried.doubted(id)
 		switch closed, err := p.closeCarried(id); {
 		case err != nil:
 			return err
 		case closed:
 			return p.parentClosed(id)
-		case p.uncarried.doubted(id):
+		case doubted:
 			return p.inDoubt(id)
 		}
 		if id == rec.Root {
@@ -66,7 +67,8 @@ func (p *Plane) ancestorsStand(ctx context.Context, rec Record, carry func(id st
 	return fmt.Errorf("%w: %s has more than %d ancestors the plane never admitted", ErrTreeBound, rec.ID, maxAncestry)
 }
 
-// closeCarried reports whether the close of run id is in state/ or held.
+// closeCarried reports whether the close of run id is held or in state/, read
+// in that order, since a held close is dropped once state/ has it.
 func (p *Plane) closeCarried(id string) (bool, error) {
 	if p.uncarried.has(id) {
 		return true, nil

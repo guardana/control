@@ -129,7 +129,8 @@ type Run struct {
 // record of a run whose close was carried is CauseClosed with ErrReplayed. A
 // closed record the judge could not answer for is CauseUnreadable, and from
 // then on the run's open record is CauseClosed with ErrCloseInDoubt, until
-// the handle takes a closed one or is closed itself.
+// the handle takes a closed one or is closed itself. The end of ctx does not
+// end the judging of a record that says closed.
 // A child the plane never admitted whose parent's close it carried or holds
 // is CauseClosed with ErrParentClosed. Every close the handle holds unwritten
 // is written first, and while it holds maxUncarried of them, those in doubt

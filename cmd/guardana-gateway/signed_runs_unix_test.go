@@ -116,6 +116,37 @@ func TestASignedStartRefusesARecordsDirectoryThePlanesAccountMayWrite(t *testing
 	}
 }
 
+// TestHealthSaysHowManyClosesAreInDoubtNow: a call reads a run's closed
+// record while the floor is above the plane's roster, and /healthz counts the
+// close as in doubt now, from none before.
+func TestHealthSaysHowManyClosesAreInDoubtNow(t *testing.T) {
+	tr, a := signedRunsTree(t)
+	rec, token := openSignedRun(t, tr, a, "alice")
+	p, err := buildOneAccount(t, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := func() (uint64, bool) {
+		answer, _ := p.health(p.pauseSource(), time.Now)
+		counts, _ := answer.Runs["signed"].(map[string]uint64)
+		n, ok := counts["closes_in_doubt_now"]
+		return n, ok
+	}
+	if n, ok := now(); !ok || n != 0 {
+		t.Errorf("closes_in_doubt_now before the call = %d, present %v; want 0, present", n, ok)
+	}
+	if _, _, err := a.CloseSigned(t.Context(), rec.ID, time.Now(), runSigner("alice"), takesAny{}); err != nil {
+		t.Fatal(err)
+	}
+	raiseFloorAbove(t, tr)
+	if err := resolveOn(t, p, token); !errors.Is(err, runs.ErrAuthority) {
+		t.Fatalf("Resolve of the closed record = %v, want ErrAuthority", err)
+	}
+	if n, _ := now(); n != 1 {
+		t.Errorf("closes_in_doubt_now after the call = %d, want 1", n)
+	}
+}
+
 // TestASignedPlaneCarriesTheClosesItFindsAtItsStart: a run closed while no
 // plane served is closed for the plane that starts after, and the open record
 // put back is refused, and again after a restart.
