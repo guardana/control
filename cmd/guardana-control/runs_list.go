@@ -10,6 +10,7 @@ import (
 
 	"github.com/guardana/control/internal/brand"
 	"github.com/guardana/control/internal/runs"
+	"github.com/guardana/control/pkg/contract"
 )
 
 // runsListBound is the most records runs list reads.
@@ -46,6 +47,10 @@ func runsListCommand(args []string, stdout, stderr io.Writer) int {
 		scope = nil
 	case scope.TenantID == "" || scope.ProjectID == "":
 		return usageError(stderr, runsListName, "--tenant and --project filter together: give both, neither of them empty, or none")
+	default:
+		if err := listableScope(*scope); err != nil {
+			return fail(stderr, runsListName, err)
+		}
 	}
 	admin, err := openRuns(runs.OpenAdmin, flags.Arg(0))
 	if err != nil {
@@ -56,6 +61,21 @@ func runsListCommand(args []string, stdout, stderr io.Writer) int {
 		return fail(stderr, runsListName, err)
 	}
 	return status
+}
+
+// listableScope refuses a tenant or project no record may hold, as runs close
+// and runs prune do: a list of it would read as a project with no runs.
+func listableScope(scope runs.Scope) error {
+	for _, half := range [][2]string{{"tenant_id", scope.TenantID}, {"project_id", scope.ProjectID}} {
+		name, v := half[0], half[1]
+		if len(v) > runs.MaxIdentityBytes {
+			return fmt.Errorf("%w: %s is %d bytes, bound %d", runs.ErrIdentity, name, len(v), runs.MaxIdentityBytes)
+		}
+		if err := contract.CheckIdentifier(v); err != nil {
+			return fmt.Errorf("%w: %s: %w", runs.ErrIdentity, name, err)
+		}
+	}
+	return nil
 }
 
 // printRuns prints the runs of scope, or every run where it is nil.

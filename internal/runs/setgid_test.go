@@ -9,13 +9,18 @@ import (
 )
 
 // setgidDir is a new directory of mode 0700 under t's temporary directory
-// carrying the setgid bit. An account may set it on a directory it owns in a
-// group it is in, so a directory without it is a failure and never a skip.
+// carrying the setgid bit. A directory may take its parent's group, one the
+// account need not be in, and a system may then drop the bit with no error, so
+// the directory takes the process's own group first; after that a directory
+// without the bit is a failure and never a skip.
 func setgidDir(t *testing.T, name string) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), name)
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
+	}
+	if err := os.Chown(dir, -1, os.Getegid()); err != nil {
+		t.Fatalf("giving the directory the process's group: %v", err)
 	}
 	if err := os.Chmod(dir, 0o700|fs.ModeSetgid); err != nil {
 		t.Fatalf("setting the setgid bit: %v", err)
@@ -67,13 +72,7 @@ func TestChmodMadeKeepsTheSetgidBitItWasMadeWith(t *testing.T) {
 // directory keeps it, so the records take records/'s group.
 func TestASetgidRunsDirectoryGivesRecordsItsBit(t *testing.T) {
 	dir := setgidDir(t, "runs")
-	probe := filepath.Join(t.TempDir(), "probe")
-	if err := os.Mkdir(probe, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(probe, 0o700|fs.ModeSetgid); err != nil {
-		t.Fatal(err)
-	}
+	probe := setgidDir(t, "probe")
 	if err := os.Mkdir(filepath.Join(probe, "child"), 0o700); err != nil {
 		t.Fatal(err)
 	}
