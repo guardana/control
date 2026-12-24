@@ -51,7 +51,7 @@ child process (`upstreams[].command`).
 | Elicitation and multi-round requests (`input_required`) | `planned` ([status.md](../status.md)). A call, read or prompt the upstream answers `input_required` is sent once, recorded failed, and told `-32603` `the upstream asked for input this gateway does not relay` |
 | The Tasks extension | `planned` ([status.md](../status.md)) |
 | `notifications/tools/list_changed` toward the agent | The library emits it only for its own, empty registry, so the listener declares none; an agent refreshes when `list.ttl` runs out |
-| An upstream's own notifications and requests | A changed tool list refreshes the manifest; sampling, roots and progress reach no agent |
+| An upstream's own notifications and requests | A changed tool list [refreshes](../concepts/mcp-gateway.md#what-the-manifest-holds) the manifest; sampling, roots and progress reach no agent |
 | Resuming a hold the plane lost | A hold dies with a restart; its call never runs. With a hold journal the next start closes its trail, with the approver's answer and `APPROVAL_NOT_RESUMED` or as expired, or counts it left open; without one it stays open (ADR-0016) |
 | Telling one approver from another | Under `directory`, write access to the approvals directory is the authority and `approver_id` a claim (ADR-0016); under `signed`, a roster operator's key (ADR-0073) |
 | A client other than the library's own | Only the MCP project's Python SDK, over HTTP, in `make check-mcp-client` on the [filesystem guide](../guides/connect-an-existing-mcp-setup.md); other clients and stdio are not exercised |
