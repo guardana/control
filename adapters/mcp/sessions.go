@@ -20,8 +20,9 @@ const sessionHeader = "Mcp-Session-Id"
 // closes it after the answer unless the message initialized it. live is the
 // ids of the sessions the library lists; serving counts the POSTs admitted
 // and not yet returned, whose sessions live may list already; opened is the
-// listed sessions whose opening POST has returned. A place is therefore a POST
-// being served or an opened session, and never both.
+// listed sessions that hold a place of their own: those whose opening POST has
+// returned, and those no POST accounts for. While every listed session is a
+// POST's, a place is a POST being served or an opened session, never both.
 type sessionCap struct {
 	limit   int
 	live    func() []string
@@ -32,21 +33,29 @@ type sessionCap struct {
 	opened  map[string]struct{}
 }
 
-// admit takes a place, or reports that none is left. A listed session not
-// in opened belongs to a POST being served; if more are listed than that
-// explains, they all count, so the cap errs toward refusing.
+// admit takes a place, or reports that none is left. A listed session not in
+// opened is taken for that of a POST being served. When there are more of
+// them than POSTs, some are nobody's; the list does not say which, so each
+// takes a place beside the POSTs', and the cap errs toward refusing.
 func (c *sessionCap) admit() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	live := c.live()
 	opened := make(map[string]struct{}, len(c.opened))
-	for _, id := range live {
+	var unclaimed []string
+	for _, id := range c.live() {
 		if _, ok := c.opened[id]; ok {
+			opened[id] = struct{}{}
+		} else {
+			unclaimed = append(unclaimed, id)
+		}
+	}
+	if len(unclaimed) > c.serving {
+		for _, id := range unclaimed {
 			opened[id] = struct{}{}
 		}
 	}
 	c.opened = opened
-	if max(len(live), len(opened)+c.serving) >= c.limit {
+	if len(opened)+c.serving >= c.limit {
 		return false
 	}
 	c.serving++

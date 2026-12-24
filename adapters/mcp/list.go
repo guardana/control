@@ -22,9 +22,10 @@ import (
 const cacheScopePrivate = "private"
 
 // Bounds on what the adapter reads from one upstream list and keeps of the
-// lists it shaped: an upstream decides how long its list is, and a list
-// that never ends would otherwise hold the manifest, a forwarded list and
-// the memory behind them.
+// lists it shaped: an upstream decides how long its list is, and one that
+// never ends would otherwise never let a read finish. maxListBytes counts
+// the encoded items of every page together; the decoded list can take tens of
+// times that in memory, which nothing here bounds.
 const (
 	maxListPages   = 100
 	maxListEntries = 10000

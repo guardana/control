@@ -106,10 +106,12 @@ middleware does not answer. A session idle for `listener.session_idle`,
 hold the plane's memory; the client initializes again. At most
 `listener.max_sessions`, 1024 by default, are live at once. A `POST` without a
 session id takes a place too, whatever it says, until it is answered, because
-the library serves it on a session of its own; past the cap it gets `503`, a
-`ping` and `server/discover` included. A request on a live session takes no
-place. Without authentication the cap bounds memory, not fairness: one client
-that keeps its sessions active can hold every place.
+the library serves it on a session of its own. At the cap every such `POST` gets
+`503`, a `ping` or `server/discover` too, so a liveness probe should not use
+them. A request on a live session takes no place. A client that initializes and
+goes away holds its place until `listener.session_idle` ends the session.
+Without authentication the cap bounds how many sessions are live, not fairness:
+one client that keeps its sessions active can hold every place.
 
 ```mermaid
 sequenceDiagram
@@ -160,10 +162,14 @@ The manifest is what the upstream lists plus the operator's classification of
 each definition. Nothing else classifies: a tool's own annotations are hints
 (invariant 2). One upstream's list is at most 100 pages, 10,000 entries and
 16 MiB of JSON. Past any of them the plane does not start, and a refresh drops
-all of that upstream's tools rather than keep the old ones. The budget is each
-upstream's own, measured without HTML escapes, so the whole manifest, and a
-resource or prompt list merged from every upstream, can take 16 MiB for each
-upstream configured.
+all of that upstream's tools rather than keep the old ones. When two reads of
+one upstream's list overlap, the manifest ends with the one that began last.
+
+The 16 MiB counts the encoded items of all pages together, without HTML
+escapes. Each upstream has its own, so a resource or prompt list merged from
+every upstream can reach 16 MiB for each. It is not a bound on memory: decoded,
+a list can take tens of times its encoded size, depending on its schemas, and
+the manifest holds every upstream's.
 
 | Field | Comes from | Used for |
 | --- | --- | --- |
