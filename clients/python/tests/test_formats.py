@@ -71,6 +71,7 @@ READERS: dict[str, Reader] = {
     "evidence-export": Reader(
         read=lambda p: read_evidence_export(p.read_bytes(), LIMIT),
         stand_in=_member,
+        want={"version": "version"},
     ),
     "checkpoint-export": Reader(
         read=lambda p: read_checkpoint_export(p.read_bytes(), LIMIT),

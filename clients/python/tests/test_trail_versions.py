@@ -6,13 +6,23 @@ import unittest
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from guardana_control.trail import InputError, read_checkpoint_export, read_evidence_export
+from guardana_control.trail import (
+    InputError,
+    _exports,
+    read_checkpoint_export,
+    read_evidence_export,
+)
 from guardana_control.trail._anchor import ANCHOR_FORMAT, read_anchor
 from guardana_control.trail._checkpoint import parse_envelope
 from tests import trail_build as tb
 
 # As internal/checkpointfile cuts a name it prints.
 NAME_BYTES = 64
+# The longest line each export's reader takes.
+BOUNDS = {
+    "evidence export": _exports.MAX_EVIDENCE_LINE_BYTES,
+    "checkpoint export": _exports.MAX_EXPORT_LINE_BYTES,
+}
 
 
 @dataclass(frozen=True)
@@ -126,6 +136,36 @@ class Versions(unittest.TestCase):
                     refusal = _refusal(f.read, f.at(version))
                     self.assertIn("version: not", refusal)
                     self.assertTrue(refusal.isascii() and refusal.isprintable(), repr(refusal))
+
+    def test_another_major_is_refused_before_a_later_line_is_judged(self) -> None:
+        formats = _versioned()
+        for name, bound in BOUNDS.items():
+            f = formats[name]
+            for other_major in (False, True):
+                raw = f.at('"7.3"') if other_major else f.document
+                first, second, rest = raw.split(b"\n", 2)
+                for departed, refusal in (
+                    (b"\n".join([first, second, b"n" * (bound + 1), rest]), f"past {bound} bytes"),
+                    (raw[:-1], "cut short: no line end"),
+                ):
+                    with self.subTest(format=name, refusal=refusal, other_major=other_major):
+                        want = f"line 3: {refusal}"
+                        if other_major:
+                            want = "line 1: version 7.3: major 7 is not one this reader reads"
+                        self.assertEqual(_refusal(f.read, departed), want)
+
+    def test_the_first_line_is_held_to_its_own_bound_before_its_version(self) -> None:
+        formats = _versioned()
+        for name, bound in BOUNDS.items():
+            header, rest = formats[name].at('"7.3"').split(b"\n", 1)
+            for first, refusal in (
+                (header.ljust(bound) + b"\n" + rest, "line 1: version 7.3: "),
+                (header.ljust(bound + 1) + b"\n" + rest, f"line 1: past {bound} bytes"),
+                (header, "line 1: cut short: no line end"),
+            ):
+                with self.subTest(format=name, refusal=refusal):
+                    got = _refusal(formats[name].read, first)
+                    self.assertTrue(got.startswith(refusal), got)
 
     def test_another_format_is_not_refused_by_its_version(self) -> None:
         for name, f in _versioned().items():
