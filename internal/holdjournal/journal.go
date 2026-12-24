@@ -264,7 +264,10 @@ func (j *Journal) init() error {
 	if !j.writable {
 		return nil
 	}
-	return j.sweep(temps)
+	if err := j.sweep(temps); err != nil {
+		return fmt.Errorf("%w: %w", ErrNotAJournal, err)
+	}
+	return nil
 }
 
 // sortEntries says what a directory listing holds: whether the marker is
@@ -329,17 +332,6 @@ func (j *Journal) writeMarker() error {
 	}
 	if err := j.create(markerFile, append(raw, '\n')); err != nil {
 		return fmt.Errorf("%w: %w", ErrNotAJournal, err)
-	}
-	return nil
-}
-
-// sweep removes the writes nobody put in place. Only a plane sweeps, and only
-// under its lock, so no live writer's file is taken away from it.
-func (j *Journal) sweep(temps []string) error {
-	for _, name := range temps {
-		if err := j.root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%w: %w", ErrNotAJournal, err)
-		}
 	}
 	return nil
 }

@@ -3,7 +3,6 @@ package holdjournal_test
 import (
 	"context"
 	"errors"
-	"os"
 	"testing"
 	"time"
 
@@ -60,7 +59,12 @@ func TestARecordThatFailsAfterTheLinkMayHaveFiledTheEntry(t *testing.T) {
 		t.Fatalf("a refusal at the link: %v, want ErrRecorded alone", err)
 	}
 	failed := errors.New("the directory cannot be forced to disk")
-	restore := holdjournal.SetDirSync(func(*os.File) error { return failed })
+	restore := holdjournal.SetStep(func(_, op, _ string, do func() error) error {
+		if op == "sync the directory" {
+			return failed
+		}
+		return do()
+	})
 	err := j.Record(ctx, heldEntry("req-2"))
 	restore()
 	if !errors.Is(err, holdjournal.ErrMaybeRecorded) || !errors.Is(err, failed) || errors.Is(err, holdjournal.ErrRecorded) {
