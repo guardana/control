@@ -1,10 +1,14 @@
 package spool
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,10 +26,28 @@ type lossyDisk struct {
 	dir    string
 	names  []string
 	synced map[string][]byte
+	// made are the names created since the last directory sync, which may be on
+	// disk though nothing forced them there.
+	made []string
+	// dirSyncs are what the next directory syncs answer, in order, and nil once
+	// they are spent. writeErr and statErr, when set, are what the next write
+	// and the next look at an opened file answer, once.
+	dirSyncs          []error
+	writeErr, statErr error
 	// beforeDirSync, beforeSync and beforeTruncate, when set, run where a
 	// process may die: before the call they name, with the file's name.
 	beforeDirSync              func()
 	beforeSync, beforeTruncate func(name string)
+	// step, when set, runs at each of those points and halfway through a write.
+	step func()
+	// failSync names the file whose next sync fails, once.
+	failSync string
+}
+
+func (d *lossyDisk) stepped() {
+	if d.step != nil {
+		d.step()
+	}
 }
 
 // newLossyDisk is dir as a power loss leaves it before anything more is done.
@@ -72,14 +94,42 @@ func (f lossyFile) Sync() error {
 	if f.d.beforeSync != nil {
 		f.d.beforeSync(f.name)
 	}
+	f.d.stepped()
+	if f.d.failSync == f.name {
+		f.d.failSync = ""
+		return errDiskGone
+	}
 	f.d.synced[f.name] = bytesOf(f.d.t, filepath.Join(f.d.dir, f.name))
 	return nil
+}
+
+func (f lossyFile) Write(p []byte) (int, error) {
+	if err := f.d.writeErr; err != nil {
+		f.d.writeErr = nil
+		return 0, err
+	}
+	half, err := f.segmentFile.Write(p[:len(p)/2])
+	if err != nil {
+		return half, err
+	}
+	f.d.stepped()
+	rest, err := f.segmentFile.Write(p[len(p)/2:])
+	return half + rest, err
+}
+
+func (f lossyFile) Stat() (fs.FileInfo, error) {
+	if err := f.d.statErr; err != nil {
+		f.d.statErr = nil
+		return nil, err
+	}
+	return f.segmentFile.Stat()
 }
 
 func (f lossyFile) Truncate(size int64) error {
 	if f.d.beforeTruncate != nil {
 		f.d.beforeTruncate(f.name)
 	}
+	f.d.stepped()
 	return f.segmentFile.Truncate(size)
 }
 
@@ -91,13 +141,25 @@ func (d *lossyDisk) on(opts Options) Options {
 		if err != nil {
 			return nil, err
 		}
+		if flag&os.O_CREATE != 0 {
+			d.made = append(d.made, name)
+		}
 		return lossyFile{segmentFile: f, d: d, name: name}, nil
 	}
 	opts.syncDir = func(*os.Root) error {
 		if d.beforeDirSync != nil {
 			d.beforeDirSync()
 		}
-		d.names = namesIn(d.t, d.dir)
+		d.stepped()
+		if len(d.dirSyncs) > 0 {
+			err := d.dirSyncs[0]
+			d.dirSyncs = d.dirSyncs[1:]
+			if err != nil {
+				return err
+			}
+		}
+		d.names, d.made = namesIn(d.t, d.dir), nil
+		maps.DeleteFunc(d.synced, func(name string, _ []byte) bool { return !slices.Contains(d.names, name) })
 		return nil
 	}
 	return opts
@@ -106,11 +168,24 @@ func (d *lossyDisk) on(opts Options) Options {
 // killed is a copy of the directory as a process killed now leaves it.
 func (d *lossyDisk) killed() string {
 	d.t.Helper()
+	return dirOf(d.t, d.files())
+}
+
+func (d *lossyDisk) files() map[string][]byte {
+	d.t.Helper()
 	files := map[string][]byte{}
 	for _, name := range namesIn(d.t, d.dir) {
 		files[name] = bytesOf(d.t, filepath.Join(d.dir, name))
 	}
-	return dirOf(d.t, files)
+	return files
+}
+
+// afterKill is the disk a process killed now leaves to the next one: every
+// write is there to read, and a power loss can still take what none forced to
+// disk.
+func (d *lossyDisk) afterKill() *lossyDisk {
+	d.t.Helper()
+	return &lossyDisk{t: d.t, dir: d.killed(), names: slices.Clone(d.names), made: slices.Clone(d.made), synced: maps.Clone(d.synced)}
 }
 
 // powerLost is a copy of what a power loss now leaves.
@@ -121,6 +196,39 @@ func (d *lossyDisk) powerLost() string {
 		files[name] = d.synced[name]
 	}
 	return dirOf(d.t, files)
+}
+
+// losses are the files of everything a power loss now may leave: each name made
+// or removed since the directory's last sync there or not, in every
+// combination, and each file with the bytes of its last sync or those it holds
+// now.
+func (d *lossyDisk) losses() []map[string][]byte {
+	d.t.Helper()
+	files := d.files()
+	now := slices.Collect(maps.Keys(files))
+	names := slices.Concat(d.names, d.made, now)
+	slices.Sort(names)
+	all := []map[string][]byte{{}}
+	for _, name := range slices.Compact(names) {
+		here := slices.Contains(now, name)
+		versions := [][]byte{d.synced[name]}
+		if held := files[name]; here && !bytes.Equal(held, d.synced[name]) {
+			versions = append(versions, held)
+		}
+		var next []map[string][]byte
+		for _, left := range all {
+			if !here || !slices.Contains(d.names, name) {
+				next = append(next, left)
+			}
+			for _, b := range versions {
+				with := maps.Clone(left)
+				with[name] = b
+				next = append(next, with)
+			}
+		}
+		all = next
+	}
+	return all
 }
 
 func dirOf(t *testing.T, files map[string][]byte) string {
@@ -225,8 +333,8 @@ func TestARollCutAnywhereLosesNoDurableRecord(t *testing.T) {
 				wantLog(t, "killed after an append", d.killed(), opts, first(i+1), 0)
 				wantLog(t, "power lost after an append", d.powerLost(), opts, first(tc.durable[i]), 0)
 			}
-			if rolls != 3 {
-				t.Errorf("five records two to a segment synced the directory %d times, want 3", rolls)
+			if rolls != 4 {
+				t.Errorf("an open and five records two to a segment synced the directory %d times, want 4", rolls)
 			}
 		})
 	}
@@ -236,7 +344,14 @@ func TestARollCutAnywhereLosesNoDurableRecord(t *testing.T) {
 // and has one reader deliver them all; at is the cursor past each.
 func delivered(t *testing.T) (d *lossyDisk, s *Spool, r *Reader, at []Cursor, opts Options) {
 	t.Helper()
-	opts = Options{MaxBytes: 1 << 20, SegmentBytes: 2 * sampleSize(t)}
+	return deliveredUnder(t, Options{})
+}
+
+// deliveredUnder is delivered under policy's Fsync and Interval.
+func deliveredUnder(t *testing.T, policy Options) (d *lossyDisk, s *Spool, r *Reader, at []Cursor, opts Options) {
+	t.Helper()
+	opts = policy
+	opts.MaxBytes, opts.SegmentBytes = 1<<20, 2*sampleSize(t)
 	d = newLossyDisk(t, t.TempDir())
 	s = openOrFail(t, "a new spool", d.on(opts))
 	for i := range 6 {
@@ -260,8 +375,8 @@ func delivered(t *testing.T) (d *lossyDisk, s *Spool, r *Reader, at []Cursor, op
 // TestARestartSendsAgainFromTheFirstSegmentLeft: the acknowledged position is
 // kept in memory alone, so a process killed after an acknowledgement sends
 // again every record of the segment that position is in, the acknowledged
-// ones too, and no unacknowledged record is ever missing. A power loss can
-// bring back a released segment, and then sends it again as well.
+// ones too, and no unacknowledged record is ever missing. A power loss brings
+// back no segment the acknowledgement released.
 func TestARestartSendsAgainFromTheFirstSegmentLeft(t *testing.T) {
 	for acked, want := range map[int]string{
 		1: "0 1 2 3 4 5",
@@ -276,7 +391,7 @@ func TestARestartSendsAgainFromTheFirstSegmentLeft(t *testing.T) {
 			t.Fatalf("acknowledging %d records: %v", acked, err)
 		}
 		wantLog(t, "killed after an acknowledgement", d.killed(), opts, want, 0)
-		wantLog(t, "power lost after an acknowledgement", d.powerLost(), opts, "0 1 2 3 4 5", 0)
+		wantLog(t, "power lost after an acknowledgement", d.powerLost(), opts, want, 0)
 	}
 }
 
@@ -396,8 +511,7 @@ func TestAnOpenCutWhileItCutsTheTornTails(t *testing.T) {
 				t.Errorf("the open truncated %d files, want %d", cuts, len(tc.torn))
 			}
 			wantTorn(t, "killed after the cuts", d.killed(), opts, 0)
-			// The cuts are not forced to disk, so a power loss can undo both.
-			wantTorn(t, "power lost after the cuts", d.powerLost(), opts, tornSegment+tornQuarantine)
+			wantTorn(t, "power lost after the cuts", d.powerLost(), opts, 0)
 			if st, err := s.Stats(); err != nil || st.Truncated != tornSegment+tornQuarantine {
 				t.Errorf("Stats of the open that cut = %+v, %v", st, err)
 			}
@@ -417,77 +531,5 @@ func wantTorn(t *testing.T, what, dir string, opts Options, truncated int64) {
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// TestARemovalThePowerLossUndidRefusesTheOpen pins current behaviour: the
-// spool does not sync the directory after it removes a segment, so a disk may
-// bring one back beside later writes it kept. The next open then refuses the
-// log as ErrCorrupt, where a synced removal would have let it open. Every
-// record is still on disk, so nothing is lost silently.
-func TestARemovalThePowerLossUndidRefusesTheOpen(t *testing.T) {
-	t.Run("an empty segment an open removed", func(t *testing.T) {
-		size := sampleSize(t)
-		opts := Options{MaxBytes: 1 << 20, SegmentBytes: 3 * size}
-		d := newLossyDisk(t, t.TempDir())
-		s := openOrFail(t, "a new spool", d.on(opts))
-		appendSample(t, s, 0)
-		appendSample(t, s, 1)
-		var cut string
-		d.beforeDirSync = func() { cut = d.killed() }
-		large := sample(2)
-		large.RequestId = strings.Repeat("r", 64)
-		if err := s.Append(context.Background(), evidencetest.LineOf(t, large)); err != nil {
-			t.Fatal(err)
-		}
-		if cut == "" {
-			t.Fatal("the larger record started no segment, so nothing was cut")
-		}
-
-		// The start after the kill removes the empty segment, and its first
-		// record is small enough for the segment before.
-		d = newLossyDisk(t, cut)
-		s = openOrFail(t, "after the kill", d.on(opts))
-		appendSample(t, s, 2)
-		lost := d.powerLost()
-		opts.Dir = lost
-		wantCorrupt(t, opts)
-		if err := os.Remove(filepath.Join(lost, segmentFileName(3))); err != nil {
-			t.Fatal(err)
-		}
-		wantLog(t, "the empty segment removed by hand", lost, opts, "0 1 2", 0)
-	})
-	t.Run("an older segment of a release", func(t *testing.T) {
-		d, _, r, at, opts := delivered(t)
-		if err := r.Ack(at[3]); err != nil {
-			t.Fatal(err)
-		}
-		lost := d.powerLost()
-		for _, seq := range []uint64{1, 3} {
-			if _, err := os.Lstat(filepath.Join(d.dir, segmentFileName(seq))); !errors.Is(err, os.ErrNotExist) {
-				t.Fatalf("the release left segment %d: %v", seq, err)
-			}
-		}
-		// The disk kept the second removal and not the first.
-		if err := os.Remove(filepath.Join(lost, segmentFileName(3))); err != nil {
-			t.Fatal(err)
-		}
-		opts.Dir = lost
-		wantCorrupt(t, opts)
-		if err := os.Remove(filepath.Join(lost, segmentFileName(1))); err != nil {
-			t.Fatal(err)
-		}
-		wantLog(t, "the older segment removed by hand", lost, opts, "4 5", 0)
-	})
-}
-
-func wantCorrupt(t *testing.T, opts Options) {
-	t.Helper()
-	s, err := Open(opts)
-	if err == nil {
-		_ = s.Close()
-	}
-	if !errors.Is(err, ErrCorrupt) {
-		t.Fatalf("Open = %v, want ErrCorrupt", err)
 	}
 }
