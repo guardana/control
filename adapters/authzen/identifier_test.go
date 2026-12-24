@@ -6,6 +6,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
+	"net/textproto"
 	"strings"
 	"testing"
 	"time"
@@ -137,5 +139,49 @@ func TestInterimAnswersAreBounded(t *testing.T) {
 		if got := c.Ask(within(t, 10*time.Second), envelope()); got != core.ExternalUnavailable() {
 			t.Errorf("setting %v: %v, want unavailable", allowMissing, got)
 		}
+	}
+}
+
+// TestSixteenInterimAnswersAreReadAndNoMore: sixteen that name no request
+// leave the answer after them to be taken, and a seventeenth leaves none.
+func TestSixteenInterimAnswersAreReadAndNoMore(t *testing.T) {
+	for n, want := range map[int]core.External{16: core.ExternalAllowed(), 17: core.ExternalUnavailable()} {
+		early := strings.Repeat("HTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\n", n)
+		c := client(t, rawOptions(rawPDP(t, early+rawHeaders("X-Request-ID: req-0001")), true))
+		if got := c.Ask(within(t, 10*time.Second), envelope()); got != want {
+			t.Errorf("%d interim answers, then an allow: %v, want %v", n, got, want)
+		}
+	}
+}
+
+// TestACallersTraceDoesNotHideAnInterimIdentifier: a caller's context can
+// carry a trace of its own, whose nil error stands in for the client's. The
+// allow after a 103 that names another request is refused all the same, and
+// one after a 103 that names none is still read.
+func TestACallersTraceDoesNotHideAnInterimIdentifier(t *testing.T) {
+	for name, tc := range map[string]struct {
+		early   string
+		want    core.External
+		counted uint64
+	}{
+		"another request": {"X-Request-ID: req-0002", core.ExternalAnswerRefused(), 0},
+		"none":            {"Link: </a>", core.ExternalAllowed(), 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			seen := make(chan int, 1)
+			ctx := httptrace.WithClientTrace(within(t, 10*time.Second), &httptrace.ClientTrace{
+				Got1xxResponse: func(code int, _ textproto.MIMEHeader) error { seen <- code; return nil },
+			})
+			c := client(t, rawOptions(rawPDP(t, "HTTP/1.1 103 Early Hints\r\n"+tc.early+"\r\n\r\n"+rawHeaders()), true))
+			if got := c.Ask(ctx, envelope()); got != tc.want {
+				t.Errorf("an allow after a 103 naming %s: %v, want %v", name, got, tc.want)
+			}
+			if got := c.Stats().WithoutRequestID; got != tc.counted {
+				t.Errorf("%d answers counted as read without an identifier, want %d", got, tc.counted)
+			}
+			if len(seen) != 1 {
+				t.Error("the caller's own hook did not see the 103")
+			}
+		})
 	}
 }

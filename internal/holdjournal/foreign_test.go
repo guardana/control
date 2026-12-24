@@ -265,6 +265,36 @@ func TestTooManyUndecodableEntriesStopThePass(t *testing.T) {
 	}
 }
 
+// TestThePlanesOwnEntriesTakeNoPartOfTheUndecodableBound: a hold and an
+// entry mid-close, both the plane's own, are read before entries nobody can
+// read. The pass still counts as many of those as the directory may hold, and
+// reads the plane's own hold behind them.
+func TestThePlanesOwnEntriesTakeNoPartOfTheUndecodableBound(t *testing.T) {
+	dir := newDir(t)
+	j := openJournal(t, dir, holdjournal.WithOwner("tenant-1", "proj-1"))
+	for _, id := range []string{"a-1", "a-2", "b-1", "b-2", "b-3", "m-1"} {
+		recordOf(t, j, "tenant-1", "proj-1", id)
+	}
+	mark(t, j, "a-2", holdjournal.StateClosing)
+	for _, id := range []string{"b-1", "b-2", "b-3"} {
+		breakEntry(t, dir, id)
+	}
+	for _, tc := range []struct {
+		maxEntries, unreadable int
+		held                   string
+	}{{2, 2, "a-1 "}, {3, 3, "a-1 m-1 "}} {
+		j = reopened(t, j, dir, holdjournal.WithOwner("tenant-1", "proj-1"), holdjournal.WithMaxEntries(tc.maxEntries))
+		l, err := j.List(context.Background(), 8)
+		if err != nil {
+			t.Fatalf("listing under %d entries: %v", tc.maxEntries, err)
+		}
+		if heldIDs(l) != tc.held || l.Interrupted != 1 || l.Unreadable != tc.unreadable || l.Complete {
+			t.Errorf("under %d entries the pass reported %+v; want held %q, 1 interrupted, %d unreadable and incomplete",
+				tc.maxEntries, l, tc.held, tc.unreadable)
+		}
+	}
+}
+
 // TestThePlanesOwnBoundStopsThePassAmongUndecodableEntries: the pass hands
 // back two holds under a bound of two and stops at the third, so the
 // undecodable entry before it is counted and the one after it is never read.

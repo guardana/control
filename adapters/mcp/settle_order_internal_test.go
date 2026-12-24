@@ -2,7 +2,12 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -92,5 +97,77 @@ func TestTheLibraryIsHandedTheLastListInstalled(t *testing.T) {
 	}
 	if n := len(gate.past); n != 2 || gate.past[n-1] != "new" {
 		t.Errorf("the library was handed %v, want new last", gate.past)
+	}
+}
+
+// TestAFailedReadLeavesTheLibraryNoPage: an older read takes a page of an
+// earlier definition under a cursor of its own once a newer read has
+// ended, and is refused the page after it. The library then holds the newer
+// read's definition alone: every call carries the header the upstream asks
+// for, and none has the library list the tools again.
+func TestAFailedReadLeavesTheLibraryNoPage(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tool := func(path string) *mcp.Tool {
+		return &mcp.Tool{Name: "read", InputSchema: json.RawMessage(`{"type":"object","properties":{"path":` + path + `}}`)}
+	}
+	older, newer := tool(`{"type":"string"}`), tool(`{"type":"string","x-mcp-header":"Path"}`)
+	server := mcp.NewServer(&mcp.Implementation{Name: "upstream", Version: "0"}, nil)
+	server.AddTool(newer, func(context.Context, *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		return &mcp.CallToolResult{}, nil
+	})
+	var asked atomic.Int64
+	reached, release := make(chan struct{}), make(chan struct{})
+	server.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			if method != methodListTools {
+				return next(ctx, method, req)
+			}
+			switch asked.Add(1) {
+			case 1:
+				return &mcp.ListToolsResult{NextCursor: "older"}, nil
+			case 2:
+				close(reached)
+				<-release
+				return &mcp.ListToolsResult{Tools: []*mcp.Tool{older}, NextCursor: "refused"}, nil
+			case 4:
+				return nil, errors.New("refused")
+			}
+			return &mcp.ListToolsResult{Tools: []*mcp.Tool{newer}}, nil
+		}
+	})
+	ts := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true}))
+	t.Cleanup(ts.Close)
+	client := mcp.NewClient(&mcp.Implementation{Name: "plane", Version: "0"}, nil)
+	client.AddSendingMiddleware(libraryTools)
+	cs, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: ts.URL}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+
+	m := newManifest(nil, emptySecrets(t))
+	failed := make(chan error, 1)
+	go func() { failed <- m.refresh(ctx, "up", cs) }()
+	select {
+	case <-reached:
+	case <-ctx.Done():
+		t.Fatal("the older read never asked for its second page")
+	}
+	err = m.refresh(ctx, "up", cs)
+	close(release)
+	if err != nil {
+		t.Fatalf("the newer read: %v", err)
+	}
+	if err := <-failed; err == nil {
+		t.Fatal("the older read succeeded over a page it was refused")
+	}
+	for i := range 20 {
+		if _, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "read", Arguments: map[string]any{"path": "/x"}}); err != nil {
+			t.Fatalf("call %d: %v", i+1, err)
+		}
+	}
+	if n := asked.Load(); n != 4 {
+		t.Errorf("the upstream was asked for %d pages, want the older read's three and the newer one's", n)
 	}
 }

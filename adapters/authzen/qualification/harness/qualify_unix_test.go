@@ -32,20 +32,27 @@ func TestMain(m *testing.M) {
 
 // rig is a repository of its own holding the script and what it reads, with
 // stubs for all it starts: a decision point that only waits, a go that records
-// its environment and lays down the binaries, a plane that exits as told and a
-// harness that observes what every case expects and leaves the report to this
-// package.
+// its environment, keeps a copy of what it was to build and lays down the
+// binaries, a plane that exits as told and a harness that observes what every
+// case expects, keeps a copy of the data it was to load and leaves the report
+// to this package. committed is a clone of the one commit the script is to run.
 type rig struct {
-	t                       *testing.T
-	repo, topaz, path, out  string
-	during, built, planeEnd string
+	t                      *testing.T
+	repo, topaz, path, out string
+	committed, source      string
+	loaded                 string
+	atBuild, during        string
+	built, planeEnd        string
+	// defaultOut leaves --out off, so out has to be where the script puts it.
+	defaultOut bool
 }
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	dir := t.TempDir()
 	r := &rig{t: t, repo: filepath.Join(dir, "repo"), topaz: filepath.Join(dir, "topaz"), path: filepath.Join(dir, "path"),
-		out: filepath.Join(dir, "result.json"), during: filepath.Join(dir, "during"), built: filepath.Join(dir, "built"), planeEnd: filepath.Join(dir, "plane-end")}
+		out: filepath.Join(dir, "result.json"), committed: filepath.Join(dir, "committed"), source: filepath.Join(dir, "source"), loaded: filepath.Join(dir, "loaded"),
+		atBuild: filepath.Join(dir, "at-build"), during: filepath.Join(dir, "during"), built: filepath.Join(dir, "built"), planeEnd: filepath.Join(dir, "plane-end")}
 	seen := filepath.Join(dir, "seen")
 	for _, d := range []string{r.topaz, r.path, seen} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
@@ -57,11 +64,12 @@ func newRig(t *testing.T) *rig {
 	}
 	r.write(filepath.Join(r.repo, "internal", "brand", "brand.go"), r.read(filepath.Join("..", "..", "..", "..", "internal", "brand", "brand.go")), 0o600)
 	r.write(filepath.Join(r.repo, ".gitignore"), "go.work\n", 0o600)
+	r.write(r.atBuild, "", 0o600)
 	r.write(r.during, "", 0o600)
 	r.write(r.planeEnd, "exit 0\n", 0o600)
 
 	r.pin("topazd", "#!/bin/bash\nexec sleep 60\n")
-	r.pin("topaz", "#!/bin/bash\nexit 0\n")
+	r.pin("topaz", "#!/bin/bash\n[ -r \"$4\" ]\n")
 	r.observations(seen)
 	self, err := os.Executable()
 	if err != nil {
@@ -75,21 +83,30 @@ cmd="$1"
 phase="$cmd"
 while [ $# -gt 0 ]; do
   [ "$1" = -phase ] && phase="$2"
+  case "$1" in
+    -cases) [ -r "$2" ] || exit 2 ;;
+    -data) cp -R "$2" '%s' || exit 2 ;;
+  esac
   [ "$1" = -out ] && cp "%s/$phase" "$2"
   shift
 done
 exit 0
-`, asHarness, self, r.during, seen), 0o700)
+`, asHarness, self, r.during, r.loaded, seen), 0o700)
 	r.write(filepath.Join(r.path, "plane"), "#!/bin/bash\n. '"+r.planeEnd+"'\n", 0o700)
 	r.write(filepath.Join(r.path, "go"), fmt.Sprintf(`#!/bin/bash
-echo "GOWORK=${GOWORK:-unset} $1" >>'%s'
+echo "GOENV=${GOENV-unset} GOFLAGS=${GOFLAGS-unset} GOWORK=${GOWORK-unset} $1" >>'%s'
+. '%s'
+cp -R . '%s'
 cp '%s/harness' "$3/harness"
 cp '%s/plane' "$3/%s"
-`, r.built, r.path, r.path, brand.Gateway), 0o700)
+`, r.built, r.atBuild, r.source, r.path, r.path, brand.Gateway), 0o700)
 
 	r.git("init", "-q")
+	r.git("config", "user.name", "t")
+	r.git("config", "user.email", "t@example.com")
 	r.git("add", "-f", ".")
 	r.git("commit", "-q", "-m", "a")
+	r.git("clone", "-q", ".", r.committed)
 	return r
 }
 
@@ -150,16 +167,28 @@ func (r *rig) git(args ...string) {
 func (r *rig) command(name string, args ...string) *exec.Cmd {
 	cmd := exec.Command(name, args...) //nolint:gosec // G204: git and the script under test, on paths this test made
 	cmd.Env = []string{"PATH=" + r.path + ":" + os.Getenv("PATH"), "HOME=" + r.repo, "TMPDIR=" + r.t.TempDir(),
-		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
-		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com"}
+		"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
 	return cmd
 }
 
-// qualify runs the script and returns its exit status, its output and the
-// result it wrote, nil for none.
-func (r *rig) qualify() (int, string, *result) {
+// shell runs text in the repository.
+func (r *rig) shell(text string) {
 	r.t.Helper()
-	cmd := r.command("bash", filepath.Join(r.repo, "adapters", "authzen", "qualification", "qualify.sh"), "--topaz-dir", r.topaz, "--out", r.out)
+	if out, err := r.command("bash", "-c", "cd '"+r.repo+"' && "+text).CombinedOutput(); err != nil {
+		r.t.Fatalf("%s: %v\n%s", text, err, out)
+	}
+}
+
+// qualify runs the script with env beside its environment and returns its exit
+// status, its output and the result at out, nil for none.
+func (r *rig) qualify(env ...string) (int, string, *result) {
+	r.t.Helper()
+	args := []string{filepath.Join(r.repo, "adapters", "authzen", "qualification", "qualify.sh"), "--topaz-dir", r.topaz}
+	if !r.defaultOut {
+		args = append(args, "--out", r.out)
+	}
+	cmd := r.command("bash", args...)
+	cmd.Env = append(cmd.Env, env...)
 	text, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
 	if err != nil && !errors.As(err, &exit) {
@@ -179,25 +208,174 @@ func (r *rig) qualify() (int, string, *result) {
 	return cmd.ProcessState.ExitCode(), string(text), &res
 }
 
+// expectTheCommit requires a passing run whose result names the commit, whose
+// go built that commit's files and no other, and whose cases and data were
+// that commit's.
+func (r *rig) expectTheCommit(status int, text string, res *result) {
+	r.t.Helper()
+	if status != 0 || res == nil {
+		r.t.Fatalf("exit %d, a result %v; want 0 and one:\n%s", status, res != nil, text)
+	}
+	head, err := r.command("git", "-C", r.committed, "rev-parse", "HEAD").Output()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if res.Tree != strings.TrimSpace(string(head)) || len(res.Results) == 0 {
+		r.t.Errorf("the result names tree %q and holds %d cases, want %q and the tracked ones", res.Tree, len(res.Results), head)
+	}
+	if out, err := r.command("diff", "-r", "-x", ".git", r.committed, r.source).CombinedOutput(); err != nil {
+		r.t.Errorf("what was built is not the commit: %v\n%s", err, out)
+	}
+	set := filepath.Join(r.committed, "adapters", "authzen", "qualification")
+	if out, err := r.command("diff", "-r", filepath.Join(set, "data"), r.loaded).CombinedOutput(); err != nil {
+		r.t.Errorf("the data loaded is not the commit's: %v\n%s", err, out)
+	}
+	cases := r.read(filepath.Join(set, "cases.json"))
+	if want := fmt.Sprintf("%x", sha256.Sum256([]byte(cases))); res.CasesDigest != want {
+		r.t.Errorf("the cases read have digest %s, the commit's %s", res.CasesDigest, want)
+	}
+	if got := r.read(r.built); got != "GOENV=off GOFLAGS= GOWORK=off build\n" {
+		r.t.Errorf("go ran as %q, want one build with GOENV=off, no GOFLAGS and GOWORK=off", got)
+	}
+}
+
 // TestACleanRunLeavesAResult: a run whose tree stood still writes the result,
 // naming the commit that ran, and the go command it built with read no
 // workspace file, though an ignored one lies in the tree.
 func TestACleanRunLeavesAResult(t *testing.T) {
 	r := newRig(t)
 	r.write(filepath.Join(r.repo, "go.work"), "not a workspace\n", 0o600)
-	status, text, res := r.qualify()
-	if status != 0 || res == nil {
-		t.Fatalf("exit %d, a result %v; want 0 and one:\n%s", status, res != nil, text)
+	r.expectTheCommit(r.qualify())
+}
+
+// TestWhatRanIsTheCommitWhateverTheTreeHolds: git calls each of these trees
+// clean while it differs from the commit, or the environment names other code
+// or another repository. The run passes on the commit's own files, so its
+// result is right about what it names.
+func TestWhatRanIsTheCommitWhateverTheTreeHolds(t *testing.T) {
+	const (
+		brandFile = "internal/brand/brand.go"
+		cases     = "adapters/authzen/qualification/cases.json"
+		data      = "adapters/authzen/qualification/data/objects.jsonl"
+	)
+	for name, c := range map[string]struct {
+		before, atBuild, during string
+		env                     func(r *rig) []string
+	}{
+		"GOFLAGS names an overlay": {env: func(*rig) []string { return []string{"GOFLAGS=-overlay=/nonexistent.json", "GOENV=/nonexistent"} }},
+		"GIT_DIR names another repository": {env: func(r *rig) []string {
+			return []string{"GIT_DIR=" + r.elsewhere() + "/.git", "GIT_WORK_TREE=" + r.elsewhere()}
+		}},
+		"a file .git/info/exclude hides": {before: "echo '*_mine.go' >>.git/info/exclude && echo 'package brand' >internal/brand/x_mine.go"},
+		"a file the user's git hides": {
+			before: "mkdir -p .git/xdg/git && echo '*_mine.go' >.git/xdg/git/ignore && echo 'package brand' >internal/brand/x_mine.go",
+			env:    func(r *rig) []string { return []string{"XDG_CONFIG_HOME=" + r.repo + "/.git/xdg"} },
+		},
+		"changes under assume-unchanged": {before: "git update-index --assume-unchanged " + brandFile + " " + cases +
+			" && echo '// changed' >>" + brandFile + " && echo >>" + cases},
+		"directory data changed under assume-unchanged": {before: "git update-index --assume-unchanged " + data + " && echo >>" + data},
+		"every file but the script gone under skip-worktree": {before: "git ls-files | grep -v qualify.sh >.git/hidden" +
+			" && git update-index --skip-worktree --stdin <.git/hidden && xargs rm <.git/hidden"},
+		"a change made for the build and undone": {atBuild: "echo '// changed' >>" + brandFile, during: "git checkout -q " + brandFile},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			if c.before != "" {
+				r.shell(c.before)
+			}
+			for path, text := range map[string]string{r.atBuild: c.atBuild, r.during: c.during} {
+				if text != "" {
+					r.write(path, "(cd '"+r.repo+"' && "+text+") >&2\n", 0o600)
+				}
+			}
+			var env []string
+			if c.env != nil {
+				env = c.env(r)
+			}
+			r.expectTheCommit(r.qualify(env...))
+		})
 	}
-	head, err := r.command("git", "-C", r.repo, "rev-parse", "HEAD").Output()
+}
+
+// elsewhere is another repository, clean and at a commit of its own.
+func (r *rig) elsewhere() string {
+	r.t.Helper()
+	dir := filepath.Join(filepath.Dir(r.repo), "elsewhere")
+	if _, err := os.Stat(dir); err == nil {
+		return dir
+	}
+	r.git("init", "-q", dir)
+	r.git("-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "b")
+	return dir
+}
+
+// TestAnotherRepositoryDoesNotVouchForADirtyTree: the environment names a
+// clean repository while the script's own tree holds a change.
+func TestAnotherRepositoryDoesNotVouchForADirtyTree(t *testing.T) {
+	r := newRig(t)
+	r.shell("echo '// changed' >>internal/brand/brand.go")
+	status, text, res := r.qualify("GIT_DIR="+r.elsewhere()+"/.git", "GIT_WORK_TREE="+r.elsewhere())
+	if status != 2 || res != nil || !strings.Contains(text, "uncommitted changes") {
+		t.Errorf("exit %d, a result %v; want 2, none and the changes named:\n%s", status, res != nil, text)
+	}
+}
+
+// TestABinaryThatIsNotThePinnedOneLeavesNoResult: either binary differs from
+// the digest upstream.txt pins, and nothing is built or asked.
+func TestABinaryThatIsNotThePinnedOneLeavesNoResult(t *testing.T) {
+	for _, name := range []string{"topazd", "topaz"} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			path := filepath.Join(r.topaz, name)
+			r.write(path, r.read(path)+"# another\n", 0o700)
+			status, text, res := r.qualify()
+			if status != 2 || res != nil || !strings.Contains(text, name+" has sha256") {
+				t.Errorf("exit %d, a result %v; want 2, none and %s named:\n%s", status, res != nil, name, text)
+			}
+			if _, err := os.Stat(r.built); err == nil {
+				t.Error("the binaries were built for a decision point that is not the pinned one")
+			}
+		})
+	}
+}
+
+// TestAnEarlierResultIsNeverTakenForThisRuns: a file already at --out ends the
+// run before anything else is looked at, and stays as it was: a later run that
+// is refused would otherwise leave an earlier pass standing for it.
+func TestAnEarlierResultIsNeverTakenForThisRuns(t *testing.T) {
+	r := newRig(t)
+	r.expectTheCommit(r.qualify())
+	earlier := r.read(r.out)
+	for _, before := range []string{"true", "echo x >new.go"} {
+		r.shell(before)
+		status, text, _ := r.qualify()
+		if status != 2 || !strings.Contains(text, r.out+" already exists") {
+			t.Errorf("after %q: exit %d; want 2 and the earlier file named:\n%s", before, status, text)
+		}
+	}
+	if r.read(r.out) != earlier {
+		t.Error("the earlier result was changed")
+	}
+	if got := strings.Count(r.read(r.built), "build"); got != 1 {
+		t.Errorf("%d builds, want the first run's alone", got)
+	}
+}
+
+// TestAnEarlierResultBesideTheScriptIsNotReplaced: with no --out the result
+// goes beside the script, and one already committed there ends the run.
+func TestAnEarlierResultBesideTheScriptIsNotReplaced(t *testing.T) {
+	r := newRig(t)
+	u, err := readUpstream(filepath.Join("..", "upstream.txt"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Tree != strings.TrimSpace(string(head)) || len(res.Results) == 0 {
-		t.Errorf("the result names tree %q and holds %d cases, want %q and the tracked ones", res.Tree, len(res.Results), head)
-	}
-	if got := r.read(r.built); got != "GOWORK=off build\n" {
-		t.Errorf("go ran as %q, want one build with GOWORK=off", got)
+	r.defaultOut = true
+	r.out = filepath.Join(r.repo, "adapters", "authzen", "qualification", "topaz-"+u.Version+".json")
+	r.expectTheCommit(r.qualify())
+	r.shell("git add adapters && git commit -q -m b")
+	status, text, _ := r.qualify()
+	if status != 2 || !strings.Contains(text, filepath.Base(r.out)+" already exists") {
+		t.Errorf("exit %d; want 2 and the earlier file named:\n%s", status, text)
 	}
 }
 
@@ -217,9 +395,7 @@ func TestATreeNoCommitNamesLeavesNoResult(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
 			if c.before != "" {
-				if out, err := r.command("bash", "-c", "cd '"+r.repo+"' && "+c.before).CombinedOutput(); err != nil {
-					t.Fatalf("%v\n%s", err, out)
-				}
+				r.shell(c.before)
 			}
 			if c.during != "" {
 				r.write(r.during, "(cd '"+r.repo+"' && "+c.during+") >&2\n", 0o600)

@@ -37,8 +37,11 @@ type Options struct {
 	UnlistedOnly func([]Entry) []string
 }
 
-// startBound is the least time the first signed read has: a start on a loaded
-// machine outlasts a short interval, and no call waits on the answer yet.
+// startBound is the least time the first signed read has as a whole: a start on
+// a loaded machine outlasts a short interval, and no call waits on the answer
+// yet. Each lookup of the roster or the floor inside it keeps the operator
+// ports' own timeout, two seconds by default, so one slower than that refuses
+// the start then.
 const startBound = 5 * time.Second
 
 // PollStats is what a Poller counted since Open.
@@ -68,7 +71,8 @@ type Poller struct {
 // that is not positive, and with no judge a tenancy Tenancy.Check refuses,
 // and with ErrNotServable naming the cause for a first read that is Unknown,
 // so a plane never starts on a pause file it cannot read. A signed first read
-// is held to five seconds, or to one interval where that is longer.
+// is held to five seconds, or to one interval where that is longer, and each
+// operator port it asks to that port's own timeout.
 func Open(o Options) (*Poller, error) {
 	if o.Path == "" || o.Clock == nil || o.Interval <= 0 {
 		return nil, ErrOptions
