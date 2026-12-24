@@ -258,7 +258,7 @@ func readAnchorPlane(raw []byte) (checkpoint.Anchored, error) {
 	return p, nil
 }
 
-// spelledExactly reports whether raw, a JSON string the decoder accepted,
+// spelledExactly reports whether raw, a JSON value the decoder accepted,
 // decodes without a replacement: encoding/json turns a byte that is not
 // UTF-8 and the escape of a lone surrogate into U+FFFD, so two spellings
 // would name one identifier.

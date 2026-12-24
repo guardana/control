@@ -3,8 +3,11 @@ package checkpointlog
 import (
 	"bytes"
 	"crypto/ed25519"
+	"crypto/sha512"
+	"encoding/base64"
 	"errors"
 	"maps"
+	"math/big"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +17,7 @@ import (
 	evidencev1 "github.com/guardana/control/api/gen/go/guardana/control/evidence/v1"
 	"github.com/guardana/control/internal/checkpointfile"
 	"github.com/guardana/control/internal/evidence/checkpoint"
+	"github.com/guardana/control/internal/policy/bundle"
 	"github.com/guardana/control/internal/policykey"
 	"github.com/guardana/control/internal/segmentlog"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -227,5 +231,70 @@ func TestALineSkippedBindsNothing(t *testing.T) {
 	}
 	if err := n.line(signedBy(t, otherKey, "plane-a", "other", 2, 1)[0]); err != nil || n.skipped.Unverified["plane-a"] != 1 {
 		t.Errorf("an unverified line of tenant other: %v, %+v; want it skipped and counted", err, n.skipped)
+	}
+}
+
+// littleEndian reads b as Ed25519 does, least significant byte first.
+func littleEndian(b []byte) *big.Int {
+	b = slices.Clone(b)
+	slices.Reverse(b)
+	return new(big.Int).SetBytes(b)
+}
+
+// secretScalar is the clamped scalar key signs with.
+func secretScalar(key ed25519.PrivateKey) *big.Int {
+	h := sha512.Sum512(key.Seed())
+	h[0] &= 248
+	h[31] = h[31]&127 | 64
+	return littleEndian(h[:32])
+}
+
+// signedAgain is a valid signature of message by key under the scalar of
+// nonce, where ed25519.Sign derives a nonce of its own.
+func signedAgain(key, nonce ed25519.PrivateKey, message []byte) []byte {
+	order, _ := new(big.Int).SetString("7237005577332262213973186563042994240857116359379907606001950938285454250989", 10)
+	commitment, _ := nonce.Public().(ed25519.PublicKey)
+	pub, _ := key.Public().(ed25519.PublicKey)
+	k := sha512.Sum512(slices.Concat(commitment, pub, message))
+	s := new(big.Int).Mul(littleEndian(k[:]), secretScalar(key))
+	s.Add(s, secretScalar(nonce)).Mod(s, order)
+	half := s.FillBytes(make([]byte, 32))
+	slices.Reverse(half)
+	return slices.Concat(commitment, half)
+}
+
+// TestAPayloadSignedTwiceIsKeptOnce: a line whose signature is another valid
+// one by the plane's key over a payload already kept is not kept, and counted
+// neither unverified nor in the bytes held; a line of another payload at the
+// same sequence is kept beside the first.
+func TestAPayloadSignedTwiceIsKeptOnce(t *testing.T) {
+	line := chain(t, planeA, 2)[1]
+	env, err := checkpointfile.ParseEnvelope(line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	message := bundle.PAE(env.PayloadType, env.Payload)
+	sig := signedAgain(testKey, otherKey, message)
+	pub, _ := testKey.Public().(ed25519.PublicKey)
+	if bytes.Equal(sig, env.Sig) || !ed25519.Verify(pub, message, sig) {
+		t.Fatal("the second signature is the first, or does not verify")
+	}
+	was, now := base64.StdEncoding.EncodeToString(env.Sig), base64.StdEncoding.EncodeToString(sig)
+	again := bytes.Replace(line, []byte(was), []byte(now), 1)
+	n := newestReader{b: wide, keys: testKeys(), planes: map[string]*newestOf{}, skipped: Skipped{Unverified: map[string]int{}}}
+	for _, l := range [][]byte{line, again} {
+		if err := n.line(l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := n.planes["plane-a"].Lines; !linesEqual(got, [][]byte{line}) || n.bytes != len(line) || len(n.skipped.Unverified) != 0 {
+		t.Errorf("%d lines and %d bytes kept, skipped %+v; want the first line alone and nothing skipped", len(got), n.bytes, n.skipped)
+	}
+	fork := forkOf(t, planeA)
+	if err := n.line(fork); err != nil {
+		t.Fatal(err)
+	}
+	if got := n.planes["plane-a"].Lines; !linesEqual(got, [][]byte{line, fork}) {
+		t.Errorf("%d lines kept beside another payload of the sequence, want both", len(got))
 	}
 }

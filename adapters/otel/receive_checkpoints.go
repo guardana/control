@@ -37,10 +37,10 @@ type Records struct {
 // ReadRecords reads a request as ReadRequest does, except that a request
 // whose every record is marked with RecordTypeKey as CheckpointRecordType
 // carries checkpoints: each body one DSSE envelope of the checkpoint payload
-// type, within evidence.MaxLineBytes and with no line end, whose payload
-// checkpoint.Decode reads. Its signature is not checked. A request mixing
-// marked and unmarked records, and a record marked with another type, are
-// refused.
+// type, within evidence.MaxLineBytes, with no line end and no string that is
+// not valid Unicode, whose payload checkpoint.Decode reads. Its signature is
+// not checked. A request mixing marked and unmarked records, and a record
+// marked with another type, are refused.
 func ReadRecords(body []byte) (Records, error) {
 	if len(body) > MaxRequestBytes {
 		return Records{}, fmt.Errorf("%w: %d bytes, limit %d", ErrRequestTooLarge, len(body), MaxRequestBytes)
@@ -82,7 +82,7 @@ func (r *requestReader) checkpointLines() ([][]byte, error) {
 		if bytes.ContainsAny(line, "\r\n") {
 			return nil, fmt.Errorf("%w: log record %d holds a line end", ErrRequest, i+1)
 		}
-		env, err := checkpointfile.ParseEnvelope(line)
+		env, err := checkpointfile.ParseNewEnvelope(line)
 		if err != nil {
 			return nil, fmt.Errorf("%w: log record %d: %w", ErrRequest, i+1, err)
 		}
