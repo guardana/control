@@ -177,6 +177,13 @@ verify one.
   the ledger is used, and a sync that fails refuses the ledger.
 - The Go enforcement client took a clock that returned the zero time as
   leave to start a tool. It is none, at the admission and before the tool.
+- A start could refuse the evidence spool as corrupt after a power loss
+  that undid a segment's removal or the cut of a torn tail, or that took
+  records a killed process had written and not synced. A removal is now
+  synced before anything relies on it, and a start forces the directory, the
+  last segment and the quarantine to disk before it writes; a sync that
+  fails refuses the start. A record a killed process had quarantined and not
+  synced could also be lost to a power loss after its segment was released.
 - `scripts/release-notes.sh` took minutes or more for a long section under
   macOS's bash 3.2. It reads the section in one pass.
 - `policy renew` gave the write of `--out` no wait of its own, so on a

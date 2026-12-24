@@ -130,7 +130,7 @@ Sources: `internal/spool/append.go`, `internal/spool/segment.go`,
 | Acknowledge | batches are acknowledged in the order they were sent, once every record in one was accepted or quarantined; the first batch not delivered stops the cursor, and the next run sends it all again; `Ack` is bounded by what this reader delivered, so nothing is released that nobody exported | a cursor before the acknowledged position, past what was delivered, or inside a record |
 | Retry | any answer that is not an acceptance or a refusal of the records, a transport error, a redirect, an auth or throttling status, a server error, an acceptance that does not parse or runs past 64 KiB, a unix socket's peer of another account or of none the kernel names, is sent again with a backoff that doubles up to `MaxBackoff`, for as long as it takes | never: a collector outage fills the spool and nothing else |
 | Quarantine | a refusal of the records (`400`, `413`, `422`) splits a batch in halves; a single record refused `maxRefusals` times running, every record of an accepted request from which the collector reports dropping some, since its answer does not say which, and a record the encoder refuses go to the quarantine, so the cursor may pass them without dropping them; a record the quarantine already holds is not written twice | `ErrFull` when what the quarantine took since the last acknowledgement would exceed what that acknowledgement releases: the quarantine's bytes count against the budget from then on, and only an operator's drain releases them |
-| Open | the directory is locked for this process, every segment and the quarantine are read and checked, a torn tail of the last segment or of the quarantine is cut and counted as truncated | `ErrLocked` for a directory another spool holds; `ErrCorrupt` for a record that does not check anywhere but those tails, or a segment out of sequence, with nothing deleted; `ErrForeignFile` for a file that is not the spool's, a segment or quarantine with a second name, another account's, or one the group or others may write among them |
+| Open | the directory is locked for this process, every segment and the quarantine are read and checked, a torn tail of the last segment or of the quarantine is cut and counted as truncated, and the directory, the last segment and the quarantine are forced to disk before anything is written | a sync that fails; `ErrLocked` for a directory another spool holds; `ErrCorrupt` for a record that does not check anywhere but those tails, or a segment out of sequence, with nothing deleted; `ErrForeignFile` for a file that is not the spool's, a segment or quarantine with a second name, another account's, or one the group or others may write among them |
 | Inspect | `doctor`'s read: every segment and the quarantine are read and checked as Open reads them, under a shared lock that keeps a spool from opening the directory meanwhile, and what Open would cut is counted and left on disk; nothing is created, cut or removed | what Open refuses, with nothing changed; a directory a spool holds is reported held and not read |
 | Drain | `guardana-gateway spool drain`: under the directory's lock, the quarantine's whole records go to a new owner-only file as JSON Lines, created and synced through the directory it judged, so a link in the path changed after the check cannot move it, before the quarantine is truncated, so a drain stopped between the two leaves every record in both | `ErrLocked` while a plane holds the spool; `ErrDrainTarget` for a file in the spool's directory; what Open refuses of the quarantine |
 | Break | an I/O failure a repair cannot undo latches: the segment is cut back to its committed length and the cut synced when that works, and when it does not, every later operation fails with the same error | a broken spool refuses everything, so a later append never lands behind a tail nobody can vouch for |
@@ -145,6 +145,17 @@ the file's device and inode. Every file is reached through the directory Open
 checked and locked, never through its path again, so a directory renamed or
 replaced under that path receives nothing. A reader refused stays where it
 is, so the exporter stops rather than skip the segment.
+
+A removal of a segment is synced before the next step relies on it, and an
+open forces what it read to disk before it writes. So after a process kill, a
+power loss or both, a start under the same fsync policy opens the spool and
+delivers every record that policy had promised, on a disk that keeps what it
+reported synced. Two losses still end in `ErrCorrupt`, and each needs a disk
+that keeps a later page of a file and loses an earlier one: inside one
+quarantine append of several records, and in a segment written under
+`FsyncInterval` and first opened under `FsyncEveryRecord`, which refuses what
+the timer's policy would cut. After a power loss under `FsyncInterval`, start
+once under it before changing the policy.
 
 `Stats` reports the segments, the bytes on disk, what is unacknowledged,
 reserved and quarantined, what was truncated and the oldest unacknowledged
