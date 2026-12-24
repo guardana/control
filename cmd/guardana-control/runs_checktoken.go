@@ -16,7 +16,6 @@ import (
 	"github.com/guardana/control/internal/brand"
 	"github.com/guardana/control/internal/observe"
 	"github.com/guardana/control/internal/runs"
-	"github.com/guardana/control/internal/runs/signedruns"
 )
 
 const (
@@ -97,7 +96,7 @@ func givenOnce(l valueList) bool { return len(l) == 1 && l[0] != "" }
 // request or is over maxHelperLine, and BH where the token could not be
 // judged. Nothing of a request but a well-formed run id is written anywhere. It returns 0 at the end of in and 1 when in or stdout fails.
 func checkTokens(ctx context.Context, a *checkTokenArgs, in io.Reader, clock func() time.Time, stdout, stderr io.Writer) int {
-	h := &tokenHelper{a: a, clock: clock, stderr: stderr}
+	h := &tokenHelper{a: a, clock: clock, stderr: stderr, note: &rosterNote{w: stderr, command: runsCheckTokenName}}
 	br := bufio.NewReaderSize(in, maxHelperLine+1)
 	for {
 		line, over, err := readHelperLine(br)
@@ -154,7 +153,7 @@ type tokenHelper struct {
 	clock  func() time.Time
 	stderr io.Writer
 	// note names on stderr the roster a signed layout is judged by, once
-	// for each roster read.
+	// for each roster taken.
 	note  *rosterNote
 	taken takenRoster
 }
@@ -183,47 +182,34 @@ func (h *tokenHelper) answer(ctx context.Context, line []byte, over bool) string
 	return "BH"
 }
 
+// errUnsignedRoster is a roster given for a directory that is not signed.
+var errUnsignedRoster = errors.New("--roster, --root-key, --roster-id and --floor-dir judge a signed runs directory, and this one is not")
+
 // check judges token through a handle opened for this request alone, so
-// every answer reads the directory as it stands.
+// every answer reads the directory as it stands: an unsigned one as a plane
+// opens it, and a signed layout as checkSigned does.
 func (h *tokenHelper) check(ctx context.Context, token string, now time.Time) (runs.Answer, error) {
-	c, err := h.open(now)
-	if err != nil {
+	c, err := runs.OpenChecker(h.a.dir)
+	switch {
+	case err == nil && len(h.a.roster) != 0:
+		return runs.AnswerUnknown, errors.Join(errUnsignedRoster, c.Close())
+	case err == nil:
+		return h.ask(ctx, c, token, now)
+	case !errors.Is(err, runs.ErrLayout):
 		return runs.AnswerUnknown, err
+	case len(h.a.roster) == 0:
+		return runs.AnswerUnknown, fmt.Errorf("%w: a signed runs directory is read with --roster, --root-key, --roster-id and --floor-dir", runs.ErrUnjudged)
 	}
+	return h.checkSigned(ctx, token, now)
+}
+
+// ask is c's answer for the tenant and project asked, and closes c.
+func (h *tokenHelper) ask(ctx context.Context, c *runs.Checker, token string, now time.Time) (runs.Answer, error) {
 	answer, err := c.Check(ctx, token, h.a.tenant[0], h.a.project[0], now)
 	if cerr := c.Close(); cerr != nil {
 		return runs.AnswerUnknown, errors.Join(err, cerr)
 	}
 	return answer, err
-}
-
-// errUnsignedRoster is a roster given for a directory that is not signed.
-var errUnsignedRoster = errors.New("--roster, --root-key, --roster-id and --floor-dir judge a signed runs directory, and this one is not")
-
-// open opens the runs directory: an unsigned one as a plane opens it, and a
-// signed layout judged by the roster usable at now that the plane's floor
-// holds, for the tenant and project asked.
-func (h *tokenHelper) open(now time.Time) (*runs.Checker, error) {
-	c, err := runs.OpenChecker(h.a.dir)
-	switch {
-	case err == nil && len(h.a.roster) != 0:
-		return nil, errors.Join(errUnsignedRoster, c.Close())
-	case err == nil:
-		return c, nil
-	case !errors.Is(err, runs.ErrLayout):
-		return nil, err
-	case len(h.a.roster) == 0:
-		return nil, fmt.Errorf("%w: a signed runs directory is read with --roster, --root-key, --roster-id and --floor-dir", runs.ErrUnjudged)
-	}
-	if h.note == nil {
-		h.note = &rosterNote{w: h.stderr, command: runsCheckTokenName}
-	}
-	doc, err := h.takeRoster(now)
-	if err != nil {
-		return nil, err
-	}
-	j := signedruns.Roster{Document: doc, Tenant: h.a.tenant[0], Project: h.a.project[0]}
-	return runs.OpenSignedChecker(h.a.dir, runs.SignedOptions{Judge: j, PlaneOwned: checkTokenPlaneOwned})
 }
 
 // refused writes why a token was not good, naming its run only where the
