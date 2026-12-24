@@ -183,15 +183,39 @@ verify one.
   the ledger is used, and a sync that fails refuses the ledger.
 - The Go enforcement client took a clock that returned the zero time as
   leave to start a tool. It is none, at the admission and before the tool.
+- The three enforcement clients sent a `side_effect_confirmation` of any
+  length. The receiver refuses one past 1024 bytes, so a run the tool had
+  finished ended abandoned. Such a confirmation, or one that is not UTF-8,
+  is now a bad result, and the run is completed as unknown. A clock that went back
+  between the admission and the tool gave leave to start the tool; it now
+  aborts the execution. The Go client completes a tool that panics or ends
+  its goroutine as unknown, completes as unknown and no longer aborts when
+  `ErrNotSent` comes joined with another error, and treats a result time
+  outside the years 1 to 9999 as a bad result. The TypeScript client ends
+  the wait as a transport error when an answer switches protocols, keeps the
+  tool's error or the bad result when the complete fails, reports an owed
+  abort from `admit` as error kind `abort_owed`, and refuses a `timeoutMs`
+  that is not a whole number. What stays open: the Go client does not bound
+  a peer that answers `101` and holds the connection; TypeScript's
+  `complete` reads the object it is given more than once, so give it a plain
+  one; the Python client judges a clock set back correctly only on a UTC
+  clock, its default.
 - `runs prune` removes a run's temporary file before its record, so a prune
   stopped part way and run again no longer leaves behind a file holding a
   removed run's identity and the hash of its secret.
 - A plane that restarted more than one approval lifetime after it spent an
   approval and stopped before resuming the call closed that hold as
-  `APPROVAL_EXPIRED`. It is `APPROVAL_NOT_RESUMED`: the plane forgets old
-  ledger marks only after it has closed the holds it lost. A spent or
-  given-up mark found in the ledger is forced to disk before the plane
-  answers from it.
+  `APPROVAL_EXPIRED`. It is `APPROVAL_NOT_RESUMED`: a ledger mark is now
+  forgotten only when it is older than one approval lifetime and no hold
+  journal entry names its approval, and a start forgets marks, then closes
+  the holds it lost, then forgets expired approval records. While an entry
+  cannot be read no mark is forgotten, so a ledger that fills refuses every
+  spend until an operator removes that entry. A spent or given-up mark found
+  in the ledger is forced to disk before the plane answers from it. A mark
+  whose write may not have reached the disk answers nothing on that plane:
+  the identical retry is `EVIDENCE_UNAVAILABLE`, and `APPROVAL_ALREADY_USED`
+  again after a restart. A removal that could not be forced to disk is
+  reported.
 - A start could refuse the evidence spool as corrupt after a power loss
   that undid a segment's removal or the cut of a torn tail, or that took
   records a killed process had written and not synced. A removal is now

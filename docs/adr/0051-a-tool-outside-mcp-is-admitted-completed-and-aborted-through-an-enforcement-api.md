@@ -339,10 +339,17 @@ the completion was refused.
   the expected end; before it, it is a refusal. Nothing is retried.
 - An `EXECUTE` with no expiry, or one that is no time, is malformed, as one
   with no handle is, and the client sends nothing.
-- A clock coarser than the expiry cuts the expiry to the clock's unit, so
-  the client errs early. A clock that gives no time gives no leave to start.
-- Once a tool ran, a completion always goes out and the result says so,
-  whatever the clock does afterwards.
+- A reading that is no time, one no request can carry, or one earlier than
+  the reading the answer was judged at gives no leave to start: a clock set
+  back is no proof that the expiry is still ahead. The TypeScript client's
+  clock holds milliseconds, so it cuts the expiry to the millisecond and
+  errs early. A host's clock coarser than that can still start a tool late,
+  by up to the clock's unit.
+- Once a tool was entered the client sends exactly one closing request,
+  whatever the clock does afterwards. A clock that fails after the tool ends
+  the run at its start time. A result the wire cannot carry (a confirmation
+  past 1024 bytes or not UTF-8, a time outside the years 1 to 9999) is
+  completed `UNKNOWN`, and so is a Go tool that panics or ends its goroutine.
 - The lower call that only admits reads the clock once. A caller that starts
   its tool later compares the expiry itself and sends the abort.
 
@@ -353,6 +360,16 @@ stopped. The hook bridge returns before the runtime starts the tool
 ([ADR-0056](0056-a-coding-runtimes-hooks-reach-the-plane-through-one-bridge.md)),
 so there the check refuses only an execution already expired when its
 answer is read.
+
+Open in 0.24, each ending with the receiver's sweep recording the run
+abandoned and no tool run twice: an interrupt that lands inside the Python
+client after the tool returned can lose the closing request; so can a result
+or error object whose own accessors raise or change between two reads, which
+takes a hostile tool; and the Go client waits past its timeout on a peer that
+answers `101` and holds the connection, so its caller never hears that the
+tool ran. The Python client sees a clock set back only on a UTC clock, its
+default. TypeScript's `complete` reads the object it is given more than
+once, and wants a plain one.
 
 The shared case `client/execution-expired` under `testdata/enforce/` and the
 answer vectors at the expiry, past it, without one and with `null` run in

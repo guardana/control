@@ -1767,7 +1767,8 @@ A complete names the handle, the bytes that were sent, a `status`, the start
 and end times, a `result_hash` and a `side_effect_confirmation`. A
 `result_hash` is `sha256:` and 64 lower-case hex digits, or absent; any other
 text is refused as `ERROR_CODE_MALFORMED`, so a tool's output cannot reach the
-trail through it. A client that
+trail through it. A `side_effect_confirmation` is at most 1024 bytes; a longer
+one is refused the same way. A client that
 cannot tell whether the bytes left completes with `COMPLETION_STATUS_UNKNOWN`
 and never aborts. An abort names the handle and one cause:
 `ABORT_CAUSE_ARGUMENTS_DIFFER`, `ABORT_CAUSE_OBLIGATION` or
