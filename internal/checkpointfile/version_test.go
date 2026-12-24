@@ -120,9 +120,16 @@ func TestAnotherFormatIsNotRefusedByItsVersion(t *testing.T) {
 }
 
 // TestAMemberNameIsPrintedUpToItsBound: 64 bytes of it, and one more is cut.
+// A rune the cut splits is printed as the byte left of it.
 func TestAMemberNameIsPrintedUpToItsBound(t *testing.T) {
 	at := strings.Repeat("n", 64)
-	for name, want := range map[string]string{at: `: "` + at + `"`, at + "o": `: "` + at + `..."`} {
+	for name, printed := range map[string]string{
+		at:                                 at,
+		at + "o":                           at + "...",
+		strings.Repeat("n", 63) + "\u00e9": strings.Repeat("n", 63) + `\xc3...`,
+		strings.Repeat("\u00e9", 100):      strings.Repeat(`\u00e9`, 32) + "...",
+	} {
+		want := `: "` + printed + `"`
 		_, err := checkpointfile.ParseEnvelope(fmt.Appendf(nil, `{%q:1}`, name))
 		if !errors.Is(err, checkpointfile.ErrEnvelope) || !strings.HasSuffix(err.Error(), want) {
 			t.Errorf("a name of %d bytes: %v, want it to end in %s", len(name), err, want)

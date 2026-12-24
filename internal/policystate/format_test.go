@@ -122,6 +122,25 @@ func TestARefusalNamesTheMemberALaterMinorAdds(t *testing.T) {
 	}
 }
 
+// A refusal prints 64 bytes of a name, a rune the cut splits as the byte left
+// of it, and says it cut.
+func TestANameIsCutByItsBytes(t *testing.T) {
+	at := strings.Repeat("n", 64)
+	for name, printed := range map[string]string{
+		at:                                 at,
+		at + "o":                           at + "...",
+		strings.Repeat("n", 63) + "\u00e9": strings.Repeat("n", 63) + `\xc3...`,
+		strings.Repeat("\u00e9", 100):      strings.Repeat(`\u00e9`, 32) + "...",
+	} {
+		dir, s := raised(t)
+		writeFile(t, filepath.Join(dir, fileA), floorBody(`"`+name+`":1`))
+		_, err := s.Floor(t.Context(), idA)
+		if want := `: "` + printed + `"`; !errors.Is(err, policystate.ErrUnknownField) || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("a name of %d bytes: %v, want it to end in %s", len(name), err, want)
+		}
+	}
+}
+
 // This build cannot know what another major may hold, so a floor file and a
 // marker of one are refused by the version whatever else they break. The
 // control is the same departure under the version read, refused for itself.

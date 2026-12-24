@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Final
 
@@ -136,18 +137,20 @@ def refuse_other_major(version: str, major: str) -> None:
         raise InputError(f"version {version}: major {head} is not one this reader reads")
 
 
-def _lines(data: bytes, bound: int) -> list[bytes]:
-    """The lines of data without their line ends; each within bound, the last one ended."""
+def _lines(data: bytes, bound: int) -> Iterator[bytes]:
+    """The lines of data without their line ends; each within bound, the last one ended.
+
+    Each is judged only once the caller took the lines before it, so a header
+    of another major is refused by its version whatever follows it.
+    """
     lines = data.split(b"\n")
-    if lines[-1] != b"":
-        if len(lines[-1]) > bound:
-            raise InputError(f"line {len(lines)}: past {bound} bytes")
-        raise InputError(f"line {len(lines)}: cut short: no line end")
-    lines.pop()
     for number, line in enumerate(lines, start=1):
         if len(line) > bound:
             raise InputError(f"line {number}: past {bound} bytes")
-    return lines
+        if number < len(lines):
+            yield line
+        elif line:
+            raise InputError(f"line {number}: cut short: no line end")
 
 
 class _EvidenceReader:
@@ -323,11 +326,10 @@ class _CheckpointReader:
 
 def read_checkpoint_export(data: bytes, limit: int) -> CheckpointExport:
     """A checkpoint export of at most limit envelopes; their order and content are judged later."""
-    lines = _lines(data, MAX_EXPORT_LINE_BYTES)
-    if not lines:
+    if not data:
         raise InputError("no header")
     reader = _CheckpointReader(limit)
-    for number, raw in enumerate(lines, start=1):
+    for number, raw in enumerate(_lines(data, MAX_EXPORT_LINE_BYTES), start=1):
         try:
             if number == 1:
                 pruned_before, after = _checkpoint_header(raw)

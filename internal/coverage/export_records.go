@@ -238,25 +238,39 @@ func (er *exportReader) readTrailer(line []byte) error {
 // schema_version is not MAJOR.MINOR in decimal of the major this build was
 // generated from.
 func CheckEventVersion(ev *controlv1.Event) error {
-	if !versionOfMajor(ev.GetSchemaVersion(), eventMajor()) {
+	major, minor, ok := strings.Cut(ev.GetSchemaVersion(), ".")
+	if !ok || major != eventMajor() || !wireDecimal(minor) {
 		return fmt.Errorf("event: schema_version: want major %s", eventMajor())
 	}
 	return nil
 }
 
-// versionOfMajor reports whether v is MAJOR.MINOR in decimal with this major.
+// versionOfMajor reports whether an export's version is MAJOR.MINOR in decimal
+// with this major.
 func versionOfMajor(v, major string) bool {
 	maj, minor, ok := strings.Cut(v, ".")
-	return ok && maj == major && decimal(maj) && decimal(minor)
+	return ok && maj == major && decimal(minor)
 }
 
 // minorZero reports whether a version versionOfMajor took is of minor 0.
 func minorZero(v string) bool {
-	_, minor, ok := strings.Cut(v, ".")
-	return ok && minor != "" && strings.Trim(minor, "0") == ""
+	_, minor, _ := strings.Cut(v, ".")
+	return minor == "0"
 }
 
+// decimal reports whether a part of an export's version is a plain decimal of
+// at most 9 digits, as both trail verifiers read it. The bound also keeps a
+// refusal that prints the version short.
 func decimal(s string) bool {
+	if s == "" || (len(s) > 1 && s[0] == '0') || len(s) > 9 {
+		return false
+	}
+	return strings.Trim(s, "0123456789") == ""
+}
+
+// wireDecimal is ParseUint, as pkg/contract reads a part of a schema_version:
+// it takes leading zeros, and an event the export's writer admits may hold them.
+func wireDecimal(s string) bool {
 	_, err := strconv.ParseUint(s, 10, 32)
 	return err == nil
 }

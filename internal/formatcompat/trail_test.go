@@ -22,6 +22,7 @@ func trailFormats() map[string]format {
 				return err
 			})},
 			versionFirst: "version",
+			member:       "version",
 		},
 		"Checkpoint export": {read: bytesOf(readCheckpointExport), versionFirst: "version"},
 		"Checkpoint anchor": {

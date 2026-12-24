@@ -15,8 +15,10 @@ type format struct {
 	// read reads the fixture at path as the format's own reader does, and
 	// returns its refusal.
 	read func(path string) error
-	// also is every other reader of the format in the tree, by its package:
-	// each reads and refuses the same fixtures.
+	// also is each further reader of the format this harness runs, by its
+	// package, over the same fixtures. A reader in a package main cannot be
+	// imported here: examples/evidence-report, which reads evidence exports,
+	// is not run.
 	also map[string]func(path string) error
 	// versionFirst is the member holding the version of a format whose
 	// readers judge it before any other member.

@@ -51,6 +51,7 @@ _RUNNING = "tests.test_rules_running.Running"
 _NESTED = "tests.test_rules_nested.Nested"
 _TRANSPORT = "tests.test_transport.Transport"
 _FRAMING = "tests.test_transport_framing.Framing"
+_VERSIONS = "tests.test_trail_versions"
 PROMISED = (
     "tests.test_e2e.Plane.test_an_allowed_call_runs_and_a_denied_one_never_reaches_the_tool",
     "tests.test_imports.Imports.test_the_module_imports_only_the_allowed_modules_and_itself",
@@ -108,6 +109,15 @@ PROMISED = (
     "tests.test_trail_bounds.Defaults.test_the_defaults_are_the_constants",
     "tests.test_trail_hostile.Signatures.test_only_the_pinned_keys_signature_under_its_own_id_holds",
     "tests.test_trail_hostile.Nesting.test_a_deeply_nested_payload_is_malformed",
+    f"{_VERSIONS}.Versions.test_another_major_is_refused_by_its_version_whatever_it_holds",
+    f"{_VERSIONS}.Versions.test_a_later_minor_that_adds_a_member_is_refused",
+    f"{_VERSIONS}.Versions.test_a_version_that_is_not_major_and_minor_is_refused_in_its_place",
+    f"{_VERSIONS}.Versions.test_another_major_is_refused_before_a_later_line_is_judged",
+    f"{_VERSIONS}.Versions.test_the_first_line_is_held_to_its_own_bound_before_its_version",
+    f"{_VERSIONS}.Versions.test_another_format_is_not_refused_by_its_version",
+    f"{_VERSIONS}.Members.test_each_object_names_the_member_it_does_not_have",
+    f"{_VERSIONS}.Members.test_a_record_names_what_its_type_does_not_have_or_lacks",
+    f"{_VERSIONS}.Members.test_a_name_is_cut_and_escaped_as_go_does",
     "tests.test_imports.Imports.test_the_verifier_may_not_reach_the_network",
     "tests.test_formats.Fixtures.test_each_read_fixture_is_read_and_each_refuse_fixture_refused",
     "tests.test_formats.Fixtures.test_every_reader_src_defines_is_in_the_inventory",

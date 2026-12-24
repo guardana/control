@@ -108,7 +108,7 @@ func TestARenewWaitsForOutOnItsOwn(t *testing.T) {
 			release := readerLocked(t, r.out)
 			code, stderr := commandWithin(t, run)
 			if code != exitFail || !strings.Contains(stderr, "--out "+r.out) || !strings.Contains(stderr, "--out's wait of 1s") ||
-				strings.Contains(stderr, "floor directory's wait") {
+				strings.Contains(stderr, "floor directory's lock") {
 				t.Errorf("a renew under a reader's lock of --out: exit %d, stderr %q; want a refusal naming --out's wait of 1s alone", code, stderr)
 			}
 			release()

@@ -81,7 +81,7 @@ func TestARosterSignWaitsForOutOnItsOwn(t *testing.T) {
 				return code, stderr
 			})
 			const want = "--out's wait of 300ms"
-			if code != exitFail || !strings.Contains(stderr, "--out "+tr.out) || !strings.Contains(stderr, want) || strings.Contains(stderr, "the directory's wait") {
+			if code != exitFail || !strings.Contains(stderr, "--out "+tr.out) || !strings.Contains(stderr, want) || strings.Contains(stderr, "the directory's lock") {
 				t.Errorf("signing under a reader's lock of --out: exit %d, stderr %q; want a refusal naming %s alone", code, stderr, want)
 			}
 			unchangedSince(t, tr.out, judged, before)
