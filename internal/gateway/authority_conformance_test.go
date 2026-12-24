@@ -6,7 +6,11 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -28,6 +32,7 @@ type authorityCase struct {
 	Outcome string   `json:"outcome"`
 	Code    string   `json:"code"`
 	Cause   string   `json:"cause"`
+	Counted []string `json:"counted"`
 }
 
 func readAuthorityCases(t *testing.T) []authorityCase {
@@ -101,13 +106,9 @@ func runAuthorityCase(t *testing.T, kind gateway.AuthorityKind, c authorityCase)
 		r.expectReconciled(c.Code)
 		return
 	}
-	r.h.clock.set(base().Add(2 * time.Minute))
-	again := retry(t, "req-9")
-	again.Resource.Id = r.order
-	d := r.h.admit(again, refundArgs())
-	if got := r.outcomeOf(d); got != c.Outcome {
-		t.Fatalf("the retry came to %s (action %d, decision %s %v); the case wants %s",
-			got, d.Action, d.Decision.GetVerdict(), d.Decision.GetReasonCodes(), c.Outcome)
+	d := r.retried()
+	if problem := r.retryProblem(d, c); problem != "" {
+		t.Fatal(problem)
 	}
 	if c.Outcome == "closed" {
 		if codes := d.Decision.GetReasonCodes(); len(codes) == 0 || codes[0] != c.Code {
@@ -118,6 +119,69 @@ func runAuthorityCase(t *testing.T, kind gateway.AuthorityKind, c authorityCase)
 		if last := r.world.roster.Status(context.Background()).Last; string(last) != c.Cause {
 			t.Errorf("the roster's last cause is %q; the case wants %q", last, c.Cause)
 		}
+	}
+}
+
+// retried is what the retry of the hold comes to at the next minute.
+func (r *authorityRig) retried() gateway.Disposition {
+	r.h.clock.set(base().Add(2 * time.Minute))
+	again := retry(r.t, "req-9")
+	again.Resource.Id = r.order
+	return r.h.admit(again, refundArgs())
+}
+
+// retryProblem is how the retry's outcome, or the causes the plane counted for
+// what it did not take, differ from what c wants, or "".
+func (r *authorityRig) retryProblem(d gateway.Disposition, c authorityCase) string {
+	if got := r.outcomeOf(d); got != c.Outcome {
+		return fmt.Sprintf("the retry came to %s (action %d, decision %s %v); the case wants %s",
+			got, d.Action, d.Decision.GetVerdict(), d.Decision.GetReasonCodes(), c.Outcome)
+	}
+	if c.Counted == nil {
+		return ""
+	}
+	want := map[string]uint64{}
+	for _, cause := range c.Counted {
+		want[cause] = 1
+	}
+	if got := r.h.p.Stats().Answers; !maps.Equal(got, want) {
+		return fmt.Sprintf("the plane counted %v; the case wants %v", got, want)
+	}
+	return ""
+}
+
+// TestTheAuthorityCasesRefuseAKindThatHidesAForeignOrUnavailableOne runs each
+// foreign case that lists its causes over the setup a kind comes to when it
+// drops what the case is about: a claim whose record's tenant or project it
+// does not report, and an authority or a roster it does not say is
+// unavailable. The case must fail.
+func TestTheAuthorityCasesRefuseAKindThatHidesAForeignOrUnavailableOne(t *testing.T) {
+	hidden := map[string]string{
+		"tenant": "alice", "project": "alice",
+		"unavailable-tenant": "tenant", "unavailable-project": "project", "roster-unavailable-tenant": "tenant",
+	}
+	ran := map[string]bool{}
+	for _, c := range readAuthorityCases(t) {
+		if c.Counted == nil {
+			continue
+		}
+		setup, ok := hidden[c.Setup]
+		if !ok {
+			t.Fatalf("%s: %s lists its causes under setup %q, which no kind here hides", c.Rule, c.Case, c.Setup)
+		}
+		ran[c.Setup] = true
+		for _, kind := range c.Kinds {
+			t.Run(kind+"/"+c.Rule+"/"+c.Case, func(t *testing.T) {
+				r := newAuthorityRig(t, gateway.AuthorityKind(kind), setup)
+				r.arrange(setup)
+				if r.retryProblem(r.retried(), c) == "" {
+					t.Errorf("the case passes over setup %q", setup)
+				}
+			})
+		}
+	}
+	if len(ran) != len(hidden) {
+		t.Errorf("the cases listing causes cover the setups %v, want each of %v", slices.Sorted(maps.Keys(ran)), slices.Sorted(maps.Keys(hidden)))
 	}
 }
 
@@ -169,6 +233,28 @@ func (r *authorityRig) edited(edit func(*approvals.Answer), claim func(*controlv
 	r.box.claim(id, a)
 }
 
+// foreign files alice's approval of the hold naming tenant and project: in
+// what she signs under the signed kind, in the record her claim is read from
+// under the directory kind.
+func (r *authorityRig) foreign(tenant, project string) {
+	id := r.requested.GetApprovalId()
+	if r.kind == gateway.AuthoritySigned {
+		r.box.file(id, signedBy(r.t, "alice", answerTo(r.requested, approvals.DecisionApprove, func(a *approvals.Answer) {
+			a.Tenant, a.Project = tenant, project
+		})))
+		return
+	}
+	r.box.claimAs(id, gateway.Claim{Approval: claimOf(r.requested, "alice"), Authority: gateway.AuthorityDirectory, Tenant: tenant, Project: project})
+}
+
+// loseRoster removes the roster's authority floor, without which the roster
+// the plane holds answers nothing.
+func (r *authorityRig) loseRoster() {
+	if err := os.RemoveAll(filepath.Join(filepath.Dir(r.world.path), "floor")); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
 // skewedRejection files name's rejection, decided after the retry's clock.
 func (r *authorityRig) skewedRejection(name string) {
 	r.box.file(r.requested.GetApprovalId(), signedBy(r.t, name, answerTo(r.requested, approvals.DecisionReject, func(a *approvals.Answer) {
@@ -193,8 +279,17 @@ func (r *authorityRig) setups() map[string]func() {
 	alice := func() { r.edited(nil, nil) }
 	return map[string]func(){
 		"alice": alice, "own-roster": alice, "other-roster": alice, "whole-restart": alice,
-		"tenant":  func() { r.edited(func(a *approvals.Answer) { a.Tenant = "tenant-2" }, nil) },
-		"project": func() { r.edited(func(a *approvals.Answer) { a.Project = "proj-2" }, nil) },
+		"tenant":  func() { r.foreign("tenant-2", holdProject) },
+		"project": func() { r.foreign(holdTenant, "proj-2") },
+		"unavailable-tenant": func() {
+			r.foreign("tenant-2", holdProject)
+			r.box.setState(gateway.BatchUnavailable)
+		},
+		"unavailable-project": func() {
+			r.foreign(holdTenant, "proj-2")
+			r.box.setState(gateway.BatchUnavailable)
+		},
+		"roster-unavailable-tenant": func() { r.foreign("tenant-2", holdProject); r.loseRoster() },
 		"approval": func() {
 			r.edited(func(a *approvals.Answer) { a.ApprovalID = "apr-other" }, func(a *controlv1.Approval) { a.ApprovalId = "apr-other" })
 		},
