@@ -35,8 +35,9 @@
 // that is not a regular file whatever its name, is foreign and refuses the
 // directory. A record or a state is only ever replaced whole: written to its
 // temporary name, forced to disk, renamed, and the directory forced to disk
-// after. Nothing removes a state or a lock file, and closing a run replaces
-// its record.
+// after. Closing a run replaces its record. A prune of an unsigned directory
+// removes a root's state and lock file, after the records of its tree; one of
+// a signed layout leaves both in state/.
 //
 // # A signed layout
 //

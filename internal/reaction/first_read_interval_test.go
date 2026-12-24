@@ -1,11 +1,14 @@
 package reaction_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/guardana/control/internal/reaction"
@@ -65,24 +68,68 @@ func TestALiftFirstReadPastThePollsIntervalIsUnknown(t *testing.T) {
 	}
 }
 
-// TestAHeaderFirstReadPastThePollsIntervalIsNotServed: a header whose signer
-// the voucher answers for only past the poll's interval makes the first
-// read unknown, so the poller does not open.
-func TestAHeaderFirstReadPastThePollsIntervalIsNotServed(t *testing.T) {
-	delay := new(time.Duration)
-	r := vouchedRoute(t, slowKind{rosterVoucher: newRosterVoucher(), kind: reaction.VouchHeader, delay: delay})
-	header, _ := signedHeaderLine(t, r, headerOpts{key: strangerKey()})
-	dir := filepath.Join(t.TempDir(), "stops")
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatal(err)
+// lateVoucher is a rosterVoucher that, asked within a context, answers each
+// question after has passed, or refuses, as the operator ports do, when the
+// context ends first. Zero never answers.
+type lateVoucher struct {
+	*rosterVoucher
+	after *time.Duration
+}
+
+func (v lateVoucher) VouchContext(ctx context.Context, kind reaction.SignedKind, env reaction.Envelope) (reaction.Signer, error) {
+	var due <-chan time.Time
+	if *v.after > 0 {
+		due = time.After(*v.after)
 	}
-	if err := os.WriteFile(filepath.Join(dir, stoplist.FileName), joinLines(header, signedStop(t, sProject)), 0o600); err != nil {
-		t.Fatal(err)
+	select {
+	case <-due:
+		return v.Vouch(kind, env)
+	case <-ctx.Done():
+		return reaction.Signer{}, fmt.Errorf("%w: %w", reaction.ErrUnanswered, ctx.Err())
 	}
-	*delay = 150 * time.Millisecond
-	_, err := stoplist.Open(stoplist.Options{Dir: dir, Route: r, Interval: 100 * time.Millisecond, Clock: func() time.Time { return sNow },
-		Owner: stoplist.AnyOwner})
-	if !errors.Is(err, stoplist.ErrNotServable) || !strings.Contains(err.Error(), string(reaction.CauseUnanswered)) {
-		t.Fatalf("Open over a header answered for past the interval: %v, want not servable, %q", err, reaction.CauseUnanswered)
+}
+
+// TestTheFirstReadIsHeldToTheStartBound: under an interval shorter than five
+// seconds the first read of a signed list has five, and under a longer one
+// the interval. The read asks about the route and then the header: answers
+// that together come just inside the bound start the poller, and ones that
+// together come just past it, or never, end in ErrNotServable at the bound.
+func TestTheFirstReadIsHeldToTheStartBound(t *testing.T) {
+	for _, c := range []struct{ interval, bound time.Duration }{
+		{100 * time.Millisecond, 5 * time.Second},
+		{time.Second, 5 * time.Second},
+		{8 * time.Second, 8 * time.Second},
+	} {
+		after := new(time.Duration)
+		*after = time.Millisecond
+		r := vouchedRoute(t, lateVoucher{newRosterVoucher(), after})
+		header, _ := signedHeaderLine(t, r, headerOpts{key: strangerKey()})
+		dir := filepath.Join(t.TempDir(), "stops")
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, stoplist.FileName), joinLines(header, signedStop(t, sProject)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		o := stoplist.Options{Dir: dir, Route: r, Interval: c.interval, Clock: func() time.Time { return sNow }, Owner: stoplist.AnyOwner}
+		synctest.Test(t, func(t *testing.T) {
+			*after = c.bound/2 - time.Millisecond
+			p, err := stoplist.Open(o)
+			if err != nil {
+				t.Errorf("interval %v, two answers after %v each: %v", c.interval, *after, err)
+			} else if s := p.Current(); s.State() != reaction.Stopped {
+				t.Errorf("interval %v: the first read = %v %q %s, want stopped", c.interval, s.State(), s.Cause(), s.Detail())
+			}
+			for _, *after = range []time.Duration{c.bound/2 + time.Millisecond, 0} {
+				began := time.Now()
+				p, err := stoplist.Open(o)
+				if !errors.Is(err, stoplist.ErrNotServable) || p != nil || !strings.Contains(err.Error(), string(reaction.CauseUnanswered)) {
+					t.Errorf("interval %v, two answers after %v each: %v, %v; want ErrNotServable, %q", c.interval, *after, p, err, reaction.CauseUnanswered)
+				}
+				if took := time.Since(began); took != c.bound {
+					t.Errorf("interval %v, two answers after %v each: the start gave up after %v, want %v", c.interval, *after, took, c.bound)
+				}
+			}
+		})
 	}
 }

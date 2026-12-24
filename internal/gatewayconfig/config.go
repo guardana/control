@@ -175,8 +175,10 @@ type ApprovalsConfig struct {
 	// hold journal alike: one held request is one record and one entry.
 	MaxRecords     int
 	MaxRecordBytes int
-	// ReconcileMax bounds the journal entries one reconciliation reads. A
-	// pass the bound stopped is unmeasured, never done.
+	// ReconcileMax bounds the plane's own journal entries one reconciliation
+	// reads; entries of another tenant or project, and those that will not
+	// decode, are each bounded apart. A pass a bound stopped is unmeasured,
+	// never done.
 	ReconcileMax int
 }
 

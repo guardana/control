@@ -84,7 +84,7 @@ func (d *examination) approvals(ctx context.Context) (string, string, string) {
 // empty only where this check found it empty itself.
 func (d *examination) holdJournal(ctx context.Context) (string, string, string) {
 	dir, journalDir := d.cfg.Resolve(d.cfg.Approvals.Dir), d.cfg.Resolve(d.cfg.Approvals.HoldJournalDir)
-	bounds := fmt.Sprintf("at most %d record(s) of %d byte(s), %d entry(ies) per pass",
+	bounds := fmt.Sprintf("at most %d record(s) of %d byte(s), %d of the plane's own entry(ies) per pass",
 		d.cfg.Approvals.MaxRecords, d.cfg.Approvals.MaxRecordBytes, d.cfg.Approvals.ReconcileMax)
 	where := fmt.Sprintf("records in %s, holds in %s", filepath.ToSlash(dir), filepath.ToSlash(journalDir))
 	journal, err := holdjournal.OpenReadOnly(journalDir, journalOptions(d.cfg)...)
