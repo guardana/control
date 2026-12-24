@@ -62,6 +62,12 @@ change marked **Breaking** below.
   one that raises, and every read fixture of that format has to end in that
   error. A table entry that parses JSON and never calls the reader no longer
   passes.
+- The fuzz targets of 36 formats' readers start from the fixtures under
+  `testdata/formats/`, and an inventory test fails for a format that has
+  neither a seeded target nor a named reader without one. Two targets met a
+  documented refusal their lists did not hold, a signed pause file read as an
+  unsigned one and a stop list line of another version than its route's, and
+  the lists now hold both.
 - `scripts/check-offline-archive.sh` runs what a user runs from the release
   archives, in a network namespace with the loopback alone: the demo's
   workflows, a plane's own, and, for each service a configuration can name, one
