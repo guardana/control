@@ -192,7 +192,8 @@ type LedgerPruner interface {
 const ErrLedgerUnprunable Error = "gateway: the ledger cannot forget a mark"
 
 // PruneLedger forgets the ledger marks written more than one approval
-// lifetime before now. Every approval the pipeline mints expires one lifetime
+// lifetime before now, less those the ledger keeps for an entry of the hold
+// journal beside it. Every approval the pipeline mints expires one lifetime
 // after its request and is spent or settled after that request, so a mark
 // this forgets speaks for a record already expired at now: no live record and
 // a missing mark can turn a spent approval into a new hold.

@@ -10,8 +10,9 @@ import (
 )
 
 // minRecordSweep is the shortest interval between two sweeps of the approval
-// stores. Each sweep reads every record and every mark, up to
-// approvals.max_records of each, so a tiny lifetime must not make it spin.
+// stores. Each sweep reads every record, every entry of the hold journal and
+// every mark, up to approvals.max_records of each, so a tiny lifetime must not
+// make it spin.
 const minRecordSweep = time.Second
 
 // recordSweepEvery is how often a serving plane sweeps its approval stores:
@@ -39,9 +40,11 @@ func (p *plane) sweepApprovals(ctx context.Context) {
 }
 
 // sweepStores forgets, at now, the approval records that expired and then the
-// ledger marks older than one approval lifetime. ALREADY_USED rests on a live
-// record and a spent mark together, and a mark is written after its record's
-// request, so a mark this forgets speaks only for a record expired at now.
+// ledger marks older than one approval lifetime whose approvals no journal
+// entry names. ALREADY_USED rests on a live record and a spent mark together,
+// and a mark is written after its record's request, so a mark this forgets
+// speaks only for a record expired at now; the close of a hold rests on its
+// mark however old, so a mark an entry names stays.
 // A pass whose records sweep failed leaves the marks and the inbox for the
 // next one, so no mark goes while the records beside it are unread. Last go the
 // inbox answers to approvals no longer held. A failure is counted and logged;

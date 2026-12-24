@@ -298,8 +298,10 @@ func (l *Ledger) begin(ctx context.Context, now time.Time) error {
 // proof. It answers nil when this call made the mark, ErrSpent when the mark
 // was there already, ErrSettled when the approval is marked not resumed, and
 // ErrTooManyEntries at the bound. An error wrapping ErrMaybeRecorded is a
-// mark that may stand: the caller runs nothing on it, and every later call that
-// would answer from it is refused the same way until the ledger is opened again.
+// mark that may stand: the caller runs nothing on it, and until the ledger is
+// opened again or a prune forgets the mark, a call that finds its name and any
+// lookup of its binding are refused the same way. A spend or a settle that finds
+// no such name makes its own mark.
 func (l *Ledger) Spend(ctx context.Context, b approval.Binding, req, appr, proof string, now time.Time) error {
 	if err := checkMarkNames(b, req, appr); err != nil {
 		return err

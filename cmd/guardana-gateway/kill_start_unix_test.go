@@ -327,6 +327,31 @@ func TestAStartOverAFullLedger(t *testing.T) {
 	}
 }
 
+// TestAStartReadsAnExpiredRecordBeforeItForgetsIt: a lost hold's approval
+// expired, and its record names an approver the claim rule refuses. The start
+// closes the hold as one it cannot speak for, which only the record shows, and
+// the record is gone after it. The same record under a plain claim is an expiry.
+func TestAStartReadsAnExpiredRecordBeforeItForgetsIt(t *testing.T) {
+	for approver, code := range map[string]string{
+		"night-officer":    "APPROVAL_EXPIRED",
+		"authn:okta:alice": "APPROVAL_STATE_UNKNOWN",
+	} {
+		t.Run(approver, func(t *testing.T) {
+			tr, first := holdingPlane(t, fileProviderOf(t), leftTTL)
+			records := filepath.Join(tr.dir, recordsDir)
+			requested := time.Now().Add(-20 * time.Minute)
+			leaveHeld(t, first, requested)
+			answerFromAt(t, records, leftApproval, true, requested.Add(time.Second))
+			rewriteApprover(t, filepath.Join(records, leftApproval+".1-answered.rec"), "approver-1", approver)
+
+			startOver(t, tr, first, code, nil)
+			if got := namesUnder(t, records); slices.ContainsFunc(got, func(name string) bool { return strings.HasPrefix(name, leftApproval) }) {
+				t.Errorf("after the start the records directory holds %v, want nothing of the lost hold", got)
+			}
+		})
+	}
+}
+
 // TestAStartThatCannotForgetMarksServesAndSaysSo: the ledger takes no removal,
 // or an entry of the journal cannot be read. The start forgets no mark, counts
 // and logs one failed pass, and goes on to close the hold it can read.

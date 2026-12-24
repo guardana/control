@@ -64,11 +64,12 @@ func tmpName() string {
 // create writes body under name, which must not be there: the link fails with
 // EEXIST rather than replacing an entry that exists already. The file is
 // forced to disk before the link and the directory after it, so a name that
-// was reported written survives a power loss. A failure that leaves the name in
-// place, a link that landed and answered an error included, wraps
-// ErrMaybeRecorded: whether the name survives a power loss is unknown, and an
-// unlink could not be forced to disk either, so the caller moves the entry out
-// of held and forgets it as it would a filed one.
+// was reported written survives a power loss. A link that answers that the name
+// exists is errExists, though it may be this call's own that landed. Any other
+// failure after which the name may stand wraps ErrMaybeRecorded: whether it
+// survives a power loss is unknown, and an unlink could not be forced to disk
+// either, so the caller moves the entry out of held and forgets it as it would
+// a filed one.
 func (d dirFiles) create(name string, body []byte) error {
 	tmp := tmpName()
 	if err := d.writeSynced(tmp, body); err != nil {

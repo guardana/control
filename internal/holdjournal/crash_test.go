@@ -515,9 +515,10 @@ func TestAMarkAnswerIsDurableThoughAKilledPlaneMadeIt(t *testing.T) {
 // TestAMarkThatMayStandAnswersOnlyFromALedgerOpenedAgain: a mark is linked and
 // the disk then refuses the sync behind it, or the link lands and answers an
 // error. The call says the mark may stand. The disk refuses nothing after that,
-// which proves nothing of what it dropped: the same call and a lookup on that
-// ledger still answer that alone. The next open answers from the mark, and the
-// approval reads so after a power loss.
+// which proves nothing of what it dropped: the same call, the call that would
+// file the other mark and a lookup on that ledger still answer that alone and
+// file nothing. The next open answers from the mark, and the approval reads so
+// after a power loss.
 func TestAMarkThatMayStandAnswersOnlyFromALedgerOpenedAgain(t *testing.T) {
 	lookup := func(l *holdjournal.Ledger) error {
 		_, err := l.Lookup(context.Background(), ledgerBinding, base())
@@ -530,7 +531,9 @@ func TestAMarkThatMayStandAnswersOnlyFromALedgerOpenedAgain(t *testing.T) {
 	}{
 		{"a give-up, given up again", "given up", settleCut, settleCut, nil},
 		{"a give-up, looked up", "given up", settleCut, lookup, nil},
+		{"a give-up, then spent", "given up", settleCut, spendCut, holdjournal.ErrSettled},
 		{"a spend, spent again", "spent", spendCut, spendCut, holdjournal.ErrSpent},
+		{"a spend, then given up", "spent", spendCut, settleCut, holdjournal.ErrSpent},
 	} {
 		for _, f := range []struct {
 			name   string
@@ -550,9 +553,12 @@ func TestAMarkThatMayStandAnswersOnlyFromALedgerOpenedAgain(t *testing.T) {
 				}
 				for range 2 {
 					err := c.ask(l)
-					if !errors.Is(err, holdjournal.ErrMaybeRecorded) || errors.Is(err, holdjournal.ErrSpent) {
+					if !errors.Is(err, holdjournal.ErrMaybeRecorded) || errors.Is(err, holdjournal.ErrSpent) || errors.Is(err, holdjournal.ErrSettled) {
 						t.Errorf("asked again on that ledger: %v, want ErrMaybeRecorded alone", err)
 					}
+				}
+				if got := ledgerFiles(t, d.dir); len(got) != 2 {
+					t.Errorf("asking again left %v in the ledger, want its marker and the one mark", got)
 				}
 				if err := j.Close(); err != nil {
 					t.Fatal(err)
