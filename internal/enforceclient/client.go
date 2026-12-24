@@ -44,8 +44,8 @@ type Config struct {
 	// after the caller's context ended.
 	Timeout time.Duration
 	// Now reads the clock an execution's expiry is held to, and the start and
-	// end of a tool run that does not report its own. Nil reads the system
-	// clock.
+	// end of a tool run that does not report its own. No tool starts at a
+	// reading of the zero time. Nil reads the system clock.
 	Now func() time.Time
 }
 
