@@ -8,49 +8,67 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// sessionHeader names the stateful session a request belongs to; a POST
-// without it opens a session.
+// sessionHeader names the stateful session a request belongs to; the library
+// gives a POST without it a session of its own.
 const sessionHeader = "Mcp-Session-Id"
 
-// sessionCap refuses a request that would open a stateful session while limit
-// are live. live counts the server's sessions, which the library drops when
-// one closes or idles out; opening counts the opens admitted whose answer has
-// not begun, so opens that race cannot pass the cap together. The library
-// lists a session before it writes a byte of the answer, so an open stops
-// counting as opening when its answer begins and counts once from then on.
+// sessionCap refuses a sessionless POST while limit places are taken. The
+// library gives every such POST a session before it reads the message, and
+// closes it after the answer unless the message initialized it. live is the
+// ids of the sessions the library lists; serving counts the POSTs admitted
+// and not yet returned, whose sessions live may list already; opened is the
+// listed sessions whose opening POST has returned. A place is therefore a POST
+// being served or an opened session, and never both.
 type sessionCap struct {
 	limit   int
-	live    func() int
+	live    func() []string
 	refused *atomic.Int64
 
 	mu      sync.Mutex
-	opening int
+	serving int
+	opened  map[string]struct{}
 }
 
+// admit takes a place, or reports that none is left. A listed session not
+// in opened belongs to a POST being served; if more are listed than that
+// explains, they all count, so the cap errs toward refusing.
 func (c *sessionCap) admit() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.live()+c.opening >= c.limit {
+	live := c.live()
+	opened := make(map[string]struct{}, len(c.opened))
+	for _, id := range live {
+		if _, ok := c.opened[id]; ok {
+			opened[id] = struct{}{}
+		}
+	}
+	c.opened = opened
+	if max(len(live), len(opened)+c.serving) >= c.limit {
 		return false
 	}
-	c.opening++
+	c.serving++
 	return true
 }
 
-func (c *sessionCap) done() {
+// settle ends a POST's own place; the session its answer named, if the library
+// kept it, holds the place from then on.
+func (c *sessionCap) settle(session string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.opening--
+	c.serving--
+	if session != "" {
+		c.opened[session] = struct{}{}
+	}
 }
 
 // handler reads a sessionless POST's body before it counts the request, so a
 // body still arriving holds no place, and the library, which opens a session
-// before it reads a body, sees none until the body is whole. A refusal says
-// only its status, nothing of the cap or of how many sessions are live.
+// before it reads a body, sees none until the body is whole. What the body
+// says decides nothing. A refusal says only its status, nothing of the cap or
+// of how many sessions are live.
 func (c *sessionCap) handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.Header.Get(sessionHeader) != "" {
@@ -63,50 +81,15 @@ func (c *sessionCap) handler(next http.Handler) http.Handler {
 			return
 		}
 		r.Body = io.NopCloser(bytes.NewReader(body))
-		if !opens(body) {
-			next.ServeHTTP(w, r)
-			return
-		}
 		if !c.admit() {
 			c.refused.Add(1)
 			http.Error(w, http.StatusText(http.StatusServiceUnavailable), http.StatusServiceUnavailable)
 			return
 		}
-		aw := &answerWriter{ResponseWriter: w, begun: c.done}
-		defer aw.begin()
-		next.ServeHTTP(aw, r)
+		defer func() { c.settle(w.Header().Get(sessionHeader)) }()
+		next.ServeHTTP(w, r)
 	})
 }
-
-// answerWriter calls begun once, when the answer it carries begins: at its
-// header, its first byte or its first flush, or, if none comes, when the
-// handler returns.
-type answerWriter struct {
-	http.ResponseWriter
-	begun func()
-	once  sync.Once
-}
-
-func (a *answerWriter) begin() { a.once.Do(a.begun) }
-
-func (a *answerWriter) WriteHeader(code int) {
-	a.begin()
-	a.ResponseWriter.WriteHeader(code)
-}
-
-func (a *answerWriter) Write(p []byte) (int, error) {
-	a.begin()
-	return a.ResponseWriter.Write(p)
-}
-
-// FlushError is what http.ResponseController.Flush calls.
-func (a *answerWriter) FlushError() error {
-	a.begin()
-	return http.NewResponseController(a.ResponseWriter).Flush()
-}
-
-// Unwrap lets http.ResponseController reach the server's writer.
-func (a *answerWriter) Unwrap() http.ResponseWriter { return a.ResponseWriter }
 
 // readBody reads a body under the library's own bound on its size, and
 // returns the status to refuse it with when it cannot.
@@ -122,34 +105,23 @@ func readBody(w http.ResponseWriter, r *http.Request) ([]byte, int) {
 	return body, 0
 }
 
-// opens reports whether a sessionless POST counts as an open: anything but
-// one message the library's own decoder reads as a request other than
-// initialize. A batch, which that decoder does not read, a response or a
-// body nobody can read counts, so no reading of the body other than the
-// library's lets an open pass uncounted.
-func opens(body []byte) bool {
-	msg, err := jsonrpc.DecodeMessage(body)
-	if err != nil {
-		return true
-	}
-	req, ok := msg.(*jsonrpc.Request)
-	return !ok || req.Method == "initialize"
-}
-
 // capSessions bounds the live sessions of a stateful listener.
 func (a *Adapter) capSessions(next http.Handler) http.Handler {
-	c := &sessionCap{limit: a.sessionLimit(), live: a.liveSessions, refused: &a.sessionsRefused}
+	c := &sessionCap{limit: a.sessionLimit(), live: a.sessionIDs, refused: &a.sessionsRefused}
 	return c.handler(next)
 }
 
-// liveSessions counts the sessions the server holds.
-func (a *Adapter) liveSessions() int {
-	n := 0
-	for range a.server.Sessions() {
-		n++
+// sessionIDs names the sessions the server holds.
+func (a *Adapter) sessionIDs() []string {
+	var ids []string
+	for s := range a.server.Sessions() {
+		ids = append(ids, s.ID())
 	}
-	return n
+	return ids
 }
+
+// liveSessions counts the sessions the server holds.
+func (a *Adapter) liveSessions() int { return len(a.sessionIDs()) }
 
 // sessionLimit is the configured cap on live sessions, or the default.
 func (a *Adapter) sessionLimit() int {
