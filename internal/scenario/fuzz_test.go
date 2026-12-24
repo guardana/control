@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/scenario"
 )
 
@@ -28,6 +29,9 @@ func FuzzRead(f *testing.F) {
 		`[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[`,
 	} {
 		f.Add([]byte(seed))
+	}
+	for _, b := range formatseeds.Files(f, "scenario") {
+		f.Add(b)
 	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		s, err := scenario.Read("f.json", raw)

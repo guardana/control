@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/pause"
 )
 
@@ -31,11 +32,15 @@ func FuzzParse(f *testing.F) {
 	} {
 		f.Add([]byte(seed))
 	}
+	for _, b := range formatseeds.Files(f, "pause-file") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		doc, err := pause.Parse(raw)
 		if err != nil {
-			if !errors.Is(err, pause.ErrMalformed) && !errors.Is(err, pause.ErrVersion) && !errors.Is(err, pause.ErrTooLarge) {
-				t.Fatalf("a refusal outside the three sentinels: %v", err)
+			if !errors.Is(err, pause.ErrMalformed) && !errors.Is(err, pause.ErrVersion) && !errors.Is(err, pause.ErrTooLarge) &&
+				!errors.Is(err, pause.ErrSigned) {
+				t.Fatalf("a refusal outside the four sentinels: %v", err)
 			}
 			return
 		}

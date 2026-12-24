@@ -18,7 +18,7 @@ func runReleaseNotes(t *testing.T, changelog, tag string, env ...string) (string
 		t.Fatal(err)
 	}
 	for _, file := range []string{"scripts/release-notes.sh", "scripts/lib/repo-files.sh"} {
-		raw, err := os.ReadFile(filepath.Join(repoRoot(t), filepath.FromSlash(file))) //nolint:gosec // G304: this repository's own script
+		raw, err := os.ReadFile(filepath.Join(repoRoot(t), filepath.FromSlash(file)))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -2,12 +2,14 @@ package reaction_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/guardana/control/internal/canon"
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/policy"
 	"github.com/guardana/control/internal/reaction"
 )
@@ -35,6 +37,9 @@ func FuzzParseRoute(f *testing.F) {
 	f.Add(signed)
 	f.Add(editedBody(f, signed, map[string]any{"kind": reaction.SignedRouteKind, "plane_id": nil}))
 	f.Add([]byte(strings.Replace(string(signed), `"scope":"run"`, `"scope":"agent"`, 1)))
+	for _, b := range formatseeds.Payloads(f, "reaction-route") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		held := bytes.Clone(raw)
 		r, err := reaction.ParseRoute(raw)
@@ -107,6 +112,30 @@ func checkSignedAndPermits(t *testing.T, r reaction.Route) {
 	}
 }
 
+// liftBodies is the signed body of each lift line of list.
+func liftBodies(tb testing.TB, list []byte) [][]byte {
+	tb.Helper()
+	var out [][]byte
+	for line := range bytes.Lines(list) {
+		var l struct {
+			Kind     string `json:"kind"`
+			Envelope struct {
+				Payload []byte `json:"payload"`
+			} `json:"envelope"`
+		}
+		if err := json.Unmarshal(line, &l); err != nil {
+			tb.Fatal(err)
+		}
+		if l.Kind == "lift" {
+			out = append(out, l.Envelope.Payload)
+		}
+	}
+	if len(out) == 0 {
+		tb.Fatal("the list holds no lift")
+	}
+	return out
+}
+
 // FuzzVerifyLift: for any body signed under the lift key, VerifyLift returns
 // a lift or exactly one of the lift's refusals, and a lift it returns has
 // exactly that body as its payload.
@@ -120,6 +149,11 @@ func FuzzVerifyLift(f *testing.F) {
 		`","through_line":12,"version":"1.0"}`))
 	f.Add([]byte(`{}`))
 	key := liftKey()
+	for _, list := range formatseeds.Files(f, "lift", "*/list.jsonl") {
+		for _, body := range liftBodies(f, list) {
+			f.Add(body)
+		}
+	}
 	f.Fuzz(func(t *testing.T, body []byte) {
 		if len(body) > reaction.MaxLiftBytes {
 			return

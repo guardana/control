@@ -309,7 +309,9 @@ func paddedBundle(t *testing.T, b *controlv1.PolicyBundle, size int) []byte {
 	body := marshal(t, b)
 	field := (&controlv1.PolicyBundle{}).ProtoReflect().Descriptor().Fields().ByName("key_id").Number()
 	head := protowire.AppendTag(nil, field, protowire.BytesType)
-	fill := size - len(body) - len(head) - protowire.SizeVarint(uint64(size-len(body)))
+	rest := size - len(body)
+	prefix := protowire.SizeBytes(rest) - rest
+	fill := rest - len(head) - prefix
 	out := append(protowire.AppendString(head, strings.Repeat("k", fill)), body...)
 	if len(out) != size {
 		t.Fatalf("the padded bundle is %d bytes, want %d", len(out), size)

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // FuzzReadLabels: no input panics the reader, every refusal is one of its two
@@ -21,6 +23,9 @@ func FuzzReadLabels(f *testing.F) {
 	f.Add([]byte(labelsHead + `"labels":[{"case":"a","label":"attack"}]}`))
 	f.Add([]byte(`{"kind":"policy-case-labels/v1alpha2"}`))
 	f.Add([]byte(labelsHead + `"labels":[{"case":"a","label":"attack"},{"case":"a","label":"legitimate"}]}`))
+	for _, b := range formatseeds.Files(f, "policy-case-labels") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		l, err := ReadLabels(raw)
 		if err != nil {

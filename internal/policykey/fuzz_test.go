@@ -2,9 +2,11 @@ package policykey_test
 
 import (
 	"crypto/ed25519"
+	"encoding/pem"
 	"strings"
 	"testing"
 
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/policykey"
 )
 
@@ -34,6 +36,13 @@ func FuzzParsePrivate(f *testing.F) {
 	var texts strings.Builder
 	for _, e := range refusals {
 		texts.WriteString(string(e) + "\n")
+	}
+	for _, b := range formatseeds.Files(f, "private-key-file", "*.pem") {
+		f.Add(b)
+	}
+	// The fixture is the block's bytes alone: the tree holds no key's PEM text.
+	for _, b := range formatseeds.Files(f, "private-key-file", "*.der") {
+		f.Add(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: b}))
 	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		key, err := policykey.ParsePrivate(raw)
