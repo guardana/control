@@ -233,9 +233,12 @@ middleware's: it goes to the library's own handler, like every method the
 middleware does not answer. A session idle for <code>listener.session_idle</code>,
 30 minutes by default, ends, so sessions a client opens and abandons do not
 hold the plane's memory; the client initializes again. At most
-<code>listener.max_sessions</code>, 1024 by default, are live at once, and an open past
-them is answered <code>503</code>; without authentication the cap bounds memory, not
-fairness, since one client that keeps its sessions active can hold every place.</p>
+<code>listener.max_sessions</code>, 1024 by default, are live at once. A <code>POST</code> without a
+session id takes a place too, whatever it says, until it is answered, because
+the library serves it on a session of its own; past the cap it gets <code>503</code>, a
+<code>ping</code> and <code>server/discover</code> included. A request on a live session takes no
+place. Without authentication the cap bounds memory, not fairness: one client
+that keeps its sessions active can hold every place.</p>
 <figure class="dg-text" id="diagram-3"><figcaption>A call on the stateful revision</figcaption><p>A stateful listener answers a 2026-07-28 request with -32022; the client initializes on 2025-11-25 and calls on that session, and the adapter hands the envelope to the pipeline as on the other revision. <a href="https://github.com/guardana/control/blob/main/docs/concepts/mcp-gateway.md">Drawn on GitHub</a>.</p><details><summary>The diagram's source</summary><pre><code class="language-mermaid">sequenceDiagram
     accTitle: A call on the stateful revision
     accDescr: A stateful listener answers a 2026-07-28 request with -32022; the client initializes on 2025-11-25 and calls on that session, and the adapter hands the envelope to the pipeline as on the other revision.
@@ -276,7 +279,12 @@ agent's <code>_meta</code>.</p>
 <h2 id="what-the-manifest-holds">What the manifest holds</h2>
 <p>The manifest is what the upstream lists plus the operator's classification of
 each definition. Nothing else classifies: a tool's own annotations are hints
-(invariant 2).</p>
+(invariant 2). One upstream's list is at most 100 pages, 10,000 entries and
+16 MiB of JSON. Past any of them the plane does not start, and a refresh drops
+all of that upstream's tools rather than keep the old ones. The budget is each
+upstream's own, measured without HTML escapes, so the whole manifest, and a
+resource or prompt list merged from every upstream, can take 16 MiB for each
+upstream configured.</p>
 <div class="tbl">
 <table>
 <thead>
