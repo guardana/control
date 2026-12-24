@@ -135,6 +135,7 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [OWASP Top 10 for Agentic Applications](reference/risks/owasp-agentic-top-10.md): The 2026 agentic risks, the tests that exercise Guardana Control's controls, the paths around them, and the remaining gaps.
 - [OWASP Top 10 for LLM Applications](reference/risks/owasp-llm-top-10.md): The 2026 LLM risks, tests for effects on connected tools, and gaps in the model, its data, and the application that uses its output.
 - [Run view](reference/run-view.md): The page guardana-control supervise --view draws for one run, what each mark on it means, and what the command refuses to overwrite.
+- [Closes a signed plane holds](reference/runs-closes.md): Where a signed plane keeps a run's close, what it holds when it cannot write or judge one, the bound on that, the counters and the way out.
 - [Prune a runs directory](reference/runs-prune.md): What runs prune archives, removes, keeps and refuses in a runs directory, its output and exit status, and the limits of a directory two projects share.
 - [Runs](reference/runs.md): The runs directory, what runs open, close and list print and refuse, and what a plane with runs.dir does with a token.
 - [Scenario format](reference/scenario-format.md): Every member of an agent-scenario/v1alpha1 document, how scenario run holds a live plane to one, and what it exits with.
@@ -277,4 +278,5 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [ADR-0106: The observation and finding contracts move to v1, and 0.x records stay readable](adr/0106-the-observation-and-finding-contracts-move-to-v1-and-0x-records-stay-readable.md): accepted
 - [ADR-0107: The enforcement API moves to v1 with the same messages and the same refusal](adr/0107-the-enforcement-api-moves-to-v1-with-the-same-messages-and-the-same-refusal.md): accepted
 - [ADR-0108: The newest checkpoint is anchored by a copy kept off the collector's host](adr/0108-the-newest-checkpoint-is-anchored-by-a-copy-kept-off-the-collectors-host.md): accepted
+- [ADR-0109: An operator's command acts on one project, and a shared directory keeps stated limits](adr/0109-an-operators-command-acts-on-one-project-and-a-shared-directory-keeps-stated-limits.md): accepted
 - [ADR-0111: The 1.0 candidate reruns the scripted attempts with their controls, and model-driven attempts follow 1.0](adr/0111-the-1-0-candidate-reruns-the-scripted-attempts-and-model-driven-attempts-follow-1-0.md): accepted

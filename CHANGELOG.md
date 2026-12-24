@@ -11,6 +11,137 @@ verify one.
 
 ## [Unreleased]
 
+### Added
+
+- `pdp.allow_missing_request_id`, off by default, reads a decision point's
+  answer that returns no `X-Request-ID`, which Topaz does not. With it on each
+  question opens its own HTTP/1.1 connection, `pdp.proxy` beside it is refused
+  at load, `run` and `dev` warn on standard error, `doctor` names the risk
+  before its first check, and `/healthz` and
+  `guardana_control_pdp_answers_without_request_id_total` count the answers
+  read without one. ADR-0110 records the setting and what it leaves open.
+  The qualification harness for a decision point is in
+  `adapters/authzen/qualification/`.
+- `runs list` takes `--tenant` and `--project` as a filter. It says on
+  standard error how many runs it left out and whether its bound cut the
+  listing before the filter applied.
+- On an enforcement API plane `doctor` prints where `listener.principal`
+  stands in for the caller nobody authenticates: a rule's `when.principal`,
+  the subject a decision point is asked about, what an approver is shown and
+  the trail. It names the loaded policy's rules that use `when.principal`.
+- `/healthz` shows `closes_in_doubt`, `closes_in_doubt_now` and
+  `refused_close_in_doubt` under `runs.signed`, and `holds_foreign` and
+  `give_ups_unconfirmed` among the approvals counts; `/metrics` gains
+  `guardana_control_pipeline_holds_foreign_total` and
+  `guardana_control_pipeline_give_ups_unconfirmed_total`. The page
+  [Closes a signed plane holds](docs/reference/runs-closes.md) is new, and
+  `runs prune` has [a page of its own](docs/reference/runs-prune.md).
+- Two operators of one roster attack each other's holds, pauses, runs and
+  stop lists in `cmd/guardana-gateway` and `cmd/guardana-control`, under
+  `signed` and in a shared `directory`. Every attempt is refused or changes
+  nothing but one, pinned as a stated limit: a closed record signed by a
+  roster key that never held `operate` in the project ends the run.
+- Floor writes are cut at every step for every floor kind
+  (`internal/policystate`): a floor reads as its old value or its new one,
+  never lower, and a half-made floor refuses.
+- The shared client case `client/execution-expired` and four answer vectors
+  on an execution's expiry, with a control client that ignores the expiry
+  and has to fail.
+- The Python and TypeScript format tests replace each reader in turn with
+  one that raises, and every read fixture of that format has to end in that
+  error. A table entry that parses JSON and never calls the reader no longer
+  passes.
+- ADR-0109 records that an operator's command acts on one project and the
+  limits of a directory two projects share. ADR-0111 keeps the scripted
+  attempts in the 1.0 programme, as backlog task B46. The backlog gains B47
+  and B48.
+
+### Changed
+
+- **Breaking:** `guardana-control runs close` and `runs prune` refuse to run
+  without `--tenant` and `--project`, on an unsigned runs directory as on a
+  signed one. Close refuses a run of another tenant or project. Prune leaves
+  and counts a tree of another, and refuses a tree that mixes them. Both
+  restores still close every run of the directory they restore.
+- **Breaking:** the Go, TypeScript and Python enforcement clients start
+  nothing at or past an execution's `expires_at`, checked when the admit
+  answer is read and again directly before the tool runs, and then send one
+  abort with `ABORT_CAUSE_NOT_SENT`. An `EXECUTE` with no expiry is
+  malformed. `HANDLE_UNKNOWN` to an abort at or past the expiry is the
+  expected end. Python's `Admitted` gains `expires_at`, and TypeScript's
+  `Admission.expiresAt` is set whenever `handle` is. The hook bridge holds
+  the expiry only when it reads the answer, since the runtime starts the
+  tool after the hook returns.
+- **Breaking:** on a stateful MCP listener every POST without a session id
+  takes a place under `listener.max_sessions` until its handler returns, not
+  only an `initialize`. At the cap a `ping` and `server/discover` without a
+  session get 503.
+- An upstream's tool list is held to 16 MiB of JSON across its pages, beside
+  the bounds on pages and entries. Over it a start fails naming the upstream,
+  a refresh drops that upstream's tools and keeps the others', and a
+  forwarded list errors.
+- A plane's roster port judges the roster it holds against the roster floor
+  at every lookup. A floor above it, forked from it, at no serial or
+  unreadable makes that lookup unavailable; the port keeps the roster, so a
+  floor lowered later lets no older roster in. During a rotation a plane
+  whose roster file lags a floor it shares refuses every signed act until
+  its file catches up. The authorizer also compares the roster id: an
+  authentication made under another roster id is denied as revoked.
+- `runs check-token` judges a signed record through the operator ports,
+  opened read-only for each request, and answers `ERR` for a run of another
+  tenant or project whatever the roster's state.
+- A signed pause file's envelope, and a checkpoint where it enters a log (the
+  collector's receiver and the signer), are refused when a string holds a
+  byte that is not UTF-8 or half of a surrogate pair. A stored log that holds
+  such a line is still read; the line counts as unverified.
+- `golang.org/x/tools` moves to 0.54.0 and `golang.org/x/vuln` to 1.11.0;
+  the CodeQL actions move to 4.39.7.
+
+### Fixed
+
+- A signed plane forgot a run's close when it read the closed record while
+  the operator ports gave no answer: the run's open record, put back, ran the
+  closed run again. Such a close is now held in doubt in memory, and the
+  run's open record and a child never admitted below it are refused until
+  the plane takes a closed record of the run; at a start it refuses the
+  start unless `state/` already holds the close. A call reads the doubt, the
+  held closes and `state/` in the order a close moves; a closed record is
+  judged even when its caller hangs up; and another project's closed record
+  is told apart before the ports are asked. ADR-0076's amendment states the
+  limits, among them that the bound of 64 can fill under seventeen or more
+  callers presenting forged closes, or with closes whose records were then
+  pruned, until the plane restarts.
+- A plane closed the holds another tenant or project had left in a shared
+  hold journal. The journal is now opened for the plane's own; another's
+  entries are left, counted, and take none of `approvals.reconcile_max`. An
+  entry that will not decode takes none of it either. Each of the two has a
+  bound of its own, `approvals.max_records`, and reaching it stops the pass,
+  unmeasured.
+- The expiry sweep closed a hold the same way whether or not the spent
+  ledger confirmed the give-up. The verdict stays, and the hold is counted in
+  `give_ups_unconfirmed` when the ledger errored or answered what it does
+  not document.
+- Two reads of one MCP upstream's tool list could overlap, and whichever
+  ended last was installed, so a refresh that dropped an upstream's tools
+  could lose to the start's older answer. The read that began last is the
+  one held, and when a read ends the gateway hands the client library the
+  list it holds.
+- A decision point's answer was judged only by the header named exactly
+  `X-Request-ID`. A name with a space before its colon was read as no
+  identifier, so an answer naming another question could be taken. Every
+  spelling of the name is now judged.
+- The first read of a signed pause file was held to one poll interval, so a
+  short interval refused a start on a loaded machine. It has five seconds,
+  or one interval where that is longer.
+- `policy renew` gave the write of `--out` no wait of its own, so on a
+  loaded machine the wait could end before `--out` was first judged. The
+  refusal names the wait that ended.
+- `runs list` printed "no runs" and exited 0 for a `--tenant` or `--project`
+  no run can have, such as one with a trailing space. It refuses the value.
+- The setgid tests of the runs directory no longer skip on a failed `chmod`
+  or a missing bit, and give their directory a group of the process's own.
+- The upgrade guide from 0.18 has its prune step in the 0.19 form again.
+
 ## [0.23.0] - 2026-12-17
 
 Upgrade the plane and every enforcement client together. Upgrade the plane

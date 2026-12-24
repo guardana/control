@@ -13,6 +13,9 @@ only `health.socket` lists their runs ([docs/status.md](../status.md)). The
 answer carries `"schema": "2"`, so a reader tells it from the earlier shape,
 which had no schema member ([versions](../reference/versions.md)).
 
+Amended on 2026-12-24, at the end: on a signed layout the project a stop's
+run is judged by is the record's own word.
+
 ## Context
 
 A run's record named a tenant, a principal and an agent, and a plane resolved
@@ -117,3 +120,20 @@ the middle of a task.
 - `react` writes no stop for a finding of another project, or for a run of
   another project; `Eligible` refuses either, and a finding with no project.
 - `doctor` and `/healthz` list a stop of another project's run as unheld.
+
+## Amendment: a report takes a signed record's project before it is authenticated
+
+Dated 2026-12-24, in 0.24. On a signed layout a record that names another
+tenant or project is refused before the operator ports are asked
+([ADR-0076](0076-a-signed-plane-takes-a-run-only-from-an-operators-signature.md),
+amended the same day). `doctor` and `/healthz` judge whether a stop's run is
+one of the plane's by that same answer, so they take the project from the
+record before anything authenticates it.
+
+Limit: whoever may write `records/` can replace a stopped run's record with
+a forged one that names another project, and the stop is then listed as
+unheld, a stop that matches no call of the plane, where a forged record that
+names the plane's own project is listed as unread. Only the report is wrong:
+the plane refuses the forged record's calls either way. The repair is
+planned with the judge: it authenticates a record before a report takes its
+scope. `cmd/guardana-gateway` pins the four cases, the limit among them.

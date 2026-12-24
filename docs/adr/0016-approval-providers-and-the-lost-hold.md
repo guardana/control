@@ -46,6 +46,10 @@ Amended by [ADR-0073](0073-an-approval-counts-only-as-the-plane-judges-it.md):
 `provider: file` becoming `directory`, and the hold journal is required
 beside every directory.
 
+Amended on 2026-12-24, at the end: a journal entry of another tenant or
+project is left and counted, each kind of entry has a bound of its own, and
+a give-up the ledger did not confirm is counted.
+
 Amended in 0.20: a refused close and the expiry sweep now give the approval up
 in the ledger (`not resumed`) before they close, as one compare-and-swap with
 the spend. The sweep closes a hold whose approval is already spent
@@ -358,3 +362,45 @@ this record:
   identical across a run.
 - A store double returning only an `Approval` and a `Binding` keeps the whole
   gateway suite green, which is what "the store grants nothing" means in code.
+
+## Amendment: an entry of another project is left, and each kind has its bound
+
+Dated 2026-12-24, in 0.24
+([ADR-0109](0109-an-operators-command-acts-on-one-project-and-a-shared-directory-keeps-stated-limits.md)).
+A plane that opened a hold journal read every entry in it as its own. Two
+projects on one journal directory closed each other's holds, and one
+project's entries, or files that would not decode, could use up
+`approvals.reconcile_max` and keep the other from its own lost holds.
+
+- An entry names the tenant and project of the plane that wrote it. A plane
+  closes only its own. An entry of another is left where it is and counted
+  as `holds_foreign`; the start and `doctor` name the count and the
+  directory. A plane with no project configured owns none.
+- `approvals.reconcile_max` counts only entries that decode and are the
+  plane's own, held or mid-close. Entries of another plane and entries that
+  will not decode each have a bound of their own, `approvals.max_records`.
+  Reaching any of the three ends the pass, unmeasured; one entry that will
+  not decode leaves a pass incomplete whatever the bounds.
+- When the expiry sweep cannot confirm in the ledger that an approval was
+  given up, because the ledger errors or answers what it does not document,
+  it still closes the hold `APPROVAL_EXPIRED` and counts it in
+  `give_ups_unconfirmed`. A spent approval is never counted there.
+
+Limits:
+
+- A plane whose `tenant_id` or `project_id` changes reads its earlier holds
+  as another's. No start under the new names closes them. The operator
+  starts the plane once under the old names with no agent connected, then
+  stops it.
+- Entries of another plane still fill `approvals.max_records` for new holds,
+  which fails closed.
+- A plane that opens the journal removes spent-approval marks older than its
+  own approval lifetime, another plane's included: a mark names no project.
+- An entry left mid-close that decodes is never removed, so it counts toward
+  the plane's own bound for good.
+
+`internal/holdjournal` tests the owner filter, each bound at the entry where
+it bites and one past it, and the three kinds mixed; `internal/gateway` tests
+the sweep's counter against a ledger that errors and one that answers
+outside its contract; `cmd/guardana-gateway` tests the start line, `doctor`
+and two planes on one journal.

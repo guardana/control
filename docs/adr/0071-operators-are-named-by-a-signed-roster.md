@@ -185,3 +185,44 @@ of each port needs its own cases to pass.
   in time, a cancelled caller, or a caller whose deadline passes while the
   veto is asked, still blocks.
 - The three conformance files, each rule with a negative control.
+
+## Amendment: the roster held is judged against the floor at each lookup
+
+Dated 2026-12-24, in 0.24
+([ADR-0109](0109-an-operators-command-acts-on-one-project-and-a-shared-directory-keeps-stated-limits.md)).
+The decision keeps the last roster a plane verified until that roster's
+expiry. A plane compared it with the floor only when it took it, so a floor
+another plane raised afterwards changed nothing while the roster file stayed
+the same, and an operator a newer roster revoked went on acting here.
+
+- At each lookup the roster held answers only while the floor, read then,
+  does not refuse it. A floor above its serial, a floor at its serial with
+  another digest, a floor at no serial and a floor that cannot be read each
+  answer unavailable for that lookup alone; the next lookup reads again.
+- A roster the floor refuses stays held. Dropping it would let an older
+  roster be taken once the floor is lowered.
+- The authorizer asks the roster again for the key that signed and compares
+  the roster id it answers under with the one the signature was
+  authenticated under; a key that answers under another roster id is
+  revoked.
+- A port opened read-only, as the commands open it, reads the floor and never
+  raises it, takes a roster only at the floor's serial, and refuses a floor
+  at no serial.
+
+This corrects the limit stated above: by raising the floor it writes, the
+plane's account no longer keeps the plane on the roster it holds. Every signed
+act is then unavailable until the roster file holds a roster at the floor or
+above, which fails closed.
+
+Consequences. During a rotation, a plane whose roster file lags a floor it
+shares with another plane refuses every signed act until its file catches up.
+A plane that holds a serial under a forked floor, or under a floor at no
+serial, stays unavailable until it reads a higher serial, the floor is put
+right, or it restarts. A signed start reads the floor twice for each run
+record it judges.
+
+`internal/trust` tests a floor another port raised, a floor at the held
+serial with another digest, a floor unreadable for a while, a floor at no
+serial, an older roster never taken after a refusal, and the read-only port
+at every lookup; `internal/operators` tests an authentication under another
+roster id, which permits nothing.
