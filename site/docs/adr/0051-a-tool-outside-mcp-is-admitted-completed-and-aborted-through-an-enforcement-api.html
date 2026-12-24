@@ -89,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -458,10 +459,17 @@ forgotten the handle by then, so <code>HANDLE_UNKNOWN</code> at or past the expi
 the expected end; before it, it is a refusal. Nothing is retried.</li>
 <li>An <code>EXECUTE</code> with no expiry, or one that is no time, is malformed, as one
 with no handle is, and the client sends nothing.</li>
-<li>A clock coarser than the expiry cuts the expiry to the clock's unit, so
-the client errs early. A clock that gives no time gives no leave to start.</li>
-<li>Once a tool ran, a completion always goes out and the result says so,
-whatever the clock does afterwards.</li>
+<li>A reading that is no time, one no request can carry, or one earlier than
+the reading the answer was judged at gives no leave to start: a clock set
+back is no proof that the expiry is still ahead. The TypeScript client's
+clock holds milliseconds, so it cuts the expiry to the millisecond and
+errs early. A host's clock coarser than that can still start a tool late,
+by up to the clock's unit.</li>
+<li>Once a tool was entered the client sends exactly one closing request,
+whatever the clock does afterwards. A clock that fails after the tool ends
+the run at its start time. A result the wire cannot carry (a confirmation
+past 1024 bytes or not UTF-8, a time outside the years 1 to 9999) is
+completed <code>UNKNOWN</code>, and so is a Go tool that panics or ends its goroutine.</li>
 <li>The lower call that only admits reads the clock once. A caller that starts
 its tool later compares the expiry itself and sends the abort.</li>
 </ul>
@@ -472,6 +480,15 @@ stopped. The hook bridge returns before the runtime starts the tool
 (<a href="/docs/adr/0056-a-coding-runtimes-hooks-reach-the-plane-through-one-bridge">ADR-0056</a>),
 so there the check refuses only an execution already expired when its
 answer is read.</p>
+<p>Open in 0.24, each ending with the receiver's sweep recording the run
+abandoned and no tool run twice: an interrupt that lands inside the Python
+client after the tool returned can lose the closing request; so can a result
+or error object whose own accessors raise or change between two reads, which
+takes a hostile tool; and the Go client waits past its timeout on a peer that
+answers <code>101</code> and holds the connection, so its caller never hears that the
+tool ran. The Python client sees a clock set back only on a UTC clock, its
+default. TypeScript's <code>complete</code> reads the object it is given more than
+once, and wants a plain one.</p>
 <p>The shared case <code>client/execution-expired</code> under <code>testdata/enforce/</code> and the
 answer vectors at the expiry, past it, without one and with <code>null</code> run in
 the Go, TypeScript and Python suites on a pinned clock, each with a control
@@ -541,6 +558,7 @@ real receiver and ends with the trail abandoned.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>

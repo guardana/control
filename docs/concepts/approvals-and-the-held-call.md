@@ -266,7 +266,7 @@ mark stops the give-up, and the sweep then closes the hold
 document, a refused close blocks `INDETERMINATE` and leaves the hold open,
 and the sweep closes the hold `APPROVAL_EXPIRED` and counts it in
 `give_ups_unconfirmed`, as it does a spend that may stand. The restart
-closes the hold and counts either case in `unheld_records`. One
+closes the hold, counted in `unheld_records` unless the give-up landed. One
 compare-and-swap lets either the spend or give-up land. No approvals
 directory file says an approval was spent. A lost ledger only turns
 `APPROVAL_ALREADY_USED` into a new hold.

@@ -89,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -220,6 +221,18 @@ input is incomplete, never complete.</p>
 <td>none</td>
 <td>One framework integration, chosen by the maintainer with the reasons published, is maintained here against the framework's independently maintained release, passes the client conformance cases of <a href="/docs/adr/0051-a-tool-outside-mcp-is-admitted-completed-and-aborted-through-an-enforcement-api">ADR-0051</a> at a pinned version, and has its covered and bypassing tool paths published. 1.0 bar: <code>own evidence</code> for the integration qualified against that release. An adopter choosing the framework stays a target after 1.0, as adoption by outside teams does: 1.0 bar: <code>not met</code> for that choice while no adopter makes it</td>
 </tr>
+<tr>
+<td>B49</td>
+<td>Make the Topaz qualification a record of what ran</td>
+<td>none</td>
+<td>The harness under <code>adapters/<wbr/>authzen/<wbr/>qualification/</code> copies <code>topazd</code> and <code>topaz</code> into its work directory, then hashes and runs the copies, so a binary replaced after its digest was read does not run under the pinned digest. It builds in an environment that holds a named list of variables only, checks the module cache against <code>go.sum</code>, and writes the Go version into the result. The export is made with no user or system git configuration and no <code>CDPATH</code>, and its tree is compared with the commit's. The result file is created exclusively, so a file or link that appears at <code>--out</code> during a run is not written over, and the refusal of a link there has a test. Each has a test that fails on the script as it stands (<a href="/docs/adr/0110-an-answer-with-no-request-identifier-is-read-only-on-a-setting">ADR-0110</a>). <code>external-pdp</code> is not promoted to <code>stable</code> before this</td>
+</tr>
+<tr>
+<td>B50</td>
+<td>Bound and guard what an enforcement client reads</td>
+<td>none</td>
+<td>The Go client ends its wait on a peer that answers <code>101</code> and holds the connection within its <code>Timeout</code>, as the TypeScript and Python clients do. TypeScript's <code>complete</code> and the Python client copy a result once into plain values and judge the copy, so a result whose accessors raise or change between two reads is completed <code>UNKNOWN</code> once. The Python client compares instants, so a clock set back is seen in any time zone. A tool error whose own methods raise, lie or loop leaves one closing request and no panic out of the call. Each has a test that fails on the clients as they stand (<a href="/docs/adr/0051-a-tool-outside-mcp-is-admitted-completed-and-aborted-through-an-enforcement-api">ADR-0051</a>, amended 2026-12-24). <code>enforce-client</code> is not promoted to <code>stable</code> before this</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -264,6 +277,18 @@ mappings.</p>
 <td>Tie a close in doubt to the record it came from</td>
 <td>none</td>
 <td>This is an authorization path (<a href="/docs/adr/0076-a-signed-plane-takes-a-run-only-from-an-operators-signature">ADR-0076</a>, amended 2026-12-24). A close a signed plane holds in doubt keeps the digest of the record that raised it: it is dropped once that record is judged not an operator's, and it stops counting toward the bound when its record is gone. Callers presenting forged closed records, at any concurrency, and closes whose records were pruned during an outage no longer bring the plane to refuse every signed resolve; both have tests that fail on today's code. The judge authenticates a record before any report takes its tenant and project from it, so <code>/<wbr/>healthz</code> reads a forged record of another project as unread (<a href="/docs/adr/0068-a-run-belongs-to-one-project">ADR-0068</a>). <code>operator-runs</code> is not promoted to <code>stable</code> before this</td>
+</tr>
+<tr>
+<td>B51</td>
+<td>Let an operator end a ledger that cannot forget</td>
+<td>none</td>
+<td>This is an authorization path (<a href="/docs/adr/0016-approval-providers-and-the-lost-hold">ADR-0016</a>). <code>doctor</code> names a hold journal entry the plane cannot read, says that no ledger mark is forgotten while it stands, and gives the remedy. A mark's age is judged by the lifetime it was written under, so planes that share a journal with different <code>approvals.ttl</code> do not forget each other's marks early. The journal treats its own landed link that answered as existing as the ledger does, and a mark that may stand is refused whether or not its name can be read. Each has a test that fails on today's code. <code>approval-authority</code> is not promoted to <code>stable</code> before this</td>
+</tr>
+<tr>
+<td>B52</td>
+<td>Reach every store with the two-account suite</td>
+<td>none</td>
+<td>The job of <a href="/docs/adr/0081-tests-that-need-a-second-account-run-in-a-required-job">ADR-0081</a> also hands another account the collector's trail directory, the checkpoint log, a sealed segment and a runs directory's <code>state/</code>, and asks from a second account for what the log readers open, the MCP and health listeners on TCP and the console page. Each attempt is refused, or its test cites the page that states the limit. A record settles what a reader of a segmented log holds about a segment or a directory of another account: it refuses them as the writer does, or it judges the file by its chain alone and the threat model says why. A subtest the job must run and did not fails it as a top-level test does. No component is promoted to <code>stable</code> on this suite's evidence for a store the suite does not reach.</td>
 </tr>
 <tr>
 <td>B38</td>
@@ -482,6 +507,7 @@ sessions and feedback, consistent with the no-phone-home decision.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>

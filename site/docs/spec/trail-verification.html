@@ -89,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -1121,10 +1122,9 @@ escape such as <code>\ud800</code> and each invalid UTF-8 byte becomes U+FFFD,
 three bytes in UTF-8. A key id of 85 <code>\ud800</code> escapes fits at 255
 bytes. With 86 escapes it is 258 bytes and the reader refuses the
 export.
-Since 0.24 the signer and the collector's receiver refuse a
-checkpoint whose envelope holds such a string, so only a log an
-earlier release wrote can hold one. A reader of a stored log still
-decodes it as above and counts the line unverified.</li>
+The signer and the collector's receiver refuse a checkpoint whose
+envelope holds such a string. A reader of a stored log does not: it
+decodes the string as above.</li>
 </ul>
 <h2 id="known-limits">Known limits</h2>
 <ul>
@@ -1262,6 +1262,7 @@ places, or a chain sealed only on a plane with no <code>c_min</code>.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>

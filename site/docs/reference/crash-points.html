@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Crash points · Guardana Control</title>
+<meta name="description" content="What a kill or a power loss leaves in the stores named here, what the next start does with it, and each row&#39;s test."/>
+<link rel="canonical" href="https://control.guardana.dev/docs/reference/crash-points"/>
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)"/>
+<meta name="theme-color" content="#0A0A0A" media="(prefers-color-scheme: dark)"/>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"/>
+<link rel="stylesheet" href="/assets/control/v2/tokens.css"/>
+<link rel="stylesheet" href="/assets/control/control.css"/>
+<link rel="stylesheet" href="/assets/control/docs.css"/>
+</head>
+<body class="doc">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top"><div class="w">
+  <a class="logo" href="/"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="M10.2 8.4v7.8M10.2 12.3h5.3"/></svg>Guardana Control</a>
+  <a class="vlink" href="https://github.com/guardana/control/releases/tag/v0.23.0"><span class="ver">v0.23.0</span></a>
+  <nav class="links" aria-label="Primary"><a href="/#how">How it works</a><a href="/#signed">Signed</a><a href="/#get">What you get</a><a href="/#start">Quickstart</a><a href="/#limits">Limits</a><a href="/docs/">Docs</a></nav>
+  <div class="right">
+    <input type="checkbox" id="theme" aria-label="Switch between light and dark"/><label class="tgl" for="theme" title="Switch theme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg></label>
+    <a class="btn s sm" href="https://github.com/guardana/control">Star on GitHub</a>
+  </div>
+</div></header>
+<div class="w shell">
+<details class="mnav">
+<summary>Menu · <b>Crash points</b></summary>
+<nav class="inner" aria-label="Documentation">
+<ul class="home"><li><a href="/docs/">Overview</a></li></ul>
+<h2>Get started</h2><ul>
+<li><a href="/docs/get-started/try-the-demo">Try the demo</a></li>
+<li><a href="/docs/get-started/try-the-rest-of-the-demo">Try the rest of the demo</a></li>
+</ul>
+<h2>Guides</h2><ul>
+<li><a href="/docs/guides/authenticate-mcp-callers">Authenticate the callers of an MCP listener</a></li>
+<li><a href="/docs/guides/back-up-and-restore-a-log">Back up and restore a log</a></li>
+<li><a href="/docs/guides/back-up-and-restore-a-plane">Back up and restore a plane</a></li>
+<li><a href="/docs/guides/check-a-security-testing-agent">Check a security-testing agent&#39;s calls against a scope you declare</a></li>
+<li><a href="/docs/guides/compare-a-candidate-policy">Compare a candidate policy</a></li>
+<li><a href="/docs/guides/connect-an-existing-mcp-setup">Connect an existing MCP setup</a></li>
+<li><a href="/docs/guides/count-controlled-attempts">Count controlled attempts</a></li>
+<li><a href="/docs/guides/decide-a-tool-of-your-own">Decide a tool of your own</a></li>
+<li><a href="/docs/guides/keep-two-tasks-apart">Keep two tasks apart</a></li>
+<li><a href="/docs/guides/let-a-decision-point-veto">Let a decision point veto calls</a></li>
+<li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
+<li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
+<li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
+<li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
+<li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
+<li><a href="/docs/guides/test-a-procedure">Test a procedure</a></li>
+<li><a href="/docs/guides/troubleshoot-a-plane">Troubleshoot a plane</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-17">Upgrade a plane from 0.17</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-18">Upgrade a plane from 0.18</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-19">Upgrade a plane from 0.19</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
+<li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
+<li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
+</ul>
+<h2>Concepts</h2><ul>
+<li><a href="/docs/concepts/agent-tool-call-controls">Which tools check AI agent tool calls against policy?</a></li>
+<li><a href="/docs/concepts/approvals-and-the-held-call">Approvals and the held request</a></li>
+<li><a href="/docs/concepts/architecture">Architecture</a></li>
+<li><a href="/docs/concepts/control-and-supervision">Control and supervision</a></li>
+<li><a href="/docs/concepts/enforcement-modes">Enforcement modes</a></li>
+<li><a href="/docs/concepts/evidence-and-the-spool">Evidence and the spool</a></li>
+<li><a href="/docs/concepts/glossary">Glossary</a></li>
+<li><a href="/docs/concepts/how-a-call-is-decided">How a call is decided</a></li>
+<li><a href="/docs/concepts/mcp-gateway">The MCP gateway</a></li>
+<li><a href="/docs/concepts/observations-coverage-and-supervision">Observations, coverage, supervision and a stop</a></li>
+<li><a href="/docs/concepts/privacy">Privacy</a></li>
+<li><a href="/docs/concepts/signed-operations">Signed operations</a></li>
+<li><a href="/docs/concepts/threat-model">Threat model</a></li>
+<li><a href="/docs/concepts/where-it-fits">Where it fits</a></li>
+</ul>
+<h2>Reference</h2><ul>
+<li><a href="/docs/reference/attempt-format">Attempt format</a></li>
+<li><a href="/docs/reference/benchmarks">Benchmarks</a></li>
+<li><a href="/docs/reference/channels">Channels</a></li>
+<li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
+<li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/configuration">Configuration</a></li>
+<li><a href="/docs/reference/console">The approvals page</a></li>
+<li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
+<li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points" aria-current="page">Crash points</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
+<li><a href="/docs/reference/dev">Dev mode</a></li>
+<li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
+<li><a href="/docs/reference/failure-modes">Failure modes</a></li>
+<li><a href="/docs/reference/findings">Findings</a></li>
+<li><a href="/docs/reference/host-process-events">Host process events</a></li>
+<li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/metrics">Metrics</a></li>
+<li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/obligations">Obligations</a></li>
+<li><a href="/docs/reference/observation-records">Observation records</a></li>
+<li><a href="/docs/reference/observations">Observations</a></li>
+<li><a href="/docs/reference/policy-compare">Policy compare</a></li>
+<li><a href="/docs/reference/policy-explain">Policy explain</a></li>
+<li><a href="/docs/reference/policy-format">Policy document format</a></li>
+<li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
+<li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reason-codes">Reason codes</a></li>
+<li><a href="/docs/reference/reviews">Finding reviews</a></li>
+<li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
+<li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
+<li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
+<li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
+<li><a href="/docs/reference/runs">Runs</a></li>
+<li><a href="/docs/reference/scenario-format">Scenario format</a></li>
+<li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
+<li><a href="/docs/reference/supervision">Supervision</a></li>
+<li><a href="/docs/reference/versions">Format versions</a></li>
+<li><a href="/docs/reference/wire/action_envelope">action_envelope.proto</a></li>
+<li><a href="/docs/reference/wire/approval">approval.proto</a></li>
+<li><a href="/docs/reference/wire/bundle">bundle.proto</a></li>
+<li><a href="/docs/reference/wire/common">common.proto</a></li>
+<li><a href="/docs/reference/wire/decision">decision.proto</a></li>
+<li><a href="/docs/reference/wire/event">event.proto</a></li>
+<li><a href="/docs/reference/wire/finding">finding.proto</a></li>
+<li><a href="/docs/reference/wire/result">result.proto</a></li>
+</ul>
+<h2>Specification</h2><ul>
+<li><a href="/docs/contracts">Wire contracts</a></li>
+<li><a href="/docs/spec/trail-verification">Trail verification</a></li>
+</ul>
+<h2>Extending</h2><ul>
+<li><a href="/docs/extending/adapters">Writing an adapter</a></li>
+<li><a href="/docs/extending/runtime-profiles">Adding a coding runtime&#39;s hooks</a></li>
+</ul>
+<h2>Project</h2><ul>
+<li><a href="/docs/adoption-and-incident-workflows">Adoption and incident workflows</a></li>
+<li><a href="/docs/backlog">Delivery backlog</a></li>
+<li><a href="/docs/changelog">Changelog</a></li>
+<li><a href="/docs/dependencies">Dependencies</a></li>
+<li><a href="/docs/roadmap">Roadmap</a></li>
+<li><a href="/docs/status">Implementation status</a></li>
+<li><a href="/docs/#decision-records">Decision records</a></li>
+</ul>
+</nav>
+</details>
+<main id="main" class="prose">
+<h1 id="crash-points">Crash points</h1>
+<p>A kill stops a process and keeps every write it made. A power loss also drops
+what was not forced to disk. Each row names where a write was cut, what stays,
+and what the next start, or the command run again, does. A row's test cuts the
+write there or places its leftover. <code>approvals.dir</code>, the pause file, the stop
+list and the roster have no row. The tests' disk keeps or drops whole
+operations; a sync that answers success and forces nothing is not modelled.
+<a href="/docs/reference/failure-modes">Failure modes</a> covers a plane that keeps running. Nothing
+here is a security boundary (<a href="/docs/status">status</a>).</p>
+<h2 id="an-approved-call">An approved call</h2>
+<p>With <code>approvals.hold_journal_dir</code>, a plane killed while it resumes an approved
+call runs that call at most once. <code>TestAPlaneKilledInsideAResumeRunsItsCallAtMostOnce</code>
+kills the built plane at each point and starts another over the same
+directories.</p>
+<div class="tbl">
+<table>
+<thead>
+<tr>
+<th>Killed</th>
+<th>Upstream ran</th>
+<th>The next <code>run</code>'s <code>lost holds:</code> line counts</th>
+<th>The identical call</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>before the approval is spent</td>
+<td>no</td>
+<td><code>1 closed</code></td>
+<td>held under a new approval</td>
+</tr>
+<tr>
+<td>after the spend</td>
+<td>no</td>
+<td><code>1 closed</code></td>
+<td>blocked, <code>APPROVAL_ALREADY_USED</code></td>
+</tr>
+<tr>
+<td>after the resuming mark, <code>APPROVAL_DECIDED</code> or <code>ACTION_STARTED</code></td>
+<td>no</td>
+<td><code>1 interrupted</code></td>
+<td>blocked, <code>APPROVAL_ALREADY_USED</code></td>
+</tr>
+<tr>
+<td>with the upstream mid-call, before the closing record, or before the entry is forgotten</td>
+<td>once</td>
+<td><code>1 interrupted</code></td>
+<td>blocked, <code>APPROVAL_ALREADY_USED</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The trail of an interrupted entry stays open: the start cannot tell what
+landed on it. <code>APPROVAL_ALREADY_USED</code> answers while the approval lives; after
+that its record is forgotten and the call is held under a new approval.</p>
+<p>A spent mark decides the close however old it is. A mark is forgotten only
+when it is older than one approval lifetime and no entry the journal holds, of
+any tenant or project, names its approval.</p>
+<ul class="stack">
+<li><p class="rt">a journal or ledger write killed at any step</p><dl><dt>What stays</dt><dd>the state before the write or after it</dd><dt>Afterwards</dt><dd>a write that returned stands, over a power loss too</dd><dt>Test</dt><dd><code>TestAWriteCutAtAnyStepLeavesTheStateBeforeItOrAfterIt</code></dd></dl></li>
+<li><p class="rt">a kill with a mark linked and its directory not synced</p><dl><dt>What stays</dt><dd>the mark</dd><dt>Afterwards</dt><dd>the retry is refused as spent and files no second mark</dd><dt>Test</dt><dd><code>TestASpendCutBeforeItIsDurableAndRetriedIsRefused</code></dd></dl></li>
+<li><p class="rt">a sync fails after the mark is linked, or the link is made and its call reports an error</p><dl><dt>What stays</dt><dd>a mark that may stand</dd><dt>Afterwards</dt><dd>that plane blocks the call and every retry with <code>EVIDENCE_UNAVAILABLE</code> and runs nothing; a ledger opened again answers from the file</dd><dt>Test</dt><dd><code>TestAMarkThatMayStandAnswersOnlyFromALedgerOpenedAgain</code>, <code>TestASpendThatMayStandRunsNothing</code></dd></dl></li>
+<li><p class="rt">a spent approval's plane killed with its entry still held</p><dl><dt>What stays</dt><dd>the entry and the mark</dd><dt>Afterwards</dt><dd>the start closes the hold <code>APPROVAL_NOT_RESUMED</code>, inside the lifetime or after it, also when the records cannot be read</dd><dt>Test</dt><dd><code>TestAStartClosesALostHoldFromItsSpentMark</code>, <code>TestAStartOverUnreadableRecordsClosesByTheMark</code></dd></dl></li>
+<li><p class="rt">a start over a ledger at <code>approvals.max_records</code></p><dl><dt>What stays</dt><dd>the marks of the current lifetime</dd><dt>Afterwards</dt><dd>older marks no entry names go first, so the close has room for its mark; with no room the hold is closed without one, which is counted</dd><dt>Test</dt><dd><code>TestAStartOverAFullLedger</code></dd></dl></li>
+<li><p class="rt">a mark that cannot be removed, or an entry that cannot be read</p><dl><dt>What stays</dt><dd>every mark</dd><dt>Afterwards</dt><dd>the start counts and logs one failed pass and serves</dd><dt>Test</dt><dd><code>TestAStartThatCannotForgetMarksServesAndSaysSo</code></dd></dl></li>
+<li><p class="rt">the ledger's directory cannot be forced to disk at a start</p><dl><dt>What stays</dt><dd>no ledger</dd><dt>Afterwards</dt><dd>no plane is built; the next start syncs again</dd><dt>Test</dt><dd><code>TestALedgerThatIsNotDurableIsNotOpened</code></dd></dl></li>
+<li><p class="rt">a disk kept a mark and lost <code>ledger.meta</code></p><dl><dt>What stays</dt><dd>a directory that is no ledger</dd><dt>Afterwards</dt><dd>no plane starts over it, and nothing writes the marker back</dd><dt>Test</dt><dd><code>TestAPlaneDoesNotStartOverMarksWithNoLedgerMarker</code></dd></dl></li>
+<li><p class="rt"><code>approvals approve</code> killed before it links its answer</p><dl><dt>What stays</dt><dd>a temporary file</dd><dt>Afterwards</dt><dd>no answer is read from it; the same answer can be filed again</dd><dt>Test</dt><dd><code>TestAnAnswerKilledBeforeItsLinkIsNoAnswer</code></dd></dl></li>
+<li><p class="rt">killed after the link</p><dl><dt>What stays</dt><dd>one answer under two names</dd><dt>Afterwards</dt><dd>one answer is read; no prune removes the leftover name</dd><dt>Test</dt><dd><code>TestAnAnswerKilledAfterItsLinkIsOneAnswer</code></dd></dl></li>
+</ul>
+<p>An entry this plane cannot read may name any approval. While the journal holds
+one, no start forgets a mark. Such an entry is torn, of a schema this build
+does not read or past <code>approvals.max_record_bytes</code>, and another project's
+counts as well. The plane logs <code>the sweep of ledger marks stopped early</code> with
+the cause and counts <code>marks_failed</code> in <code>/healthz</code>. Once the ledger reaches
+<code>approvals.max_records</code> every spend is refused and an approved call blocks
+<code>EVIDENCE_UNAVAILABLE</code>; a hold lost meanwhile closes without its mark, and its
+record stays offered to approvers until it expires. It ends when an operator
+stops the plane and removes that entry from <code>approvals.hold_journal_dir</code>.</p>
+<p>Planes share a journal one at a time, since a running plane holds its lock, and
+need one <code>approvals.ttl</code>. A mark's age is judged by the plane that sweeps, so a
+plane with a shorter lifetime forgets another's mark early, and the identical
+call is then held under a new approval instead of refused. A lifetime shortened
+in place leaves the records minted under the longer one unreadable: calls that
+need approval block <code>EVIDENCE_UNAVAILABLE</code> until the old value returns. When a
+directory sync fails after a mark is linked, a plane that keeps running closes
+the answered hold <code>APPROVAL_EXPIRED</code> and counts it in <code>give_ups_unconfirmed</code>.
+The journal and its ledger are tested on a local file system only.</p>
+<h2 id="a-run">A run</h2>
+<div class="tbl">
+<table>
+<thead>
+<tr>
+<th>Cut</th>
+<th>What stays</th>
+<th>Afterwards</th>
+<th>Test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>runs open</code> killed before its record stands</td>
+<td>a temporary record and, for an unsigned root, its state and lock</td>
+<td>no plane and no <code>runs list</code> sees a run; the next open works beside it (<a href="/docs/reference/runs-prune#a-temporary-file-with-no-record">cleanup</a>)</td>
+<td><code>TestAnOpenKilledBeforeItsRecordStandsOpensNoRun</code>, <code>TestASignedOpenKilledBeforeItsRecordStandsOpensNoRun</code></td>
+</tr>
+<tr>
+<td>a plane killed over a child's <code>.seen</code> at its first call</td>
+<td>the <code>.seen</code></td>
+<td>once the parent is closed, the child runs on as one admitted before the close; a sibling never called is refused</td>
+<td><code>TestASeenAKilledPlaneLeftStands</code></td>
+</tr>
+<tr>
+<td>power lost before the <code>.seen</code> was forced to disk</td>
+<td>nothing</td>
+<td>the child is one the plane never admitted</td>
+<td><code>TestASeenLostWithThePowerLetsNoChildIn</code></td>
+</tr>
+<tr>
+<td>a plane killed as it writes a closed run's <code>&lt;id&gt;.closed</code></td>
+<td>the file, or nothing after a power loss</td>
+<td>the open record put back is refused; if the file was lost, the restart carries the close again</td>
+<td><code>TestACarryKilledPartWayKeepsTheRunClosed</code></td>
+</tr>
+<tr>
+<td><code>runs prune</code> killed inside a tree's removals</td>
+<td><a href="/docs/reference/runs-prune#a-prune-that-stops-part-way">part of the tree</a></td>
+<td>the next prune removes the rest while the root's record stands</td>
+<td><code>TestAPruneKilledInsideARemovalIsFinishedByTheNext</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="the-spool">The spool</h2>
+<p><a href="/docs/concepts/evidence-and-the-spool">Evidence and the spool</a> describes the
+start and what still refuses it.</p>
+<ul class="stack">
+<li><p class="rt">a kill at any step of an open, an append or a roll, up to twice, then a power loss at any step of what runs next</p><dl><dt>Afterwards</dt><dd>the start forces the directory, the last segment and the quarantine to disk before it writes, and opens; no durable record is lost</dd><dt>Test</dt><dd><code>TestNoKillAndPowerLossRefusesTheOpen</code>, <code>TestARollCutAnywhereLosesNoDurableRecord</code></dd></dl></li>
+<li><p class="rt">a kill after an acknowledgement</p><dl><dt>Afterwards</dt><dd>every record of the segment the acknowledged position is in is sent again: the position is kept in memory</dd><dt>Test</dt><dd><code>TestARestartSendsAgainFromTheFirstSegmentLeft</code></dd></dl></li>
+<li><p class="rt">a release of segments cut midway</p><dl><dt>Afterwards</dt><dd>the log opens on the segments left and sends them again</dd><dt>Test</dt><dd><code>TestAReleaseCutMidwayKeepsAWholeSuffix</code></dd></dl></li>
+<li><p class="rt">a removal whose directory sync fails</p><dl><dt>Afterwards</dt><dd>the caller gets the error, an open is refused and an open spool takes nothing more; a later start syncs first</dd><dt>Test</dt><dd><code>TestARemovalThatCannotBeForcedToDiskIsReported</code></dd></dl></li>
+<li><p class="rt">a sync of the last segment or the quarantine fails at a start</p><dl><dt>Afterwards</dt><dd>the start is refused, and the next keeps every record</dd><dt>Test</dt><dd><code>TestAStartThatCannotForceAFileToDiskIsRefused</code></dd></dl></li>
+</ul>
+<h2 id="a-segmented-log">A segmented log</h2>
+<p>The trail file, the checkpoint log and the observation log are segmented logs.</p>
+<ul class="stack">
+<li><p class="rt">a seal stopped before any of its steps, and the open after it stopped the same way</p><dl><dt>Afterwards</dt><dd>the log opens still live or sealed, each line once, and takes the next append</dd><dt>Test</dt><dd><code>TestACrashAtEverySealStepIsCompletedOrNeverBegun</code></dd></dl></li>
+<li><p class="rt">a prune stopped before any step</p><dl><dt>Afterwards</dt><dd>both sealed segments stand whole or both are gone; the live one is whole</dd><dt>Test</dt><dd><code>TestACrashAtEveryPruneStepIsCompletedOrNeverBegun</code></dd></dl></li>
+<li><p class="rt">a manifest write cut</p><dl><dt>Afterwards</dt><dd>the next open removes the temporary file and reads the manifest it did not replace</dd><dt>Test</dt><dd><code>TestACrashLeavingAManifestPartWrittenIsRemovedAtOpen</code></dd></dl></li>
+<li><p class="rt">a manifest replace that fails after its rename</p><dl><dt>Afterwards</dt><dd>the log refuses appends until it is opened again</dd><dt>Test</dt><dd><code>TestAManifestReplaceThatFailedAfterItsRenameFailsTheLog</code></dd></dl></li>
+</ul>
+<h2 id="a-floor">A floor</h2>
+<div class="tbl">
+<table>
+<thead>
+<tr>
+<th>Cut</th>
+<th>What stays</th>
+<th>Afterwards</th>
+<th>Test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>an init killed before its marker</td>
+<td>no marker</td>
+<td>no floor directory; the init run again makes one</td>
+<td><code>TestACrashBeforeAnInitsMarkerLeavesNoFloor</code></td>
+</tr>
+<tr>
+<td>between the marker and the floor file</td>
+<td>a marker alone</td>
+<td>no read and no raise, and no init makes the file: a floor whose file was removed looks the same. <code>policy state reset</code> exists for the plane, signer and detector kinds only</td>
+<td><code>TestACrashBetweenAnInitsMarkerAndItsFloorFileRefuses</code></td>
+</tr>
+<tr>
+<td>a raise killed before its rename</td>
+<td>the old floor</td>
+<td>it reads as it was and takes the raise again</td>
+<td><code>TestACrashBeforeARaisesRenameLeavesTheOldFloor</code></td>
+</tr>
+<tr>
+<td>after its rename</td>
+<td>the new floor</td>
+<td>the raise answered an error, and what the floor held before is refused from then on</td>
+<td><code>TestACrashAfterARaisesRenameLeavesTheNewFloor</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<h2 id="a-hooks-call-a-restore-and-the-notifier">A hook's call, a restore and the notifier</h2>
+<div class="tbl">
+<table>
+<thead>
+<tr>
+<th>Cut</th>
+<th>Afterwards</th>
+<th>Test</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>a hook crashes between its claim and its complete</td>
+<td>nothing is sent or started again; the receiver abandons the execution once, at its expiry, outcome unknown</td>
+<td><code>TestACrashBetweenClaimAndCompleteIsAbandonedAtExpiry</code></td>
+</tr>
+<tr>
+<td>a power loss brings back an entry whose call was completed</td>
+<td>the second completion is answered that the handle is spent; the trail keeps its one closing record</td>
+<td><code>TestAnEntryBackAfterItsCompletionIsRefusedAsSpent</code></td>
+</tr>
+<tr>
+<td>it brings back an entry whose handle was abandoned</td>
+<td>the receiver no longer knows the handle; the closing record stays the abandoned one</td>
+<td><code>TestAnEntryBackAfterItsHandleWasAbandonedReopensNothing</code></td>
+</tr>
+<tr>
+<td><code>state restore</code> stopped before any of its writes</td>
+<td>run again, it leaves the same tree as a restore nobody stopped</td>
+<td><code>TestRestoreKilledAtEveryStepConverges</code></td>
+</tr>
+<tr>
+<td><code>notify</code> killed between a program's exit and its mark</td>
+<td>the next run delivers that alert again and none it marked</td>
+<td><code>TestACrashBetweenExitAndMarkRedeliversExactlyThatRecord</code></td>
+</tr>
+<tr>
+<td><code>notify --init</code> killed before its marker</td>
+<td>a run without <code>--init</code> refuses the directory and delivers nothing</td>
+<td><code>TestAStartKilledBeforeItsMarkerStartsNothing</code></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/reference/crash-points.md">docs/reference/crash-points.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.23.0, and <a href="https://github.com/guardana/control/tree/v0.23.0/docs">its documentation</a> is in its tag.</p>
+</main>
+<nav class="side" aria-label="Documentation">
+<ul class="home"><li><a href="/docs/">Overview</a></li></ul>
+<h2>Get started</h2><ul>
+<li><a href="/docs/get-started/try-the-demo">Try the demo</a></li>
+<li><a href="/docs/get-started/try-the-rest-of-the-demo">Try the rest of the demo</a></li>
+</ul>
+<h2>Guides</h2><ul>
+<li><a href="/docs/guides/authenticate-mcp-callers">Authenticate the callers of an MCP listener</a></li>
+<li><a href="/docs/guides/back-up-and-restore-a-log">Back up and restore a log</a></li>
+<li><a href="/docs/guides/back-up-and-restore-a-plane">Back up and restore a plane</a></li>
+<li><a href="/docs/guides/check-a-security-testing-agent">Check a security-testing agent&#39;s calls against a scope you declare</a></li>
+<li><a href="/docs/guides/compare-a-candidate-policy">Compare a candidate policy</a></li>
+<li><a href="/docs/guides/connect-an-existing-mcp-setup">Connect an existing MCP setup</a></li>
+<li><a href="/docs/guides/count-controlled-attempts">Count controlled attempts</a></li>
+<li><a href="/docs/guides/decide-a-tool-of-your-own">Decide a tool of your own</a></li>
+<li><a href="/docs/guides/keep-two-tasks-apart">Keep two tasks apart</a></li>
+<li><a href="/docs/guides/let-a-decision-point-veto">Let a decision point veto calls</a></li>
+<li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
+<li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
+<li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
+<li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
+<li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
+<li><a href="/docs/guides/test-a-procedure">Test a procedure</a></li>
+<li><a href="/docs/guides/troubleshoot-a-plane">Troubleshoot a plane</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-17">Upgrade a plane from 0.17</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-18">Upgrade a plane from 0.18</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-19">Upgrade a plane from 0.19</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
+<li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
+<li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
+</ul>
+<h2>Concepts</h2><ul>
+<li><a href="/docs/concepts/agent-tool-call-controls">Which tools check AI agent tool calls against policy?</a></li>
+<li><a href="/docs/concepts/approvals-and-the-held-call">Approvals and the held request</a></li>
+<li><a href="/docs/concepts/architecture">Architecture</a></li>
+<li><a href="/docs/concepts/control-and-supervision">Control and supervision</a></li>
+<li><a href="/docs/concepts/enforcement-modes">Enforcement modes</a></li>
+<li><a href="/docs/concepts/evidence-and-the-spool">Evidence and the spool</a></li>
+<li><a href="/docs/concepts/glossary">Glossary</a></li>
+<li><a href="/docs/concepts/how-a-call-is-decided">How a call is decided</a></li>
+<li><a href="/docs/concepts/mcp-gateway">The MCP gateway</a></li>
+<li><a href="/docs/concepts/observations-coverage-and-supervision">Observations, coverage, supervision and a stop</a></li>
+<li><a href="/docs/concepts/privacy">Privacy</a></li>
+<li><a href="/docs/concepts/signed-operations">Signed operations</a></li>
+<li><a href="/docs/concepts/threat-model">Threat model</a></li>
+<li><a href="/docs/concepts/where-it-fits">Where it fits</a></li>
+</ul>
+<h2>Reference</h2><ul>
+<li><a href="/docs/reference/attempt-format">Attempt format</a></li>
+<li><a href="/docs/reference/benchmarks">Benchmarks</a></li>
+<li><a href="/docs/reference/channels">Channels</a></li>
+<li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
+<li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/configuration">Configuration</a></li>
+<li><a href="/docs/reference/console">The approvals page</a></li>
+<li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
+<li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points" aria-current="page">Crash points</a></li>
+<li><a href="/docs/reference/detectors">Outside detectors</a></li>
+<li><a href="/docs/reference/dev">Dev mode</a></li>
+<li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
+<li><a href="/docs/reference/failure-modes">Failure modes</a></li>
+<li><a href="/docs/reference/findings">Findings</a></li>
+<li><a href="/docs/reference/host-process-events">Host process events</a></li>
+<li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/metrics">Metrics</a></li>
+<li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/obligations">Obligations</a></li>
+<li><a href="/docs/reference/observation-records">Observation records</a></li>
+<li><a href="/docs/reference/observations">Observations</a></li>
+<li><a href="/docs/reference/policy-compare">Policy compare</a></li>
+<li><a href="/docs/reference/policy-explain">Policy explain</a></li>
+<li><a href="/docs/reference/policy-format">Policy document format</a></li>
+<li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
+<li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reason-codes">Reason codes</a></li>
+<li><a href="/docs/reference/reviews">Finding reviews</a></li>
+<li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
+<li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
+<li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
+<li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
+<li><a href="/docs/reference/runs">Runs</a></li>
+<li><a href="/docs/reference/scenario-format">Scenario format</a></li>
+<li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
+<li><a href="/docs/reference/supervision">Supervision</a></li>
+<li><a href="/docs/reference/versions">Format versions</a></li>
+<li><a href="/docs/reference/wire/action_envelope">action_envelope.proto</a></li>
+<li><a href="/docs/reference/wire/approval">approval.proto</a></li>
+<li><a href="/docs/reference/wire/bundle">bundle.proto</a></li>
+<li><a href="/docs/reference/wire/common">common.proto</a></li>
+<li><a href="/docs/reference/wire/decision">decision.proto</a></li>
+<li><a href="/docs/reference/wire/event">event.proto</a></li>
+<li><a href="/docs/reference/wire/finding">finding.proto</a></li>
+<li><a href="/docs/reference/wire/result">result.proto</a></li>
+</ul>
+<h2>Specification</h2><ul>
+<li><a href="/docs/contracts">Wire contracts</a></li>
+<li><a href="/docs/spec/trail-verification">Trail verification</a></li>
+</ul>
+<h2>Extending</h2><ul>
+<li><a href="/docs/extending/adapters">Writing an adapter</a></li>
+<li><a href="/docs/extending/runtime-profiles">Adding a coding runtime&#39;s hooks</a></li>
+</ul>
+<h2>Project</h2><ul>
+<li><a href="/docs/adoption-and-incident-workflows">Adoption and incident workflows</a></li>
+<li><a href="/docs/backlog">Delivery backlog</a></li>
+<li><a href="/docs/changelog">Changelog</a></li>
+<li><a href="/docs/dependencies">Dependencies</a></li>
+<li><a href="/docs/roadmap">Roadmap</a></li>
+<li><a href="/docs/status">Implementation status</a></li>
+<li><a href="/docs/#decision-records">Decision records</a></li>
+</ul>
+</nav>
+</div>
+<footer class="ft"><div class="w">
+  <div class="fb"><a class="logo" href="/"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.8 4.5 5.6v6.1c0 4.6 3.2 8.2 7.5 9.5 4.3-1.3 7.5-4.9 7.5-9.5V5.6z"/><path d="M10.2 8.4v7.8M10.2 12.3h5.3"/></svg>Guardana Control</a><p>A control and supervision layer for AI agents. <a href="https://github.com/guardana/control/blob/main/LICENSE">Apache-2.0</a>.</p><p><a href="https://guardana.dev">Guardana</a> and Guardana Control are independent projects. See <a href="https://github.com/guardana/guardana">Guardana on GitHub</a>.</p></div>
+  <div><b>Product</b><a href="/#how">How it works</a><a href="/#get">What you get</a><a href="/#limits">Limits</a><a href="/docs/status">Status</a></div>
+  <div><b>Docs</b><a href="/docs/get-started/try-the-demo">Try the demo</a><a href="/docs/guides/connect-an-existing-mcp-setup">Connect an MCP setup</a><a href="/docs/guides/write-and-test-a-policy">Write a policy</a><a href="/docs/concepts/threat-model">Threat model</a></div>
+  <div><b>Project</b><a href="https://github.com/guardana/control">GitHub</a><a href="https://github.com/guardana/control/releases">Releases</a><a href="/docs/roadmap">Roadmap</a><a href="https://github.com/guardana/control/blob/main/SECURITY.md">Security</a><a href="https://github.com/guardana/control/blob/main/TRADEMARKS.md">Trademarks</a></div>
+</div></footer>
+</body>
+</html>

@@ -89,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -430,7 +431,7 @@ out of the arguments, that is argument content.</li>
 <li>The configuration file is refused when it, or any directory or link on its
 path from the root, is owned by an account other than the plane's or root,
 or another account may write it (a sticky directory, or root's on a
-read-only mount, excepted), and when it has a second name. The group's write bit is refused too: on
+read-only mount, excepted), and when it has a second name. The group's write bit is refused: on
 macOS every account shares <code>staff</code>, and under a POSIX ACL
 the group bits are the mask a named account writes through
 (<code>internal/gatewayconfig/pathwalk.go</code>;
@@ -439,18 +440,18 @@ the group bits are the mask a named account writes through
 another mount may still write the directory. A Nix store with <code>auto-optimise-store</code> gives
 the file a second name, so it is refused.</li>
 <li>The approvals directory is refused when another account owns it or the
-group or the world may write it. It is judged again at every call, and a
-change of owner or of directory is refused too; each record is <code>0600</code>, or
+group or world may write it. It is judged again at every call, and a
+change of owner or directory is refused; each record is <code>0600</code>, or
 <code>0640</code> under <code>signed</code>
 (<code>internal/approvals/dirid.go</code>; <code>TestADirectoryAnotherAccountOwnsIsRefused</code>,
 <code>TestADirectoryOthersMayWriteIsRefused</code>,
 <code>TestADirectoryLoosenedAfterOpenIsRefusedByBothHandles</code>).</li>
 <li>A pause file or its directory owned by another account (under <code>signed</code>, by
-the plane's), or writable by the group or the world, is an unknown pause state, and the plane blocks every
+the plane's), or writable by the group or world, is an unknown pause state, and the plane blocks every
 call (<code>internal/pause/snapshot.go</code>;
 <code>TestAPauseFileOwnedByAnotherAccountIsUnknown</code>).</li>
-<li>The hold journal's directory is refused when the group or the world may
-write it or another account owns it, at the start and at every call, and an
+<li>The hold journal's directory is refused when the group or world may
+write it or another account owns it, at the start and every call, and an
 entry another account owns is not read; the journal reaches its entries only
 through the directory it opened, so one put at the name later is refused
 (<code>internal/holdjournal/journal.go</code>;
@@ -459,8 +460,9 @@ through the directory it opened, so one put at the name later is refused
 <code>TestADirectoryChangedUnderTheJournalIsRefused</code>).</li>
 <li>A private key file another account owns or has any permission on is
 refused (<code>internal/policykey/private.go</code>; <code>TestReadPrivateModeTable</code>).</li>
-<li>A trail segment is <code>0600</code> in a <code>0700</code> directory; one others may write, a
-directory they may reach, and either of another account are refused
+<li>A trail segment is <code>0600</code> in a <code>0700</code> directory; a writer refuses one
+others may write, a directory they may reach, and either of another
+account; a reader judges none of it
 (<code>internal/trailfile/writer.go</code>, <code>internal/segmentlog/dir.go</code>;
 <code>TestOpenCreatesAFileOnlyItsOwnerMayRead</code>,
 <code>TestOpenRefusesWhatAnotherCouldWrite</code>,
@@ -648,6 +650,7 @@ post events to <code>collect</code>. <a href="/docs/concepts/privacy">Privacy</a
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>

@@ -89,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -712,8 +713,9 @@ refused, a removed one naming its replacement.</li>
 </ol>
 <ul>
 <li><strong>Evidence export, checkpoint export and floor directories.</strong> Any minor of
-the major in the table is read. A member a later minor adds is refused, by
-name except in Python, so an older reader takes only a file without one.</li>
+the listed major is read; another major is refused by its version. A member
+a later minor adds is refused by name, so an older reader takes only a file
+without one.</li>
 <li><strong>Checkpoint anchor.</strong> A later minor is refused, naming the version.</li>
 <li><strong>Runs directory marker and root states, hold journal and spent ledger.</strong>
 Any minor of major <code>1</code> is read.</li>
@@ -815,6 +817,7 @@ runs each fixture in <code>testdata/formats</code> through its format's reader.<
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>

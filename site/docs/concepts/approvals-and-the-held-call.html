@@ -89,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -262,8 +263,8 @@ those trails.</p>
 </table>
 </div>
 <p>The call already received pending and never runs. Closing events carry the
-restarted plane's mode and claim no enforcement. The close explains why an
-approver whose answer arrives after restart must answer again.</p>
+restarted plane's mode and claim no enforcement. An approver whose answer
+arrives after restart must therefore answer again.</p>
 <p>The plane reports four outcomes and counts each on <code>/healthz</code>:</p>
 <div class="tbl">
 <table>
@@ -352,10 +353,9 @@ bundle digest of <code>sha256:</code> followed by 64 lowercase hex digits. On re
 it returns neither value, so callers cannot store an approval with a refused
 bundle.</p>
 <h2 id="what-a-retry-must-equal">What a retry must equal</h2>
-<p>The digest leaves out the identifiers and timestamps, which differ between
-attempts, and the arguments' hash and preview, since it covers the arguments
-themselves. The pipeline compares none of these.
-What it compares:</p>
+<p>The digest covers the arguments themselves. It leaves out their hash and
+preview, and the identifiers and timestamps, which differ between attempts;
+the pipeline does not compare those four. What it compares:</p>
 <ul class="stack">
 <li><p class="rt">the binding</p><dl><dt>With</dt><dd>the hold's: same action digest, same bundle digest</dd><dt>If it differs</dt><dd>a new request, held anew with a new approval</dd></dl></li>
 <li><p class="rt">the data labels and the run context without the plane's flow tags</p><dl><dt>With</dt><dd>the held envelope's, the two fields the digest leaves out that an approval was given under</dd><dt>If it differs</dt><dd>a new request, held anew</dd></dl></li>
@@ -379,7 +379,7 @@ hold that matches the retry.</p>
     running --&gt; closed: ACTION_COMPLETED or ACTION_FAILED
     lost --&gt; closed: the next start reads its journal entry and writes the closing events
     lost --&gt; [*]: no journal, or an entry the start cannot read or close, leaves the trail open
-    expired --&gt; closed: APPROVAL_EXPIRED, then ACTION_BLOCKED with APPROVAL_EXPIRED
+    expired --&gt; closed: APPROVAL_EXPIRED, then ACTION_BLOCKED with APPROVAL_EXPIRED or APPROVAL_NOT_RESUMED
     rejected --&gt; closed: APPROVAL_DECIDED, then ACTION_BLOCKED with APPROVAL_REJECTED
     refused --&gt; closed: APPROVAL_EXPIRED, then ACTION_BLOCKED with EVIDENCE_UNAVAILABLE
     closed --&gt; [*]
@@ -392,7 +392,7 @@ hold that matches the retry.</p>
 <li><p class="rt">an approved retry whose approval expires before the call is handed out</p><dl><dt>On the held trail</dt><dd><code>APPROVAL_DECIDED</code>, then <code>ACTION_BLOCKED</code> with <code>DENY</code>, <code>APPROVAL_EXPIRED</code>, or <code>ACTION_STARTED</code> and <code>ACTION_FAILED</code> naming it when the expiry passed during that append; the approval stays spent</dd><dt>The call that arrives gets</dt><dd><code>DENY</code>, <code>APPROVAL_EXPIRED</code>, and nothing is sent</dd></dl></li>
 <li><p class="rt">an approved retry whose bundle went stale, or was replaced, before the call is handed out</p><dl><dt>On the held trail</dt><dd>before the consume, this call's own trail: <code>ACTION_PROPOSED</code>, <code>POLICY_DECIDED</code>, <code>ACTION_BLOCKED</code>, nothing spent and the hold kept; after it, <code>APPROVAL_DECIDED</code> then <code>ACTION_BLOCKED</code>, or <code>ACTION_STARTED</code> and <code>ACTION_FAILED</code>, and the approval stays spent</dd><dt>The call that arrives gets</dt><dd><code>INDETERMINATE</code>, <code>POLICY_STALE</code>, and nothing is sent; a retry under a newer bundle is held anew</dd></dl></li>
 <li><p class="rt">the next identical call after the held one ran</p><dl><dt>On the held trail</dt><dd>its own trail: <code>ACTION_PROPOSED</code>, <code>POLICY_DECIDED</code>, <code>ACTION_BLOCKED</code></dd><dt>The call that arrives gets</dt><dd><code>DENY</code>, <code>APPROVAL_ALREADY_USED</code>: the approval was spent, which does not by itself say the earlier call ran (<a href="/docs/reference/reason-codes">reference/reason-codes</a>); once the spent approval has expired, the same call is held anew</dd></dl></li>
-<li><p class="rt">it expired before a retry resumed it, answered or not</p><dl><dt>On the held trail</dt><dd><code>APPROVAL_EXPIRED</code>, <code>ACTION_BLOCKED</code> with <code>DENY</code>, <code>APPROVAL_EXPIRED</code>; written by the next call that opens a trail, at most <code>maxSweep</code> holds per call, before the request id is freed</dd><dt>The call that arrives gets</dt><dd>a retry after the expiry is a new request with a new hold</dd></dl></li>
+<li><p class="rt">it expired before a retry resumed it, answered or not</p><dl><dt>On the held trail</dt><dd><code>APPROVAL_EXPIRED</code>, <code>ACTION_BLOCKED</code> with <code>DENY</code>, <code>APPROVAL_EXPIRED</code>, or <code>APPROVAL_NOT_RESUMED</code> for a spent approval; written by the next call that opens a trail, at most <code>maxSweep</code> holds per call, before the request id is freed</dd><dt>The call that arrives gets</dt><dd>a retry after the expiry is a new request with a new hold</dd></dl></li>
 <li><p class="rt">a retry finds the approver rejected it</p><dl><dt>On the held trail</dt><dd><code>APPROVAL_DECIDED</code> with the answer, <code>ACTION_BLOCKED</code> with <code>DENY</code>, <code>APPROVAL_REJECTED</code>; a rejection that fails a check below is recorded as the enforcement point's own approval, <code>APPROVAL_EXPIRED</code>; a rejection nobody retries after is closed at the expiry like an unanswered hold</dd><dt>The call that arrives gets</dt><dd>that block</dd></dl></li>
 <li><p class="rt">the agent gave up on its retry before the approval was consumed or the call handed out</p><dl><dt>On the held trail</dt><dd>this call's own trail: <code>ACTION_PROPOSED</code>, <code>POLICY_DECIDED</code>, <code>ACTION_BLOCKED</code> with <code>INDETERMINATE</code>, <code>EVIDENCE_UNAVAILABLE</code>; nothing is spent and the hold stands; after the consume, the execution is aborted unsent and the approval is spent</dd><dt>The call that arrives gets</dt><dd>nothing: the agent is gone</dd></dl></li>
 <li><p class="rt">the store would not keep the hold, or <code>MaxHeld</code> holds stand</p><dl><dt>On the held trail</dt><dd><code>APPROVAL_EXPIRED</code>, <code>ACTION_BLOCKED</code> with <code>INDETERMINATE</code>, <code>EVIDENCE_UNAVAILABLE</code>: the window it opened is closed first, since nothing else may follow a request for approval</dd><dt>The call that arrives gets</dt><dd>that block</dd></dl></li>
@@ -422,11 +422,11 @@ anew.</p>
 <p><strong>Expiry is judged up to four times.</strong> The store's answer is checked before
 spending; expiry is checked again by clock with the pause state just before
 writing <code>ACTION_STARTED</code>, once an opened run's state is raised, and right
-after. A journal or sink slow enough to let the approval expire in between
-blocks before <code>ACTION_STARTED</code> with <code>DENY</code>, <code>APPROVAL_EXPIRED</code>; after it,
-execution aborts with <code>ACTION_FAILED</code> naming <code>APPROVAL_EXPIRED</code>. The approval
-stays spent. A pause read at the first clock check takes precedence as the
-plane's own cause. The adapter's time after hand-out is not covered
+after. An approval that expires in between blocks the call before
+<code>ACTION_STARTED</code> with <code>DENY</code>, <code>APPROVAL_EXPIRED</code>; after it, execution aborts
+with <code>ACTION_FAILED</code> naming <code>APPROVAL_EXPIRED</code>. The approval stays spent. A
+pause read at the first clock check takes precedence as the plane's own
+cause. The adapter's time after hand-out is not covered
 (<a href="/docs/adr/0027-expiry-at-hand-out-and-an-unreadable-lost-hold">ADR-0027</a>).
 If the bundle is stale or replaced before spending, the call blocks, spends
 nothing and keeps the hold. If any of the three clock checks finds a stale
@@ -440,8 +440,8 @@ mark stops the give-up, and the sweep then closes the hold
 <code>APPROVAL_NOT_RESUMED</code>. When the ledger errors or gives an answer it does not
 document, a refused close blocks <code>INDETERMINATE</code> and leaves the hold open,
 and the sweep closes the hold <code>APPROVAL_EXPIRED</code> and counts it in
-<code>give_ups_unconfirmed</code>, where a spent approval never counts. The restart
-closes the hold and counts either case in <code>unheld_records</code>. One
+<code>give_ups_unconfirmed</code>, as it does a spend that may stand. The restart
+closes the hold, counted in <code>unheld_records</code> unless the give-up landed. One
 compare-and-swap lets either the spend or give-up land. No approvals
 directory file says an approval was spent. A lost ledger only turns
 <code>APPROVAL_ALREADY_USED</code> into a new hold.</p>
@@ -560,6 +560,7 @@ can be spent.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
