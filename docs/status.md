@@ -482,99 +482,127 @@ Promotion checklist:
 
 [ADR-0017](adr/0017-an-external-decision-point-can-veto.md). The kernel takes
 the answer and the policy format reads it (`internal/core/`,
-`internal/policy/`); `adapters/authzen/` asks and reads the answer strictly;
-`internal/gateway/` asks only when the answer can change the decision;
-`cmd/guardana-gateway` configures it from the `pdp.` keys, checks its published
-metadata in `doctor` and counts the asks on `/healthz`.
+`internal/policy/`). `adapters/authzen/` asks and reads the answer under the
+bounds below. `internal/gateway/` asks only when the answer can change the
+decision. `cmd/guardana-gateway` configures the client from the `pdp.` keys,
+checks the decision point's published metadata in `doctor` and counts the asks
+on `/healthz`.
 
-An answer's body is read up to 64 KiB, and its headers are bounded too. An ask
-ends at `pdp.timeout`, and one past `pdp.max_in_flight` is unavailable at once.
-No redirect is followed. An answer has to return the question's `X-Request-ID`
-once, under that name and with that value. `pdp.allow_missing_request_id`, off
-by default, also reads an answer that returns none: each question then has an
-HTTP/1.1 connection of its own, at most sixteen interim answers are read, and
-`pdp.proxy` beside it is refused
+An answer's body is read up to 64 KiB of decoded bytes, and its headers are
+bounded too. An answer has to declare its content type once, as JSON. An ask
+ends at `pdp.timeout`, and an ask past `pdp.max_in_flight` is unavailable at
+once. No redirect is followed, and a proxy named in the environment is not
+used. An answer has to return the question's `X-Request-ID` once, under that
+name and with that value. `pdp.allow_missing_request_id` is off by default.
+With it on, an answer that returns no identifier is read too: each question
+then has an HTTP/1.1 connection of its own, at most sixteen interim answers
+are read, and `pdp.proxy` beside it is refused
 ([ADR-0110](adr/0110-an-answer-with-no-request-identifier-is-read-only-on-a-setting.md)).
 
 What a decision point can still do, and what it is not asked:
 
-- A forged or mistaken `true` removes the veto it would have made. A decision
-  point can deny every call it is asked about.
+- A forged or mistaken `true` removes the veto the decision point would have
+  made. A decision point can deny every call it is asked about.
 - Silence blocks the calls a veto rule covers in every mode that enforces, and
   `policy.fail_open_read` opens no read on it. `OBSERVE` records the
   undetermined decision and runs the call.
-- It is not sent the arguments, their hash or the delegation chain. The resource
-  id is sent, and an override can read that id out of the arguments.
+- The decision point is not sent the arguments, their hash or the delegation
+  chain. The resource id is sent, and an override can read that id out of the
+  arguments.
 - A call that names no resource id is not asked about, so a veto rule that
-  covers it blocks it. A tool listing asks nothing, and shows such a tool as
-  decided per call.
+  covers it blocks it. A tool listing asks nothing. Under
+  `list.shaping: annotate` it marks a tool whose call the decision point's
+  answer decides as `DECIDED_PER_CALL`; `hide` keeps such a tool, and the
+  default, `none`, marks nothing.
 - An approval binds the bundle digest, not the decision point's policy. A retry
-  asks again, but a policy that changed and answers the same goes unseen.
-- No obligation is fulfilled: an allow that carries one is a denial, and an
+  asks again, but a change of that policy that leaves the answer the same goes
+  unseen.
+- No obligation is fulfilled. An allow that carries one is a denial, and an
   allow with a context member the operator did not list is refused. A denial
   cannot become a request for approval. No answer is cached, and no batch
   question is sent.
-- `pdp_version` stays empty. `doctor` alone reads the published metadata, does
-  not verify its `signed_metadata`, and sends no question, so its `ok` does not
-  show that the decision point accepts the configured credential.
+- The question's fields and their order are mapping version 1 of ADR-0017,
+  held by the goldens under `adapters/authzen/testdata/`. Neither a question
+  nor an answer carries a version.
+- `pdp_version` stays empty. Only `doctor` reads the published metadata. It
+  does not verify the metadata's `signed_metadata` and sends no question, so
+  its `ok` does not show that the decision point accepts the configured
+  credential.
 
 What the transport leaves open:
 
 - Plaintext needs `pdp.allow_plaintext` and a loopback address. Whoever can
-  answer at that address, or stands on that path, can forge an answer.
-- Over TLS the certificate is verified against the system's roots, and there is
-  no setting for a private certificate authority. The end-to-end tests reach a
-  decision point over plaintext; TLS is exercised in the adapter's own tests,
-  against roots the test supplies.
-- With `pdp.allow_missing_request_id` off, only the header of the answer itself
-  is judged, not its trailer or an interim answer.
+  answer at that address, or sits on the path to it, can forge an answer.
+- Over TLS the certificate is verified against the system's roots. There is no
+  setting for a private certificate authority. The end-to-end tests reach a
+  decision point over plaintext; the adapter's own tests exercise TLS against
+  roots the test supplies.
+- With `pdp.allow_missing_request_id` off, the identifier is looked for in the
+  header of the answer itself, not in its trailer or in an interim answer.
+- The 64 KiB bound counts decoded bytes, and the client accepts a gzip answer.
+  Compressed bytes that decode to nothing have no bound of their own: 64 MiB
+  of them ahead of a small allow are read, and the allow counts. Only
+  `pdp.timeout` ends such a read. The metadata `doctor` reads is read the same
+  way ([backlog B53](backlog.md)).
+- No test holds the header bound at its edge, and none holds the size bound on
+  the metadata.
 
 With `pdp.allow_missing_request_id` on, only the connection ties an answer to
 its question:
 
-- A relay the configuration does not name, and that shares connections to the
-  decision point, can cross two answers, and the plane does not see it.
-- An answer the decision point wrote before the question was sent is read as the
-  answer.
+- A relay the configuration does not name can cross two answers if it shares
+  connections to the decision point, and the plane does not see it.
+- An answer the decision point wrote before the question was sent is read as
+  the answer to it.
 - An identifier under a name the plane does not read as `X-Request-ID` counts as
-  none: `X-RequestID`, `X-Request-ID.` or a name with a letter added. So do one
-  in the status line's reason, one folded under another header of an interim
-  answer, and bytes after the answer ends.
-- Each question pays for a connection, and over TLS for a handshake, inside
+  none: `X-RequestID`, `X-Request-ID.` or a name with a letter added. So do an
+  identifier in the status line's reason, one folded under another header of
+  the answer or of an interim answer, and one in bytes after the answer ends.
+- Each question opens a connection, and over TLS makes a handshake, inside
   `pdp.timeout`.
-- Code that asks through the adapter with an HTTP trace of its own in the
-  context hides the count of interim answers from the client. Then only the
-  timeout bounds how many are read.
+- Code that asks through the adapter with an HTTP trace in the context that has
+  a hook of its own for interim answers overrides the client's bound on them.
+  Then only the timeout bounds how many are read.
+- No reason code marks an allow read without an identifier. `/healthz` and
+  `/metrics` count such answers; the trail does not say which decisions rest
+  on one.
 
 The qualification ran twelve cases against Topaz `0.33.31` on macOS, over
 loopback plaintext with `pdp.allow_missing_request_id` on. It says nothing of
-TLS or of a remote Topaz, and holds no case for an obligation, a slow answer or
-an unreadable one. With the setting off, the client refused each live answer to
-a question, since Topaz returns no identifier.
+TLS or of a remote Topaz. It holds no case for an obligation, a slow answer, an
+unreadable one or an allow that carries a context member: in the case that
+lists one as informational, Topaz returned an empty `context`. With the setting
+off, the client refused each live answer, since Topaz returns no identifier.
 
 The harness trusts the shell it runs in. It hashes the two Topaz binaries before
 the build and runs them later by path. Another Go root, toolchain or module
-cache builds other code, and the result file names no Go version; this run used
-Go 1.27.5. The user's git configuration, `PATH`, `CDPATH` and `BASH_ENV` shape
-the export and the tools, and the export follows the repository's attributes and
-replacement references. The script that runs is the working tree's, and a file or
-link that appears at `--out` during a run is written over.
-[Backlog B49](backlog.md) has to close before the component is called `stable`.
+cache builds other code, and the result file names no Go version. The user's
+git configuration, `PATH`, `CDPATH` and `BASH_ENV` shape the export and the
+tools, and the export follows the repository's attributes and replacement
+references. The script that runs is the working tree's, and a file or link that
+appears at `--out` during a run is written over. This run was started as
+ADR-0110 asks while those stay open: with Go 1.27.5, from an environment
+emptied but for a named list of variables and with an empty home directory, by
+the script's absolute path, on a tree with no changed path, with
+`go mod verify` passing, and on copies of the two binaries that hashed the same
+after the run as before it. The result file records none of that.
+[Backlog B49](backlog.md) and [B53](backlog.md) have to close before the
+component is called `stable`.
 
-The adapter keeps no file. No test below runs under a second account, so what
+The adapter writes no file. No test below runs under a second account, so what
 [backlog B52](backlog.md) leaves open is not covered here. The `pdp.` keys are
-read from the [gateway's](#mcp-gateway) `Configuration file`, a format still
-`experimental`.
+read from the [gateway's](#mcp-gateway) `Configuration file`. That format is
+still `experimental`.
 
 Promotion checklist:
 
-- adversarial: `adapters/authzen` `TestAnswers`; `adapters/authzen` `TestOnlyStatus200IsAnAnswer`; `adapters/authzen` `TestRequestIDIsReturned`; `adapters/authzen` `TestOnlyAnAbsentRequestIDIsReadUnderTheSetting`; `adapters/authzen` `TestEverySpellingOfARequestIDIsJudged`; `adapters/authzen` `TestNewRefuses`; `internal/policy/match` `TestCompileRefusesExternalOffDeny`; `internal/core` `TestTheAnswerNeverGrants`; `internal/gateway/e2e` `TestAHeldRequestTheDecisionPointNowDeniesDoesNotRun`
-- bounds: `adapters/authzen` `TestAnswerSizeIsBounded`; `adapters/authzen` `TestResponseHeadersAreBounded`; `adapters/authzen` `TestDeadline`; `adapters/authzen` `TestInFlightBound`; `adapters/authzen` `TestQuestionsUnderTheSettingNeverShareAConnection`; `adapters/authzen` `TestSixteenInterimAnswersAreReadAndNoMore`; `cmd/guardana-gateway` `TestAnAskPastTheConfiguredTimeoutIsATimeout`; `cmd/guardana-gateway` `TestTheBoundOnAsksInFlightIsTheConfiguredOne`
+- adversarial: `adapters/authzen` `TestAnswers`; `adapters/authzen` `TestOnlyStatus200IsAnAnswer`; `adapters/authzen` `TestRequestIDIsReturned`; `adapters/authzen` `TestOnlyAnAbsentRequestIDIsReadUnderTheSetting`; `adapters/authzen` `TestEverySpellingOfARequestIDIsJudged`; `adapters/authzen` `TestNewRefuses`; `adapters/authzen` `TestContentTypeIsJSON`; `adapters/authzen` `TestContentTypeIsDeclaredOnce`; `adapters/authzen` `TestProxyFromTheEnvironmentIsNotUsed`; `internal/policy/match` `TestCompileRefusesExternalOffDeny`; `internal/core` `TestTheAnswerNeverGrants`; `internal/gateway/e2e` `TestAHeldRequestTheDecisionPointNowDeniesDoesNotRun`
+- bounds: `adapters/authzen` `TestAnswerSizeIsBounded`; `adapters/authzen` `TestResponseHeadersAreBounded`; `adapters/authzen` `TestDeadline`; `adapters/authzen` `TestInFlightBound`; `adapters/authzen` `TestQuestionsUnderTheSettingNeverShareAConnection`; `adapters/authzen` `TestSixteenInterimAnswersAreReadAndNoMore`; `cmd/guardana-gateway` `TestAnAskPastTheConfiguredTimeoutIsATimeout`; `cmd/guardana-gateway` `TestAnAskAnsweredWithinTheConfiguredTimeoutIsAllowed`; `cmd/guardana-gateway` `TestTheBoundOnAsksInFlightIsTheConfiguredOne`
 - fail-closed: `adapters/authzen` `TestTransportFailureIsUnavailable`; `adapters/authzen` `TestAnAnswerPastTheDeadlineIsATimeout`; `adapters/authzen` `TestNoQuestionWithoutIdentifiers`; `adapters/authzen` `TestCheckDiscoveryUnreachable`; `internal/core` `TestSilenceBlocksEveryEffectClass`; `internal/gateway` `TestSilenceBlocksEveryEffectClassUnderEnforce`; `internal/gateway` `TestAPolicyThatReadsAnAnswerNobodyGivesBlocks`; `internal/gateway/e2e` `TestTheDecisionPointsAnswerPerEffectClass`; `cmd/guardana-gateway` `TestAWrongOrAbsentDecisionPointBlocksOnARunningPlane`
-- formats: n/a: owns no versioned format
+- formats: n/a: owns no versioned format; the question's mapping is fixed by ADR-0017 and the goldens under `adapters/authzen/testdata/`, and neither a question nor an answer carries a version
 - docs: [let a decision point veto calls](guides/let-a-decision-point-veto.md); [how a call is decided](concepts/how-a-call-is-decided.md); [threat model](concepts/threat-model.md); [failure modes](reference/failure-modes.md)
 - qualification: `adapters/authzen/qualification/topaz-0.33.31.json`
-- limits: [external PDP](#external-pdp)
+- limits: [external decision point](#external-pdp)
 
 ### approval-binding
 

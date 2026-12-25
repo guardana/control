@@ -51,7 +51,10 @@ authority decisions move behind ports (B36).
 
 ## 3. A small team
 
-Authenticated operators have scoped read, approve, pause and stop rights.
+Authenticated operators have scoped approve, pause and stop rights. The
+roster's `read` grant is reserved: a command cannot stop an account from
+opening a file its mode allows
+([ADR-0109](docs/adr/0109-an-operators-command-acts-on-one-project-and-a-shared-directory-keeps-stated-limits.md)).
 Finding reviews change no verdict, lift no stop and grant no approval;
 incident packages state their gaps. After 1.0, approvals may need several
 operators (B41) and a run is drawn as a graph beside a rule editor (B39).

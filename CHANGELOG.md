@@ -88,24 +88,27 @@ change marked **Breaking** below.
   recipes of the make targets they call and the release workflow's two offline
   steps, so none can throw its result away and stay green. The offline check
   fails unless exactly its listed steps passed, each once.
-- Nine components are `implemented`, each with the checklist of ADR-0104 in
-  its row of the [status](docs/status.md) page: starter packs, the policy
-  floor, policy refresh, credential echo, the enforcement reference client,
-  the trust roster, signed checkpoints, the evidence export and the external
-  decision point. Seven formats they own are `stable`
+- Nine components move from `experimental` to `implemented`: starter packs,
+  the policy floor, policy refresh, credential echo, the enforcement
+  reference client, the trust roster, signed checkpoints, the evidence export
+  and the external decision point. Each carries the checklist of ADR-0104 in
+  its details on the [status](docs/status.md) page. Seven formats those
+  components own are `stable`
   ([format versions](docs/reference/versions.md)).
 - The external decision point was qualified against Topaz 0.33.31 on the
-  merged tree: twelve of twelve cases pass with
-  `pdp.allow_missing_request_id` on, over loopback plaintext. The result is
-  `adapters/authzen/qualification/topaz-0.33.31.json`; the
-  [status](docs/status.md#external-pdp) page says what it does not show.
+  merged tree. The run used loopback plaintext with
+  `pdp.allow_missing_request_id` on, and twelve of twelve cases passed. The
+  result is `adapters/authzen/qualification/topaz-0.33.31.json`; the
+  [status](docs/status.md#external-pdp) page says what the run does not show.
 - The MCP gateway page states three open limits of a tool list's refresh,
   which backlog task B47 closes before the gateway is promoted.
 - ADR-0109 records that an operator's command acts on one project and the
   limits of a directory two projects share. ADR-0111 keeps the scripted
   attempts in the 1.0 programme, as backlog task B46. The backlog gains B47 to
-  B52. ADR-0110 states what the Topaz qualification script trusts in the shell
-  that runs it; B49 closes that before `external-pdp` is `stable`.
+  B53. ADR-0110 states what the Topaz qualification script trusts in the shell
+  that runs it; B49 closes that before `external-pdp` is `stable`. The
+  decision point's 64 KiB bound counts decoded bytes, so a compressed answer
+  is read until `pdp.timeout` ends the ask; B53 bounds the bytes on the wire.
 
 ### Changed
 
