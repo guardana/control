@@ -295,7 +295,7 @@ already holds a package doc and a test holds nothing that decides.</li>
 <tr>
 <td>external-pdp</td>
 <td>External policy decision point (PDP)</td>
-<td><code>experimental</code></td>
+<td><code>implemented</code></td>
 <td>An external decision point asked over AuthZEN can veto a call the policy allows, and never grants authority of its own. <a href="#external-pdp">details</a></td>
 </tr>
 <tr>
@@ -953,13 +953,124 @@ nothing in the repository schedules it outside <code>dev</code>. Its keys are re
 <h3 id="external-pdp">external-pdp</h3>
 <p><a href="/docs/adr/0017-an-external-decision-point-can-veto">ADR-0017</a>. The kernel takes
 the answer and the policy format reads it (<code>internal/core/</code>,
-<code>internal/policy/</code>); <code>adapters/authzen/</code> asks and reads the answer strictly;
-<code>internal/gateway/</code> asks only when the answer can change the decision;
-<code>cmd/guardana-gateway</code> configures it from the <code>pdp.</code> keys, checks its published
-metadata in <code>doctor</code> and counts the asks on <code>/healthz</code>. The end-to-end tests
-reach a decision point on the loopback over plaintext; TLS is exercised in the
-adapter's own tests, against the roots a test hands it, and the command has no
-setting for a private certificate authority.</p>
+<code>internal/policy/</code>). <code>adapters/authzen/</code> asks and reads the answer under the
+bounds below. <code>internal/gateway/</code> asks only when the answer can change the
+decision. <code>cmd/guardana-gateway</code> configures the client from the <code>pdp.</code> keys,
+checks the decision point's published metadata in <code>doctor</code> and counts the asks
+on <code>/healthz</code>.</p>
+<p>An answer's body is read up to 64 KiB of decoded bytes, and its headers are
+bounded too. Published metadata longer than 64 KiB leaves the check in
+<code>doctor</code> unknown. An answer has to declare its content type once, as JSON. An ask
+ends at <code>pdp.timeout</code>, and an ask past <code>pdp.max_in_flight</code> is unavailable at
+once. No redirect is followed, and a proxy named in the environment is not
+used. An answer has to return the question's <code>X-Request-ID</code> once, under that
+name and with that value. <code>pdp.allow_missing_request_id</code> is off by default.
+With it on, an answer that returns no identifier is read too: each question
+then has an HTTP/1.1 connection of its own, at most sixteen interim answers
+are read, and <code>pdp.proxy</code> beside it is refused
+(<a href="/docs/adr/0110-an-answer-with-no-request-identifier-is-read-only-on-a-setting">ADR-0110</a>).</p>
+<p>What a decision point can still do, and what it is not asked:</p>
+<ul>
+<li>A forged or mistaken <code>true</code> removes the veto the decision point would have
+made. A decision point can deny every call it is asked about.</li>
+<li>Silence blocks the calls a veto rule covers in every mode that enforces, and
+<code>policy.fail_open_read</code> opens no read on it. <code>OBSERVE</code> records the
+undetermined decision and runs the call.</li>
+<li>The decision point is not sent the arguments, their hash or the delegation
+chain. The resource id is sent, and an override can read that id out of the
+arguments.</li>
+<li>A call that names no resource id is not asked about, so a veto rule that
+covers it blocks it. A tool listing asks nothing. Under
+<code>list.shaping: annotate</code> it marks a tool whose call the decision point's
+answer decides as <code>DECIDED_PER_CALL</code>; <code>hide</code> keeps such a tool, and the
+default, <code>none</code>, marks nothing.</li>
+<li>An approval binds the bundle digest, not the decision point's policy. A retry
+asks again, but a change of that policy that leaves the answer the same goes
+unseen.</li>
+<li>No obligation is fulfilled. An allow that carries one is a denial, and an
+allow with a context member the operator did not list is refused. A denial
+cannot become a request for approval. No answer is cached, and no batch
+question is sent.</li>
+<li>The question's fields and their order are mapping version 1 of ADR-0017,
+held by the goldens under <code>adapters/authzen/testdata/</code>. Neither a question
+nor an answer carries a version.</li>
+<li><code>pdp_version</code> stays empty. Only <code>doctor</code> reads the published metadata. It
+does not verify the metadata's <code>signed_metadata</code> and sends no question, so
+its <code>ok</code> does not show that the decision point accepts the configured
+credential.</li>
+</ul>
+<p>What the transport leaves open:</p>
+<ul>
+<li>Plaintext needs <code>pdp.allow_plaintext</code> and a loopback address. Whoever can
+answer at that address, or sits on the path to it, can forge an answer.</li>
+<li>Over TLS the certificate is verified against the system's roots. There is no
+setting for a private certificate authority. The end-to-end tests reach a
+decision point over plaintext; the adapter's own tests exercise TLS against
+roots the test supplies.</li>
+<li>With <code>pdp.allow_missing_request_id</code> off, the identifier is looked for in the
+header of the answer itself, not in its trailer or in an interim answer.</li>
+<li>The 64 KiB bound counts decoded bytes, and the client accepts a gzip answer.
+Compressed bytes that decode to nothing have no bound of their own: 64 MiB
+of them ahead of a small allow are read, and the allow counts. Only
+<code>pdp.timeout</code> ends such a read. The metadata <code>doctor</code> reads is read the same
+way (<a href="/docs/backlog">backlog B53</a>).</li>
+<li>No test holds the header bound at its edge.</li>
+</ul>
+<p>With <code>pdp.allow_missing_request_id</code> on, only the connection ties an answer to
+its question:</p>
+<ul>
+<li>A relay the configuration does not name can cross two answers if it shares
+connections to the decision point, and the plane does not see it.</li>
+<li>An answer the decision point wrote before the question was sent is read as
+the answer to it.</li>
+<li>An identifier under a name the plane does not read as <code>X-Request-ID</code> counts as
+none: <code>X-RequestID</code>, <code>X-Request-ID.</code> or a name with a letter added. So do an
+identifier in the status line's reason, one folded under another header of
+the answer or of an interim answer, and one in bytes after the answer ends.</li>
+<li>Each question opens a connection, and over TLS makes a handshake, inside
+<code>pdp.timeout</code>.</li>
+<li>Code that asks through the adapter with an HTTP trace in the context that has
+a hook of its own for interim answers overrides the client's bound on them.
+Then only the timeout bounds how many are read.</li>
+<li>No reason code marks an allow read without an identifier. <code>/healthz</code> and
+<code>/metrics</code> count such answers; the trail does not say which decisions rest
+on one.</li>
+</ul>
+<p>The qualification ran twelve cases against Topaz <code>0.33.31</code> on macOS, over
+loopback plaintext with <code>pdp.allow_missing_request_id</code> on. It says nothing of
+TLS or of a remote Topaz. It holds no case for an obligation, a slow answer, an
+unreadable one or an allow that carries a context member: in the case that
+lists one as informational, Topaz returned an empty <code>context</code>. With the setting
+off, the client refused each live answer to a question, since Topaz returns no
+identifier.</p>
+<p>The harness trusts the shell it runs in. It hashes the two Topaz binaries before
+the build and runs them later by path. Another Go root, toolchain or module
+cache builds other code, and the result file names no Go version. The user's
+git configuration, <code>PATH</code>, <code>CDPATH</code> and <code>BASH_ENV</code> shape the export and the
+tools, and the export follows the repository's attributes and replacement
+references. The script that runs is the working tree's, and a file or link that
+appears at <code>--out</code> during a run is written over. This run was started as
+ADR-0110 asks while those stay open: with Go 1.27.5, from an environment
+emptied but for a named list of variables and with an empty home directory, by
+the script's absolute path, on a tree with no changed path, with
+<code>go mod verify</code> passing, and on copies of the two binaries that hashed the same
+after the run as before it. The result file records none of that.
+<a href="/docs/backlog">Backlog B49</a> and <a href="/docs/backlog">B53</a> have to close before the
+component is called <code>stable</code>.</p>
+<p>The adapter writes no file. No test below runs under a second account, so what
+<a href="/docs/backlog">backlog B52</a> leaves open is not covered here. The <code>pdp.</code> keys are
+read from the <a href="#mcp-gateway">gateway's</a> <code>Configuration file</code>. That format is
+still <code>experimental</code>.</p>
+<p>Promotion checklist:</p>
+<ul>
+<li>adversarial: <code>adapters/authzen</code> <code>TestAnswers</code>; <code>adapters/authzen</code> <code>TestOnlyStatus200IsAnAnswer</code>; <code>adapters/authzen</code> <code>TestRequestIDIsReturned</code>; <code>adapters/authzen</code> <code>TestOnlyAnAbsentRequestIDIsReadUnderTheSetting</code>; <code>adapters/authzen</code> <code>TestEverySpellingOfARequestIDIsJudged</code>; <code>adapters/authzen</code> <code>TestNewRefuses</code>; <code>adapters/authzen</code> <code>TestContentTypeIsJSON</code>; <code>adapters/authzen</code> <code>TestContentTypeIsDeclaredOnce</code>; <code>adapters/authzen</code> <code>TestProxyFromTheEnvironmentIsNotUsed</code>; <code>internal/policy/match</code> <code>TestCompileRefusesExternalOffDeny</code>; <code>internal/core</code> <code>TestTheAnswerNeverGrants</code>; <code>internal/gateway/e2e</code> <code>TestAHeldRequestTheDecisionPointNowDeniesDoesNotRun</code></li>
+<li>bounds: <code>adapters/authzen</code> <code>TestAnswerSizeIsBounded</code>; <code>adapters/authzen</code> <code>TestResponseHeadersAreBounded</code>; <code>adapters/authzen</code> <code>TestDeadline</code>; <code>adapters/authzen</code> <code>TestInFlightBound</code>; <code>adapters/authzen</code> <code>TestQuestionsUnderTheSettingNeverShareAConnection</code>; <code>adapters/authzen</code> <code>TestSixteenInterimAnswersAreReadAndNoMore</code>; <code>adapters/authzen</code> <code>TestMetadataSizeIsBounded</code>; <code>cmd/guardana-gateway</code> <code>TestAnAskPastTheConfiguredTimeoutIsATimeout</code>; <code>cmd/guardana-gateway</code> <code>TestAnAskAnsweredWithinTheConfiguredTimeoutIsAllowed</code>; <code>cmd/guardana-gateway</code> <code>TestTheBoundOnAsksInFlightIsTheConfiguredOne</code></li>
+<li>fail-closed: <code>adapters/authzen</code> <code>TestTransportFailureIsUnavailable</code>; <code>adapters/authzen</code> <code>TestAnAnswerPastTheDeadlineIsATimeout</code>; <code>adapters/authzen</code> <code>TestNoQuestionWithoutIdentifiers</code>; <code>adapters/authzen</code> <code>TestCheckDiscoveryUnreachable</code>; <code>internal/core</code> <code>TestSilenceBlocksEveryEffectClass</code>; <code>internal/gateway</code> <code>TestSilenceBlocksEveryEffectClassUnderEnforce</code>; <code>internal/gateway</code> <code>TestAPolicyThatReadsAnAnswerNobodyGivesBlocks</code>; <code>internal/gateway/e2e</code> <code>TestTheDecisionPointsAnswerPerEffectClass</code>; <code>cmd/guardana-gateway</code> <code>TestAWrongOrAbsentDecisionPointBlocksOnARunningPlane</code></li>
+<li>formats: n/a: owns no versioned format; the question's mapping is fixed by ADR-0017 and the goldens under <code>adapters/authzen/testdata/</code>, and neither a question nor an answer carries a version</li>
+<li>docs: <a href="/docs/guides/let-a-decision-point-veto">let a decision point veto calls</a>; <a href="/docs/concepts/how-a-call-is-decided">how a call is decided</a>; <a href="/docs/concepts/threat-model">threat model</a>; <a href="/docs/reference/failure-modes">failure modes</a></li>
+<li>qualification: <code>adapters/authzen/qualification/topaz-0.33.31.json</code></li>
+<li>limits: <a href="#external-pdp">external decision point</a></li>
+</ul>
 <h3 id="approval-binding">approval-binding</h3>
 <p><code>internal/core/approval/</code> (<code>Bind</code>), golden in <code>testdata/digest/binding.json</code>.
 <code>internal/gateway/</code> holds a request for approval, keeps the record of what it

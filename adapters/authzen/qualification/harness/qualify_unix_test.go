@@ -59,8 +59,19 @@ func newRig(t *testing.T) *rig {
 			t.Fatal(err)
 		}
 	}
-	if err := os.CopyFS(filepath.Join(r.repo, "adapters", "authzen", "qualification"), os.DirFS("..")); err != nil {
+	set := filepath.Join(r.repo, "adapters", "authzen", "qualification")
+	if err := os.CopyFS(set, os.DirFS("..")); err != nil {
 		t.Fatal(err)
+	}
+	// The script refuses to replace a result, so a tracked one may not come along.
+	results, err := fs.Glob(os.DirFS(set), "topaz-*.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range results {
+		if err := os.Remove(filepath.Join(set, name)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	r.write(filepath.Join(r.repo, "internal", "brand", "brand.go"), r.read(filepath.Join("..", "..", "..", "..", "internal", "brand", "brand.go")), 0o600)
 	r.write(filepath.Join(r.repo, ".gitignore"), "go.work\n", 0o600)

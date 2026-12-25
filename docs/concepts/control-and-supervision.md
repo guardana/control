@@ -105,12 +105,12 @@ plane takes only on a signature, and what that signature proves.
 
 | API | Role | Current stage |
 | --- | --- | --- |
-| AuthZEN authorization evaluation | Consult an organization's external PDP for a veto of configured calls; the signed local policy remains the source of every grant. | `experimental` |
+| AuthZEN authorization evaluation | Consult an organization's external decision point for a veto of configured calls; the signed local policy remains the source of every grant. | `implemented` |
 | Enforcement API | Let a custom tool ask before acting, receive authorized argument bytes, and report completion or abort under a run token. | `experimental`, [guide](../guides/decide-a-tool-of-your-own.md) |
 | Control plane API | Let authenticated operators read evidence and manage approvals, pause and stop within scoped rights. | `planned` |
 
 An AuthZEN veto is an input to the local decision. It can remove permission
-and never add it. A timeout, unavailable PDP or unreadable answer leaves a
+and never add it. A timeout, an unavailable decision point or an unreadable answer leaves a
 governed call indeterminate, which blocks it in an enforcing mode. In
 `OBSERVE`, the decision is recorded and the call runs. The external service
 receives structured action metadata, not arguments or their hash; it is not

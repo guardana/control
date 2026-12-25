@@ -273,8 +273,8 @@ plane takes only on a signature, and what that signature proves.</p>
 <tbody>
 <tr>
 <td>AuthZEN authorization evaluation</td>
-<td>Consult an organization's external PDP for a veto of configured calls; the signed local policy remains the source of every grant.</td>
-<td><code>experimental</code></td>
+<td>Consult an organization's external decision point for a veto of configured calls; the signed local policy remains the source of every grant.</td>
+<td><code>implemented</code></td>
 </tr>
 <tr>
 <td>Enforcement API</td>
@@ -290,7 +290,7 @@ plane takes only on a signature, and what that signature proves.</p>
 </table>
 </div>
 <p>An AuthZEN veto is an input to the local decision. It can remove permission
-and never add it. A timeout, unavailable PDP or unreadable answer leaves a
+and never add it. A timeout, an unavailable decision point or an unreadable answer leaves a
 governed call indeterminate, which blocks it in an enforcing mode. In
 <code>OBSERVE</code>, the decision is recorded and the call runs. The external service
 receives structured action metadata, not arguments or their hash; it is not

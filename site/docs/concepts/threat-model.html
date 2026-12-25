@@ -401,27 +401,29 @@ that path can read and forge the arguments and results.</li>
 (<a href="/docs/adr/0017-an-external-decision-point-can-veto">ADR-0017</a>).</p>
 <p>What the plane does today:</p>
 <ul>
-<li>It never grants. Whatever the decision point answers, the kernel allows no
-more than the same bundle would with every veto rule deleted (<code>internal/core/</code>;
-<code>TestTheAnswerNeverGrants</code> in <code>internal/core/external_property_test.go</code>).</li>
-<li>Silence blocks. A timeout, an error, an answer that does not parse and a
-full in-flight bound each leave the call undecided, which blocks in every
-mode that enforces (<code>TestSilenceBlocksEveryEffectClass</code>,
+<li>It never grants. Whatever the answer, the kernel allows no more than the
+bundle would with every veto rule deleted (<code>TestTheAnswerNeverGrants</code> in
+<code>internal/core/</code>).</li>
+<li>Silence blocks. A timeout, an error, an unreadable answer and a full
+in-flight bound each leave the call undecided, which blocks in every mode
+that enforces (<code>TestSilenceBlocksEveryEffectClass</code>,
 <code>TestSilenceBlocksEveryEffectClassUnderEnforce</code>, <code>TestDeadline</code>,
 <code>TestInFlightBound</code>).</li>
 <li>It is told the identity, the action, the resource and the destination, never
-the arguments, their hash or a digest (<code>adapters/authzen/mapping.go</code>;
-<code>TestNeverSent</code>).</li>
-<li>Plaintext is allowed only under <code>pdp.allow_plaintext</code> and on a loopback IP
-literal, and a proxy set in the environment is not used
+the arguments, their hash or a digest (<code>TestNeverSent</code>).</li>
+<li>Plaintext needs <code>pdp.allow_plaintext</code> and a loopback IP literal, and no
+proxy from the environment is used
 (<code>TestPlaintextOnTheLoopback</code>, <code>TestProxyFromTheEnvironmentIsNotUsed</code>).</li>
 </ul>
 <p>What it does not do:</p>
 <ul>
-<li>A forged or mistaken <code>true</code> removes the veto it would have made.</li>
-<li>A hostile decision point can deny everything it is asked about.</li>
-<li>An approval binds the bundle digest, not the decision point's policy. That
-policy can change unseen.</li>
+<li>A forged or mistaken <code>true</code> removes a veto, and a hostile decision point
+can deny everything it is asked about.</li>
+<li>With <code>pdp.allow_missing_request_id</code> on, a relay that shares connections to
+the decision point can cross two answers unseen
+(<a href="/docs/status#external-pdp">status</a>).</li>
+<li>An approval binds the bundle digest, not the decision point's policy, which
+can change unseen.</li>
 <li>The resource id is sent, and where an override's <code>resource_from</code> reads it
 out of the arguments, that is argument content.</li>
 </ul>

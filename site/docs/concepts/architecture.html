@@ -492,7 +492,7 @@ already running.</li>
 <li><strong>Extensions</strong> are separate programs speaking versioned data contracts, and
 definitions (policies, scenarios, procedures, and later detector rules and
 routes) are documents a team writes and tests. An external decision point
-can already veto over AuthZEN (<code>experimental</code>).
+can already veto over AuthZEN (<code>implemented</code>).
 <a href="/docs/extending/adapters">extending/adapters.md</a> is the first guide.</li>
 </ul>
 <h2 id="what-is-deliberately-not-here">What is deliberately not here</h2>
@@ -623,9 +623,14 @@ and audited by someone who did not write it.</li>
 <td><code>planned</code></td>
 </tr>
 <tr>
-<td><code>adapters/<wbr/>mcp/</code>, <code>adapters/<wbr/>otel/</code>, <code>adapters/<wbr/>authzen/</code></td>
-<td>The MCP adapter, the OTLP exporter and collector, and the AuthZEN client</td>
+<td><code>adapters/<wbr/>mcp/</code>, <code>adapters/<wbr/>otel/</code></td>
+<td>The MCP adapter, and the OTLP exporter and collector</td>
 <td><code>experimental</code></td>
+</tr>
+<tr>
+<td><code>adapters/<wbr/>authzen/</code></td>
+<td>The AuthZEN client</td>
+<td><code>implemented</code></td>
 </tr>
 <tr>
 <td><code>adapters/</code>, the rest</td>

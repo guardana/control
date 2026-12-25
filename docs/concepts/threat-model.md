@@ -241,27 +241,29 @@ The decision point can only veto what the signed bundle allows
 
 What the plane does today:
 
-- It never grants. Whatever the decision point answers, the kernel allows no
-  more than the same bundle would with every veto rule deleted (`internal/core/`;
-  `TestTheAnswerNeverGrants` in `internal/core/external_property_test.go`).
-- Silence blocks. A timeout, an error, an answer that does not parse and a
-  full in-flight bound each leave the call undecided, which blocks in every
-  mode that enforces (`TestSilenceBlocksEveryEffectClass`,
+- It never grants. Whatever the answer, the kernel allows no more than the
+  bundle would with every veto rule deleted (`TestTheAnswerNeverGrants` in
+  `internal/core/`).
+- Silence blocks. A timeout, an error, an unreadable answer and a full
+  in-flight bound each leave the call undecided, which blocks in every mode
+  that enforces (`TestSilenceBlocksEveryEffectClass`,
   `TestSilenceBlocksEveryEffectClassUnderEnforce`, `TestDeadline`,
   `TestInFlightBound`).
 - It is told the identity, the action, the resource and the destination, never
-  the arguments, their hash or a digest (`adapters/authzen/mapping.go`;
-  `TestNeverSent`).
-- Plaintext is allowed only under `pdp.allow_plaintext` and on a loopback IP
-  literal, and a proxy set in the environment is not used
+  the arguments, their hash or a digest (`TestNeverSent`).
+- Plaintext needs `pdp.allow_plaintext` and a loopback IP literal, and no
+  proxy from the environment is used
   (`TestPlaintextOnTheLoopback`, `TestProxyFromTheEnvironmentIsNotUsed`).
 
 What it does not do:
 
-- A forged or mistaken `true` removes the veto it would have made.
-- A hostile decision point can deny everything it is asked about.
-- An approval binds the bundle digest, not the decision point's policy. That
-  policy can change unseen.
+- A forged or mistaken `true` removes a veto, and a hostile decision point
+  can deny everything it is asked about.
+- With `pdp.allow_missing_request_id` on, a relay that shares connections to
+  the decision point can cross two answers unseen
+  ([status](../status.md#external-pdp)).
+- An approval binds the bundle digest, not the decision point's policy, which
+  can change unseen.
 - The resource id is sent, and where an override's `resource_from` reads it
   out of the arguments, that is argument content.
 

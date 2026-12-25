@@ -26,12 +26,9 @@ model. The enforcement API, hooks and framework clients are cooperative.
 | --- | --- | --- |
 | Observe | Join tool and API evidence with runtime, proxy and process observations; show coverage, sampling and silence. | Existing sensors, sensor contract |
 | Supervise | Check procedures, permissions, resources, exceptions and child runs; report deviations and uncertain outcomes. | Existing supervision, detector findings, reviews and incident packages, B28 |
-| React | Inform, alert, request review, approve one exact action, pause calls or stop later actions within authenticated run, agent or principal scopes. | Existing controls, notices and signed webhooks, B12, B13, B28, B38 |
+| React | Inform, alert, request review, approve one exact action, pause calls or stop later actions within authenticated run, agent or principal scopes. | Existing controls, notices and signed webhooks, B12, B28, B38 |
 | Integrate | MCP and custom tools share policy, approvals and evidence; publish each integration's enforcement and bypasses. | Existing hook bridge, port contracts and TypeScript client, B11, B12 |
 
-- `0.24` covers B13 and B32 and targets promotions of `starter-packs`,
-  `external-pdp`, `enforce-client`, `evidence-export` and `trail-checkpoints`
-  from `experimental` to `implemented`.
 - `0.25` beta covers B23, Slack and email (B12), a second coding runtime
   (Codex CLI) and publishing the TypeScript client on npm.
 - `0.26` covers LangGraph (B11), B38 and B28.
@@ -54,7 +51,10 @@ authority decisions move behind ports (B36).
 
 ## 3. A small team
 
-Authenticated operators have scoped read, approve, pause and stop rights.
+Authenticated operators have scoped approve, pause and stop rights. The
+roster's `read` grant is reserved: a command cannot stop an account from
+opening a file its mode allows
+([ADR-0109](docs/adr/0109-an-operators-command-acts-on-one-project-and-a-shared-directory-keeps-stated-limits.md)).
 Finding reviews change no verdict, lift no stop and grant no approval;
 incident packages state their gaps. After 1.0, approvals may need several
 operators (B41) and a run is drawn as a graph beside a rule editor (B39).
@@ -81,5 +81,5 @@ The 1.0 release notes record an outside threat-model review, trials with new
 users and new approvers' understanding as `not met`; a model reading a page is
 a simulation with zero human participants. The rest is met by the project's own evidence
 ([ADR-0085](docs/adr/0085-the-1-0-bar-is-met-by-own-evidence-and-what-needs-outside-people-stays-not-met.md)).
-The remaining tasks are B06, B11, B23, B32 to B34, B38, B43 and B46. The
+The remaining tasks are B06, B11, B23, B33, B34, B38, B43 and B46. The
 [backlog](docs/backlog.md#release-bar-for-10) gives each its disposition.

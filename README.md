@@ -29,7 +29,7 @@ person before it runs.
   and works once (`implemented`). The approval page does not yet show the
   call's arguments (`planned`, [B38](docs/backlog.md)).
 - Let your existing authorization service veto calls over AuthZEN without
-  widening what your policy allows (`experimental`).
+  widening what your policy allows (`implemented`).
 - Have your tool ask before acting via the enforcement API or a coding agent's
   hooks. Your client enforces the answer (`experimental`).
 - Check a recorded run against its procedure, and stop later calls for that
