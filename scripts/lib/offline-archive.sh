@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2154 # the lower-case variables named below are the caller's
 # The workflows scripts/check-offline-archive.sh runs: the demo's, a plane's
-# own, and one visible failure per service a configuration can name. Sourced,
-# not run, by a caller under `set -euo pipefail`. It only defines functions:
+# own, and one visible failure for each of four services: the decision point,
+# the collector, an HTTP upstream and the webhook. The proxy to a decision
+# point (pdp.proxy) is not tried. Sourced, not run, by a caller under
+# `set -euo pipefail`. It only defines functions:
 # the script proves its isolation and then calls them. The script defines die,
 # passed, after and stop, the product's names, root, work, gateway_bin,
 # control_bin and credential, and the array pids.

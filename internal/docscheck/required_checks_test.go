@@ -162,6 +162,19 @@ func stepProblems(where string, job *yamlNode) []string {
 // the workflows and this test from its own branch, so review of .github/**
 // is the control there.
 func TestEveryRequiredCheckIsAJobEveryPullRequestRuns(t *testing.T) {
+	for _, p := range requiredCheckProblems(requiredChecks(t), repositoryJobs(t)) {
+		t.Error(p)
+	}
+}
+
+func requiredChecks(t *testing.T) []string {
+	t.Helper()
+	return settingsValues(t, `printf '%s\n' "${REQUIRED_CHECKS[@]}"`)
+}
+
+// repositoryJobs reads the jobs of every workflow of this repository.
+func repositoryJobs(t *testing.T) map[string][]workflowJob {
+	t.Helper()
 	root := repoRoot(t)
 	var paths []string
 	for _, pattern := range []string{"*.yml", "*.yaml"} {
@@ -184,9 +197,7 @@ func TestEveryRequiredCheckIsAJobEveryPullRequestRuns(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, p := range requiredCheckProblems(settingsValues(t, `printf '%s\n' "${REQUIRED_CHECKS[@]}"`), jobs) {
-		t.Error(p)
-	}
+	return jobs
 }
 
 const plantedWorkflow = "on:\n  pull_request:\njobs:\n  gate:\n    name: Gate\n    runs-on: ubuntu-latest\n" +

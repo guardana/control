@@ -1,6 +1,7 @@
 package docscheck
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,9 +13,11 @@ import (
 // stand-ins: sudo runs its command, id names an account other than root, and
 // go builds a test binary for a package whose path ends in a_b alone, as go
 // test -c writes nothing for a package with no test files. test2json runs
-// the binary, logs whose binary ran under which package, and reports a pass
-// of every listed test; the checker of runs passes whatever it reads, so the
-// script's own refusals are all that can fail the run.
+// the binary, logs whose binary ran under which package, reports a pass of
+// every listed test and exits as the binary did; the checker of runs logs how
+// many events it read. The build, the binary and the checker pass unless the
+// variable named after each gives another status, so a run fails by the
+// script's own refusals or by the one status a case sets.
 var twoAccountsStandIns = map[string]string{
 	"sudo": "#!/bin/sh\n[ \"$1\" = -n ] && shift\nexec \"$@\"\n",
 	"id":   "#!/bin/sh\necho 1000\n",
@@ -24,8 +27,9 @@ case "$1 $2" in
   "test -c")
     out="" pkg="${*: -1}"
     while [[ $# -gt 0 ]]; do [[ "$1" == -o ]] && out="$2"; shift; done
+    [[ "${STAND_IN_BUILD:-0}" == 0 ]] || exit "${STAND_IN_BUILD}"
     if [[ "${pkg}" == *_b ]]; then
-      printf '#!/bin/sh\necho "binary of %s"\n' "${pkg}" >"${out}"
+      printf '#!/bin/sh\necho "binary of %s"\nexit "${STAND_IN_BINARY:-0}"\n' "${pkg}" >"${out}"
       chmod 0755 "${out}"
     fi
     ;;
@@ -33,20 +37,26 @@ case "$1 $2" in
   "tool test2json")
     pkg="$5"
     shift 5
-    printf '%s ran %s\n' "${pkg}" "$("$@" | tr -d '\n')" >>"${STAND_IN_LOG}"
+    rc=0
+    said="$("$@")" || rc=$?
+    printf '%s ran %s\n' "${pkg}" "${said}" >>"${STAND_IN_LOG}"
     printf '{"Action":"run","Package":"%s","Test":"TestX"}\n{"Action":"pass","Package":"%s","Test":"TestX"}\n{"Action":"pass","Package":"%s"}\n' "${pkg}" "${pkg}" "${pkg}"
+    exit "${rc}"
     ;;
-  "run scripts/check-runs.go") cat >/dev/null ;;
+  "run scripts/check-runs.go")
+    printf 'checked %d events\n' "$(grep -c .)" >>"${STAND_IN_LOG}"
+    exit "${STAND_IN_CHECKER:-0}"
+    ;;
   *) echo "stand-in go: unexpected arguments: $*" >&2; exit 64 ;;
 esac
 `,
 }
 
-// TestTwoAccountsRunsEachPackageItsOwnBinary: two packages whose import
-// paths differ only by a slash and an underscore, the second with no test
-// file in the tagged build, must not share one binary file name, so the
-// first package's binary never runs labelled as the second.
-func TestTwoAccountsRunsEachPackageItsOwnBinary(t *testing.T) {
+// runTwoAccounts runs scripts/two-accounts.sh over the stand-ins and the list
+// of expected runs, with env added, and returns what the script printed, what
+// the stand-ins logged and the script's error.
+func runTwoAccounts(t *testing.T, runs string, env ...string) (out, ran string, err error) {
+	t.Helper()
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
 	if err := os.MkdirAll(filepath.Join(dir, "scripts"), 0o750); err != nil {
@@ -59,10 +69,7 @@ func TestTwoAccountsRunsEachPackageItsOwnBinary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]string{
-		"scripts/two-accounts.sh":   string(script),
-		"scripts/expected-runs.txt": "example.com/m/internal/a_b TestX\nexample.com/m/internal/a/b TestX\n",
-	}
+	files := map[string]string{"scripts/two-accounts.sh": string(script), "scripts/expected-runs.txt": runs}
 	for name, body := range twoAccountsStandIns {
 		files["bin/"+name] = body
 	}
@@ -73,8 +80,17 @@ func TestTwoAccountsRunsEachPackageItsOwnBinary(t *testing.T) {
 	cmd := exec.Command("/bin/bash", filepath.Join(dir, "scripts", "two-accounts.sh")) //nolint:gosec // G204: a staged copy of the repository's script
 	cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "STAND_IN_LOG="+log,
 		"GUARDANA_TEST_OTHER_UID=1001", "GUARDANA_TEST_THIRD_UID=1002")
-	out, err := cmd.CombinedOutput()
-	ran := readMaybe(t, log)
+	cmd.Env = append(cmd.Env, env...)
+	said, err := cmd.CombinedOutput()
+	return string(said), readMaybe(t, log), err
+}
+
+// TestTwoAccountsRunsEachPackageItsOwnBinary: two packages whose import
+// paths differ only by a slash and an underscore, the second with no test
+// file in the tagged build, must not share one binary file name, so the
+// first package's binary never runs labelled as the second.
+func TestTwoAccountsRunsEachPackageItsOwnBinary(t *testing.T) {
+	out, ran, err := runTwoAccounts(t, "example.com/m/internal/a_b TestX\nexample.com/m/internal/a/b TestX\n")
 	if strings.Contains(ran, "example.com/m/internal/a/b ran binary of example.com/m/internal/a_b") {
 		t.Errorf("the binary of example.com/m/internal/a_b ran labelled example.com/m/internal/a/b:\n%s", ran)
 	}
@@ -82,7 +98,43 @@ func TestTwoAccountsRunsEachPackageItsOwnBinary(t *testing.T) {
 		t.Errorf("the binary of example.com/m/internal/a_b did not run under its own name, so the case examined nothing:\n%s", ran)
 	}
 	const want = "two-accounts: example.com/m/internal/a/b built no test binary"
-	if err == nil || !strings.Contains(string(out), want) {
+	if err == nil || !strings.Contains(out, want) {
 		t.Errorf("two-accounts.sh = %v, want a failure saying %q:\n%s", err, want, out)
+	}
+}
+
+// TestTwoAccountsKeepsEachFailure: a build, a test binary or the checker of
+// runs that fails alone, while everything else passes, fails the script, and
+// each still hands the checker what was written.
+func TestTwoAccountsKeepsEachFailure(t *testing.T) {
+	const (
+		pkg      = "example.com/m/internal/a_b"
+		ranOne   = pkg + " ran binary of " + pkg + "\n"
+		threeEvs = "checked 3 events\n"
+	)
+	for _, c := range []struct {
+		name, env, ran, says string
+		status               int
+	}{
+		{"everything passes", "STAND_IN_CHECKER=0", ranOne + threeEvs, "", 0},
+		{"the checker fails", "STAND_IN_CHECKER=1", ranOne + threeEvs, "", 1},
+		{"a test binary fails", "STAND_IN_BINARY=1", ranOne + threeEvs, "two-accounts: a test of " + pkg + " failed", 1},
+		{"a build fails", "STAND_IN_BUILD=1", "checked 0 events\n", "two-accounts: " + pkg + " does not build", 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			out, ran, err := runTwoAccounts(t, pkg+" TestX\n", c.env)
+			status := 0
+			if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
+				status = exit.ExitCode()
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if status != c.status {
+				t.Errorf("two-accounts.sh exited %d, want %d:\n%s", status, c.status, out)
+			}
+			if ran != c.ran || !strings.Contains(out, c.says) {
+				t.Errorf("the stand-ins logged %q and the script said %q; want %q and %q", ran, out, c.ran, c.says)
+			}
+		})
 	}
 }
