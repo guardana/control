@@ -1753,9 +1753,12 @@ the maintainer applies those settings
 ([ADR-0081](adr/0081-tests-that-need-a-second-account-run-in-a-required-job.md)),
 and the job "Offline archive", which runs the demo's workflows and a plane's
 own from the built binaries in a network namespace with the loopback alone,
-after proving that isolation from the inside, then one visible failure per
-service a configuration can name, and beside it a control that must die at the
-proof where the network is up (`scripts/check-offline-archive.sh`);
+after proving that isolation from the inside, then one visible failure for
+each of a decision point, a collector, an HTTP upstream and a webhook (a
+`pdp.proxy` is not tried), and beside it a control that must die at the proof
+where the network is up (`scripts/check-offline-archive.sh`); it fails unless
+exactly its listed steps passed, and is declared a required check the same
+way;
 `security.yml` runs CodeQL and the vulnerability, advisory and secret scans,
 `pull-request.yml` checks a pull request's title and sign-offs,
 `workflow-lint.yml` checks the workflows, `scorecard.yml` scores the

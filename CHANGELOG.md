@@ -63,20 +63,31 @@ change marked **Breaking** below.
   error. A table entry that parses JSON and never calls the reader no longer
   passes.
 - The fuzz targets of 36 formats' readers start from the fixtures under
-  `testdata/formats/`, and an inventory test fails for a format that has
-  neither a seeded target nor a named reader without one. Two targets met a
-  documented refusal their lists did not hold, a signed pause file read as an
-  unsigned one and a stop list line of another version than its route's, and
-  the lists now hold both.
+  `testdata/formats/`. An inventory test names the reader of every fixture file
+  and fails for a file that no fuzz target of that reader adds, unless no
+  target calls the reader at all; 13 formats have no such target. The pause,
+  stop list, detector and checkpoint floor decoders gain fuzz targets. Two
+  targets met a documented refusal their lists did not hold, a signed pause
+  file read as an unsigned one and a stop list line of another version than its
+  route's, and now take each only for the input that earns it.
+- The gates of the TypeScript and Python clients hold every test file to its
+  count of tests, so a test outside the required names cannot be deleted
+  unseen. A shared fixture that adds a test changes the number in each client.
 - `scripts/check-offline-archive.sh` runs what a user runs from the release
   archives, in a network namespace with the loopback alone: the demo's
-  workflows, a plane's own, and, for each service a configuration can name, one
-  failure that has to show. It proves the isolation from the inside before the
+  workflows, a plane's own, and one failure that has to show for each of four
+  services a configuration names: a decision point, a collector, an HTTP
+  upstream and a webhook. It proves the isolation from the inside before the
   first step. `make check-offline-archive` runs it over binaries it builds, CI
   runs that on every pull request as "Offline archive", and the release
   workflow runs the script over the archives it built. macOS has no such
   namespace: the steps run with the network up, the script's last line says so
   and its status is 3, which the make target reports and passes.
+- "Offline archive" is declared a required check beside "Two accounts" and
+  "External MCP client". Tests pin the command each of the three jobs runs, the
+  recipes of the make targets they call and the release workflow's two offline
+  steps, so none can throw its result away and stay green. The offline check
+  fails unless exactly its listed steps passed, each once.
 - Eight components are `implemented`, each with the checklist of ADR-0104 in
   its row of the [status](docs/status.md) page: starter packs, the policy
   floor, policy refresh, credential echo, the enforcement reference client,
