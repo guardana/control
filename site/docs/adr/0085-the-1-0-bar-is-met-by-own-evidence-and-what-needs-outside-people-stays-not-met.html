@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -88,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -112,6 +114,8 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
@@ -201,7 +205,8 @@ backlog's scope block. The parts:</p>
 <li>an adversarial matrix run by <code>scenario run</code> against the demo's victim (B37);
 Amended by <a href="/docs/adr/0086-controlled-attempts-are-counted-at-the-victim">ADR-0086</a>: it runs on <code>attempts run</code>, not <code>scenario run</code>.</li>
 <li>scripted agents, then agents driven by a model, as a lab job outside CI
-(B37);</li>
+(B37);
+Amended by <a href="/docs/adr/0111-the-1-0-candidate-reruns-the-scripted-attempts-and-model-driven-attempts-follow-1-0">ADR-0111</a>: scripted attempts stay in the 1.0 programme under B46, and model-driven attempts follow 1.0.</li>
 <li>scripted operator and approver personas, for the functional half of B38;</li>
 <li>fault injection and crash points (B14, B32);</li>
 <li>isolation under real accounts, and the offline archives (B13, B32);</li>
@@ -277,6 +282,7 @@ simulated result from one labelled as human; review does.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -307,6 +313,7 @@ simulated result from one labelled as human; review does.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -331,6 +338,8 @@ simulated result from one labelled as human; review does.</p>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>

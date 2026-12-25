@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -88,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -112,6 +114,8 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
@@ -154,6 +158,9 @@ window, unknown run, naming no run, or unattributed. The tests cover all five.
 A finding based on an attributed connection is at most <code>suspected</code>. On a
 signed layout, the plane records what it takes in <code>state/</code>. On any layout, it
 blocks a call if it cannot write the root run's state.</p>
+<p>Amended on 2026-12-24, at the end: the helper judges through the operator
+ports, answers <code>ERR</code> for another tenant or project, and does not see a close
+its plane holds only in memory.</p>
 <h2 id="context">Context</h2>
 <p>ADR-0069 added the <code>egress-access-log</code> importer. Item 7 says a connection
 names no run. The importer keeps the caller for a later join, with the
@@ -325,6 +332,23 @@ the end excluded), status <code>407</code>, a tenant or project mismatch, and a
 source without <code>TRUST_INDEPENDENT</code>.</li>
 <li>Test <code>supervise</code> and <code>coverage</code> output.</li>
 </ul>
+<h2 id="amendment-the-helper-judges-through-the-operator-ports">Amendment: the helper judges through the operator ports</h2>
+<p>Dated 2026-12-24, in 0.24
+(<a href="/docs/adr/0109-an-operators-command-acts-on-one-project-and-a-shared-directory-keeps-stated-limits">ADR-0109</a>).</p>
+<ul>
+<li>On a signed layout the helper judges a record through the same operator
+ports the plane uses, opened read-only for each request. The roster rule
+above is unchanged: only the roster at the floor's serial and digest.</li>
+<li>A record of another tenant or project answers <code>ERR</code> before the ports are
+asked, so a judge that cannot answer does not turn it into <code>BH</code>.</li>
+<li>Limit: the helper keeps nothing between requests and reads <code>records/</code> and
+<code>state/</code> as they stand. A close its plane holds only in memory, unwritten
+or in doubt, is not seen: if the run's open record is put back meanwhile,
+the plane refuses the run and the helper still answers <code>OK</code>. That takes
+write access to <code>records/</code>, and ends when the close reaches <code>state/</code>.</li>
+</ul>
+<p><code>cmd/guardana-control</code> tests the helper across a roster change, with each
+port unavailable, and with a record of another project.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0094-an-egress-connection-names-its-run-through-the-proxys-authentication.md">docs/adr/0094-an-egress-connection-names-its-run-through-the-proxys-authentication.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.23.0, and <a href="https://github.com/guardana/control/tree/v0.23.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -358,6 +382,7 @@ source without <code>TRUST_INDEPENDENT</code>.</li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -388,6 +413,7 @@ source without <code>TRUST_INDEPENDENT</code>.</li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -412,6 +438,8 @@ source without <code>TRUST_INDEPENDENT</code>.</li>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>

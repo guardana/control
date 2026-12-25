@@ -60,10 +60,11 @@ func (a *rosterAuthorizer) Status() Status {
 }
 
 // Authorize permits req when who is authenticated for req's act, req names
-// one tenant and one project, the roster held now still names the key that
-// signed with the same subject, and one of that key's grants is over req's
-// tenant and project at the act's level or above. A grant over another
-// project, or an empty one, permits nothing.
+// one tenant and one project, the roster held now has the id of the one who
+// was authenticated under and still names the key that signed with the same
+// subject, and one of that key's grants is over req's tenant and project at
+// the act's level or above. A grant over another project, or an empty one,
+// permits nothing.
 func (a *rosterAuthorizer) Authorize(ctx context.Context, who Authentication, req Request) Permission {
 	out := a.authorize(ctx, who, req)
 	a.count(out.cause)
@@ -110,7 +111,8 @@ func admissible(who Authentication, req Request) (actRule, *Permission) {
 }
 
 // currentKey asks the roster again for the key that signed, and refuses one
-// it no longer names for the same subject as an operator.
+// it no longer names for the same subject as an operator, and one that who
+// was authenticated for under another roster id.
 func (a *rosterAuthorizer) currentKey(ctx context.Context, who Authentication) (trust.Key, *Permission) {
 	refuse := func(p Permission) (trust.Key, *Permission) { return trust.Key{}, &p }
 	answer, cause := call(ctx, a.caller, func(ctx context.Context) trust.Answer { return a.roster.Lookup(ctx, who.KeyID()) })
@@ -126,7 +128,7 @@ func (a *rosterAuthorizer) currentKey(ctx context.Context, who Authentication) (
 	}
 	now := answer.Key()
 	switch {
-	case !now.SameKey(who.key) || now.Subject() != who.Subject():
+	case now.RosterID() != who.key.RosterID() || !now.SameKey(who.key) || now.Subject() != who.Subject():
 		return refuse(permDenied(CauseRevoked))
 	case now.Role() != trust.RoleOperator:
 		return refuse(permDenied(CauseRole))

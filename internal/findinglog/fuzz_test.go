@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	findingv1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1"
+	"github.com/guardana/control/internal/formatseeds"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -24,6 +25,9 @@ func FuzzReadLog(f *testing.F) {
 	f.Add([]byte(a + b))
 	f.Add([]byte("{}\n\r\n\n"))
 	f.Add([]byte(""))
+	for _, b := range formatseeds.Files(f, "finding-records-and-log") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, body []byte) {
 		c, committed, err := readCommitted(bytes.NewReader(body), int64(len(body)))
 		if err != nil {

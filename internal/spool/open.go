@@ -52,7 +52,7 @@ func (s *Spool) openForAppend(name, what string, known fs.FileInfo) (segmentFile
 	info, err := checkOpened(f, what, known)
 	if err != nil {
 		if known == nil {
-			return nil, nil, errors.Join(err, f.Close(), s.root.Remove(name))
+			return nil, nil, s.discard(f, name, err)
 		}
 		return nil, nil, errors.Join(err, f.Close())
 	}
@@ -102,6 +102,25 @@ func (s *Spool) cutBack(name, what string, known fs.FileInfo, size int64) error 
 	}
 	if err := errors.Join(f.Truncate(size), f.Close()); err != nil {
 		return fmt.Errorf("spool: cutting %s back: %w", what, err)
+	}
+	return nil
+}
+
+// syncFile forces the spool's file name, called what, to disk. It opens the
+// file to read, so one its owner may not write is synced like any other.
+func (s *Spool) syncFile(name, what string, known fs.FileInfo) error {
+	if err := s.lookBefore(name, what, known); err != nil {
+		return err
+	}
+	f, err := s.opts.openFile(s.root, name, os.O_RDONLY|nonBlock)
+	if err != nil {
+		return fmt.Errorf("spool: %s: %w", what, err)
+	}
+	if _, err := checkOpened(f, what, known); err != nil {
+		return errors.Join(err, f.Close())
+	}
+	if err := errors.Join(f.Sync(), f.Close()); err != nil {
+		return fmt.Errorf("spool: syncing %s: %w", what, err)
 	}
 	return nil
 }

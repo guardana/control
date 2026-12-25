@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from types import MappingProxyType
 from typing import Final
 
@@ -19,8 +19,11 @@ Post = Callable[[str, bytes, int], tuple[int, bytes]]
 OBLIGATION: Final = "ABORT_CAUSE_OBLIGATION"
 ARGUMENTS_DIFFER: Final = "ABORT_CAUSE_ARGUMENTS_DIFFER"
 NOT_SENT: Final = "ABORT_CAUSE_NOT_SENT"
+HANDLE_UNKNOWN: Final = "ERROR_CODE_HANDLE_UNKNOWN"
 
 _OK: Final = 200
+# The expiry of what no answer gave one: always passed, so nothing starts under it.
+_PASSED: Final = datetime.min.replace(tzinfo=UTC)
 
 # The major the generated Decision's package names, as the Go client reads it.
 _DECISION_MAJOR: Final = (
@@ -46,8 +49,9 @@ class RefusalError(Exception):
 class Admitted:
     """An admit answer as the client acts on it.
 
-    outcome is EXECUTE only with a handle to close. abort_cause is set when
-    the answer itself forbids the run; unreadable when it cannot be acted on.
+    outcome is EXECUTE only with a handle to close and the expiry it is held
+    to. abort_cause is set when the answer itself forbids the run; unreadable
+    when it cannot be acted on.
     """
 
     outcome: str
@@ -55,6 +59,9 @@ class Admitted:
     held: Held | None = None
     handle: str = ""
     authorized: bytes = b""
+    # The first instant the receiver no longer knows handle at. Digits past the
+    # microsecond are dropped, so it is read early and never late.
+    expires_at: datetime = _PASSED
     abort_cause: str = ""
     unreadable: str = ""
 
@@ -143,11 +150,18 @@ def admit(post: Post, tool: str, arguments: bytes) -> Admitted:
         return Admitted(BLOCK, decision)
     if decision is None:
         return Admitted(BLOCK, decision, unreadable="an EXECUTE answer with no decision")
-    execution = _nested(answer, "execution")
+    return _execution(decision, _nested(answer, "execution"))
+
+
+def _execution(decision: Mapping[str, object], execution: Mapping[str, object]) -> Admitted:
+    """An EXECUTE answer's execution, once there is a decision to run it under."""
     handle = _text(execution, "handle")
     if not handle:
         # Nothing can be aborted without a handle, so nothing is sent.
         return Admitted(BLOCK, decision, unreadable="an EXECUTE answer with no handle")
+    expires = execution.get("expiresAt")
+    if not isinstance(expires, datetime):
+        return Admitted(BLOCK, decision, unreadable="an EXECUTE answer with no expiry")
     held = execution.get("authorizedArguments")
     authorized = held if isinstance(held, bytes) else b""
     cause = ""
@@ -155,7 +169,14 @@ def admit(post: Post, tool: str, arguments: bytes) -> Admitted:
         cause = OBLIGATION
     elif not authorized:
         cause = ARGUMENTS_DIFFER
-    return Admitted(EXECUTE, decision, handle=handle, authorized=authorized, abort_cause=cause)
+    return Admitted(
+        EXECUTE,
+        decision,
+        handle=handle,
+        authorized=authorized,
+        expires_at=expires,
+        abort_cause=cause,
+    )
 
 
 def _readable_decision(answer: Mapping[str, object]) -> bool:

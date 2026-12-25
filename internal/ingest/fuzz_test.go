@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/ingest"
 	"github.com/guardana/control/internal/observe"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -26,6 +27,9 @@ func FuzzReadDescriptor(f *testing.F) {
 	f.Add(bytes.Replace(readFixture(f, envoyFixture), []byte(`"json-lines"`), []byte(`"xml"`), 1))
 	f.Add([]byte(`{"source_id":"a","sourceId":"b"}`))
 	f.Add([]byte(`{"select":null}`))
+	for _, b := range formatseeds.Files(f, "source-descriptor") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, b []byte) {
 		d, err := ingest.ReadDescriptor(b)
 		if err != nil {

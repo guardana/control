@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -88,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -112,6 +114,8 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
@@ -217,7 +221,8 @@ platform that cannot name a socket peer's account refuses both sockets.
 Every <code>pdp.</code> key is refused while <code>pdp.identifier</code> is empty,
 since it would apply to no decision point, and the identifier is written into every
 decision that consulted the decision point, so a credential goes in <code>pdp.headers</code>,
-never in it. Without <code>evidence.checkpoint_key</code>, the gateway refuses
+never in it. <code>pdp.proxy</code> is refused beside <code>pdp.allow_missing_request_id: true</code>.
+Without <code>evidence.checkpoint_key</code>, the gateway refuses
 <code>evidence.checkpoint_interval</code> (one second to one hour) and
 <code>evidence.checkpoint_floor_dir</code>, and setting the key requires <code>plane_id</code> and a floor
 directory that shares no path with <code>evidence.dir</code> or <code>approvals.hold_journal_dir</code>.
@@ -563,6 +568,14 @@ allowed.</p>
 <tr>
 <td><code>pdp.allow_plaintext</code></td>
 <td><code>GUARDANA_CONTROL_PDP_ALLOW_PLAINTEXT</code></td>
+<td>true or false</td>
+<td><code>false</code></td>
+<td>no</td>
+<td></td>
+</tr>
+<tr>
+<td><code>pdp.allow_missing_request_id</code></td>
+<td><code>GUARDANA_CONTROL_PDP_ALLOW_MISSING_REQUEST_ID</code></td>
 <td>true or false</td>
 <td><code>false</code></td>
 <td>no</td>
@@ -1266,6 +1279,7 @@ header's name among them, is refused, and so is a block written twice.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -1296,6 +1310,7 @@ header's name among them, is refused, and so is a block written twice.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -1320,6 +1335,8 @@ header's name among them, is refused, and so is a block written twice.</p>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>

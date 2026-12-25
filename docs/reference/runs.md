@@ -1,8 +1,8 @@
 ---
 title: Runs
-summary: The runs directory, what runs open, close, list and prune print and refuse, and what a plane with runs.dir does with a token.
+summary: The runs directory, what runs open, close and list print and refuse, and what a plane with runs.dir does with a token.
 type: reference
-covers: [cmd/guardana-control/runs.go, cmd/guardana-control/runs_signed.go, cmd/guardana-control/runs_checktoken.go, cmd/guardana-control/runs_read.go, internal/runs/**, cmd/guardana-gateway/runs.go, cmd/guardana-gateway/doctor_runs.go, adapters/mcp/runs.go]
+covers: [cmd/guardana-control/runs.go, cmd/guardana-control/runs_list.go, cmd/guardana-control/runs_signed.go, cmd/guardana-control/runs_checktoken.go, cmd/guardana-control/runs_read.go, internal/runs/**, cmd/guardana-gateway/runs.go, cmd/guardana-gateway/doctor_runs.go, adapters/mcp/runs.go]
 ---
 
 # Runs
@@ -20,8 +20,10 @@ It is `experimental`; [status.md](../status.md) is the inventory, and
 The operator must own the directory and be its only writer. Directories with
 group or world write access, links, files that are not the directory's or
 changes since opening are refused. A link to the directory is followed and
-its target checked. `runs open` initializes an empty directory for runs.
-`runs close`, `runs list` and a plane refuse empty directories.
+its target checked. `runs open` initializes an empty directory for runs, and
+`state restore` a missing or empty unsigned one. `runs close`, `runs list`,
+`runs prune`, `runs check-token`, `supervise`, `react`, `coverage --runs` and a
+plane refuse an empty directory.
 A record, state or lock file another user owns or a group or the world
 may write is refused when read; tokens naming it resolve as unreadable.
 A temporary file left by a crash while making the directory is ignored.
@@ -46,13 +48,13 @@ token's, and `listener.agent.id`. A token of another identity is refused, so two
 projects' planes sharing a directory and an identity never
 serve each other's runs. `--ttl` is a duration from `1m` to `720h`.
 
-`--parent <run id>` opens a run under an open run of that project and tenant.
+`--parent <run id>` opens a run under an open run of its project and tenant.
 They share the parent's root and flow state, because data moves between them in
 ways the plane does not see. A child must expire by its parent's `expires_at`.
 If `--ttl` would make the child expire later, `runs open` prints both expiration
 times and exits `1`. In an unsigned directory, closing a parent leaves its
-children unchanged. See the signed directory section for the rule under
-`signed`.
+children unchanged; [under `signed`](#a-signed-runs-directory) those the plane
+never admitted are refused.
 
 It prints four lines:
 
@@ -69,30 +71,31 @@ the run and open another.
 
 ## runs close and runs list
 
-`runs close <dir> <run-id>` prints `closed <run-id>`. Closed runs, unknown runs and malformed ids each exit 1. A closed run's token is refused at the
-next request or message, and a call that passed the listener before the close
-still runs. A plane with a route also stops an open run without closing it:
-a stop from a confirmed finding refuses the run's later calls `RUN_STOPPED`
-until it expires or is lifted ([reaction.md](reaction.md)).
+```
+guardana-control runs close --tenant acme --project orders <dir> <run-id>
+guardana-control runs list [--tenant acme --project orders] <dir>
+```
 
-`runs list <dir>` prints one run a line: its id, `open`, `closed` or `expired`
+`runs close` requires `--tenant` and `--project`, and closes no other tenant's
+or project's run. That stops a mistake, not an account that may write the
+directory. It prints `closed <run-id>`. A run of another tenant or project, a
+closed or unknown run and a malformed id each exit 1. A closed run's token is
+refused at the next request or message, and a call that passed the listener
+before the close still runs. A plane with a route also stops an open run without
+closing it: a stop from a confirmed finding refuses the run's later calls
+`RUN_STOPPED` until the stop expires or is lifted ([reaction.md](reaction.md)).
+
+`runs list` prints one run a line: its id, `open`, `closed` or `expired`
 by this machine's clock, then `root`, `project_id`, `tenant_id`, `principal_type`,
 `principal_id`, `agent_id`, `opened_at` and `expires_at`, each followed by its
-value. It prints no token and no hash. Past 1000 runs it stops, says so on
-stderr and exits 1.
+value. It prints no token and no hash. `--tenant` and `--project` together
+filter it, and `stderr` counts the records left out. It reads at most 1000
+records, before the filter applies; past that it says on `stderr` how many it
+left unread, which may match, and exits 1. Both commands refuse a tenant or
+project no run can have, such as one ending in a space, with exit 1.
 
-`runs prune --expired-before <time> --archive <dir> <runs-dir>` removes trees
-whose runs all expired before the RFC 3339 cutoff (now or earlier), printing
-`pruned <root>` per tree. It refuses an archive path at or under the runs
-directory, through any link or mount, or one whose place it cannot judge, and
-changes nothing. Before removing trees, it creates and syncs a new owner-only
-archive directory. Unsigned archives hold each tree's records and state. Signed
-archives hold only `records/` (marker and records), which `runs list` reads and
-no plane opens. A tree whose root is live stays, whatever its children.
-For an expired root, `runs prune` keeps the tree, names it on `stderr` and exits
-`1` if any run in it expires at or after the cutoff, a plane holds the root's
-state lock or any file in the tree is unreadable. An undecodable record aborts
-the entire prune.
+[`runs prune`](runs-prune.md) archives and removes expired runs; its page also
+states [the limits of a directory projects share](runs-prune.md#a-directory-projects-share).
 
 `runs check-token` answers [egress proxy authentication](../guides/watch-an-egress-proxy.md)
 requests, reading this directory as a plane does and writing nothing.
@@ -118,12 +121,12 @@ Each record is a `3.0` envelope an operator granted `operate` signed for the
 run's tenant and project and for one `records/` path
 ([contracts.md](../contracts.md#the-runs-directory)); planes using one path
 on two hosts must differ in tenant or project, or a copy between them
-counts. With the three flags (`runs close` adds the plane's `--tenant` and
+counts. With the three flags (`runs close` takes the plane's `--tenant` and
 `--project`), `runs open` and `runs close` check the parent and the record a
 close replaces as a plane would, refuse one that fails, and say on standard
 error what they signed. Without `--key` both refuse the directory, naming
-the flags. `runs list` reads it as any directory; `runs prune` removes
-records only. `supervise` and `react` take a record only as a plane would,
+the flags. `runs list` reads it as any directory; [`runs prune`](runs-prune.md)
+removes records only. `supervise` and `react` take a record only as a plane would,
 given its `--roster`, `--root-key`, `--tenant` and `--project`.
 
 A record that is unsigned, signed for another directory, of another tenant
@@ -133,9 +136,10 @@ it writes the close into `state/`, and the open record put back is refused
 as `closed`. So is a child it never admitted
 (`state/<id>.seen`) once an ancestor's close is carried
 ([ADR-0079](../adr/0079-a-signed-plane-admits-a-child-only-if-it-saw-it-before-its-parents-close.md)).
-Starts refuse over 65,536 records until `runs prune` archives enough. `/healthz` counts under
-`runs.signed` the records judged, each refusal cause, the closes carried and
-`carry_failed`, held per plane; `doctor` counts records by state and signer.
+Starts refuse over 65,536 records until `runs prune` archives enough.
+[Closes a signed plane holds](runs-closes.md) covers a close it cannot write
+or judge and the `/healthz` counts; `doctor` counts records by state and
+signer.
 
 ## What a plane does with a token
 
@@ -168,12 +172,11 @@ its id.
 
 A record from before `project_id` is of `schema_version` `1.0` and names no
 project. It is never read as any project's run: its token is refused as
-`unreadable`, a stdio plane refuses to start on it, `runs list` refuses its
-directory, and `runs close`, `runs open --parent` and `react` refuse that
-run.
+`unreadable`, a stdio plane refuses to start on it, and `runs close`,
+`runs open --parent` and `react` refuse that run.
 
-`runs list` and `supervise` under a procedure that reads children refuse any
-directory with a `1.0` record. Reopen every run with `runs open --project` in
+`runs list`, `runs prune` and `supervise` under a procedure that reads children
+refuse any directory with a `1.0` record. Reopen every run with `runs open --project` in
 a new, empty directory and point `runs.dir` there. Remove the old directory
 once no plane names it.
 

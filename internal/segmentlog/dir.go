@@ -233,6 +233,18 @@ func names(root *os.Root) ([]string, error) {
 // follows a link that stays inside the directory, so the manifest is judged
 // by its directory entry, and the descriptor has to be the file it named.
 func readManifest(root *os.Root) ([]byte, bool, error) {
+	return readManifestAs(root, func(fs.FileInfo) error { return nil })
+}
+
+// readOwnManifest is readManifest for a writer, which refuses a manifest
+// judge refuses, as it does every other file of the directory.
+func readOwnManifest(root *os.Root) ([]byte, bool, error) {
+	return readManifestAs(root, func(info fs.FileInfo) error { return judge(info, false) })
+}
+
+// readManifestAs is readManifest that also refuses the manifest opened when
+// accept refuses it.
+func readManifestAs(root *os.Root, accept func(fs.FileInfo) error) ([]byte, bool, error) {
 	before, err := root.Lstat(ManifestName)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -253,6 +265,9 @@ func readManifest(root *os.Root) ([]byte, bool, error) {
 		return nil, false, err
 	case !os.SameFile(before, info):
 		return nil, false, fmt.Errorf("%w: another file stood at %s when it was opened", ErrMoved, ManifestName)
+	}
+	if err := accept(info); err != nil {
+		return nil, false, err
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, MaxManifestBytes+1))
 	if err != nil {

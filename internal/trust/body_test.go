@@ -1,8 +1,10 @@
 package trust_test
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -104,23 +106,90 @@ func TestARosterBodyThatIsNotItsCanonicalFormIsRefused(t *testing.T) {
 	}
 }
 
+// The bounds docs/status.md states, written out so that moving a constant
+// fails the tests below.
+const (
+	statedKeys      = 64
+	statedGrants    = 32
+	statedBodyBytes = 65536
+	statedFileBytes = 98304
+)
+
+func TestTheRosterBoundsAreTheNumbersStated(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		got, want int
+	}{
+		{"MaxKeys", trust.MaxKeys, statedKeys},
+		{"MaxGrants", trust.MaxGrants, statedGrants},
+		{"MaxBodyBytes", trust.MaxBodyBytes, statedBodyBytes},
+		{"MaxFileBytes", trust.MaxFileBytes, statedFileBytes},
+	} {
+		if c.got != c.want {
+			t.Errorf("%s = %d, want %d", c.name, c.got, c.want)
+		}
+	}
+}
+
+// bodyOfSize is a canonical roster body of exactly n bytes that breaks no
+// other bound: three keys of 32 grants each, their projects' names lengthened.
+func bodyOfSize(t *testing.T, n int) []byte {
+	t.Helper()
+	d := doc(1, "alice", "bob", "carol")
+	var all []any
+	for _, k := range d["keys"].([]any) {
+		held := grants(statedGrants)
+		k.(map[string]any)["grants"] = held
+		all = append(all, held...)
+	}
+	left := n - len(canonical(t, d))
+	for _, g := range all {
+		pad := min(left, 900)
+		g.(map[string]any)["project"] = g.(map[string]any)["project"].(string) + strings.Repeat("x", pad)
+		left -= pad
+	}
+	body := canonical(t, d)
+	if len(body) != n {
+		t.Fatalf("the body is %d bytes, want %d", len(body), n)
+	}
+	return body
+}
+
+// TestTheRosterBoundsAreReachable: a roster at each bound verifies, and one
+// past it, well formed and signed by the root, is refused for that bound.
 func TestTheRosterBoundsAreReachable(t *testing.T) {
-	names := make([]string, trust.MaxKeys+1)
+	names := make([]string, statedKeys+1)
 	for i := range names {
 		names[i] = fmt.Sprintf("op%d", i)
 	}
-	if _, err := trust.VerifyDocument(signed(t, doc(1, names[:trust.MaxKeys]...)), public("root")); err != nil {
-		t.Errorf("MaxKeys keys: %v", err)
+	atBody := signBody(t, trust.PayloadType, bodyOfSize(t, statedBodyBytes), "root")
+	for _, c := range []struct {
+		name string
+		env  trust.Envelope
+		want error
+	}{
+		{"64 keys", signed(t, doc(1, names[:statedKeys]...)), nil},
+		{"65 keys", signed(t, doc(1, names...)), trust.ErrTooMany},
+		{"a body of 65536 bytes", atBody, nil},
+		{"a body of 65537 bytes", signBody(t, trust.PayloadType, bodyOfSize(t, statedBodyBytes+1), "root"), trust.ErrTooLarge},
+	} {
+		if _, err := trust.VerifyDocument(c.env, public("root")); !errors.Is(err, c.want) {
+			t.Errorf("%s = %v, want %v", c.name, err, c.want)
+		}
 	}
-	if _, err := trust.VerifyDocument(signed(t, doc(1, names...)), public("root")); !errors.Is(err, trust.ErrTooMany) {
-		t.Errorf("MaxKeys+1 keys = %v, want ErrTooMany", err)
+	raw, err := trust.MarshalFile(atBody)
+	if err != nil {
+		t.Fatalf("the file of a body at its bound: %v", err)
 	}
-	big := signed(t, doc(1, "alice"))
-	big.Payload = append(big.Payload, make([]byte, trust.MaxBodyBytes+1-len(big.Payload))...)
-	if _, err := trust.VerifyDocument(big, public("root")); !errors.Is(err, trust.ErrTooLarge) {
-		t.Errorf("a body of MaxBodyBytes+1 = %v, want ErrTooLarge", err)
+	padded := slices.Concat(raw, bytes.Repeat([]byte(" "), statedFileBytes+1-len(raw)))
+	env, err := trust.ParseFile(padded[:statedFileBytes])
+	if err != nil {
+		t.Fatalf("a file of 98304 bytes: %v", err)
 	}
-	if _, err := trust.ParseFile(make([]byte, trust.MaxFileBytes+1)); err == nil {
-		t.Error("ParseFile read a file past MaxFileBytes")
+	if _, err := trust.VerifyDocument(env, public("root")); err != nil {
+		t.Errorf("the roster in a file of 98304 bytes: %v", err)
+	}
+	if _, err := trust.ParseFile(padded); !errors.Is(err, policykey.ErrEnvelopeFileTooLarge) {
+		t.Errorf("a file of 98305 bytes = %v, want ErrEnvelopeFileTooLarge", err)
 	}
 }

@@ -337,9 +337,9 @@ Close both runs, stop the plane and the collector with Ctrl-C, and remove
 `$WORK`:
 
 ```
-$ guardana-control runs close state/runs run-9d9ad942e8427a0e36f6abd3fa8ced08
+$ guardana-control runs close --tenant acme --project refunds state/runs run-9d9ad942e8427a0e36f6abd3fa8ced08
 closed run-9d9ad942e8427a0e36f6abd3fa8ced08
-$ guardana-control runs close state/runs run-ccb6fca62cbadb0bfbea3143ec9d407c
+$ guardana-control runs close --tenant acme --project refunds state/runs run-ccb6fca62cbadb0bfbea3143ec9d407c
 closed run-ccb6fca62cbadb0bfbea3143ec9d407c
 ```
 

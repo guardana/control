@@ -69,6 +69,11 @@ func examine(ctx context.Context, path string, stdout, stderr io.Writer) int {
 	}
 	report(stdout, verdictOK, "configuration", fmt.Sprintf("%s parses, %d key(s) set, the rest at their defaults", path, len(cfg.Sources())))
 	printSettings(stdout, cfg)
+	// Before the checks: the first that fails ends the report, and the setting
+	// is a risk whatever they find.
+	if warning := missingRequestIDWarning(cfg); warning != "" {
+		writeLine(stdout, "       "+warning)
+	}
 	d := &examination{cfg: cfg, out: stdout}
 	status := d.check(ctx, stderr)
 	if err := d.close(); err != nil {
@@ -87,7 +92,11 @@ func (d *examination) check(ctx context.Context, stderr io.Writer) int {
 	if d.cfg.Health.Socket != "" {
 		checks = append(checks, d.healthSocket)
 	}
-	for _, check := range append(checks, d.secrets, d.seams, d.upstreams, d.pdp) {
+	checks = append(checks, d.secrets, d.seams)
+	if d.cfg.Listener.Kind == gatewayconfig.ListenerEnforceAPI {
+		checks = append(checks, d.standIn)
+	}
+	for _, check := range append(checks, d.upstreams, d.pdp) {
 		verdict, name, found := check(ctx)
 		report(d.out, verdict, name, found)
 		if verdict != verdictOK {

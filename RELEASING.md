@@ -21,9 +21,10 @@ requires a non-author to review all changes since the last release
    release. Use Python's `1.2.3rc1` format in `clients/python/pyproject.toml`
    and run `uv lock` there.
 4. Run `scripts/gate-commit.sh` on the commit's export with empty caches.
-   Run `make release-snapshot` and `make check-demo-archive` on that commit.
-   The admin pushes to `main`. Tag after CI and Security pass.
-5. Tag the commit and push:
+   Run `make release-snapshot`, `make check-demo-archive` and
+   `make check-offline-archive` (isolated on Linux) on that commit.
+   The admin pushes to `main`.
+5. After CI and Security pass, tag the commit and push:
 
    ```sh
    version=X.Y.Z

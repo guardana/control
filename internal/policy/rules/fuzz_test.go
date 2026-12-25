@@ -11,6 +11,7 @@ import (
 
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/canon"
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // FuzzParse feeds Parse arbitrary bytes. Beside never panicking, it holds what
@@ -36,6 +37,9 @@ func FuzzParse(f *testing.F) {
 		"", "{}", "[]", "null", `{"apiVersion":"agent-policy/v1alpha1"}`,
 	} {
 		f.Add([]byte(doc))
+	}
+	for _, b := range formatseeds.Files(f, "policy-document") {
+		f.Add(b)
 	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		model, canonical, err := Parse(raw)

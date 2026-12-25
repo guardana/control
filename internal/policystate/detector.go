@@ -9,7 +9,6 @@ import (
 	"strconv"
 
 	"github.com/guardana/control/internal/canon"
-	"github.com/guardana/control/internal/files"
 	"github.com/guardana/control/internal/policy"
 	"github.com/guardana/control/internal/policy/strictjson"
 )
@@ -108,10 +107,10 @@ func InitDetector(ctx context.Context, dir string, scope DetectorScope) (err err
 		}
 		return fmt.Errorf("%w: %s; a detector floor is made again only in a new directory", ErrFloorRemoved, detectorFloorFile)
 	}
-	if err := files.CreateNoReplaceIn(d.root, detectorMarkerFile, marker, 0o600); err != nil {
+	if err := createIn(d.root, detectorMarkerFile, marker, 0o600); err != nil {
 		return fmt.Errorf("%w: the marker: %w", ErrNotStateDir, err)
 	}
-	return files.CreateNoReplaceIn(d.root, detectorFloorFile, body, 0o600)
+	return createIn(d.root, detectorFloorFile, body, 0o600)
 }
 
 // ReadDetector reads the detector floor of scope from dir under the
@@ -334,7 +333,7 @@ func encodeDetectorMarker(s DetectorScope) ([]byte, error) {
 }
 
 func decodeDetectorMarker(raw []byte) (DetectorScope, error) {
-	members, err := readObject(raw, detectorMarkerMembers)
+	members, err := readVersioned(raw, detectorMarkerMembers)
 	if err != nil {
 		return DetectorScope{}, err
 	}
@@ -409,7 +408,7 @@ func resetMembers(scope DetectorScope, note *DetectorReset) (*string, *detectorV
 // readDetectorValue reads them, and its reset note, both members null while
 // it was never reset and reset_from null for a reset that found no file.
 func decodeDetectorFile(raw []byte) (DetectorFloor, *DetectorReset, error) {
-	members, err := readObject(raw, detectorFileMembers)
+	members, err := readVersioned(raw, detectorFileMembers)
 	if err != nil {
 		return DetectorFloor{}, nil, err
 	}

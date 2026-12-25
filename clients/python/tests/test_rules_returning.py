@@ -227,12 +227,12 @@ class Returning(Rules):
         for what, written, names in (
             (
                 "no handle",
-                b'{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":1},"execution":{"authorizedArguments":"eyJhIjoxfQ=="}}',
+                b'{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":1},"execution":{"expiresAt":"2026-10-11T12:05:00Z","authorizedArguments":"eyJhIjoxfQ=="}}',
                 "no handle",
             ),
             (
                 "an empty handle",
-                b'{"outcome":1,"decision":{"schemaVersion":"1.0","verdict":1},"execution":{"handle":""}}',
+                EXECUTE.replace(b'"handle":"h-1"', b'"handle":""'),
                 "no handle",
             ),
             (
@@ -242,9 +242,24 @@ class Returning(Rules):
             ),
             (
                 "no decision",
-                b'{"outcome":"OUTCOME_EXECUTE",'
-                b'"execution":{"handle":"h-1","authorizedArguments":"eyJhIjoxfQ=="}}',
+                b'{"outcome":"OUTCOME_EXECUTE","execution":{"handle":"h-1",'
+                b'"expiresAt":"2026-10-11T12:05:00Z","authorizedArguments":"eyJhIjoxfQ=="}}',
                 "no decision",
+            ),
+            (
+                "no expiry",
+                EXECUTE.replace(b'"expiresAt":"2026-10-11T12:05:00Z",', b""),
+                "no expiry",
+            ),
+            (
+                "an expiry that is null",
+                EXECUTE.replace(b'"2026-10-11T12:05:00Z"', b"null"),
+                "expiresAt: null",
+            ),
+            (
+                "an expiry that is no time",
+                EXECUTE.replace(b"2026-10-11T12:05:00Z", b"tomorrow"),
+                "expiresAt: not an RFC 3339 time",
             ),
             (
                 "an error body under 200",

@@ -83,6 +83,136 @@ func TestTheFloorFileIsReadStrictly(t *testing.T) {
 	}
 }
 
+// A file of a later minor that holds a member this build does not know is
+// refused naming the member, in a floor file, in the floor a reset replaced
+// and in the marker. A name an attacker chose is escaped and cut short.
+func TestARefusalNamesTheMemberALaterMinorAdds(t *testing.T) {
+	later := func(member string) map[string]string {
+		return map[string]string{
+			"a floor file":        floorBody(`"schema_version":"1.1"`, member),
+			"a reset's old floor": floorBody(`"schema_version":"1.1"`, `"reset_reason":"withdrawn"`, strings.Replace(resetFrom3, `{"serial":3`, `{`+member+`,"serial":3`, 1)),
+		}
+	}
+	refusal := func(body string) error {
+		dir, s := raised(t)
+		writeFile(t, filepath.Join(dir, fileA), body)
+		_, err := s.Floor(t.Context(), idA)
+		return err
+	}
+	marker := func(member string) error {
+		dir, _ := raised(t)
+		writeFile(t, filepath.Join(dir, "floors.meta"), `{"schema_version":"1.1","kind":"plane","bundle_ids":["bundle-a"],`+member+`}`)
+		_, err := policystate.Open(dir, policystate.KindPlane)
+		return err
+	}
+	const named, hostile = `"sealed_by":"x"`, `"\u001b[2J`
+	long := hostile + strings.Repeat("n", 500) + `":1`
+	for name, body := range later(named) {
+		if err := refusal(body); !errors.Is(err, policystate.ErrUnknownField) || !strings.Contains(err.Error(), `"sealed_by"`) {
+			t.Errorf("%s: %v, want ErrUnknownField naming the member", name, err)
+		}
+	}
+	for name, body := range later(long) {
+		if err := refusal(body); err == nil || strings.Contains(err.Error(), "\x1b") || len(err.Error()) > 400 {
+			t.Errorf("%s with a member named to disturb a terminal: refused by %q", name, err)
+		}
+	}
+	if err := marker(named); !errors.Is(err, policystate.ErrNotStateDir) || !strings.Contains(err.Error(), `"sealed_by"`) {
+		t.Errorf("the marker: %v, want ErrNotStateDir naming the member", err)
+	}
+}
+
+// A refusal prints 64 bytes of a name, a rune the cut splits as the byte left
+// of it, and says it cut.
+func TestANameIsCutByItsBytes(t *testing.T) {
+	at := strings.Repeat("n", 64)
+	for name, printed := range map[string]string{
+		at:                                 at,
+		at + "o":                           at + "...",
+		strings.Repeat("n", 63) + "\u00e9": strings.Repeat("n", 63) + `\xc3...`,
+		strings.Repeat("\u00e9", 100):      strings.Repeat(`\u00e9`, 32) + "...",
+	} {
+		dir, s := raised(t)
+		writeFile(t, filepath.Join(dir, fileA), floorBody(`"`+name+`":1`))
+		_, err := s.Floor(t.Context(), idA)
+		if want := `: "` + printed + `"`; !errors.Is(err, policystate.ErrUnknownField) || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("a name of %d bytes: %v, want it to end in %s", len(name), err, want)
+		}
+	}
+}
+
+// This build cannot know what another major may hold, so a floor file and a
+// marker of one are refused by the version whatever else they break. The
+// control is the same departure under the version read, refused for itself.
+func TestAnotherMajorIsRefusedByItsVersion(t *testing.T) {
+	const version = `"schema_version":"1.0"`
+	floorOf := func(body string) error {
+		dir, s := raised(t)
+		writeFile(t, filepath.Join(dir, fileA), body)
+		_, err := s.Floor(t.Context(), idA)
+		return err
+	}
+	markerOf := func(body string) error {
+		dir, _ := raised(t)
+		writeFile(t, filepath.Join(dir, "floors.meta"), body)
+		_, err := policystate.Open(dir, policystate.KindPlane)
+		return err
+	}
+	for what, f := range map[string]struct {
+		body    string
+		refusal func(string) error
+	}{
+		"a floor file": {floorBody(), floorOf},
+		"a marker":     {`{` + version + `,"kind":"plane","bundle_ids":["bundle-a"]}`, markerOf},
+	} {
+		if err := f.refusal(f.body); err != nil {
+			t.Fatalf("%s: the control: %v", what, err)
+		}
+		for name, c := range map[string]struct {
+			body string
+			want error
+		}{
+			"an added member":       {strings.Replace(f.body, version, version+`,"sealed_by":"x"`, 1), policystate.ErrUnknownField},
+			"a member given twice":  {strings.Replace(f.body, version, version+`,"note":1,"note":2`, 1), policystate.ErrDuplicateField},
+			"no other member":       {`{` + version + `}`, policystate.ErrMissingField},
+			"an unpaired surrogate": {strings.Replace(f.body, `"bundle-a"`, `"bundle-a\ud800"`, 1), policystate.ErrMalformed},
+		} {
+			if err := f.refusal(c.body); !errors.Is(err, c.want) || errors.Is(err, policystate.ErrSchemaVersion) {
+				t.Errorf("%s of 1.0 with %s: %v, want %v", what, name, err, c.want)
+			}
+			err := f.refusal(strings.Replace(c.body, version, `"schema_version":"7.3"`, 1))
+			if !errors.Is(err, policystate.ErrSchemaVersion) || errors.Is(err, c.want) || !strings.Contains(err.Error(), `"7.3"`) {
+				t.Errorf("%s of major 7 with %s: %v, want ErrSchemaVersion naming the version", what, name, err)
+			}
+		}
+	}
+}
+
+// A version that is not MAJOR.MINOR of major 1 is refused, and one with no
+// bound to its length is cut before it is printed.
+func TestAVersionThisBuildDoesNotReadIsRefused(t *testing.T) {
+	for _, v := range []string{`""`, `"1"`, `"1."`, `"1.x"`, `"x.0"`, `"01.0"`, `"7"`, `"7.\u001b[2J"`, `1.0`, `null`, `"7.` + strings.Repeat("0", 500) + `"`} {
+		dir, s := raised(t)
+		writeFile(t, filepath.Join(dir, fileA), floorBody(`"schema_version":`+v))
+		_, err := s.Floor(t.Context(), idA)
+		if !errors.Is(err, policystate.ErrSchemaVersion) || strings.Contains(err.Error(), "\x1b") || len(err.Error()) > 300 {
+			t.Errorf("version %.40s: %v, want ErrSchemaVersion, bounded", v, err)
+		}
+	}
+}
+
+// A member's name is printed up to 64 bytes, and one more is cut.
+func TestAMemberNameIsPrintedUpToItsBound(t *testing.T) {
+	at := strings.Repeat("n", 64)
+	for name, want := range map[string]string{at: `: "` + at + `"`, at + "o": `: "` + at + `..."`} {
+		dir, s := raised(t)
+		writeFile(t, filepath.Join(dir, fileA), floorBody(`"`+name+`":1`))
+		if _, err := s.Floor(t.Context(), idA); !errors.Is(err, policystate.ErrUnknownField) || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("a name of %d bytes: %v, want it to end in %s", len(name), err, want)
+		}
+	}
+}
+
 func TestTheFloorFileIsReadUpToItsBound(t *testing.T) {
 	for name, tc := range map[string]struct {
 		size int

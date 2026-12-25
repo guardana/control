@@ -1,10 +1,12 @@
 package pause_test
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
 
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/pause"
 )
 
@@ -27,15 +29,23 @@ func FuzzParse(f *testing.F) {
 		`{"schema_version":"2","entries":null}`,
 		`{"schema_version":"5","tenant":"acme","project":"orders","entries":[],"tenant":"acme"}`,
 		`{"schema_version":"5","tenant":"acme","entries":[]}`,
+		`{"schema_version":"5","tenant":"acme","project":"orders"}`,
 		strings.Repeat(" ", 16) + docJSON() + " x",
 	} {
 		f.Add([]byte(seed))
 	}
+	for _, b := range formatseeds.Files(f, "pause-file") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		doc, err := pause.Parse(raw)
 		if err != nil {
-			if !errors.Is(err, pause.ErrMalformed) && !errors.Is(err, pause.ErrVersion) && !errors.Is(err, pause.ErrTooLarge) {
-				t.Fatalf("a refusal outside the three sentinels: %v", err)
+			if !errors.Is(err, pause.ErrMalformed) && !errors.Is(err, pause.ErrVersion) && !errors.Is(err, pause.ErrTooLarge) &&
+				!errors.Is(err, pause.ErrSigned) {
+				t.Fatalf("a refusal outside the four sentinels: %v", err)
+			}
+			if errors.Is(err, pause.ErrSigned) && !holdsPayloadType(raw) {
+				t.Fatalf("a document with no payloadType is refused as signed: %v", err)
 			}
 			return
 		}
@@ -47,6 +57,17 @@ func FuzzParse(f *testing.F) {
 		}
 		roundTrip(t, doc)
 	})
+}
+
+// holdsPayloadType says whether raw is a JSON object with the member that
+// makes a pause file a signed one.
+func holdsPayloadType(raw []byte) bool {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(raw, &top) != nil {
+		return false
+	}
+	_, ok := top["payloadType"]
+	return ok
 }
 
 // roundTrip holds an accepted document to its rendering.

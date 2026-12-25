@@ -111,6 +111,9 @@
   <url><loc>https://control.guardana.dev/docs/adr/0106-the-observation-and-finding-contracts-move-to-v1-and-0x-records-stay-readable</loc></url>
   <url><loc>https://control.guardana.dev/docs/adr/0107-the-enforcement-api-moves-to-v1-with-the-same-messages-and-the-same-refusal</loc></url>
   <url><loc>https://control.guardana.dev/docs/adr/0108-the-newest-checkpoint-is-anchored-by-a-copy-kept-off-the-collectors-host</loc></url>
+  <url><loc>https://control.guardana.dev/docs/adr/0109-an-operators-command-acts-on-one-project-and-a-shared-directory-keeps-stated-limits</loc></url>
+  <url><loc>https://control.guardana.dev/docs/adr/0110-an-answer-with-no-request-identifier-is-read-only-on-a-setting</loc></url>
+  <url><loc>https://control.guardana.dev/docs/adr/0111-the-1-0-candidate-reruns-the-scripted-attempts-and-model-driven-attempts-follow-1-0</loc></url>
   <url><loc>https://control.guardana.dev/docs/backlog</loc></url>
   <url><loc>https://control.guardana.dev/docs/changelog</loc></url>
   <url><loc>https://control.guardana.dev/docs/concepts/agent-tool-call-controls</loc></url>
@@ -157,6 +160,7 @@
   <url><loc>https://control.guardana.dev/docs/guides/upgrade-a-plane-from-0-20</loc></url>
   <url><loc>https://control.guardana.dev/docs/guides/upgrade-a-plane-from-0-21</loc></url>
   <url><loc>https://control.guardana.dev/docs/guides/upgrade-a-plane-from-0-22</loc></url>
+  <url><loc>https://control.guardana.dev/docs/guides/upgrade-a-plane-from-0-23</loc></url>
   <url><loc>https://control.guardana.dev/docs/guides/watch-a-plane-without-a-collector</loc></url>
   <url><loc>https://control.guardana.dev/docs/guides/watch-an-egress-proxy</loc></url>
   <url><loc>https://control.guardana.dev/docs/guides/write-and-test-a-policy</loc></url>
@@ -169,6 +173,7 @@
   <url><loc>https://control.guardana.dev/docs/reference/console</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/coverage</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/coverage-runs</loc></url>
+  <url><loc>https://control.guardana.dev/docs/reference/crash-points</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/detectors</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/dev</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/egress-access-log</loc></url>
@@ -194,6 +199,8 @@
   <url><loc>https://control.guardana.dev/docs/reference/risks/owasp-llm-top-10</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/run-view</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/runs</loc></url>
+  <url><loc>https://control.guardana.dev/docs/reference/runs-closes</loc></url>
+  <url><loc>https://control.guardana.dev/docs/reference/runs-prune</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/scenario-format</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/starter-packs</loc></url>
   <url><loc>https://control.guardana.dev/docs/reference/supervision</loc></url>

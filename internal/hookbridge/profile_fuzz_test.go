@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/hookbridge"
 )
 
@@ -25,6 +26,9 @@ func FuzzParseProfile(f *testing.F) {
 		f.Add(raw)
 	}
 	f.Add([]byte(`{"kind":"hook-profile/v1alpha2"}`))
+	for _, b := range formatseeds.Files(f, "hook-profile") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		p, err := hookbridge.ParseProfile(raw)
 		if err == nil {

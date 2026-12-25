@@ -1,14 +1,39 @@
 // Runs every test file and fails unless each golden, literal, case and
-// vector the fixtures hold was run by a test that passed, and no test failed
-// or was skipped. Its last line is its verdict.
+// vector the fixtures hold was run by a test that passed, each file ran the
+// number of tests TEST_COUNTS gives it, and no test failed or was skipped.
+// Its last line is its verdict.
 //
 //   node test/run.ts [--testdata <dir>]
 
 import { readdirSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { run } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+
+// How many tests each file runs, those made from fixtures included, so that a
+// test no list of required names holds cannot be deleted unseen. A test added,
+// or a fixture that brings one, changes its file's number here.
+const TEST_COUNTS: ReadonlyMap<string, number> = new Map(Object.entries({
+  "casefold.test.ts": 3,
+  "cases.test.ts": 19,
+  "client.test.ts": 17,
+  "detector.test.ts": 91,
+  "digest.test.ts": 73,
+  "expiry.test.ts": 9,
+  "formats.test.ts": 11,
+  "incident.test.ts": 53,
+  "notice.test.ts": 8,
+  "notifier.test.ts": 56,
+  "ran.test.ts": 8,
+  "reaction.test.ts": 204,
+  "sensor.test.ts": 44,
+  "sensorline.test.ts": 8,
+  "unicode.test.ts": 1,
+  "vectors.test.ts": 241,
+  "version.test.ts": 6,
+  "webhook.test.ts": 10,
+}));
 
 const { values } = parseArgs({ options: { testdata: { type: "string" } }, strict: true });
 if (values.testdata !== undefined) {
@@ -39,6 +64,7 @@ if (files.length === 0) {
 }
 
 const passed = new Set<string>();
+const ran = new Map<string, number>(files.map((f) => [basename(f), 0]));
 let tests = 0;
 let failed = 0;
 let skipped = 0;
@@ -46,11 +72,16 @@ for await (const event of run({ files, isolation: "process", concurrency: true }
   if (event.type !== "test:pass" && event.type !== "test:fail") {
     continue;
   }
-  const d = event.data as { name: string; skip?: unknown; todo?: unknown; details: { type?: string; error?: Error } };
+  const d = event.data as { name: string; skip?: unknown; todo?: unknown; file?: string; details: { type?: string; error?: Error } };
   if (d.details.type === "suite") {
     continue;
   }
   tests++;
+  // Node reports a file that defines no test as one test named by its path.
+  if (d.name !== d.file) {
+    const file = basename(d.file ?? "no file");
+    ran.set(file, (ran.get(file) ?? 0) + 1);
+  }
   if (d.skip !== undefined || d.todo !== undefined) {
     skipped++;
     say(`skipped: ${d.name}`);
@@ -67,8 +98,12 @@ const unrun = required.filter((name) => !passed.has(name));
 for (const name of unrun.slice(0, 20)) {
   say(`not run: ${name}`);
 }
-if (failed > 0 || skipped > 0 || unrun.length > 0 || tests === 0) {
-  verdict(`${tests} tests, ${failed} failed, ${skipped} skipped, ${unrun.length} required test(s) did not pass`);
+const miscounted = [...new Set([...TEST_COUNTS.keys(), ...ran.keys()])].sort()
+  .filter((file) => ran.get(file) !== TEST_COUNTS.get(file))
+  .map((file) => `test/${file}: want ${TEST_COUNTS.get(file) ?? "a count in TEST_COUNTS"}, ran ${ran.get(file) ?? 0}`);
+if (failed > 0 || skipped > 0 || unrun.length > 0 || miscounted.length > 0 || tests === 0) {
+  verdict(`${tests} tests, ${failed} failed, ${skipped} skipped, ${unrun.length} required test(s) did not pass, ` +
+    `${miscounted.length} file(s) off their count${miscounted.map((m) => `; ${m}`).join("")}`);
   process.exit(1);
 }
 verdict(`${tests} tests, 0 skipped, every required test ran`);

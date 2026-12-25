@@ -135,6 +135,16 @@ func TestHelperActsAsAnotherAccount(t *testing.T) {
 		os.Exit(readPauseAsPlane(arg))
 	case "file-answer":
 		os.Exit(fileAnswerAsOperator(arg))
+	case "iso-write":
+		os.Exit(isoWriteAs(t, arg))
+	case "iso-plane":
+		os.Exit(isoPlaneAs(t, arg))
+	case "iso-open":
+		os.Exit(isoOpenAs(t, arg))
+	case "iso-serve":
+		os.Exit(isoServeAs(arg))
+	case "iso-dial":
+		os.Exit(isoDialAs(t, arg))
 	}
 	fmt.Fprintf(os.Stderr, "no role %q\n", role)
 	os.Exit(2)

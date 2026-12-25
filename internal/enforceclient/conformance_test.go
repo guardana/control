@@ -110,7 +110,7 @@ func toolResult(t *testing.T, d toolDoes) enforceclient.Result {
 
 func referenceClient(t *testing.T, socket, token string) caller {
 	t.Helper()
-	c, err := enforceclient.New(enforceclient.Config{Socket: socket, Token: token, Timeout: 5 * time.Second})
+	c, err := enforceclient.New(enforceclient.Config{Socket: socket, Token: token, Timeout: 5 * time.Second, Now: harnessNow})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,8 +153,9 @@ func TestTheCaseFilesAgreeWithTheirIndex(t *testing.T) {
 	}
 	for _, id := range []string{
 		"block", "unspecified-outcome", "unknown-outcome", "execute-plain", "execute-rewritten",
-		"unknown-obligation", "pending", "timeout-before-send", "timeout-after-send", "cancellation",
+		"unknown-obligation", "pending", "timeout-before-send", "execution-expired", "timeout-after-send", "cancellation",
 		"completion", "unauthenticated", "malformed-answer", "handle-spent", "tool-reports-nothing",
+		"confirmation-past-bound",
 	} {
 		if !slices.Contains(listed, id) {
 			t.Errorf("no case %s", id)

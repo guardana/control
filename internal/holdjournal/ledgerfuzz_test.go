@@ -7,6 +7,8 @@ import (
 	"encoding/binary"
 	"testing"
 	"time"
+
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // markSeeds are a mark as this build writes one and the ways its frame and
@@ -51,6 +53,9 @@ func markSeeds(t testing.TB) [][]byte {
 func FuzzLedgerMark(f *testing.F) {
 	for _, seed := range markSeeds(f) {
 		f.Add(seed)
+	}
+	for _, b := range formatseeds.Files(f, "spent-ledger", "*/ledger/*.consumed") {
+		f.Add(b)
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		e, err := decodeMark(data, DefaultMaxEntryBytes)

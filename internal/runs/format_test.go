@@ -179,6 +179,79 @@ func TestTheReadersRefuseAStringThatIsNotUnicode(t *testing.T) {
 	}
 }
 
+// signedFile is the literal run as a signed record's file under keyID.
+func signedFile(t *testing.T, keyID string) string {
+	t.Helper()
+	s := Signer{KeyID: keyID, Sign: func(string, []byte) ([]byte, error) { return []byte("signature"), nil }}
+	raw, err := new(Admin).signRecord(literalValue(), s, "/srv/runs/records")
+	if err != nil {
+		t.Fatalf("signRecord with key %q: %v", keyID, err)
+	}
+	return string(raw)
+}
+
+// swapOnce is raw with its one old replaced.
+func swapOnce(t *testing.T, raw, old, with string) string {
+	t.Helper()
+	if strings.Count(raw, old) != 1 {
+		t.Fatalf("%q is not once in %s", old, raw)
+	}
+	return strings.Replace(raw, old, with, 1)
+}
+
+// The envelope of a signed record is read outside its signature, so each
+// string of it that would decode as U+FFFD is refused: a body whose key id
+// holds U+FFFD would otherwise be read under a key id that does not. A member
+// name is no name of the format under any of these spellings.
+func TestTheSignedReaderRefusesAStringThatIsNotUnicode(t *testing.T) {
+	file := signedFile(t, "key-\uFFFD")
+	keyID := func(v string) string { return swapOnce(t, file, "\"key-\uFFFD\"", `"key-`+v+`"`) }
+	payloadType := func(v string) string {
+		return swapOnce(t, file, RecordPayloadType+`"`, RecordPayloadType+v+`"`)
+	}
+	top := func(v string) string { return swapOnce(t, file, `"payloadType"`, `"`+v+`":"","payloadType"`) }
+	inner := func(v string) string { return swapOnce(t, file, `"keyid"`, `"`+v+`":"","keyid"`) }
+	for _, bad := range []string{"\xff", "\xe2\x82", `\ud800`, `\udc00`, `\ud800A`} {
+		for where, c := range map[string]struct {
+			raw  string
+			want error
+		}{
+			"keyid":                         {keyID(bad), ErrEncoding},
+			"payloadType":                   {payloadType(bad), ErrEncoding},
+			"a member name of the envelope": {top(bad), ErrUnknownField},
+			"a member name of a signature":  {inner(bad), ErrUnknownField},
+		} {
+			if sr, err := decodeSignedFile([]byte(c.raw)); !errors.Is(err, c.want) || sr.KeyID != "" {
+				t.Errorf("%s holding %q: %+v, %v; want %v", where, bad, sr, err, c.want)
+			}
+		}
+	}
+}
+
+// U+FFFD itself, a surrogate pair and an escaped letter of a member name
+// read, however each is spelled; in the payload type they make another type,
+// which is refused as that and not for its encoding.
+func TestTheSignedReaderTakesUnicodeHoweverItIsSpelled(t *testing.T) {
+	replaced, pair := signedFile(t, "key-\uFFFD"), signedFile(t, "key-\U0001F600")
+	for name, c := range map[string]struct{ raw, keyID string }{
+		"U+FFFD":            {replaced, "key-\uFFFD"},
+		"U+FFFD, escaped":   {swapOnce(t, replaced, "\"key-\uFFFD\"", `"key-\ufffd"`), "key-\uFFFD"},
+		"a pair":            {pair, "key-\U0001F600"},
+		"a pair, escaped":   {swapOnce(t, pair, "\"key-\U0001F600\"", `"key-\ud83d\ude00"`), "key-\U0001F600"},
+		"an escaped member": {swapOnce(t, replaced, `"keyid"`, `"key\u0069d"`), "key-\uFFFD"},
+	} {
+		if sr, err := decodeSignedFile([]byte(c.raw)); err != nil || sr.KeyID != c.keyID || sr.Record != literalValue() {
+			t.Errorf("%s: %+v, %v; want the record under key %q", name, sr, err, c.keyID)
+		}
+	}
+	for _, good := range []string{"\uFFFD", `\ud83d\ude00`} {
+		raw := swapOnce(t, replaced, RecordPayloadType+`"`, RecordPayloadType+good+`"`)
+		if _, err := decodeSignedFile([]byte(raw)); !errors.Is(err, ErrMalformed) || errors.Is(err, ErrEncoding) {
+			t.Errorf("payloadType holding %q: %v; want another type refused as malformed, not for its encoding", good, err)
+		}
+	}
+}
+
 func TestTheStateFormatReadsAndWritesAsDocumented(t *testing.T) {
 	cases := []struct {
 		text  string

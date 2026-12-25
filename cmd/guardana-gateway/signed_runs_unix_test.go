@@ -16,6 +16,7 @@ import (
 	"github.com/guardana/control/internal/gateway"
 	"github.com/guardana/control/internal/policy/bundle"
 	"github.com/guardana/control/internal/policykey"
+	"github.com/guardana/control/internal/policystate"
 	"github.com/guardana/control/internal/reaction"
 	"github.com/guardana/control/internal/runs"
 )
@@ -115,6 +116,37 @@ func TestASignedStartRefusesARecordsDirectoryThePlanesAccountMayWrite(t *testing
 	}
 }
 
+// TestHealthSaysHowManyClosesAreInDoubtNow: a call reads a run's closed
+// record while the floor is above the plane's roster, and /healthz counts the
+// close as in doubt now, from none before.
+func TestHealthSaysHowManyClosesAreInDoubtNow(t *testing.T) {
+	tr, a := signedRunsTree(t)
+	rec, token := openSignedRun(t, tr, a, "alice")
+	p, err := buildOneAccount(t, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := func() (uint64, bool) {
+		answer, _ := p.health(p.pauseSource(), time.Now)
+		counts, _ := answer.Runs["signed"].(map[string]uint64)
+		n, ok := counts["closes_in_doubt_now"]
+		return n, ok
+	}
+	if n, ok := now(); !ok || n != 0 {
+		t.Errorf("closes_in_doubt_now before the call = %d, present %v; want 0, present", n, ok)
+	}
+	if _, _, err := a.CloseSigned(t.Context(), rec.ID, time.Now(), runSigner("alice"), takesAny{}); err != nil {
+		t.Fatal(err)
+	}
+	raiseFloorAbove(t, tr)
+	if err := resolveOn(t, p, token); !errors.Is(err, runs.ErrAuthority) {
+		t.Fatalf("Resolve of the closed record = %v, want ErrAuthority", err)
+	}
+	if n, _ := now(); n != 1 {
+		t.Errorf("closes_in_doubt_now after the call = %d, want 1", n)
+	}
+}
+
 // TestASignedPlaneCarriesTheClosesItFindsAtItsStart: a run closed while no
 // plane served is closed for the plane that starts after, and the open record
 // put back is refused, and again after a restart.
@@ -146,6 +178,60 @@ func TestASignedPlaneCarriesTheClosesItFindsAtItsStart(t *testing.T) {
 		if p, err = buildOneAccount(t, tr); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// raiseFloorAbove puts the floor of tr's roster at serial 2, above the roster
+// tr's file holds, as another plane sharing the floor would.
+func raiseFloorAbove(t *testing.T, tr tree) {
+	t.Helper()
+	if _, err := policystate.RaiseAuthority(t.Context(), filepath.Join(tr.dir, "trust", "floors"), "roster-a", 2, "sha256:"+strings.Repeat("0", 64)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestASignedStartThatCannotJudgeACloseRefuses: the floor another plane
+// raised is above this one's roster, so no record can be judged, and a closed
+// one refuses the start, naming the run, runs.dir and what it waits for. Once
+// the roster file catches up the start carries the close.
+func TestASignedStartThatCannotJudgeACloseRefuses(t *testing.T) {
+	tr, a := signedRunsTree(t)
+	rec, _ := openSignedRun(t, tr, a, "alice")
+	if _, _, err := a.CloseSigned(t.Context(), rec.ID, time.Now(), runSigner("alice"), takesAny{}); err != nil {
+		t.Fatal(err)
+	}
+	raiseFloorAbove(t, tr)
+	_, err := buildOneAccount(t, tr)
+	if err == nil || !errors.Is(err, runs.ErrAuthority) {
+		t.Fatalf("build over a close nothing can judge = %v, want ErrAuthority", err)
+	}
+	for _, part := range []string{"runs.dir: ", "the close of " + rec.ID + " could not be judged", "start again once the operator authority answers"} {
+		if !strings.Contains(err.Error(), part) {
+			t.Errorf("the refusal %q lacks %q", err, part)
+		}
+	}
+	writeSignedRosterAt(t, filepath.Join(tr.dir, "trust", "roster.json"), "roster-a", 3, []ed25519.PublicKey{signedTestPublic("alice")})
+	p, err := buildOneAccount(t, tr)
+	if err != nil {
+		t.Fatalf("build once the roster is above the floor = %v", err)
+	}
+	if n := p.runsDir.SignedCounts()["closes_carried"]; n != 1 {
+		t.Errorf("closes_carried = %d, want the one close", n)
+	}
+}
+
+// TestASignedStartOverAnOpenRecordNothingCanJudgeGoesOn: the same floor over
+// an open record alone starts, and the run's call is refused.
+func TestASignedStartOverAnOpenRecordNothingCanJudgeGoesOn(t *testing.T) {
+	tr, a := signedRunsTree(t)
+	_, token := openSignedRun(t, tr, a, "alice")
+	raiseFloorAbove(t, tr)
+	p, err := buildOneAccount(t, tr)
+	if err != nil {
+		t.Fatalf("build over an open record nothing can judge = %v, want it started", err)
+	}
+	if err := resolveOn(t, p, token); !errors.Is(err, runs.ErrAuthority) {
+		t.Fatalf("the open run while nothing can judge it = %v, want ErrAuthority", err)
 	}
 }
 

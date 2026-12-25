@@ -54,7 +54,8 @@ class Transport(Raw):
         large = b"x" * 150000
         body = (
             b'{"outcome":"OUTCOME_EXECUTE","decision":{"schemaVersion":"1.0","verdict":1},'
-            b'"execution":{"handle":"h-1","authorizedArguments":"' + b"eHh4" * 50000 + b'"}}'
+            b'"execution":{"handle":"h-1","expiresAt":"2026-10-11T12:05:00Z",'
+            b'"authorizedArguments":"' + b"eHh4" * 50000 + b'"}}'
         )
         self.assertGreater(len(body), 200000)
         pieces = [body[at : at + 2048] for at in range(0, len(body), 2048)]
@@ -145,10 +146,10 @@ class Transport(Raw):
 
     def test_a_trailer_that_never_ends_ends_the_call_by_the_timeout(self) -> None:
         def serve(connection: socket.socket, _number: int, _request: bytes) -> None:
-            connection.sendall(CHUNKED + b"8e\r\n" + EXECUTE + b"\r\n0\r\n")
+            connection.sendall(CHUNKED + b"b1\r\n" + EXECUTE + b"\r\n0\r\n")
             self.receiver.released.wait(60)
 
-        self.assertEqual(len(EXECUTE), 0x8E)
+        self.assertEqual(len(EXECUTE), 0xB1)
         client = self.raw(serve, timeout=0.2)
         started = time.monotonic()
         with self.assertRaisesRegex(NoAnswer, "admit") as raised:
@@ -204,7 +205,9 @@ class Transport(Raw):
                 self.addCleanup(receiver.close)
                 ran: list[bytes] = []
                 with self.assertRaisesRegex(MalformedAnswer, f"status {status}"):
-                    Client(receiver.socket, "tok", 5.0).call("t", ARGUMENTS, ran.append)
+                    Client(receiver.socket, "tok", 5.0, clock=lambda: harness.BEFORE).call(
+                        "t", ARGUMENTS, ran.append
+                    )
                 self.assertEqual((ran, [got.path for got in receiver.requests()]), ([], [ADMIT]))
 
     def test_a_socket_nothing_listens_on_is_no_answer(self) -> None:

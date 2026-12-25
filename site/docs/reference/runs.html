@@ -4,7 +4,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Runs · Guardana Control</title>
-<meta name="description" content="The runs directory, what runs open, close, list and prune print and refuse, and what a plane with runs.dir does with a token."/>
+<meta name="description" content="The runs directory, what runs open, close and list print and refuse, and what a plane with runs.dir does with a token."/>
 <link rel="canonical" href="https://control.guardana.dev/docs/reference/runs"/>
 <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)"/>
 <meta name="theme-color" content="#0A0A0A" media="(prefers-color-scheme: dark)"/>
@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -88,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -112,6 +114,8 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs" aria-current="page">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
@@ -158,8 +162,10 @@ It is <code>experimental</code>; <a href="/docs/status">status.md</a> is the inv
 <p>The operator must own the directory and be its only writer. Directories with
 group or world write access, links, files that are not the directory's or
 changes since opening are refused. A link to the directory is followed and
-its target checked. <code>runs open</code> initializes an empty directory for runs.
-<code>runs close</code>, <code>runs list</code> and a plane refuse empty directories.
+its target checked. <code>runs open</code> initializes an empty directory for runs, and
+<code>state restore</code> a missing or empty unsigned one. <code>runs close</code>, <code>runs list</code>,
+<code>runs prune</code>, <code>runs check-token</code>, <code>supervise</code>, <code>react</code>, <code>coverage --runs</code> and a
+plane refuse an empty directory.
 A record, state or lock file another user owns or a group or the world
 may write is refused when read; tokens naming it resolve as unreadable.
 A temporary file left by a crash while making the directory is ignored.
@@ -178,13 +184,13 @@ what its listener resolves: <code>listener.principal.tenant_id</code> or <code>t
 token's, and <code>listener.agent.id</code>. A token of another identity is refused, so two
 projects' planes sharing a directory and an identity never
 serve each other's runs. <code>--ttl</code> is a duration from <code>1m</code> to <code>720h</code>.</p>
-<p><code>--parent &lt;run id&gt;</code> opens a run under an open run of that project and tenant.
+<p><code>--parent &lt;run id&gt;</code> opens a run under an open run of its project and tenant.
 They share the parent's root and flow state, because data moves between them in
 ways the plane does not see. A child must expire by its parent's <code>expires_at</code>.
 If <code>--ttl</code> would make the child expire later, <code>runs open</code> prints both expiration
 times and exits <code>1</code>. In an unsigned directory, closing a parent leaves its
-children unchanged. See the signed directory section for the rule under
-<code>signed</code>.</p>
+children unchanged; <a href="#a-signed-runs-directory">under <code>signed</code></a> those the plane
+never admitted are refused.</p>
 <p>It prints four lines:</p>
 <pre><code>run_id: run-1fc2d3dc0e76763df08dbc2eb4cc6bdb
 root: run-1fc2d3dc0e76763df08dbc2eb4cc6bdb
@@ -195,28 +201,27 @@ token: run-1fc2d3dc0e76763df08dbc2eb4cc6bdb.&lt;the secret, 43 characters&gt;
 secret's SHA-256, so this is the only copy of the token. If you lose it, close
 the run and open another.</p>
 <h2 id="runs-close-and-runs-list">runs close and runs list</h2>
-<p><code>runs close &lt;dir&gt; &lt;run-id&gt;</code> prints <code>closed &lt;run-id&gt;</code>. Closed runs, unknown runs and malformed ids each exit 1. A closed run's token is refused at the
-next request or message, and a call that passed the listener before the close
-still runs. A plane with a route also stops an open run without closing it:
-a stop from a confirmed finding refuses the run's later calls <code>RUN_STOPPED</code>
-until it expires or is lifted (<a href="/docs/reference/reaction">reaction.md</a>).</p>
-<p><code>runs list &lt;dir&gt;</code> prints one run a line: its id, <code>open</code>, <code>closed</code> or <code>expired</code>
+<pre><code>guardana-control runs close --tenant acme --project orders &lt;dir&gt; &lt;run-id&gt;
+guardana-control runs list [--tenant acme --project orders] &lt;dir&gt;
+</code></pre>
+<p><code>runs close</code> requires <code>--tenant</code> and <code>--project</code>, and closes no other tenant's
+or project's run. That stops a mistake, not an account that may write the
+directory. It prints <code>closed &lt;run-id&gt;</code>. A run of another tenant or project, a
+closed or unknown run and a malformed id each exit 1. A closed run's token is
+refused at the next request or message, and a call that passed the listener
+before the close still runs. A plane with a route also stops an open run without
+closing it: a stop from a confirmed finding refuses the run's later calls
+<code>RUN_STOPPED</code> until the stop expires or is lifted (<a href="/docs/reference/reaction">reaction.md</a>).</p>
+<p><code>runs list</code> prints one run a line: its id, <code>open</code>, <code>closed</code> or <code>expired</code>
 by this machine's clock, then <code>root</code>, <code>project_id</code>, <code>tenant_id</code>, <code>principal_type</code>,
 <code>principal_id</code>, <code>agent_id</code>, <code>opened_at</code> and <code>expires_at</code>, each followed by its
-value. It prints no token and no hash. Past 1000 runs it stops, says so on
-stderr and exits 1.</p>
-<p><code>runs prune --expired-before &lt;time&gt; --archive &lt;dir&gt; &lt;runs-dir&gt;</code> removes trees
-whose runs all expired before the RFC 3339 cutoff (now or earlier), printing
-<code>pruned &lt;root&gt;</code> per tree. It refuses an archive path at or under the runs
-directory, through any link or mount, or one whose place it cannot judge, and
-changes nothing. Before removing trees, it creates and syncs a new owner-only
-archive directory. Unsigned archives hold each tree's records and state. Signed
-archives hold only <code>records/</code> (marker and records), which <code>runs list</code> reads and
-no plane opens. A tree whose root is live stays, whatever its children.
-For an expired root, <code>runs prune</code> keeps the tree, names it on <code>stderr</code> and exits
-<code>1</code> if any run in it expires at or after the cutoff, a plane holds the root's
-state lock or any file in the tree is unreadable. An undecodable record aborts
-the entire prune.</p>
+value. It prints no token and no hash. <code>--tenant</code> and <code>--project</code> together
+filter it, and <code>stderr</code> counts the records left out. It reads at most 1000
+records, before the filter applies; past that it says on <code>stderr</code> how many it
+left unread, which may match, and exits 1. Both commands refuse a tenant or
+project no run can have, such as one ending in a space, with exit 1.</p>
+<p><a href="/docs/reference/runs-prune"><code>runs prune</code></a> archives and removes expired runs; its page also
+states <a href="/docs/reference/runs-prune#a-directory-projects-share">the limits of a directory projects share</a>.</p>
 <p><code>runs check-token</code> answers <a href="/docs/guides/watch-an-egress-proxy">egress proxy authentication</a>
 requests, reading this directory as a plane does and writing nothing.</p>
 <p>No command repeats a token, or a value given as a run id that is not one.</p>
@@ -236,12 +241,12 @@ account may write <code>records/</code> or a directory on its path.</p>
 run's tenant and project and for one <code>records/</code> path
 (<a href="/docs/contracts#the-runs-directory">contracts.md</a>); planes using one path
 on two hosts must differ in tenant or project, or a copy between them
-counts. With the three flags (<code>runs close</code> adds the plane's <code>--tenant</code> and
+counts. With the three flags (<code>runs close</code> takes the plane's <code>--tenant</code> and
 <code>--project</code>), <code>runs open</code> and <code>runs close</code> check the parent and the record a
 close replaces as a plane would, refuse one that fails, and say on standard
 error what they signed. Without <code>--key</code> both refuse the directory, naming
-the flags. <code>runs list</code> reads it as any directory; <code>runs prune</code> removes
-records only. <code>supervise</code> and <code>react</code> take a record only as a plane would,
+the flags. <code>runs list</code> reads it as any directory; <a href="/docs/reference/runs-prune"><code>runs prune</code></a>
+removes records only. <code>supervise</code> and <code>react</code> take a record only as a plane would,
 given its <code>--roster</code>, <code>--root-key</code>, <code>--tenant</code> and <code>--project</code>.</p>
 <p>A record that is unsigned, signed for another directory, of another tenant
 or project, or by a key the roster does not grant <code>operate</code> refuses its calls
@@ -250,9 +255,10 @@ it writes the close into <code>state/</code>, and the open record put back is re
 as <code>closed</code>. So is a child it never admitted
 (<code>state/&lt;id&gt;.seen</code>) once an ancestor's close is carried
 (<a href="/docs/adr/0079-a-signed-plane-admits-a-child-only-if-it-saw-it-before-its-parents-close">ADR-0079</a>).
-Starts refuse over 65,536 records until <code>runs prune</code> archives enough. <code>/healthz</code> counts under
-<code>runs.signed</code> the records judged, each refusal cause, the closes carried and
-<code>carry_failed</code>, held per plane; <code>doctor</code> counts records by state and signer.</p>
+Starts refuse over 65,536 records until <code>runs prune</code> archives enough.
+<a href="/docs/reference/runs-closes">Closes a signed plane holds</a> covers a close it cannot write
+or judge and the <code>/healthz</code> counts; <code>doctor</code> counts records by state and
+signer.</p>
 <h2 id="what-a-plane-does-with-a-token">What a plane does with a token</h2>
 <ul class="stack">
 <li><p class="rt"><code>stateless_http</code>, <code>stateful_http</code></p><dl><dt>Where the token comes from</dt><dd>the <code>Run-Token</code> header of every request, on every method</dd><dt>A token that does not resolve</dt><dd><code>401</code> with <code>WWW-Authenticate: Run-Token</code> and one body whatever the cause, before the protocol library reads the request; the origin check and an authenticator answer first</dd></dl></li>
@@ -277,11 +283,10 @@ its id.</p>
 <h2 id="runs-an-earlier-release-opened">Runs an earlier release opened</h2>
 <p>A record from before <code>project_id</code> is of <code>schema_version</code> <code>1.0</code> and names no
 project. It is never read as any project's run: its token is refused as
-<code>unreadable</code>, a stdio plane refuses to start on it, <code>runs list</code> refuses its
-directory, and <code>runs close</code>, <code>runs open --parent</code> and <code>react</code> refuse that
-run.</p>
-<p><code>runs list</code> and <code>supervise</code> under a procedure that reads children refuse any
-directory with a <code>1.0</code> record. Reopen every run with <code>runs open --project</code> in
+<code>unreadable</code>, a stdio plane refuses to start on it, and <code>runs close</code>,
+<code>runs open --parent</code> and <code>react</code> refuse that run.</p>
+<p><code>runs list</code>, <code>runs prune</code> and <code>supervise</code> under a procedure that reads children
+refuse any directory with a <code>1.0</code> record. Reopen every run with <code>runs open --project</code> in
 a new, empty directory and point <code>runs.dir</code> there. Remove the old directory
 once no plane names it.</p>
 <p>A reopened run starts with empty flow state and no marks for data the agent
@@ -320,6 +325,7 @@ one under the new run, never handing an agent a new token mid-task.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -350,6 +356,7 @@ one under the new run, never handing an agent a new token mid-task.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -374,6 +381,8 @@ one under the new run, never handing an agent a new token mid-task.</p>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs" aria-current="page">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>

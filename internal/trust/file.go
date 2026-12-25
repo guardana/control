@@ -111,7 +111,10 @@ func cloneKeys(keys []ed25519.PublicKey) []ed25519.PublicKey {
 // file again and takes a roster only when it verifies, is usable at the
 // clock, names the configured roster id, and its serial is at least the
 // held one's and the floor's. A roster it cannot take leaves the one held,
-// which answers until its own expiry.
+// which answers until its own expiry, at each lookup only while the floor
+// read then does not refuse it: another writer can raise the floor while the
+// roster file stays the same. A roster the floor refuses is kept, since
+// without it an older one would be taken once the floor is lowered.
 type fileRoster struct {
 	kind     Kind
 	rosterID string
@@ -139,9 +142,17 @@ func (f *fileRoster) Lookup(ctx context.Context, keyID string) Answer {
 		return Unavailable(CauseCanceled)
 	}
 	defer func() { f.turn <- struct{}{} }()
-	f.note(f.refresh(ctx, f.clock()))
+	met := f.take(ctx, f.clock())
+	f.note(met)
 	if f.held == nil {
-		return Unavailable(f.last)
+		return Unavailable(met)
+	}
+	if refused := readFloor(f.floorDir, *f.held); refused != CauseNone {
+		f.last = refused
+		if refused != met {
+			f.counts[refused]++
+		}
+		return Unavailable(refused)
 	}
 	// Read again: the refresh can wait on the floor's lock past the expiry.
 	if err := f.held.UsableAt(f.clock()); err != nil {
@@ -164,21 +175,6 @@ func (f *fileRoster) note(c Cause) {
 	if c != CauseNone {
 		f.counts[c]++
 	}
-}
-
-// refresh reads the file and takes the roster it holds when it may, and
-// returns what it met. A read-only port judges the roster it holds against
-// the floor again each time and lets it go once the floor refuses it, since
-// a writer can raise the floor while the roster file stays the same.
-func (f *fileRoster) refresh(ctx context.Context, now time.Time) Cause {
-	cause := f.take(ctx, now)
-	if f.readOnly && f.held != nil {
-		if held := readFloor(f.floorDir, *f.held); held != CauseNone {
-			f.held, f.heldRaw = nil, nil
-			return held
-		}
-	}
-	return cause
 }
 
 // take reads the file and takes the roster it holds when it may, and returns
@@ -295,8 +291,12 @@ func (f *fileRoster) Status(ctx context.Context) Status {
 	defer func() { f.turn <- struct{}{} }()
 	s := Status{Kind: f.kind, Last: f.last, Counts: maps.Clone(f.counts)}
 	if f.held != nil {
+		refused := readFloor(f.floorDir, *f.held)
 		s.RosterID, s.Serial, s.Digest, s.ExpiresAt = f.held.id, f.held.serial, f.held.digest, f.held.expiresAt
-		if f.held.UsableAt(f.clock()) == nil {
+		switch {
+		case refused != CauseNone:
+			s.Last = refused
+		case f.held.UsableAt(f.clock()) == nil:
 			s.Health = HealthUsable
 		}
 	}

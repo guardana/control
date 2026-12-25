@@ -7,6 +7,9 @@ Corrected in 0.23: with content capture off, the enforcement API still records
 `side_effect_confirmation` as sent. It is meant for an opaque receipt reference
 of at most 1024 bytes.
 
+Amended on 2026-12-24, at the end: a client starts nothing once an
+execution's expiry is reached.
+
 Builds on [ADR-0013](0013-mcp-interception-approvals-and-modes.md),
 [ADR-0016](0016-approval-providers-and-the-lost-hold.md),
 [ADR-0021](0021-a-run-carries-what-it-took-in.md),
@@ -318,3 +321,58 @@ effect.
   executing, and a timeout reported after a possible effect.
 - `scripts/proto-breaking-probe.sh` fails when the new package is left out of
   its pinned configuration, and `buf breaking` still examines v1.
+
+## Amendment: a client starts nothing at or past an execution's expiry
+
+Dated 2026-12-24, in 0.24. The receiver closes an execution nobody completed
+at its `expires_at` and records it abandoned. The reference clients ran the
+tool whatever the expiry said, so a tool could start on a handle the plane
+had already given up: the effect happened, the trail said it had not, and
+the completion was refused.
+
+- A client holds the expiry to its own clock as the receiver does, the
+  expiry itself already too late. It checks when it reads the admit answer
+  and again directly before the tool starts. At or past it nothing starts.
+- It then sends one abort with `ABORT_CAUSE_NOT_SENT`, unless an obligation
+  or differing bytes owe a cause of their own. The receiver has normally
+  forgotten the handle by then, so `HANDLE_UNKNOWN` at or past the expiry is
+  the expected end; before it, it is a refusal. Nothing is retried.
+- An `EXECUTE` with no expiry, or one that is no time, is malformed, as one
+  with no handle is, and the client sends nothing.
+- A reading that is no time, one no request can carry, or one earlier than
+  the reading the answer was judged at gives no leave to start: a clock set
+  back is no proof that the expiry is still ahead. The TypeScript client's
+  clock holds milliseconds, so it cuts the expiry to the millisecond and
+  errs early. A host's clock coarser than that can still start a tool late,
+  by up to the clock's unit.
+- Once a tool was entered the client sends exactly one closing request,
+  whatever the clock does afterwards. A clock that fails after the tool ends
+  the run at its start time. A result the wire cannot carry (a confirmation
+  past 1024 bytes or not UTF-8, a time outside the years 1 to 9999) is
+  completed `UNKNOWN`, and so is a Go tool that panics or ends its goroutine.
+- The lower call that only admits reads the clock once. A caller that starts
+  its tool later compares the expiry itself and sends the abort.
+
+Limits. The check compares two clocks: a client whose clock runs behind the
+plane's can still start a tool the plane has given up, and the completion is
+then refused. A tool that started in time and runs past the expiry is not
+stopped. The hook bridge returns before the runtime starts the tool
+([ADR-0056](0056-a-coding-runtimes-hooks-reach-the-plane-through-one-bridge.md)),
+so there the check refuses only an execution already expired when its
+answer is read.
+
+Open in 0.24, each ending with the receiver's sweep recording the run
+abandoned and no tool run twice: an interrupt that lands inside the Python
+client after the tool returned can lose the closing request; so can a result
+or error object whose own accessors raise or change between two reads, which
+takes a hostile tool; and the Go client waits past its timeout on a peer that
+answers `101` and holds the connection, so its caller never hears that the
+tool ran. The Python client sees a clock set back only on a UTC clock, its
+default. TypeScript's `complete` reads the object it is given more than
+once, and wants a plain one.
+
+The shared case `client/execution-expired` under `testdata/enforce/` and the
+answer vectors at the expiry, past it, without one and with `null` run in
+the Go, TypeScript and Python suites on a pinned clock, each with a control
+client that ignores the expiry and has to fail; one Go test runs against the
+real receiver and ends with the trail abandoned.

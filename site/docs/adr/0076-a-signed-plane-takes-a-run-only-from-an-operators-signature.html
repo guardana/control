@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -88,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -112,6 +114,8 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
@@ -160,6 +164,8 @@ close of every run the backup or <code>records/</code> names into <code>state/</
 <p>Amended by <a href="/docs/adr/0079-a-signed-plane-admits-a-child-only-if-it-saw-it-before-its-parents-close">ADR-0079</a>: <code>state/</code> also
 holds an empty <code>&lt;id&gt;.seen</code> for each child the plane admitted, and a child
 without one is refused once its parent's close is carried.</p>
+<p>Amended on 2026-12-24, below: a closed record nobody could judge is held as a
+close in doubt.</p>
 <h2 id="context">Context</h2>
 <p>Under ADR-0034 write access to the runs directory is the authority to open
 and to close a run, and the plane's own account owns that directory. Under
@@ -263,6 +269,76 @@ not expired than the bound cannot start until enough of them expire.
 it used to log the cut and serve. <code>internal/runs</code> tests the refusal at the
 bound and the prune that ends it; <code>cmd/guardana-gateway</code> tests the start
 and doctor's line.</p>
+<h2 id="amendment-a-close-nobody-could-judge-is-held-in-doubt">Amendment: a close nobody could judge is held in doubt</h2>
+<p>Dated 2026-12-24, in 0.24. The decision above says what the plane does with
+a closed record it takes. It did not say what happens to one read while the
+operator ports give no answer: the record was refused as <code>unreadable</code>, no
+close was written, and the run's open record, put back, was taken at the
+next call.</p>
+<ul>
+<li>A record that names another tenant or project is refused before the
+operator ports are asked, so it costs no lookup.</li>
+<li>A record that says closed is judged under a context its caller cannot
+end. A caller that hangs up leaves no close unjudged.</li>
+<li>At a call, a closed record the ports could not answer for is refused as
+<code>unreadable</code> and its run's close is held in doubt, in the plane's memory
+and never in <code>state/</code>: <code>state/</code> keeps only a close an operator's signature
+made, and writing this one would let whoever writes <code>records/</code> close a run
+for good while the authority is away. The walk over a child's ancestors
+holds a closed ancestor the same way.</li>
+<li>While a run's close is in doubt, its open record and every child the plane
+never admitted below it are refused as closed. The doubt ends when the
+plane takes a closed record of that run, which it then carries, or when a
+closed record of it fails only because its signer may not operate there,
+which is carried as before. An open record never ends it, since it may be
+the one put back.</li>
+<li>An open record is checked against the doubt, then the closes held
+unwritten, then <code>state/</code>. A close moves that way, each step written before
+the last is undone, so one that moves meanwhile is met at one of them.</li>
+<li>At a start, a closed record the ports could not answer for refuses the
+start, naming the run, unless <code>state/</code> already holds that run's close; a
+close in <code>state/</code> that cannot be read refuses the start too.</li>
+<li>The closes in doubt count toward the same bound of 64 as the closes held
+unwritten. At the bound the plane asks the ports again for each one in
+doubt before it refuses, and then refuses every signed resolve.</li>
+<li><code>/healthz</code> shows under <code>runs.signed</code> <code>closes_in_doubt</code>, each close the
+plane came to hold in doubt, <code>closes_in_doubt_now</code>, those it holds still,
+and <code>refused_close_in_doubt</code>, each call refused for one.</li>
+</ul>
+<p>Limits, stated and not closed in 0.24:</p>
+<ul>
+<li>A restart loses every doubt. A put-back between two starts is then taken,
+as is one after any close <code>state/</code> did not take.</li>
+<li>Whoever may write <code>records/</code> can, while the ports give no answer, put a
+forged closed record over a run; its calls are then refused until the
+ports answer and a closed record of it is read again, or the plane
+restarts. That account can end a run anyway by removing its record.</li>
+<li>A port that is busy counts as one that gave no answer. The roster ports
+take sixteen lookups at once by default, so a burst past that can leave a genuine
+closed record in doubt until the next call reads it.</li>
+<li>The bound can fill without sixty-four runs to close. Seventeen or more
+callers at once that present forged closed records keep the ports busy and
+each leaves a doubt; and a doubt whose record <code>runs prune</code> then removes is
+never read again. Either way the plane refuses every signed resolve until
+it is restarted, and <code>closes_in_doubt_now</code> shows the count before it gets
+there. The repair is planned: a doubt keeps the digest of the record it
+came from, is dropped once that record is judged not an operator's, and
+stops counting when its record is gone.</li>
+<li>A close signed by a roster key that never held <code>operate</code> in the project
+is carried, exactly as one whose signer lost it. The key's holder needs
+write access to <code>records/</code>, and with it could remove the record.</li>
+<li>While a closed ancestor is being judged, a caller that hung up still
+counts as one of the resolves admitted.</li>
+</ul>
+<p>Rejected: writing the unjudged close into <code>state/</code>. It errs toward closed,
+but it turns an account's write access into an operator's act that nobody
+verified, and nothing in <code>state/</code> would ever undo it.</p>
+<p><code>internal/runs</code> tests the doubt at a call, at a start and in the ancestor
+walk, the order of the three reads against a close that moves, the bound
+with the second question to the ports, a doubt dropped when its closed
+record is taken, and the start that goes on over a close <code>state/</code> holds;
+<code>internal/runs/signedruns</code> tests the scope compared before the ports and a
+settle under the caller's context; <code>cmd/guardana-gateway</code> tests the counts.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0076-a-signed-plane-takes-a-run-only-from-an-operators-signature.md">docs/adr/0076-a-signed-plane-takes-a-run-only-from-an-operators-signature.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.23.0, and <a href="https://github.com/guardana/control/tree/v0.23.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -296,6 +372,7 @@ and doctor's line.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -326,6 +403,7 @@ and doctor's line.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -350,6 +428,8 @@ and doctor's line.</p>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>

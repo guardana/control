@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"testing"
 
+	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1"
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/observe"
 )
 
@@ -17,6 +19,9 @@ func FuzzReadCommitted(f *testing.F) {
 	f.Add(readGolden(f, "log.resumed.jsonl"))
 	f.Add([]byte(`{"importReport":{"schemaVersion":"0.1"}}` + "\n" + `{"obs`))
 	f.Add([]byte(""))
+	for _, b := range formatseeds.Files(f, "observation-records-and-log") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, body []byte) {
 		read, err := readCommitted(bytes.NewReader(body), int64(len(body)))
 		got := read.Records
@@ -36,10 +41,16 @@ func FuzzReadCommitted(f *testing.F) {
 		if !read.Unclosed && !closedAtEnd {
 			t.Fatalf("a body of %d bytes and %d records read as every write closed", len(body), len(got))
 		}
-		for i, r := range got {
-			if _, err := observe.MarshalLine(r); err != nil {
-				t.Fatalf("record %d does not encode: %v", i, err)
-			}
-		}
+		allEncode(t, got)
 	})
+}
+
+// allEncode fails t unless the codec writes each of got.
+func allEncode(t *testing.T, got []*observev1.Record) {
+	t.Helper()
+	for i, r := range got {
+		if _, err := observe.MarshalLine(r); err != nil {
+			t.Fatalf("record %d does not encode: %v", i, err)
+		}
+	}
 }

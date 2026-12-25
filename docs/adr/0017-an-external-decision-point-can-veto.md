@@ -11,6 +11,11 @@ Builds on [ADR-0007](0007-repository-layout-and-dependency-rule.md),
 Amends [ADR-0003](0003-policy-model-and-external-pdp.md) on what an external
 decision point's answer may do.
 
+Amended by [ADR-0110](0110-an-answer-with-no-request-identifier-is-read-only-on-a-setting.md):
+decision 8 holds unless `pdp.allow_missing_request_id` is on, under which an
+answer that returns no `X-Request-ID` is read, each question on a connection
+of its own.
+
 Amended by [ADR-0019](0019-an-operator-can-pause-calls.md): the decision point
 is not asked about a call the plane has a cause of its own to block before the
 ask (a pause that covers it, an unreadable pause state, or `LOCKDOWN` or a halt

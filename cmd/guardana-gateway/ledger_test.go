@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -149,11 +150,12 @@ func plantCopy(t *testing.T, records, from, name string) func() {
 	}
 }
 
-// TestTheLedgerForgetsAtOpenOnlyWhatOutlivedTheApprovalLifetime: a plane
-// opening its journal prunes the marks written more than one approval
-// lifetime ago, which no live record can need, and keeps one written just
-// inside it, so the next identical call is still refused.
-func TestTheLedgerForgetsAtOpenOnlyWhatOutlivedTheApprovalLifetime(t *testing.T) {
+// TestTheLedgerForgetsAfterItsOpenOnlyWhatOutlivedTheApprovalLifetime: a plane
+// opening its journal keeps every mark. What a start then forgets is a mark no
+// entry names, written more than one approval lifetime ago, which no live
+// record can need, and not one written just inside it, so the next identical
+// call is still refused.
+func TestTheLedgerForgetsAfterItsOpenOnlyWhatOutlivedTheApprovalLifetime(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "holds")
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -184,10 +186,30 @@ func TestTheLedgerForgetsAtOpenOnlyWhatOutlivedTheApprovalLifetime(t *testing.T)
 	if err != nil {
 		t.Fatalf("openJournal: %v", err)
 	}
-	defer func() { _ = opened.Close() }()
-	marks, err := planeLedger(holds).Lookup(context.Background(), b, now)
-	if err != nil || !maps.Equal(marks, map[string]gateway.Resolution{"req-live": gateway.ResolutionConsumed}) {
-		t.Errorf("after the open the ledger marks %v, %v; want the mark inside the lifetime alone", marks, err)
+	expectSpentUnder(t, "after the open", planeLedger(holds), b, "req-old", "req-live")
+	if err := opened.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	tr := newTree(t)
+	tr.fileProvider(t)
+	setEnv(t, "approvals.hold_journal_dir", dir)
+	setEnv(t, "approvals.ttl", ttl.String())
+	p := tr.plane(t)
+	p.settle(context.Background(), io.Discard)
+	expectSpentUnder(t, "after the start", planeLedger(p.holds), b, "req-live")
+}
+
+// expectSpentUnder holds l to marking the requests named spent under b, and
+// nothing else.
+func expectSpentUnder(t *testing.T, when string, l gateway.Ledger, b approval.Binding, spent ...string) {
+	t.Helper()
+	want := map[string]gateway.Resolution{}
+	for _, req := range spent {
+		want[req] = gateway.ResolutionConsumed
+	}
+	if marks, err := l.Lookup(context.Background(), b, time.Now()); err != nil || !maps.Equal(marks, want) {
+		t.Errorf("%s the ledger marks %v, %v; want %v", when, marks, err, want)
 	}
 }
 

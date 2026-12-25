@@ -53,6 +53,7 @@ TRAIL_ALLOWED = {
 # The names a test's own client or harness may take from the module.
 PUBLIC = {
     "Answer",
+    "BadResult",
     "CallAborted",
     "CallBlocked",
     "CallPending",

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +22,8 @@ import (
 // SchemaVersion is the version this build writes into every file. A reader
 // takes any minor of major 1 and refuses another major.
 const SchemaVersion = "1.0"
+
+const readMajor = "1"
 
 // MaxReasonBytes bounds a reset's reason.
 const MaxReasonBytes = 256
@@ -102,7 +106,7 @@ func encodeRecord(rec Record) ([]byte, error) {
 // decodeFloorFile reads one floor file and returns the bundle id it holds
 // beside its record.
 func decodeFloorFile(raw []byte) (string, Record, error) {
-	members, err := readObject(raw, floorMembers)
+	members, err := readVersioned(raw, floorMembers)
 	if err != nil {
 		return "", Record{}, err
 	}
@@ -129,8 +133,22 @@ func decodeFloorFile(raw []byte) (string, Record, error) {
 	return id, Record{Floor: floor, Reset: reset}, nil
 }
 
+// readVersioned is readObject for a file that carries its version: one that
+// names another major is refused for that before any member is judged, since
+// this build cannot know what another major may hold. checkSchemaVersion
+// still judges the version of a file it reads.
+func readVersioned(raw []byte, names []string) (strictjson.Object, error) {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(raw, &top) == nil {
+		if v, ok := strictjson.String(top["schema_version"]); ok && otherMajor(v) {
+			return nil, unreadVersion(v)
+		}
+	}
+	return readObject(raw, names)
+}
+
 // readObject reads raw as one strict JSON object holding each of names once
-// and nothing else.
+// and nothing else. A refusal names the first member it does not know.
 func readObject(raw []byte, names []string) (strictjson.Object, error) {
 	o, err := strictjson.ReadObject(raw)
 	switch {
@@ -139,8 +157,10 @@ func readObject(raw []byte, names []string) (strictjson.Object, error) {
 	case err != nil:
 		return nil, fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
-	if err := o.Only(names...); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnknownField, err)
+	for _, name := range slices.Sorted(maps.Keys(o)) {
+		if !slices.Contains(names, name) {
+			return nil, fmt.Errorf("%w: %s", ErrUnknownField, strconv.QuoteToASCII(clip(name)))
+		}
 	}
 	if err := o.Require(names...); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrMissingField, err)
@@ -258,11 +278,23 @@ func checkSchemaVersion(raw json.RawMessage) error {
 	if !ok {
 		return fmt.Errorf("%w: schema_version is not a string", ErrSchemaVersion)
 	}
-	major, minor, ok := strings.Cut(v, ".")
-	if !ok || major != "1" || minor == "" || strings.Trim(minor, "0123456789") != "" {
-		return fmt.Errorf("%w: %q", ErrSchemaVersion, clip(v))
+	if major, minor, _ := strings.Cut(v, "."); major != readMajor || !digits(minor) {
+		return unreadVersion(v)
 	}
 	return nil
+}
+
+// otherMajor reports whether v is MAJOR.MINOR of a major this build does not
+// read.
+func otherMajor(v string) bool {
+	major, minor, _ := strings.Cut(v, ".")
+	return digits(major) && digits(minor) && major != readMajor
+}
+
+func digits(s string) bool { return s != "" && strings.Trim(s, "0123456789") == "" }
+
+func unreadVersion(v string) error {
+	return fmt.Errorf("%w: %s", ErrSchemaVersion, strconv.QuoteToASCII(clip(v)))
 }
 
 // encode writes v as one JSON line. HTML escaping is off: it would only make

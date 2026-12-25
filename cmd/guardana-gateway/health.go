@@ -169,7 +169,7 @@ func (p *plane) metrics(src gateway.PauseSource, clock func() time.Time) ([]byte
 		p.logger.Warn("metrics: the spool cannot report", "err", err)
 	}
 	r := metrics.Reading{
-		Pipeline:   p.pipeline.Stats(),
+		Pipeline: p.pipeline.Stats(), DecisionPoint: p.pdp.Stats(),
 		PauseState: snap.State(), PauseEntries: len(snap.Entries()),
 		Spool: spoolStats, SpoolBroken: err != nil,
 		Exporter: p.exporter.Stats(), ExporterStopped: p.stopped.Load() != nil,
@@ -245,6 +245,7 @@ func (p *plane) health(src gateway.PauseSource, clock func() time.Time) (healthA
 		answer.Pipeline = pipelineCounters(stats, p.adapter.Stats())
 		answer.Runs = runCounters(p.runsDir != nil, stats, p.adapter.Stats())
 	}
+	answer.Pipeline["asks"] = askCounters(stats.Asks, p.pdp.Stats())
 	answer.Runs = p.withSignedRuns(answer.Runs)
 	policySnap := p.holder.Current()
 	if policySnap != nil {

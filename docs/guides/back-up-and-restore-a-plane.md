@@ -92,9 +92,10 @@ verified files, in an owner-only `state-restore-*` directory under
   serial, or a clock behind either floor, refuse before that id is written.
   An id neither side holds a serial for is listed with no file, so the
   start refuses until `policy state reset`.
-- Route, roster and pause floors: the higher serial. Stop list
-  floor: the higher serial; at one serial and head, the longer accepted
-  part when the live list or the backup's copy begins with both parts.
+- Route, roster and pause floors: the higher serial. A plane holding a
+  roster below its floor refuses signed acts until its file catches up.
+  Stop list floor: the higher serial; at one serial and head, the longer
+  accepted part when the live list or the backup's copy begins with both.
   Two heads at one serial, or two parts no list shows as one history,
   refuse.
 - Runs: every run closed at the restore time. Under `directory` each record

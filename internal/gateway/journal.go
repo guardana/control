@@ -84,7 +84,14 @@ type HoldListing struct {
 	// Unreadable counts entries the journal could not decode. They are
 	// unmeasured, never skipped, and a pass that met one is not complete.
 	Unreadable int
-	// Complete is false when the bound stopped the pass before the journal
+	// Foreign counts entries, in any state, of another tenant or project than
+	// the one the journal was opened for. A journal opened for none leaves
+	// this at zero and hands them over in Held.
+	Foreign int
+	// ForeignBound says the journal's own bound on such entries stopped the
+	// pass.
+	ForeignBound bool
+	// Complete is false when a bound stopped the pass before the journal
 	// was read out, or an entry could not be decoded: either way the pass has
 	// not seen every hold, and may not report itself done.
 	Complete bool
@@ -120,7 +127,8 @@ type HoldJournal interface {
 	// have, closes, so forgetting a request it holds no entry for is no error
 	// and is worth making cheap.
 	Forget(ctx context.Context, requestID string) error
-	// List reads at most bound entries and reports what it found. A
+	// List hands back at most bound entries and reports what it found.
+	// Entries it counts Foreign take no part of the bound. A
 	// non-positive bound reads nothing and reports Complete false, because a
 	// pass that examined nothing has not found the journal empty, and so does
 	// a pass that could not decode an entry.

@@ -672,8 +672,8 @@ reads where a producer left a value out, as ADR-0011 and the comments in
   (`implemented`), and `examples/evidence-report` reports its request as
   unknown.
 - An empty `Event.prev_event_digest` makes no integrity claim. Each
-  `ACTION_PROPOSED` starts a chain with an empty link. Hash links are
-  `implemented`. Signed checkpoints and both verifiers are `experimental`
+  `ACTION_PROPOSED` starts a chain with an empty link. Hash links, signed
+  checkpoints and both verifiers are `implemented`
   ([sign a plane's trail](guides/sign-a-planes-trail.md)).
 - An absent or malformed `schema_version` is refused, never read as the
   current version. `implemented`.
@@ -1115,8 +1115,8 @@ link is `sha256:` followed by 64 lower-case hex digits. It gives the SHA-256
 of the previous evidence line's exact bytes in the chain, excluding the
 newline. Each `ACTION_PROPOSED` starts a chain with an empty link, including
 when the plane admits a request id again after its trail closes. An empty link
-makes no integrity claim. Hash links are `implemented`. Signed checkpoints and
-the verifiers are `experimental` ([Sign a plane's
+makes no integrity claim. Hash links, signed checkpoints and the verifiers are
+`implemented` ([Sign a plane's
 trail](guides/sign-a-planes-trail.md)). With the plane's public key and a
 signed checkpoint, a reader can detect alteration, deletion or reordering of
 an event it seals, within the limits of [ADR-0096](
@@ -1150,7 +1150,7 @@ rather than let protojson drop it silently.
 
 How a program reads a trail file without the terminal or `internal/`:
 `guardana-gateway trail export <file>` writes it to standard output as JSON
-Lines, `experimental`. `internal/trailfile/export.go`, `export_records.go` and
+Lines, `implemented`. `internal/trailfile/export.go`, `export_records.go` and
 `cursor.go` name the format and its refusals; `internal/lineexport/` reads the
 file, checks the cursor and writes the records. [ADR-0035](adr/0035-a-versioned-evidence-export-and-a-bounded-query.md)
 records why. The goldens in [testdata/export/](../testdata/export/) are pairs of
@@ -1160,7 +1160,8 @@ a trail file, `<name>.trail`, and its export, `<name>.jsonl`.
 
 Each line is one JSON object whose `type` says what it is. The format is
 `guardana.control.evidence-export`, version `"1.1"`, both in the header, read
-by the MAJOR.MINOR rules of Schema versioning above: a reader MUST refuse an
+by the MAJOR.MINOR rules of Schema versioning above, each part a plain decimal
+of at most 9 digits with no leading zero: a reader MUST refuse an
 export of a major it does not read and a record of a `type` it does not know.
 The format is a public contract and changes only by a record. `1.1` adds the
 header's `pruned_before`; a reader of `1.1` reads a `1.0` header, which has
@@ -1578,25 +1579,34 @@ A row with no project check says so. The floors are unsigned state the plane
 writes itself, so none is a row. Outside `approvals.authority: signed`, answers,
 pauses and runs are still claims of whoever may write where they are read
 ([status.md](status.md)), but answers and the pause file are now held to the
-hold's or the plane's tenant and project; the table's last rows list those
-unsigned receivers. A test in `internal/docscheck` fails when a function or test
-cited here is gone.
+hold's or the plane's tenant and project; the rows from "Route under a route
+key" on list those unsigned receivers, and after them the hold journal and the
+commands that act on one project
+([ADR-0109](adr/0109-an-operators-command-acts-on-one-project-and-a-shared-directory-keeps-stated-limits.md)).
+A test in `internal/docscheck` fails when a function or test cited here is
+gone.
 
 | Receiver | What it takes | Tenant and project check | Where | Pinned by |
 | --- | --- | --- | --- | --- |
 | Trust roster | `trust.roster`, signed by the root key | none: one roster serves every project and each grant names one; its id has to be `trust.roster_id` | `internal/trust/file.go` `fileRoster.candidate` | `internal/trust` `TestARestartNeverTakesARosterOfAnotherID` |
-| Approval answer | an operator's answer in `approvals.inbox_dir` | the authorizer is asked about the held call's tenant, `tenant_id`, and its project, and a grant matches both exactly | `internal/gateway/authority.go` `Pipeline.judgeEnvelope` `internal/operators/authorize.go` `rosterAuthorizer.Authorize` | `internal/gateway` `TestBobsAnswerResumesNothingAndAlicesOnce` `internal/operators` `TestTwoOperatorsEachActOnlyWhereTheirGrantsReach` |
-| Pause file | `pause.file` of version `4`; `3` is refused, naming `pause sign` | its tenant is `tenant_id`, and its project, `plane_id` and file the plane's | `internal/pause/signedpause/judge.go` `Authority.Judge` `Binding.Check` | `internal/pause/signedpause` `TestNoOneButAPermittedOperatorPausesOrLifts` `TestTheJudgeRefusesADocumentOfAnotherBinding` `TestACopyBetweenTwoPlanesOfOneProjectIsRefused` |
-| Run record | a `3.0` record in `records/` of `runs.dir` | its tenant is the listener's and its project the plane's | `internal/runs/signedruns/judge.go` `Authority.Judge` | `internal/runs/signedruns` `TestBothJudgesTakeOnlyAnOperatorOfThePlanesProject` |
+| Approval answer | an operator's answer in `approvals.inbox_dir` | the authorizer is asked about the held call's tenant, `tenant_id`, and its project, and a grant matches both exactly | `internal/gateway/authority.go` `Pipeline.judgeEnvelope` `internal/operators/authorize.go` `rosterAuthorizer.Authorize` | `internal/gateway` `TestBobsAnswerResumesNothingAndAlicesOnce` `internal/operators` `TestTwoOperatorsEachActOnlyWhereTheirGrantsReach` `cmd/guardana-gateway` `TestTwoOperatorsAnswerEachOthersHolds` `TestAPromotionThatEndedAnswersNothing` |
+| Pause file | `pause.file` of version `4`; `3` is refused, naming `pause sign` | its tenant is `tenant_id`, and its project, `plane_id` and file the plane's | `internal/pause/signedpause/judge.go` `Authority.Judge` `Binding.Check` | `internal/pause/signedpause` `TestNoOneButAPermittedOperatorPausesOrLifts` `TestTheJudgeRefusesADocumentOfAnotherBinding` `TestACopyBetweenTwoPlanesOfOneProjectIsRefused` `cmd/guardana-gateway` `TestTwoOperatorsPauseEachOther` |
+| Run record | a `3.0` record in `records/` of `runs.dir` | its tenant is the listener's and its project the plane's | `internal/runs/signedruns/judge.go` `Authority.Judge` | `internal/runs/signedruns` `TestBothJudgesTakeOnlyAnOperatorOfThePlanesProject` `cmd/guardana-gateway` `TestTwoOperatorsOpenRunsOnOneDirectory` `TestTwoOperatorsCloseEachOthersRuns` |
 | Route | `reaction.route` of `v1alpha3`; `v1alpha2` is refused, naming `route sign` | its tenant is the listener's, and its project, `plane_id` and file the plane's | `internal/gatewayconfig/reaction.go` `Config.CheckRoute` `internal/reaction/signed.go` `vouchedWithin` | `internal/gatewayconfig` `TestARouteIsOfTheListenersTenant` `TestARouteIsOfTheAuthoritysFormatAndThePlanesProject` `internal/reaction` `TestASignedRouteIsRefusedWithItsCause` |
-| Stop list header | the `3.0` header of `reaction.stops`; `2.0` is refused, naming `stops init --carry` | its tenant and project are the route's, and its `plane_id` and file the plane's | `internal/reaction/header2.go` `judgeSignedHeader` `internal/reaction/signed.go` `vouchedWithin` | `internal/reaction` `TestASignedListIsRefusedAndNeverReadAsNoStops` `TestEachSignedKindIsBoundToItsPlane` |
+| Stop list header | the `3.0` header of `reaction.stops`; `2.0` is refused, naming `stops init --carry` | its tenant and project are the route's, and its `plane_id` and file the plane's | `internal/reaction/header2.go` `judgeSignedHeader` `internal/reaction/signed.go` `vouchedWithin` | `internal/reaction` `TestASignedListIsRefusedAndNeverReadAsNoStops` `TestEachSignedKindIsBoundToItsPlane` `cmd/guardana-gateway` `TestTwoOperatorsStartEachOthersStopLists` |
 | Stop and covered lines | each line of that list | a stop's project, and a covered line's tenant and project, are the route's | `internal/reaction/permits.go` `Route.Permits` `internal/reaction/judge.go` `judging.coveredLine` | `internal/reaction` `TestASignedRoutePermitsOnlyAStopOfItsProjectAndScope` `TestASignedListIsRefusedAndNeverReadAsNoStops` |
-| Lift | a `v1alpha3` lift line | its tenant and project are the route's, and its `plane_id` and file the plane's | `internal/reaction/lift3.go` `verifySignedLiftLineV3` | `internal/reaction` `TestASignedListIsRefusedAndNeverReadAsNoStops` `TestEachSignedKindIsBoundToItsPlane` |
+| Lift | a `v1alpha3` lift line | its tenant and project are the route's, and its `plane_id` and file the plane's | `internal/reaction/lift3.go` `verifySignedLiftLineV3` | `internal/reaction` `TestASignedListIsRefusedAndNeverReadAsNoStops` `TestEachSignedKindIsBoundToItsPlane` `cmd/guardana-gateway` `TestTwoOperatorsLiftEachOthersStops` |
 | Policy bundle and statement | `policy.bundle_file` and `policy.statement_file`, signed by the pinned policy and freshness keys | none: a bundle names no tenant or project; its id has to be `policy.bundle_id` | `internal/policy/holder.go` `Holder.loadPinned` | `internal/policy` `TestInstallUnconfirmedHoldsToTheFloor` |
-| Route under a route key | outside `signed`, a `v1alpha4` route signed by the key at `reaction.public_key`, and its lifts | the route's tenant is the listener's and its project the plane's, and a stop's and a covered line's tenant and project are the route's | `internal/gatewayconfig/reaction.go` `Config.CheckRoute` `internal/reaction/permits.go` `Route.Permits` | `internal/gatewayconfig` `TestARouteIsOfTheListenersTenant` `TestARouteIsOfThePlanesProject` `internal/reaction` `TestAV1Alpha4StopOfAnotherProjectsAgentIsRefused` `TestAV1Alpha4CoveredLineOfAnotherProjectIsRefused` `TestAV1Alpha4LiftIsTheLiftKeysForItsScopeSubjectListAndLine` |
-| Directory claim | outside `signed`, an answered `2.1` record in `approvals.dir` | its `authority` is `directory`, its tenant the hold's `tenant_id` and its project the hold's; a `2.0` record names none and is unreadable | `internal/gateway/authority.go` `claimed` `cmd/guardana-gateway/authority.go` `claimAuthority.Answers` | `cmd/guardana-gateway` `TestADirectoryClaimOfAnotherHoldIsUnreadable` `internal/gateway` `TestAClaimOfAnotherHoldIsUnreadable` |
+| Route under a route key | outside `signed`, a `v1alpha4` route signed by the key at `reaction.public_key`, and its lifts | the route's tenant is the listener's and its project the plane's, and a stop's and a covered line's tenant and project are the route's | `internal/gatewayconfig/reaction.go` `Config.CheckRoute` `internal/reaction/permits.go` `Route.Permits` | `internal/gatewayconfig` `TestARouteIsOfTheListenersTenant` `TestARouteIsOfThePlanesProject` `internal/reaction` `TestAV1Alpha4StopOfAnotherProjectsAgentIsRefused` `TestAV1Alpha4CoveredLineOfAnotherProjectIsRefused` `TestAV1Alpha4LiftIsTheLiftKeysForItsScopeSubjectListAndLine` `cmd/guardana-gateway` `TestUnderDirectoryTheOtherProjectsLiftEndsNoStop` |
+| Directory claim | outside `signed`, an answered `2.1` record in `approvals.dir` | its `authority` is `directory`, its tenant the hold's `tenant_id` and its project the hold's; a `2.0` record names none and is unreadable | `internal/gateway/authority.go` `claimed` `cmd/guardana-gateway/authority.go` `claimAuthority.Answers` | `cmd/guardana-gateway` `TestADirectoryClaimOfAnotherHoldIsUnreadable` `internal/gateway` `TestAClaimOfAnotherHoldIsUnreadable` `cmd/guardana-gateway` `TestUnderDirectoryAClaimOfTheOtherProjectAnswersNoHold` |
 | Memory claim | under `memory`, an answer the store holds | the held envelope's tenant and project are the hold's | `internal/gateway/approvals.go` `MemoryApprovals.Answers` `internal/gateway/authority.go` `claimed` | `internal/gateway` `TestAMemoryClaimOfAnotherHoldIsUnreadable` |
-| Unsigned pause file | outside `signed`, `pause.file` of version `5`; `1` and `2` are refused, naming `pause init --tenant --project` | its tenant is `tenant_id` and its project the plane's | `internal/pause/snapshot.go` `Read` `internal/pause/document.go` `Parse` | `internal/pause` `TestAPauseFileOfAnotherTenantOrProjectIsUnknown` `TestAVersion1Or2FileIsRefusedNamingPauseInit` `internal/recovery` `TestARestoreCarriesAVersion2PauseFileAsThePlanes` |
+| Unsigned pause file | outside `signed`, `pause.file` of version `5`; `1` and `2` are refused, naming `pause init --tenant --project` | its tenant is `tenant_id` and its project the plane's | `internal/pause/snapshot.go` `Read` `internal/pause/document.go` `Parse` | `internal/pause` `TestAPauseFileOfAnotherTenantOrProjectIsUnknown` `TestAVersion1Or2FileIsRefusedNamingPauseInit` `internal/recovery` `TestARestoreCarriesAVersion2PauseFileAsThePlanes` `cmd/guardana-gateway` `TestUnderDirectoryAPauseFileOfTheOtherProjectLiftsNothing` |
+| Unsigned run record | outside `signed`, a `2.0` record in `runs.dir` | the caller the token is presented by has to be the record's: its tenant the listener's and its project the plane's | `internal/runs/plane.go` `Plane.standing` | `cmd/guardana-gateway` `TestUnderDirectoryATokenCountsForItsOwnProjectAlone` |
+| Hold journal entry | an entry in `approvals.hold_journal_dir` | its tenant is `tenant_id` and its project the plane's; another's is left where it is and counted | `internal/holdjournal/journal.go` `WithOwner` | `internal/holdjournal` `TestForeignEntriesTakeNoPartOfTheBound` `TestTooManyForeignEntriesStopThePassAndSaySo` `cmd/guardana-gateway` `TestAStartLeavesTheHoldsOfOtherPlanes` |
+| `runs close` | a run id, with `--tenant` and `--project` on every layout | the record it closes names both | `internal/runs/admin.go` `Admin.closeRun` | `internal/runs` `TestCloseRunRefusesARunOfAnotherScope` `TestCloseRunAndPruneRefuseAScopeThatNamesNothing` `cmd/guardana-control` `TestRunsCloseRefusesARunOfAnotherScope` `TestRunsWritesNeedBothScopeFlags` `TestTwoOperatorsCloseAndPruneThroughTheCommands` |
+| `runs prune` | the expired trees, with `--tenant` and `--project` | every run of a tree names both; another's tree is left and counted, and a tree that mixes them is refused | `internal/runs/prune.go` `Scope.owns` | `internal/runs` `TestPruneLeavesAndCountsATreeOfAnotherScope` `TestPruneRefusesATreeThatMixesScopes` `TestPruneOfASignedLayoutHoldsToItsScope` `cmd/guardana-control` `TestRunsPruneLeavesAndCountsAnotherScopesTree` `TestRunsPruneNamesATreeThatMixesScopes` |
+| `runs list` | the directory, with both flags or neither | with them, runs of another tenant or project are left out and counted on standard error | `cmd/guardana-control/runs_list.go` `runsListCommand` | `cmd/guardana-control` `TestRunsListFiltersAndCountsWhatItLeftOut` `TestRunsListTakesBothScopeFlagsOrNone` |
+| `runs check-token` | a token from the egress proxy, with `--tenant` and `--project` | the record names both, compared before any judge is asked | `internal/runs/checker.go` `Checker.Check` | `cmd/guardana-control` `TestCheckTokenRefusesOnlyAnotherScopeWithoutARoster` `TestTwoOperatorsPresentTokensToTheHelper` |
 
 Under every authority a `listener.principal.tenant_id` that differs from
 `tenant_id` is refused at load, so an operator's grants for answers, pauses,
@@ -1758,7 +1768,8 @@ A complete names the handle, the bytes that were sent, a `status`, the start
 and end times, a `result_hash` and a `side_effect_confirmation`. A
 `result_hash` is `sha256:` and 64 lower-case hex digits, or absent; any other
 text is refused as `ERROR_CODE_MALFORMED`, so a tool's output cannot reach the
-trail through it. A client that
+trail through it. A `side_effect_confirmation` is at most 1024 bytes; a longer
+one is refused the same way. A client that
 cannot tell whether the bytes left completes with `COMPLETION_STATUS_UNKNOWN`
 and never aborts. An abort names the handle and one cause:
 `ABORT_CAUSE_ARGUMENTS_DIFFER`, `ABORT_CAUSE_OBLIGATION` or
@@ -1766,6 +1777,20 @@ and never aborts. An abort names the handle and one cause:
 or `ENDING_UNRECORDED` (a read the operator let run unrecorded). A handle past
 its expiry is refused with `ERROR_CODE_HANDLE_UNKNOWN`; the receiver records
 it abandoned.
+
+A client holds the expiry to its own clock. It starts no tool at or past
+`expires_at`, nor at a reading earlier than the one it judged the answer at: a
+clock set back no longer says how much of the execution's lifetime has passed.
+It then sends one abort with `ABORT_CAUSE_NOT_SENT`. Once the tool was entered
+it sends exactly one closing request. A result it cannot send (a `result_hash`
+of another shape, a confirmation past 1024 bytes or not UTF-8, a time outside
+the years 1 to 9999) is completed once as `COMPLETION_STATUS_UNKNOWN`, with
+neither the hash nor the confirmation and the client's time in place of a bad
+one. The shared cases under [testdata/enforce/](../testdata/enforce/) run in
+the Go, TypeScript and Python clients; `client/confirmation-past-bound` shows
+the confirmation. No case file moves a clock, so each client holds the clock
+rule in a test of its own
+([ADR-0051](adr/0051-a-tool-outside-mcp-is-admitted-completed-and-aborted-through-an-enforcement-api.md)).
 
 ### The error body
 

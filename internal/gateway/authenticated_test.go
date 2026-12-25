@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/gateway"
 	"github.com/guardana/control/internal/reaction"
 )
@@ -186,4 +187,55 @@ func TestAChannelThatAuthenticatesNobodyReadsEveryActivePrincipalStopAsUnknown(t
 	expectExecuted(t, "a call under no pause", callOf(ph, "clear-1", "alice", "run-a", ""))
 	ph.pause.set(paused(t, `{"kind":"principal","id":"admin-1"}`))
 	expectPlaneBlock(t, ph, callOf(ph, "paused-1", "alice", "run-a", ""), verdictDeny, codePaused)
+}
+
+// TestAPrincipalClaimedOverAChannelThatAuthenticatesNobodyIsReadAsNobody: under
+// SourceUnauthenticated the pipeline reads no principal off the admission
+// either. A call its adapter calls alice's is still nobody's, so a stop of
+// alice is unknown to it rather than its own, a stop or a pause of bob is not
+// clear of it, and that holds in every mode that runs calls, for a read and a
+// write, with the claim and without. Under SourceAuthenticated the same claim is
+// alice's, and bob's stop and pause leave it running.
+func TestAPrincipalClaimedOverAChannelThatAuthenticatesNobodyIsReadAsNobody(t *testing.T) {
+	stopOf := func(who string) *wideList {
+		l := newWideList(t, "tenant-1")
+		l.stop(reaction.ScopePrincipal, who)
+		return l
+	}
+	pauseOf := func(h *harness, who string) *harness {
+		h.pause.set(paused(t, `{"kind":"principal","id":"`+who+`"}`))
+		return h
+	}
+	plain := func(mut ...func(*gateway.Config)) *harness {
+		return build(t, modeEnforce, snapshot(t, allowReads, allowWrites), append(mut, withRuns(newRuns("root-1")))...)
+	}
+	for _, mode := range []controlv1.EnforcementMode{modeObserve, modeApprove, modeEnforce} {
+		in := func(c *gateway.Config) { c.Mode = mode }
+		for _, who := range []string{"alice", "bob", "user-1"} {
+			for _, claimed := range []string{"alice", ""} {
+				id := mode.String() + "-" + who + "-" + claimed
+				h := widePlaneOver(t, stopOf(who), unauthenticated, configuredAs("user-1"), in)
+				expectPlaneBlock(t, h, callOf(h, "read-"+id, "user-1", "run-a", claimed), verdictIndeterminate, codeStopStateUnavailable)
+				expectPlaneBlock(t, h, writeOf(h, "write-"+id, claimed), verdictIndeterminate, codeStopStateUnavailable)
+				h = pauseOf(plain(unauthenticated, in), who)
+				expectPlaneBlock(t, h, callOf(h, "read-"+id, "user-1", "run-a", claimed), verdictDeny, codePaused)
+				expectPlaneBlock(t, h, writeOf(h, "write-"+id, claimed), verdictDeny, codePaused)
+			}
+		}
+	}
+
+	h := widePlaneOver(t, stopOf("bob"), authenticating)
+	expectExecuted(t, "alice's call under a stop of bob", callOf(h, "alice-1", "alice", "run-a", "alice"))
+	h = pauseOf(plain(authenticating), "bob")
+	expectExecuted(t, "alice's call under a pause of bob", callOf(h, "alice-2", "alice", "run-a", "alice"))
+	h = plain(unauthenticated)
+	expectExecuted(t, "a write under no stop and no pause", writeOf(h, "write-clear", "alice"))
+}
+
+// writeOf is a write requestID of user-1 under run-a that the adapter says
+// authenticated made.
+func writeOf(h *harness, requestID, authenticated string) gateway.Disposition {
+	a := under(admission(requestNamed(tool(writeEnvelope()), requestID), []byte(`{}`)), opened("run-a", "root-1"))
+	a.Authenticated = authenticated
+	return h.admitA(a)
 }

@@ -18,6 +18,9 @@ var opened = time.Date(2026, time.March, 1, 12, 0, 0, 0, time.UTC)
 
 var alice = runs.Identity{ProjectID: "project-a", TenantID: "tenant-a", PrincipalType: "user", PrincipalID: "alice", AgentID: "agent-1"}
 
+// ofAlice is the tenant and the project of alice's runs.
+var ofAlice = runs.Scope{TenantID: "tenant-a", ProjectID: "project-a"}
+
 // newDir is an empty directory only its owner may write.
 func newDir(t *testing.T) string {
 	t.Helper()

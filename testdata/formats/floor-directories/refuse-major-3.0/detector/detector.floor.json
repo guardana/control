@@ -1,0 +1,1 @@
+{"schema_version":"1.0","detector":"fc-detector","tenant":"fc-tenant","project":"fc-project","serial":5,"digest":"sha256:5555555555555555555555555555555555555555555555555555555555555555","sequence":7,"reset_reason":"serial 6 withdrawn","reset_from":{"serial":6,"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333","sequence":9}}

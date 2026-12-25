@@ -13,11 +13,13 @@
 #   checks    a file an ignore file names or a directory name hides from the
 #             linter, and a nearer or differently named configuration of the
 #             linter, the formatter and the type checker
-#   runner    a runner that exits 0 without its verdict as the last line
+#   runner    a runner that exits 0 without its verdict as the last line, and
+#             the client's own runner with a test no list names taken out
 #   harness   a file of the qualification harness the linter refuses, and a
 #             failing test of the harness behind a client runner that passes
 # A case that must get past the checks to the runner uses a stand-in runner
-# that passes them and a stand-in go that writes two empty commands. Not
+# that passes them and a stand-in go that writes two empty commands; the one
+# case of the client's own runner builds this repository's commands. Not
 # controlled here: that a locked tool is never built from source, that Python
 # runs isolated, and that nothing is written into the tree.
 set -euo pipefail
@@ -37,10 +39,13 @@ harness_dir="${1#"${root}/"}"
 [[ -f "${root}/scripts/check-python.sh" && -d "${root}/clients/python" && -d "${root}/${harness_dir}" ]] ||
   die "the script, the project or the harness is missing"
 command -v uv >/dev/null 2>&1 || die "uv is not on PATH; make bootstrap installs it"
+go_bin="$(command -v go)" || die "go is not on PATH"
+# shellcheck source=tool-versions.env
+. "${_PROBE_DIR}/tool-versions.env"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
-mkdir "${tmp}/standin" "${tmp}/elsewhere"
+mkdir "${tmp}/standin" "${tmp}/realgo" "${tmp}/elsewhere"
 cat >"${tmp}/standin/go" <<'GO'
 #!/usr/bin/env bash
 # Stands in for `go build -o <dir>/ ./cmd/...`: two empty commands.
@@ -57,6 +62,9 @@ printf '#!/bin/sh\n' >"${out}one"
 chmod +x "${out}one-gateway" "${out}one"
 GO
 chmod +x "${tmp}/standin/go"
+# The staged tree holds no Go module, so this go builds the repository's own.
+printf '#!/usr/bin/env bash\ncd %q && exec %q "$@"\n' "${root}" "${go_bin}" >"${tmp}/realgo/go"
+chmod +x "${tmp}/realgo/go"
 
 # stage: a fresh copy of what the script reads, without the dot-names and the
 # bytecode a developer's own runs may have left in the work tree.
@@ -93,11 +101,11 @@ runner() {
 
 cases=0
 failed=0
-# stops <what the script must say> <name>: runs the staged script, which must
-# exit 1 and say it.
+# stops <what the script must say> <name> [<directory of go>]: runs the staged
+# script, which must exit 1 and say it.
 stops() {
   local needle="$1" name="$2" out rc=0
-  out="$(PATH="${tmp}/standin:${PATH}" /bin/bash "${tree}/scripts/check-python.sh" 2>&1)" || rc=$?
+  out="$(PATH="${3-"${tmp}/standin"}:${PATH}" /bin/bash "${tree}/scripts/check-python.sh" 2>&1)" || rc=$?
   cases=$((cases + 1))
   if [[ ${rc} -ne 1 ]]; then
     printf 'FAIL %s: wanted exit 1, got %d: %s\n' "${name}" "${rc}" "${out: -400}" >&2
@@ -199,6 +207,19 @@ stops "${silent}" "a runner whose line begins as a verdict and ends otherwise"
 stage
 runner "run_tests: python {v}: ${pass}\\nand more\\n"
 stops "${silent}" "a runner that writes a line after its verdict"
+
+# The runner itself, over the staged tests: with one test gone its verdict
+# names the file's count and nothing else. The wanted number is read from the
+# runner, so a test added to the file does not change this script.
+stage
+ln -s "${root}/testdata" "${tree}/testdata"
+ln -s "${root}/api" "${tree}/api"
+want="$(sed -n 's/^    "tests\/test_versions\.py": \([0-9]*\),$/\1/p' "${project}/run_tests.py")"
+[[ "${want}" =~ ^[1-9][0-9]*$ ]] || die "the runner gives test_versions.py no count"
+perl -0pi -e 's/\n    def test_an_answer_with_no_decision_is_left_to_its_outcome\(.*?(?=\n\n|\z)/\n/s; s/\n+\z/\n/' \
+  "${project}/tests/test_versions.py"
+stops "run_tests: python ${CLIENT_PYTHON_FLOOR_VERSION}: tests/test_versions.py: want ${want}, ran $((want - 1))"$'\n' \
+  "a test no list names taken out" "${tmp}/realgo"
 
 # The harness: its linter refuses a file, and a failing test of it fails the
 # target although the client's runner passed.

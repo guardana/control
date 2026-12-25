@@ -1,18 +1,18 @@
 # guardana-control
 
 Python client for the Guardana Control enforcement API. Your tool asks a
-plane before acting and reports the outcome. The same policy, approvals and
-evidence trail apply as for MCP calls.
+plane before acting and reports the outcome, under the policy, approvals and
+evidence trail MCP calls get.
 
-This `experimental` client speaks enforcement API `v1` under `/enforce/v1/`.
-Planes older than 0.23 refuse it, and the client says so. Use the client from
-the plane's release. Python 3.11 or later, no dependencies.
+This `experimental` client speaks `/enforce/v1/`. Planes older than 0.23
+refuse it, and the client says so. Use the client from the plane's release.
+Python 3.11 or later, no dependencies.
 
 ```
 pip install guardana-control
 ```
 
-From a repository checkout, `pip install ./clients/python` builds locally
+From a checkout, `pip install ./clients/python` builds
 with `flit_core`.
 
 ```python
@@ -44,6 +44,8 @@ What `call` does:
 
 - Runs the tool only after reading the full `EXECUTE` answer. It uses
   plane-authorized bytes, which differ from yours when a rule rewrites them.
+- Starts nothing once its clock reaches the execution's `expires_at`; it sends
+  one `abort` and raises `CallAborted` instead.
 - Sends one `complete` or `abort`, never both or twice.
 - Reports `UNKNOWN` if the tool raises, since the effect is uncertain.
   Raise `NotSent` only when the bytes never left.
@@ -64,8 +66,8 @@ constrains, so planes report its calls as `decided, not enforced`.
 
 `guardana_control.trail` is a second verifier based on
 [Trail verification](https://control.guardana.dev/docs/spec/trail-verification/).
-Using only the standard library, it checks evidence exports against
-checkpoints offline and makes no decisions.
+It checks evidence exports against checkpoints offline, using only the
+standard library.
 
 ```text
 python -m guardana_control.trail verify --export <file>... \

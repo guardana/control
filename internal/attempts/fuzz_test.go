@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // FuzzReadManifest: no input panics the reader, and a value it parses reads
@@ -14,6 +16,9 @@ func FuzzReadManifest(f *testing.F) {
 		f.Add(raw)
 	}
 	f.Add([]byte(`{"kind": "attempt-manifest/v1alpha1", "about": "😀"}`))
+	for _, b := range formatseeds.Files(f, "attempt-manifest") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		_, _ = ReadManifest(raw)
 		v, noted, fatal := parse(raw, MaxDepth)

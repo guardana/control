@@ -9,7 +9,6 @@ import (
 	"strconv"
 
 	"github.com/guardana/control/internal/canon"
-	"github.com/guardana/control/internal/files"
 	"github.com/guardana/control/internal/policy"
 	"github.com/guardana/control/internal/policy/strictjson"
 )
@@ -103,10 +102,10 @@ func InitCheckpoint(ctx context.Context, dir string, scope CheckpointScope) (err
 		}
 		return fmt.Errorf("%w: %s; a checkpoint floor is made again only in a new directory", ErrFloorRemoved, checkpointFloorFile)
 	}
-	if err := files.CreateNoReplaceIn(d.root, checkpointMarkerFile, marker, 0o600); err != nil {
+	if err := createIn(d.root, checkpointMarkerFile, marker, 0o600); err != nil {
 		return fmt.Errorf("%w: the marker: %w", ErrNotStateDir, err)
 	}
-	return files.CreateNoReplaceIn(d.root, checkpointFloorFile, body, 0o600)
+	return createIn(d.root, checkpointFloorFile, body, 0o600)
 }
 
 // ReadCheckpoint reads the checkpoint floor of scope from dir and writes
@@ -166,7 +165,7 @@ func checkpointKind(scope CheckpointScope) floorKind[CheckpointFloor] {
 				return err
 			}
 			if create {
-				return files.CreateNoReplaceIn(d.root, checkpointMarkerFile, body, 0o600)
+				return createIn(d.root, checkpointMarkerFile, body, 0o600)
 			}
 			return replaceIn(d.root, checkpointMarkerFile, body, 0o600)
 		},
@@ -304,7 +303,7 @@ func encodeCheckpointMarker(s CheckpointScope) ([]byte, error) {
 }
 
 func decodeCheckpointMarker(raw []byte) (CheckpointScope, error) {
-	members, err := readObject(raw, checkpointMarkerMembers)
+	members, err := readVersioned(raw, checkpointMarkerMembers)
 	if err != nil {
 		return CheckpointScope{}, err
 	}
@@ -359,7 +358,7 @@ func encodeCheckpointFile(f CheckpointFloor) ([]byte, error) {
 // decodeCheckpointFile reads one checkpoint floor file: serial and digest
 // both null, or a sequence and digest check takes.
 func decodeCheckpointFile(raw []byte) (CheckpointFloor, error) {
-	members, err := readObject(raw, checkpointFileMembers)
+	members, err := readVersioned(raw, checkpointFileMembers)
 	if err != nil {
 		return CheckpointFloor{}, err
 	}

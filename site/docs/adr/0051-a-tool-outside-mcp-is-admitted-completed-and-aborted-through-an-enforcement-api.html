@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -88,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -112,6 +114,8 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
@@ -152,6 +156,8 @@ Date: 2026-10-10</p>
 <p>Corrected in 0.23: with content capture off, the enforcement API still records
 <code>side_effect_confirmation</code> as sent. It is meant for an opaque receipt reference
 of at most 1024 bytes.</p>
+<p>Amended on 2026-12-24, at the end: a client starts nothing once an
+execution's expiry is reached.</p>
 <p>Builds on <a href="/docs/adr/0013-mcp-interception-approvals-and-modes">ADR-0013</a>,
 <a href="/docs/adr/0016-approval-providers-and-the-lost-hold">ADR-0016</a>,
 <a href="/docs/adr/0021-a-run-carries-what-it-took-in">ADR-0021</a>,
@@ -437,6 +443,57 @@ executing, and a timeout reported after a possible effect.</li>
 <li><code>scripts/proto-breaking-probe.sh</code> fails when the new package is left out of
 its pinned configuration, and <code>buf breaking</code> still examines v1.</li>
 </ul>
+<h2 id="amendment-a-client-starts-nothing-at-or-past-an-executions-expiry">Amendment: a client starts nothing at or past an execution's expiry</h2>
+<p>Dated 2026-12-24, in 0.24. The receiver closes an execution nobody completed
+at its <code>expires_at</code> and records it abandoned. The reference clients ran the
+tool whatever the expiry said, so a tool could start on a handle the plane
+had already given up: the effect happened, the trail said it had not, and
+the completion was refused.</p>
+<ul>
+<li>A client holds the expiry to its own clock as the receiver does, the
+expiry itself already too late. It checks when it reads the admit answer
+and again directly before the tool starts. At or past it nothing starts.</li>
+<li>It then sends one abort with <code>ABORT_CAUSE_NOT_SENT</code>, unless an obligation
+or differing bytes owe a cause of their own. The receiver has normally
+forgotten the handle by then, so <code>HANDLE_UNKNOWN</code> at or past the expiry is
+the expected end; before it, it is a refusal. Nothing is retried.</li>
+<li>An <code>EXECUTE</code> with no expiry, or one that is no time, is malformed, as one
+with no handle is, and the client sends nothing.</li>
+<li>A reading that is no time, one no request can carry, or one earlier than
+the reading the answer was judged at gives no leave to start: a clock set
+back is no proof that the expiry is still ahead. The TypeScript client's
+clock holds milliseconds, so it cuts the expiry to the millisecond and
+errs early. A host's clock coarser than that can still start a tool late,
+by up to the clock's unit.</li>
+<li>Once a tool was entered the client sends exactly one closing request,
+whatever the clock does afterwards. A clock that fails after the tool ends
+the run at its start time. A result the wire cannot carry (a confirmation
+past 1024 bytes or not UTF-8, a time outside the years 1 to 9999) is
+completed <code>UNKNOWN</code>, and so is a Go tool that panics or ends its goroutine.</li>
+<li>The lower call that only admits reads the clock once. A caller that starts
+its tool later compares the expiry itself and sends the abort.</li>
+</ul>
+<p>Limits. The check compares two clocks: a client whose clock runs behind the
+plane's can still start a tool the plane has given up, and the completion is
+then refused. A tool that started in time and runs past the expiry is not
+stopped. The hook bridge returns before the runtime starts the tool
+(<a href="/docs/adr/0056-a-coding-runtimes-hooks-reach-the-plane-through-one-bridge">ADR-0056</a>),
+so there the check refuses only an execution already expired when its
+answer is read.</p>
+<p>Open in 0.24, each ending with the receiver's sweep recording the run
+abandoned and no tool run twice: an interrupt that lands inside the Python
+client after the tool returned can lose the closing request; so can a result
+or error object whose own accessors raise or change between two reads, which
+takes a hostile tool; and the Go client waits past its timeout on a peer that
+answers <code>101</code> and holds the connection, so its caller never hears that the
+tool ran. The Python client sees a clock set back only on a UTC clock, its
+default. TypeScript's <code>complete</code> reads the object it is given more than
+once, and wants a plain one.</p>
+<p>The shared case <code>client/execution-expired</code> under <code>testdata/enforce/</code> and the
+answer vectors at the expiry, past it, without one and with <code>null</code> run in
+the Go, TypeScript and Python suites on a pinned clock, each with a control
+client that ignores the expiry and has to fail; one Go test runs against the
+real receiver and ends with the trail abandoned.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0051-a-tool-outside-mcp-is-admitted-completed-and-aborted-through-an-enforcement-api.md">docs/adr/0051-a-tool-outside-mcp-is-admitted-completed-and-aborted-through-an-enforcement-api.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.23.0, and <a href="https://github.com/guardana/control/tree/v0.23.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -470,6 +527,7 @@ its pinned configuration, and <code>buf breaking</code> still examines v1.</li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -500,6 +558,7 @@ its pinned configuration, and <code>buf breaking</code> still examines v1.</li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -524,6 +583,8 @@ its pinned configuration, and <code>buf breaking</code> still examines v1.</li>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>

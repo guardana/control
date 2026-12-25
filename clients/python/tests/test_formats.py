@@ -3,15 +3,22 @@
 from __future__ import annotations
 
 import ast
+import contextlib
+import importlib
+import json
 import re
+import sys
+import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
+from unittest import mock
 
 from guardana_control.trail import InputError, read_checkpoint_export, read_evidence_export
 from guardana_control.trail._anchor import read_anchor
 from guardana_control.trail._checkpoint import parse_envelope, parse_public
 
-from .formatrule import Reader, run
+from .formatrule import Reader, run, unrouted
 
 FORMATS = Path(__file__).resolve().parents[3] / "testdata" / "formats"
 SRC = Path(__file__).resolve().parents[1] / "src" / "guardana_control"
@@ -64,12 +71,11 @@ READERS: dict[str, Reader] = {
     "evidence-export": Reader(
         read=lambda p: read_evidence_export(p.read_bytes(), LIMIT),
         stand_in=_member,
-        want={"major": "version"},
+        want={"version": "version"},
     ),
     "checkpoint-export": Reader(
         read=lambda p: read_checkpoint_export(p.read_bytes(), LIMIT),
         stand_in=_member,
-        want={"major": "version"},
     ),
     "checkpoint-anchor": Reader(
         read=lambda p: read_anchor(p.read_bytes()),
@@ -78,13 +84,35 @@ READERS: dict[str, Reader] = {
     "checkpoint-envelope": Reader(
         read=lambda p: parse_envelope(p.read_bytes().rstrip(b"\n")),
         stand_in=_member,
-        nameless={"key": "the reader refuses every member set but its own alike"},
     ),
     "public-key-line": Reader(
         read=lambda p: parse_public(p.read_text(encoding="ascii")),
         stand_in=_member,
     ),
 }
+
+
+def _bypassed(readers: dict[str, Reader]) -> list[str]:
+    """Where a format's read- fixtures do not go through the reader SRC_READERS gives them.
+
+    Each is read again with that one reader, where the table looks it up,
+    replaced by one that raises a sentinel, and must end in the sentinel.
+    """
+    problems = []
+    here = sys.modules[__name__]
+    for key, (kind, slug) in SRC_READERS.items():
+        if kind != "reads":
+            continue
+        path, name = key.split(":")
+        module = "guardana_control." + path.removesuffix(".py").replace("/", ".")
+        if getattr(here, name, None) is not getattr(importlib.import_module(module), name):
+            problems.append(f"{name} here is not the one {path} defines")
+            continue
+        sentinel = RuntimeError(f"{name} was called")
+        with mock.patch.object(here, name, side_effect=sentinel):
+            missed = unrouted(FORMATS / slug, readers[slug], sentinel)
+        problems += [f"{slug}: {fixture} does not go through {name}" for fixture in missed]
+    return problems
 
 
 class Fixtures(unittest.TestCase):
@@ -110,11 +138,32 @@ class Fixtures(unittest.TestCase):
         self.assertEqual(defined, sorted(SRC_READERS))
         reads = {slug for kind, slug in SRC_READERS.values() if kind == "reads"}
         self.assertEqual(reads, set(READERS))
-        tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
-        imported = {a.name for n in tree.body if isinstance(n, ast.ImportFrom) for a in n.names}
-        used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
-        for key, (kind, slug) in SRC_READERS.items():
-            if kind == "reads":
-                name = key.split(":")[1]
-                self.assertIn(name, imported, f"{key} reads {slug} and is not imported")
-                self.assertIn(name, used, f"{key} reads {slug} and is never used")
+        self.assertEqual(_bypassed(READERS), [])
+
+    def test_a_format_whose_fixtures_do_not_go_through_its_reader_is_reported(self) -> None:
+        def swallowing(p: Path) -> None:
+            with contextlib.suppress(RuntimeError):
+                read_anchor(p.read_bytes())
+
+        def refusing(_: Path) -> None:
+            raise RuntimeError("read_anchor was called")
+
+        readers: dict[str, Callable[[Path], object]] = {
+            "only parses JSON": lambda p: (read_anchor, json.loads(p.read_bytes())),
+            "swallows the sentinel": swallowing,
+            "raises an error of its own": refusing,
+        }
+        for name, read in readers.items():
+            with self.subTest(reader=name):
+                planted = {**READERS, "checkpoint-anchor": Reader(read=read, stand_in=_member)}
+                self.assertEqual(
+                    _bypassed(planted),
+                    ["checkpoint-anchor: read-1.0.json does not go through read_anchor"],
+                )
+        with mock.patch.object(sys.modules[__name__], "read_anchor", lambda raw: raw):
+            self.assertEqual(
+                _bypassed(READERS), ["read_anchor here is not the one trail/_anchor.py defines"]
+            )
+        with tempfile.TemporaryDirectory(prefix="formats-") as empty:
+            missed = unrouted(Path(empty), READERS["checkpoint-anchor"], RuntimeError())
+        self.assertEqual(missed, ["no read- fixture"])

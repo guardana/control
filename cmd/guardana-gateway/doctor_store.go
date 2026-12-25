@@ -84,12 +84,10 @@ func (d *examination) approvals(ctx context.Context) (string, string, string) {
 // empty only where this check found it empty itself.
 func (d *examination) holdJournal(ctx context.Context) (string, string, string) {
 	dir, journalDir := d.cfg.Resolve(d.cfg.Approvals.Dir), d.cfg.Resolve(d.cfg.Approvals.HoldJournalDir)
-	bounds := fmt.Sprintf("at most %d record(s) of %d byte(s), %d entry(ies) per pass",
+	bounds := fmt.Sprintf("at most %d record(s) of %d byte(s), %d of the plane's own entry(ies) per pass",
 		d.cfg.Approvals.MaxRecords, d.cfg.Approvals.MaxRecordBytes, d.cfg.Approvals.ReconcileMax)
 	where := fmt.Sprintf("records in %s, holds in %s", filepath.ToSlash(dir), filepath.ToSlash(journalDir))
-	journal, err := holdjournal.OpenReadOnly(journalDir,
-		holdjournal.WithMaxEntries(d.cfg.Approvals.MaxRecords),
-		holdjournal.WithMaxEntryBytes(d.cfg.Approvals.MaxRecordBytes))
+	journal, err := holdjournal.OpenReadOnly(journalDir, journalOptions(d.cfg)...)
 	if err != nil {
 		return unusedJournal(journalDir, where, bounds, err)
 	}
@@ -105,8 +103,11 @@ func (d *examination) holdJournal(ctx context.Context) (string, string, string) 
 		return verdictFail, "approvals", fmt.Sprintf("approvals.hold_journal_dir: the spent ledger, which run opens and sweeps: %v", ledgerErr)
 	}
 	found := fmt.Sprintf("%s; a restart would close %d lost hold(s), %d entry(ies) were left mid-close and %d will not decode; "+
-		"the spent ledger holds %d mark(s); %s",
-		where, len(listing.Held), listing.Interrupted, listing.Unreadable, marks, bounds)
+		"%d entry(ies) of another tenant or project would be left as they are; the spent ledger holds %d mark(s); %s",
+		where, len(listing.Held), listing.Interrupted, listing.Unreadable, listing.Foreign, marks, bounds)
+	if listing.ForeignBound {
+		found += "; " + foreignBoundCause
+	}
 	if !listing.Complete {
 		return verdictUnknown, "approvals", found + "; the pass did not read every entry, so those counts are a floor and not a total"
 	}

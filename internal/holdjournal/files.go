@@ -20,6 +20,23 @@ type dirFiles struct {
 // system error to learn what happened.
 const errExists Error = "holdjournal: the name exists already"
 
+// step runs one disk operation of a write on name under root; a test replaces
+// it to stop a write between two of them. Outside it stay the making of the
+// ledger's directory, which the first sync of a ledger's open forces to disk,
+// the making of an empty temporary file, and the removal of one behind a write
+// that failed: a start sweeps what either leaves.
+var step = func(_ *os.Root, _, _ string, do func() error) error { return do() }
+
+// The operations step names.
+const (
+	stepWrite   = "write"
+	stepSync    = "sync"
+	stepLink    = "link"
+	stepRename  = "rename"
+	stepUnlink  = "unlink"
+	stepSyncDir = "sync the directory"
+)
+
 // writeSynced writes body to name in the directory, where no name
 // points at yet, and forces it to disk. A file this fails on is removed: a
 // temporary name nobody linked or renamed is not an entry, and the next open
@@ -29,8 +46,11 @@ func (d dirFiles) writeSynced(name string, body []byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(body)
-	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+	err = step(d.root, stepWrite, name, func() error {
+		_, err := f.Write(body)
+		return err
+	})
+	if err = errors.Join(err, step(d.root, stepSync, name, f.Sync), f.Close()); err != nil {
 		return errors.Join(err, d.root.Remove(name))
 	}
 	return nil
@@ -44,26 +64,34 @@ func tmpName() string {
 // create writes body under name, which must not be there: the link fails with
 // EEXIST rather than replacing an entry that exists already. The file is
 // forced to disk before the link and the directory after it, so a name that
-// was reported written survives a power loss. A failure after the link wraps
-// ErrMaybeRecorded and leaves the name in place: whether it survives a power
-// loss is unknown, and an unlink could not be forced to disk either, so the
-// caller moves the entry out of held and forgets it as it would a filed one.
+// was reported written survives a power loss. A link that answers that the name
+// exists is errExists, though it may be this call's own that landed. Any other
+// failure after which the name may stand wraps ErrMaybeRecorded: whether it
+// survives a power loss is unknown, and an unlink could not be forced to disk
+// either, so the caller moves the entry out of held and forgets it as it would
+// a filed one.
 func (d dirFiles) create(name string, body []byte) error {
 	tmp := tmpName()
 	if err := d.writeSynced(tmp, body); err != nil {
 		return err
 	}
-	err := d.root.Link(tmp, name)
-	if err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			return errors.Join(errExists, d.root.Remove(tmp))
-		}
+	err := step(d.root, stepLink, name, func() error { return d.root.Link(tmp, name) })
+	switch {
+	case errors.Is(err, fs.ErrExist):
+		return errors.Join(errExists, d.root.Remove(tmp))
+	case err != nil && d.absent(name):
 		return errors.Join(err, d.root.Remove(tmp))
 	}
-	if err := errors.Join(d.root.Remove(tmp), d.syncDir()); err != nil {
+	if err := errors.Join(err, d.unlink(tmp), d.syncDir()); err != nil {
 		return fmt.Errorf("%w: %w", ErrMaybeRecorded, err)
 	}
 	return nil
+}
+
+// absent reports whether the directory says name is not there.
+func (d dirFiles) absent(name string) bool {
+	_, err := d.root.Lstat(name)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // replace puts body under name, over whatever is there. The rename is atomic,
@@ -74,7 +102,7 @@ func (d dirFiles) replace(name string, body []byte) error {
 	if err := d.writeSynced(tmp, body); err != nil {
 		return err
 	}
-	if err := d.root.Rename(tmp, name); err != nil {
+	if err := step(d.root, stepRename, name, func() error { return d.root.Rename(tmp, name) }); err != nil {
 		return errors.Join(err, d.root.Remove(tmp))
 	}
 	return d.syncDir()
@@ -84,7 +112,7 @@ func (d dirFiles) replace(name string, body []byte) error {
 // already gone is not a failure: the caller may forget a request whose entry
 // it may never have filed.
 func (d dirFiles) remove(name string) (bool, error) {
-	err := d.root.Remove(name)
+	err := d.unlink(name)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return false, nil
@@ -94,9 +122,20 @@ func (d dirFiles) remove(name string) (bool, error) {
 	return true, d.syncDir()
 }
 
-// dirSync forces an open directory to disk; a test replaces it to make that
-// fail.
-var dirSync = (*os.File).Sync
+func (d dirFiles) unlink(name string) error {
+	return step(d.root, stepUnlink, name, func() error { return d.root.Remove(name) })
+}
+
+// sweep removes the writes nobody put in place. Only a plane sweeps, and only
+// under its lock, so no live writer's file is taken away from it.
+func (d dirFiles) sweep(temps []string) error {
+	for _, name := range temps {
+		if err := d.unlink(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
 
 // syncDir forces the directory's entries to disk, so a name that was linked,
 // renamed or unlinked before a power loss is in that state after it.
@@ -105,7 +144,7 @@ func (d dirFiles) syncDir() error {
 	if err != nil {
 		return err
 	}
-	return errors.Join(dirSync(f), f.Close())
+	return errors.Join(step(d.root, stepSyncDir, ".", f.Sync), f.Close())
 }
 
 // openRegular opens name to read it, and refuses anything but a regular file

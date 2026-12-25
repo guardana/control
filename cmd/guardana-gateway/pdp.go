@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"time"
 
 	"github.com/guardana/control/adapters/authzen"
+	"github.com/guardana/control/internal/brand"
 	"github.com/guardana/control/internal/gateway"
 	"github.com/guardana/control/internal/gatewayconfig"
 )
@@ -28,14 +30,33 @@ func decisionPoint(cfg *gatewayconfig.Config) (*authzen.Client, error) {
 // pdpOptions carries the pdp block to the client, key for key.
 func pdpOptions(cfg *gatewayconfig.Config) authzen.Options {
 	return authzen.Options{
-		Identifier:     cfg.PDP.Identifier,
-		Endpoint:       cfg.PDP.EvaluationEndpoint,
-		AllowPlaintext: cfg.PDP.AllowPlaintext,
-		Headers:        cfg.PDP.Headers,
-		Timeout:        cfg.PDP.Timeout,
-		InFlight:       cfg.PDP.MaxInFlight,
-		Informational:  cfg.PDP.InformationalContext,
-		Proxy:          cfg.PDP.Proxy,
+		Identifier:            cfg.PDP.Identifier,
+		Endpoint:              cfg.PDP.EvaluationEndpoint,
+		AllowPlaintext:        cfg.PDP.AllowPlaintext,
+		AllowMissingRequestID: cfg.PDP.AllowMissingRequestID,
+		Headers:               cfg.PDP.Headers,
+		Timeout:               cfg.PDP.Timeout,
+		InFlight:              cfg.PDP.MaxInFlight,
+		Informational:         cfg.PDP.InformationalContext,
+		Proxy:                 cfg.PDP.Proxy,
+	}
+}
+
+// missingRequestIDWarning names the risk of reading an answer that returns no
+// request identifier, and is empty while the setting is off.
+func missingRequestIDWarning(cfg *gatewayconfig.Config) string {
+	if !cfg.PDP.AllowMissingRequestID {
+		return ""
+	}
+	return "warning: pdp.allow_missing_request_id is true: an answer that returns no X-Request-ID is read, " +
+		"so only the connection each question opens for itself ties an answer to its question"
+}
+
+// warnMissingRequestID writes the warning to stderr as that of command, which
+// starts a plane.
+func warnMissingRequestID(stderr io.Writer, command string, cfg *gatewayconfig.Config) {
+	if warning := missingRequestIDWarning(cfg); warning != "" {
+		writeLine(stderr, brand.Gateway+": "+command+": "+warning)
 	}
 }
 

@@ -7,18 +7,17 @@ covers: [adapters/mcp/**, internal/gateway/**, cmd/guardana-gateway/**, pkg/cont
 
 # MCP enforcement coverage
 
-What this build does with each Model Context Protocol method, on each
-revision and transport. [status.md](../status.md) is the inventory;
-[concepts/mcp-gateway](../concepts/mcp-gateway.md) explains the mechanism, and
-[ADR-0013](../adr/0013-mcp-interception-approvals-and-modes.md) records the
-decisions.
+What this build does with each MCP method, by revision and transport.
+Inventory: [status.md](../status.md); mechanism:
+[concepts/mcp-gateway](../concepts/mcp-gateway.md); decisions:
+[ADR-0013](../adr/0013-mcp-interception-approvals-and-modes.md).
 
 ## Revisions and transports
 
 | Listener | Serves | Identity per call comes from | Notes |
 | --- | --- | --- | --- |
 | `stateless_http` | `2026-07-28`, and older | configuration, or bearer token's principal | No session; a `2026-07-28` request carries its protocol version and client claim in `_meta` |
-| `stateful_http` | `2025-11-25` and older | configuration, or bearer token's principal | A `2026-07-28` request gets `-32022` and the versions served, so a client renegotiates. Sessions end idle after `listener.session_idle`; past `listener.max_sessions` live, an open gets `503` |
+| `stateful_http` | `2025-11-25` and older | configuration, or bearer token's principal | A `2026-07-28` request gets `-32022` and the versions served, so a client renegotiates. Sessions end idle after `listener.session_idle`; at `listener.max_sessions`, any `POST` without a session id gets `503` |
 | `stdio` | one agent over a pipe | the listener's configuration | Nothing authenticates a pipe |
 
 Under `token_file`, the bearer token names the principal
@@ -28,7 +27,7 @@ digest covers. A request with a body gets 30 seconds for it, and 30 seconds
 per 64 KiB slice of its answer: a client reading slower is cut, and one reading
 a slice every 29 seconds holds a handler throughout.
 
-An upstream is reached over Streamable HTTP (`upstreams[].endpoint`) or as a
+Upstreams are reached over Streamable HTTP (`upstreams[].endpoint`) or as a
 child process (`upstreams[].command`).
 
 ## Methods
@@ -39,11 +38,11 @@ child process (`upstreams[].command`).
 | `tools/call` | Admits an `ActionEnvelope`; if the mode lets it run, applies the plane's obligations, none under `OBSERVE`, sends the authorized bytes, compacted by the adapter, and closes the trail with those | yes |
 | `resources/read` | Translated as a `READ` of the URI. Routed only when one upstream is configured; with several it is `ACTION_UNCLASSIFIED`: nothing says which server holds the URI | yes |
 | `prompts/get` | Translated as a `READ` of the prompt, its arguments authorized as a canonical JSON object of strings. Routed as above | yes |
-| `resources/list`, `resources/templates/list`, `prompts/list` | Merged from every upstream, bounded, with the gateway's own `_meta` keys stripped and `cacheScope: private`; `-31103` when an item quotes a credential | no: a listing names no action |
+| `resources/list`, `resources/templates/list`, `prompts/list` | Merged from every upstream, each list at most 100 pages, 10,000 entries and 16 MiB, with the gateway's own `_meta` keys stripped and `cacheScope: private`; `-31103` when an item quotes a credential | no: a listing names no action |
 | a batch | On `stateful_http`, before `2025-06-18`: each member as if sent alone | each call |
 | `tools/call` with no `id` | Dropped by the library | no |
 | `notifications/cancelled` | After the send, the upstream's call is cancelled, never resent, and recorded unknown | no |
-| everything else | Handled by the library's own server, which registers nothing to forward | no |
+| everything else | Handled by the library's own server, which forwards nothing | no |
 
 ## What the gateway cannot do
 
@@ -52,7 +51,7 @@ child process (`upstreams[].command`).
 | Elicitation and multi-round requests (`input_required`) | `planned` ([status.md](../status.md)). A call, read or prompt the upstream answers `input_required` is sent once, recorded failed, and told `-32603` `the upstream asked for input this gateway does not relay` |
 | The Tasks extension | `planned` ([status.md](../status.md)) |
 | `notifications/tools/list_changed` toward the agent | The library emits it only for its own, empty registry, so the listener declares none; an agent refreshes when `list.ttl` runs out |
-| An upstream's own notifications and requests | A changed tool list refreshes the manifest; sampling, roots and progress reach no agent |
+| An upstream's own notifications and requests | A changed tool list [refreshes](../concepts/mcp-gateway.md#what-the-manifest-holds) the manifest; sampling, roots and progress reach no agent |
 | Resuming a hold the plane lost | A hold dies with a restart; its call never runs. With a hold journal the next start closes its trail, with the approver's answer and `APPROVAL_NOT_RESUMED` or as expired, or counts it left open; without one it stays open (ADR-0016) |
 | Telling one approver from another | Under `directory`, write access to the approvals directory is the authority and `approver_id` a claim (ADR-0016); under `signed`, a roster operator's key (ADR-0073) |
 | A client other than the library's own | Only the MCP project's Python SDK, over HTTP, in `make check-mcp-client` on the [filesystem guide](../guides/connect-an-existing-mcp-setup.md); other clients and stdio are not exercised |

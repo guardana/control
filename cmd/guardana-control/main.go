@@ -142,7 +142,7 @@ var commands = []subcommand{
 	{"pause", "floor init", pauseFloorInitForm, pauseFloorInitFlagSet, pauseFloorInitCommand, writes},
 	{"runs", "open", runsOpenForm, runsOpenFlagSet, runsOpenCommand, writes},
 	{"runs", "close", runsCloseForm, runsCloseFlagSet, runsCloseCommand, writes},
-	{"runs", "list", "<dir>", nil, runsListCommand, inspects},
+	{"runs", "list", runsListForm, runsListFlagSet, runsListCommand, inspects},
 	{"runs", "prune", runsPruneForm, runsPruneFlagSet, runsPruneCommand, writes},
 	{"runs", "check-token", runsCheckTokenForm, runsCheckTokenFlagSet, runsCheckTokenCommand, inspects},
 	{"observe", "import", observeImportForm, observeImportFlagSet, observeImportCommand, writes},

@@ -29,13 +29,35 @@ type Identity struct {
 // check refuses an identity with an empty field, one over MaxIdentityBytes, or
 // one no contract identifier may hold.
 func (w Identity) check() error {
-	for _, f := range [...]struct{ name, v string }{
-		{"project_id", w.ProjectID},
-		{"tenant_id", w.TenantID},
-		{"principal_type", w.PrincipalType},
-		{"principal_id", w.PrincipalID},
-		{"agent_id", w.AgentID},
-	} {
+	return checkIdentifiers(
+		identifier{"project_id", w.ProjectID},
+		identifier{"tenant_id", w.TenantID},
+		identifier{"principal_type", w.PrincipalType},
+		identifier{"principal_id", w.PrincipalID},
+		identifier{"agent_id", w.AgentID},
+	)
+}
+
+// Scope is the tenant and the project an operator command acts for. A project
+// name alone says nothing: another tenant may have one of the same name.
+type Scope struct {
+	TenantID, ProjectID string
+}
+
+// check refuses a scope no run can be of, one that names nothing among them.
+func (s Scope) check() error {
+	return checkIdentifiers(identifier{"tenant_id", s.TenantID}, identifier{"project_id", s.ProjectID})
+}
+
+// Holds reports whether w is of the scope's tenant and project.
+func (s Scope) Holds(w Identity) bool {
+	return w.TenantID == s.TenantID && w.ProjectID == s.ProjectID
+}
+
+type identifier struct{ name, v string }
+
+func checkIdentifiers(ids ...identifier) error {
+	for _, f := range ids {
 		if f.v == "" || len(f.v) > MaxIdentityBytes {
 			return fmt.Errorf("%w: %s is %d bytes, bound %d", ErrIdentity, f.name, len(f.v), MaxIdentityBytes)
 		}

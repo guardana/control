@@ -14,6 +14,7 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from types import SimpleNamespace
+from typing import ClassVar
 
 import check_wheel
 import run_tests
@@ -131,7 +132,8 @@ def _sdist(directory: Path, shape: Archive = Archive()) -> None:  # noqa: B008
 class Runner(unittest.TestCase):
     """run_tests.judge, fed runs that examined less than they claim."""
 
-    REQUIRED = ("a.test_one", "a.test_two")
+    REQUIRED = ("t.a.A.test_one", "t.a.A.test_two")
+    COUNTS: ClassVar[dict[str, int]] = {"t/a.py": 2}
 
     def _run(self, **changed: object) -> SimpleNamespace:
         clean: dict[str, object] = {
@@ -141,35 +143,63 @@ class Runner(unittest.TestCase):
             "unexpectedSuccesses": [],
             "failures": [],
             "errors": [],
-            "started": {"a.test_one", "a.test_two"},
+            "started": {"t.a.A.test_one", "t.a.A.test_two"},
             "bodiless": set(),
         }
         return SimpleNamespace(**(clean | changed))
 
     def test_a_run_that_examined_everything_has_no_problem(self) -> None:
-        self.assertEqual(run_tests.judge(self._run(), self.REQUIRED), [])
+        self.assertEqual(run_tests.judge(self._run(), self.REQUIRED, self.COUNTS), [])
 
     def test_each_way_a_run_examines_nothing_is_a_problem(self) -> None:
         cases: dict[str, tuple[dict[str, object], str]] = {
             "no test": ({"testsRun": 0, "started": set()}, "no test ran"),
-            "a skip": ({"skipped": [("a.test_one", "later")]}, "1 test(s) skipped"),
+            "a skip": ({"skipped": [("t.a.A.test_one", "later")]}, "1 test(s) skipped"),
             "an expected failure": ({"expectedFailures": [1]}, "marked as an expected failure"),
             "an unexpected success": ({"unexpectedSuccesses": [1]}, "marked as an expected"),
             "a failure": ({"failures": [1]}, "1 failure(s), 0 error(s)"),
             "an error": ({"errors": [1, 2]}, "0 failure(s), 2 error(s)"),
             "a required test that did not run": (
-                {"started": {"a.test_one"}},
-                "1 required test(s) did not run, the first: a.test_two",
+                {"started": {"t.a.A.test_one"}},
+                "1 required test(s) did not run, the first: t.a.A.test_two",
             ),
             "a test whose body never runs": (
-                {"bodiless": {"a.test_two"}},
-                "1 test(s) whose body never runs, the first: a.test_two",
+                {"bodiless": {"t.a.A.test_two"}},
+                "1 test(s) whose body never runs, the first: t.a.A.test_two",
             ),
         }
         for name, (changed, want) in cases.items():
             with self.subTest(name):
-                problems = run_tests.judge(self._run(**changed), self.REQUIRED)
+                problems = run_tests.judge(self._run(**changed), self.REQUIRED, self.COUNTS)
                 self.assertTrue(any(want in p for p in problems), problems)
+
+    def test_a_file_that_does_not_run_its_count_is_a_problem(self) -> None:
+        one, two, other = "t.a.A.test_one", "t.a.B.test_two", "t.b.A.test_one"
+        cases: dict[str, tuple[set[str], list[str]]] = {
+            "each count met": ({one, two, other}, []),
+            "a test taken out": ({one, other}, ["t/a.py: want 2, ran 1"]),
+            "a test added": ({one, two, other, "t.b.A.test_x"}, ["t/b.py: want 1, ran 2"]),
+            "a file gone": ({one, two}, ["t/b.py: want 1, ran 0"]),
+            "a file with no count": (
+                {one, two, other, "t.c.A.test_one"},
+                ["t/c.py: want a count in TEST_COUNTS, ran 1"],
+            ),
+            "one out and one in elsewhere": (
+                {one, other, "t.b.A.test_x"},
+                ["t/a.py: want 2, ran 1", "t/b.py: want 1, ran 2"],
+            ),
+        }
+        for name, (started, want) in cases.items():
+            with self.subTest(name):
+                run = self._run(testsRun=len(started), started=started)
+                self.assertEqual(run_tests.judge(run, [], {"t/a.py": 2, "t/b.py": 1}), want)
+
+    def test_every_test_file_has_a_count(self) -> None:
+        # A file unittest collects no test from starts none, so no run shows it.
+        files = (PROJECT / "tests").rglob("test*.py")
+        found = sorted(p.relative_to(PROJECT).as_posix() for p in files)
+        self.assertEqual(sorted(run_tests.TEST_COUNTS), found)
+        self.assertGreater(min(run_tests.TEST_COUNTS.values()), 0)
 
     def test_a_run_cut_short_is_no_pass(self) -> None:
         test = "class T(unittest.TestCase):\n    def test_x(self):\n        {act}\n"
@@ -197,12 +227,13 @@ class Runner(unittest.TestCase):
                 recorded = finished[package]
                 if recorded is None:
                     self.fail("an exit unittest records came back as a run cut short")
-                problems = run_tests.judge(recorded, [])
+                problems = run_tests.judge(recorded, [], {})
                 self.assertTrue(any("error(s)" in p for p in problems), problems)
         whole = finished["whole"]
         if whole is None:
             self.fail("a run nothing cut short came back as cut short")
-        self.assertEqual(run_tests.judge(whole, ["whole.test_it.T.test_x"]), [])
+        problems = run_tests.judge(whole, ["whole.test_it.T.test_x"], {"whole/test_it.py": 1})
+        self.assertEqual(problems, [])
 
     def test_a_test_whose_body_never_runs_is_a_problem(self) -> None:
         source = (
@@ -241,7 +272,7 @@ class Runner(unittest.TestCase):
                 "bodiless.test_it.T.test_yielded",
             ],
         )
-        problems = run_tests.judge(finished, [])
+        problems = run_tests.judge(finished, [], {})
         self.assertTrue(any("4 test(s) whose body never runs" in p for p in problems), problems)
 
     def test_a_warning_a_test_raises_meets_the_runs_filters(self) -> None:
@@ -265,10 +296,12 @@ class Runner(unittest.TestCase):
     def test_the_report_follows_the_judgement(self) -> None:
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            clean = run_tests.report(self._run(), self.REQUIRED, "9.9.9")
-            failing = run_tests.report(self._run(failures=[1]), self.REQUIRED, "9.9.9")
-            missing = run_tests.report(self._run(started=set()), self.REQUIRED, "9.9.9")
-            cut = run_tests.report(None, self.REQUIRED, "9.9.9")
+            clean = run_tests.report(self._run(), self.REQUIRED, self.COUNTS, "9.9.9")
+            failing = run_tests.report(self._run(failures=[1]), self.REQUIRED, self.COUNTS, "9.9.9")
+            missing = run_tests.report(
+                self._run(started=set()), self.REQUIRED, self.COUNTS, "9.9.9"
+            )
+            cut = run_tests.report(None, self.REQUIRED, self.COUNTS, "9.9.9")
         self.assertEqual((clean, failing, missing, cut), (0, 1, 1, 1))
         self.assertEqual(
             out.getvalue(),
@@ -278,8 +311,8 @@ class Runner(unittest.TestCase):
         self.assertIn("the run was cut short", err.getvalue())
 
     def test_the_promised_tests_are_all_there(self) -> None:
-        self.assertEqual(len(run_tests.PROMISED), 56)
-        self.assertEqual(len(set(run_tests.PROMISED)), 56)
+        self.assertEqual(len(run_tests.PROMISED), 69)
+        self.assertEqual(len(set(run_tests.PROMISED)), 69)
 
     def test_the_required_tests_hold_every_case_every_vector_and_the_promised_ones(self) -> None:
         required = run_tests.required_tests()

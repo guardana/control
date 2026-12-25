@@ -73,6 +73,8 @@ edit made here does not survive the next run.
 | `guardana_control_pipeline_journal_refusals_total` | counter |  | `Pipeline.JournalRefusals` | Hold journal writes that failed. |
 | `guardana_control_pipeline_holds_closed_total` | counter |  | `Pipeline.HoldsClosed` | Trails of holds lost to a restart that a reconciliation closed. |
 | `guardana_control_pipeline_holds_unmeasured_total` | counter |  | `Pipeline.HoldsUnmeasured` | Hold journal entries a reconciliation could not settle. |
+| `guardana_control_pipeline_holds_foreign_total` | counter |  | `Pipeline.HoldsForeign` | Hold journal entries of another tenant or project a reconciliation left as they were. |
+| `guardana_control_pipeline_give_ups_unconfirmed_total` | counter |  | `Pipeline.GiveUpsUnconfirmed` | Expired holds where the sweep that took the hold got no confirmation from the spent ledger that the approval was given up or spent. |
 | `guardana_control_pipeline_held_trails_left_open_total` | counter |  | `Pipeline.HeldTrailsLeftOpen` | Held trails a refused record or journal write left open, each keeping its request id reserved. |
 | `guardana_control_pipeline_hold_journal` | gauge |  | `Pipeline.HoldJournal` | 1 when the plane keeps a durable record of its own holds. |
 | `guardana_control_pipeline_reconcile_incomplete` | gauge |  | `Pipeline.ReconcileIncomplete` | 1 when the last reconciliation stopped at its bound or could not read the journal. |
@@ -92,6 +94,7 @@ edit made here does not survive the next run.
 | `guardana_control_pdp_asks_unavailable_total` | counter |  | `Pipeline.Asks.Unavailable` | Asks that could not be put, or whose reply was not an answer. |
 | `guardana_control_pdp_asks_answer_refused_total` | counter |  | `Pipeline.Asks.AnswerRefused` | Asks whose reply the plane will not read as a decision. |
 | `guardana_control_pdp_ask_wait_seconds_total` | counter |  | `Pipeline.Asks.Micros` | Time spent waiting on the decision point over every ask, in seconds of the plane's clock. |
+| `guardana_control_pdp_answers_without_request_id_total` | counter |  | `DecisionPoint.WithoutRequestID` | Answers read as an allow or a denial though they returned no request identifier, which only pdp.allow_missing_request_id permits. |
 | `guardana_control_adapter_admitted_total` | counter |  | `Adapter.Admitted` | Calls the adapter put to the pipeline. |
 | `guardana_control_adapter_blocked_total` | counter |  | `Adapter.Blocked` | Calls the adapter answered as blocked, including executions it did not send. |
 | `guardana_control_adapter_sent_total` | counter |  | `Adapter.Sent` | Calls the adapter sent upstream. |
@@ -100,7 +103,7 @@ edit made here does not survive the next run.
 | `guardana_control_adapter_runs_refused_at_message_total` | counter | `cause` | `Adapter.RunsRefusedAtMessage` | Messages refused with -31102, admitting nothing, because their run token did not resolve, by cause. |
 | `guardana_control_adapter_refresh_failures_total` | counter |  | `Adapter.RefreshFailures` | Tool list reads that failed, each dropping that upstream's entries. |
 | `guardana_control_adapter_answers_withheld_total` | counter |  | `Adapter.Withheld` | Answers to calls and forwarded lists that quoted a credential the plane sends, or could not be scanned, shown to the agent as a fixed answer. |
-| `guardana_control_adapter_sessions_refused_total` | counter |  | `Adapter.SessionsRefused` | Sessionless POSTs a stateful listener counted as opens and answered 503 at its cap on live sessions. |
+| `guardana_control_adapter_sessions_refused_total` | counter |  | `Adapter.SessionsRefused` | Sessionless POSTs a stateful listener answered 503 at its cap on live sessions. |
 | `guardana_control_adapter_sessions_live` | gauge |  | `Adapter.SessionsLive` | Sessions a stateful listener holds; 0 on any other listener. |
 | `guardana_control_pause_polls_total` | counter |  | `Pause.Polls` | Reads of the pause file, the first included. |
 | `guardana_control_pause_poll_failures_total` | counter | `cause` | `Pause.Failed` | Reads of the pause file whose state was unknown, by cause; a cause the reader does not declare is counted under other. |

@@ -13,6 +13,9 @@ plane's `plane_id`, which the plane compares with its own beside the path.
 Version `3` is refused, naming `pause sign`, which signs its entries again as
 `4` at the next serial. A body is held to the authenticator's 20 KiB bound.
 
+Amended on 2026-12-24, at the end: the first signed read has a bound of its
+own, and the envelope is held to strict JSON.
+
 ## Context
 
 Under ADR-0019 write access to the pause file is the authority to pause and
@@ -77,3 +80,27 @@ copy between them is taken. A signed body is held to the authenticator's
 a fork; `internal/pause` tests the reader, the writer's serial and its refusal
 of a file that changed under it; `cmd/guardana-gateway` tests the start
 refusal and a plane serving the file end to end.
+
+## Amendment: the first read has its own bound, and the envelope is strict
+
+Dated 2026-12-24, in 0.24.
+
+- A signed read asks the operator ports, and the read at a start was held to
+  one `pause.poll_interval`. With a short interval a start on a loaded
+  machine refused. The first read now has five seconds, or one interval
+  where that is longer. Each call to an operator port inside it keeps the
+  ports' own bound, two seconds by default, so a roster lookup slower than
+  that still refuses the start.
+- The read right before the plane listens, and every read after, keeps one
+  interval. A plane whose ports always answer slower than that starts, and
+  blocks every call with the pause state unknown until a read ends in time.
+  ADR-0019's sentence that the checks at a start refuse it holds for the
+  first read only.
+- The envelope of a signed pause file is held to strict JSON: a string
+  holding a byte that is not UTF-8, or half of a surrogate pair, refuses the
+  file. The decoder read both as U+FFFD without a word, so two spellings
+  named one key id.
+
+`internal/pause` tests the bound with a judge slower than one interval and
+one slower than the bound, and each refused spelling; `cmd/guardana-gateway`
+tests a plane whose pause read is always slower than its interval.

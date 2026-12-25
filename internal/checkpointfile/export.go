@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/guardana/control/internal/brand"
@@ -200,9 +202,18 @@ func readLine(in *bufio.Reader) ([]byte, error) {
 	return raw[:len(raw)-1], nil
 }
 
-func readExportHeader(raw []byte) (ExportHeader, error) {
+// headerMembers is raw's members where it holds each of a header's and no
+// other, its major judged before them.
+func headerMembers(raw []byte) (members, error) {
+	if err := refuseOtherMajor(namedVersion(raw, ExportFormat), exportMajor); err != nil {
+		return nil, err
+	}
 	all := []string{"type", "format", "version", "log", "pruned_before", "after"}
-	m, err := object(raw, all, all)
+	return object(raw, all, all)
+}
+
+func readExportHeader(raw []byte) (ExportHeader, error) {
+	m, err := headerMembers(raw)
 	if err != nil {
 		return ExportHeader{}, err
 	}
@@ -257,8 +268,10 @@ func only(m members, names ...string) error {
 			return fmt.Errorf("%s: required", name)
 		}
 	}
-	if len(m) != len(names) {
-		return errors.New("a member this record does not have")
+	for _, name := range slices.Sorted(maps.Keys(m)) {
+		if !slices.Contains(names, name) {
+			return fmt.Errorf("a member this record does not have: %s", quoted(name))
+		}
 	}
 	return nil
 }

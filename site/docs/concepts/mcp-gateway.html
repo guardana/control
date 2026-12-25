@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -88,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -112,6 +114,8 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
@@ -233,9 +237,14 @@ middleware's: it goes to the library's own handler, like every method the
 middleware does not answer. A session idle for <code>listener.session_idle</code>,
 30 minutes by default, ends, so sessions a client opens and abandons do not
 hold the plane's memory; the client initializes again. At most
-<code>listener.max_sessions</code>, 1024 by default, are live at once, and an open past
-them is answered <code>503</code>; without authentication the cap bounds memory, not
-fairness, since one client that keeps its sessions active can hold every place.</p>
+<code>listener.max_sessions</code>, 1024 by default, are live at once. A <code>POST</code> without a
+session id takes a place too, whatever it says, until it is answered, because
+the library serves it on a session of its own. At the cap every such <code>POST</code> gets
+<code>503</code>, a <code>ping</code> or <code>server/discover</code> too, so a liveness probe should not use
+them. A request on a live session takes no place. A client that initializes and
+goes away holds its place until <code>listener.session_idle</code> ends the session.
+Without authentication the cap bounds how many sessions are live, not fairness:
+one client that keeps its sessions active can hold every place.</p>
 <figure class="dg-text" id="diagram-3"><figcaption>A call on the stateful revision</figcaption><p>A stateful listener answers a 2026-07-28 request with -32022; the client initializes on 2025-11-25 and calls on that session, and the adapter hands the envelope to the pipeline as on the other revision. <a href="https://github.com/guardana/control/blob/main/docs/concepts/mcp-gateway.md">Drawn on GitHub</a>.</p><details><summary>The diagram's source</summary><pre><code class="language-mermaid">sequenceDiagram
     accTitle: A call on the stateful revision
     accDescr: A stateful listener answers a 2026-07-28 request with -32022; the client initializes on 2025-11-25 and calls on that session, and the adapter hands the envelope to the pipeline as on the other revision.
@@ -276,7 +285,28 @@ agent's <code>_meta</code>.</p>
 <h2 id="what-the-manifest-holds">What the manifest holds</h2>
 <p>The manifest is what the upstream lists plus the operator's classification of
 each definition. Nothing else classifies: a tool's own annotations are hints
-(invariant 2).</p>
+(invariant 2). One upstream's list is at most 100 pages, 10,000 entries and
+16 MiB of JSON. Past any of them the plane does not start, and a refresh drops
+all of that upstream's tools rather than keep the old ones. When two reads of
+one upstream's list overlap, the manifest ends with the one that began last.</p>
+<p>The 16 MiB counts the encoded items of all pages together, without HTML
+escapes. Each upstream has its own, so a resource or prompt list merged from
+every upstream can reach 16 MiB for each. It is not a bound on memory: decoded,
+a list can take tens of times its encoded size, depending on its schemas, and
+the manifest holds every upstream's.</p>
+<p>Three limits of a refresh are open (B47 in the <a href="/docs/backlog">backlog</a>):</p>
+<ul>
+<li>While a list is read again, a call is classified by the definition the
+manifest holds, and its <code>Mcp-Param-*</code> headers are composed from the one
+being read. The body stays the authorized bytes, so an upstream that
+compares the two refuses the call; one that trusts the header alone, or an
+intermediary that routes by it, acts on a definition nobody classified.</li>
+<li>A list's cursors do not count toward the 16 MiB and stay in memory as keys
+of the library's cache.</li>
+<li>A list is read again only when the upstream announces a change. A change
+made while its stream was down, or by an upstream that never announces one,
+stays unseen until the plane restarts.</li>
+</ul>
 <div class="tbl">
 <table>
 <thead>
@@ -599,6 +629,7 @@ blocks whatever the answer is never sent to it (ADR-0019).</li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -629,6 +660,7 @@ blocks whatever the answer is never sent to it (ADR-0019).</li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -653,6 +685,8 @@ blocks whatever the answer is never sent to it (ADR-0019).</li>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>

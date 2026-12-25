@@ -17,6 +17,7 @@ from typing import NoReturn
 
 from guardana_control.enforce import (
     Answer,
+    BadResult,
     CallAborted,
     CallBlocked,
     CallerGone,
@@ -52,16 +53,19 @@ DEFECTS = (
     "ignores-obligations",
     "resumes-itself",
     "ignores-context",
+    "ignores-expiry",
     "aborts-on-tool-error",
     "completes-under-caller-context",
     "completes-when-not-sent",
     "reports-success",
+    "reports-any-confirmation",
     "retries-unauthenticated",
     "lenient-decoding",
     "retries-complete",
 )
 
 UINT32_MAX = 4294967295
+CONFIRMATION_BYTES = 1024
 
 
 class UnansweredError(Exception):
@@ -192,6 +196,8 @@ class SecondClient:
         execution = admitted.get("execution")
         if not isinstance(execution, dict) or not execution.get("handle"):
             raise MalformedAnswer("nothing to execute under", answer)
+        if "expiresAt" not in execution and not self._is("ignores-expiry"):
+            raise MalformedAnswer("nothing says until when to execute", answer)
         return self._execute(
             replace(answer, outcome="OUTCOME_EXECUTE"), execution, arguments, run, gone
         )
@@ -208,12 +214,9 @@ class SecondClient:
         authorized = execution.get("authorizedArguments", b"")
         if not isinstance(authorized, bytes):
             raise TypeError("the reader left no bytes")
-        if execution.get("obligations") and not self._is("ignores-obligations"):
-            self._abort(answer, handle, "ABORT_CAUSE_OBLIGATION")
-        if not authorized and not self._is("sends-proposed-when-empty"):
-            self._abort(answer, handle, "ABORT_CAUSE_ARGUMENTS_DIFFER")
-        if _left(gone) and not self._is("ignores-context"):
-            self._abort(answer, handle, "ABORT_CAUSE_NOT_SENT")
+        cause = self._forbidden(execution, gone)
+        if cause:
+            self._abort(answer, execution, cause)
         if self._is("sends-proposed") or not authorized:
             authorized = arguments
         started = self._clock()
@@ -228,7 +231,11 @@ class SecondClient:
         if (not_sent and not self._is("completes-when-not-sent")) or (
             error is not None and self._is("aborts-on-tool-error")
         ):
-            self._abort(answer, handle, "ABORT_CAUSE_NOT_SENT")
+            self._abort(answer, execution, "ABORT_CAUSE_NOT_SENT")
+        said = result.side_effect_confirmation if result else ""
+        too_long = len(said.encode("utf-8")) > CONFIRMATION_BYTES
+        if too_long and not self._is("reports-any-confirmation"):
+            result, error = None, BadResult("too long a confirmation", replace(answer, ran=True))
         answer = replace(answer, ran=True, result=result)
         if not self._is("skips-complete"):
             report = {
@@ -244,9 +251,27 @@ class SecondClient:
             answer = self._complete(
                 answer, {k: v for k, v in report.items() if v}, error, caller_left
             )
+        if isinstance(error, BadResult):
+            raise BadResult(str(error), answer)
         if error is not None:
             raise error
         return answer
+
+    def _forbidden(self, execution: dict[str, object], gone: Callable[[], object] | None) -> str:
+        """The cause of the abort owed instead of a run, or nothing."""
+        if execution.get("obligations") and not self._is("ignores-obligations"):
+            return "ABORT_CAUSE_OBLIGATION"
+        if not execution.get("authorizedArguments") and not self._is("sends-proposed-when-empty"):
+            return "ABORT_CAUSE_ARGUMENTS_DIFFER"
+        if _left(gone) and not self._is("ignores-context"):
+            return "ABORT_CAUSE_NOT_SENT"
+        if self._expired(execution) and not self._is("ignores-expiry"):
+            return "ABORT_CAUSE_NOT_SENT"
+        return ""
+
+    def _expired(self, execution: dict[str, object]) -> bool:
+        until = execution.get("expiresAt")
+        return not isinstance(until, datetime) or until <= self._clock()
 
     def _status(self, result: Result | None, error: Exception | None) -> str:
         if isinstance(error, NotSent):
@@ -278,14 +303,16 @@ class SecondClient:
             raise NotRecorded("not recorded", answer) from error
         return answer
 
-    def _abort(self, answer: Answer, handle: str, cause: str) -> NoReturn:
+    def _abort(self, answer: Answer, execution: dict[str, object], cause: str) -> NoReturn:
         try:
-            ended = self._post("abort", {"handle": handle, "cause": cause}, ENDED)
+            ended = self._post("abort", {"handle": str(execution["handle"]), "cause": cause}, ENDED)
         except UnreadError as exc:
             raise _public(exc, answer) from exc
         except (RefusalError, UnansweredError) as exc:
             failure = _public(exc, answer)
-            raise CallAborted("aborted", failure.answer, cause=cause) from failure
+            aborted = CallAborted("aborted", failure.answer, cause=cause)
+            forgotten = isinstance(exc, RefusalError) and exc.code == "ERROR_CODE_HANDLE_UNKNOWN"
+            raise aborted from (None if forgotten and self._expired(execution) else failure)
         raise CallAborted(
             "aborted", replace(answer, ending=named(ended.get("ending"))), cause=cause
         )

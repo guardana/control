@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -88,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -112,6 +114,8 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
@@ -149,6 +153,8 @@
 <h1 id="adr-0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints">ADR-0096: The trail is hash-linked and sealed by signed checkpoints</h1>
 <p>Status: accepted
 Date: 2026-12-03</p>
+<p>Amended on 2026-12-24, at the end: a checkpoint that enters a log is held to
+strict JSON.</p>
 <p>Corrected: Within this record's claim, a verifier detects the deletion of a sealed
 request that neither the export query nor pruning explains. Such a deletion
 exits <code>0</code> as <code>filtered</code> or <code>pruned</code>. <code>pruned_before</code> is unsigned. Operators
@@ -392,6 +398,16 @@ truncated trail and two swapped events.</li>
 signed with another key and a checkpoint from an unexpected plane.</li>
 <li>Both verifiers must give the expected verdict for each adversarial export.</li>
 </ul>
+<h2 id="amendment-a-checkpoint-that-enters-a-log-is-spelled-strictly">Amendment: a checkpoint that enters a log is spelled strictly</h2>
+<p>Dated 2026-12-24, in 0.24. A checkpoint envelope whose strings hold a byte
+that is not UTF-8, or half of a surrogate pair, is refused where it enters a
+log: by the collector that receives it and by the signer that reads its own
+line back. The decoder read both as U+FFFD, so two spellings named one key
+id. A reader of a stored log stays as it was: it counts such a line
+unverified and goes on, so a log a 0.23 collector wrote is still read.</p>
+<p><code>internal/checkpointfile</code> tests both spellings at the new parser and the lax
+one; <code>adapters/otel</code> tests the collector's refusal; <code>internal/checkpointlog</code>
+reads a log written by 0.23 that holds such a line.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md">docs/adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.23.0, and <a href="https://github.com/guardana/control/tree/v0.23.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -425,6 +441,7 @@ signed with another key and a checkpoint from an unexpected plane.</li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -455,6 +472,7 @@ signed with another key and a checkpoint from an unexpected plane.</li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -479,6 +497,8 @@ signed with another key and a checkpoint from an unexpected plane.</li>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>

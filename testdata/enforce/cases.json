@@ -91,6 +91,16 @@
       }
     },
     {
+      "id": "execution-expired",
+      "side": "client",
+      "contract": "v1",
+      "rule": "nothing starts at or past the execution's expiry: one abort is sent, and an unknown handle is its expected end",
+      "negative_control": {
+        "defect": "ignores-expiry",
+        "breaks": "runs the tool under an execution that has expired"
+      }
+    },
+    {
       "id": "timeout-after-send",
       "side": "client",
       "contract": "v1",
@@ -128,6 +138,16 @@
       "negative_control": {
         "defect": "reports-success",
         "breaks": "completes SUCCESS whenever the tool returned no error"
+      }
+    },
+    {
+      "id": "confirmation-past-bound",
+      "side": "client",
+      "contract": "v1",
+      "rule": "a confirmation over 1024 bytes of UTF-8 is not sent: the run is completed UNKNOWN with neither it nor the hash",
+      "negative_control": {
+        "defect": "reports-any-confirmation",
+        "breaks": "sends a confirmation of any length"
       }
     },
     {

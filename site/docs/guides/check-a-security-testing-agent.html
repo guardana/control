@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -88,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -112,6 +114,8 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
@@ -238,7 +242,7 @@ guardana-control policy test cases
 </code></pre>
 <h3 id="4-configure-the-plane-and-open-one-run">4. Configure the plane and open one run</h3>
 <p>Configure the MCP gateway (<code>experimental</code>) in <code>plane.yaml</code>. Set <code>mode</code> to <code>ENFORCE</code> and leave <code>policy.fail_open_read</code> as <code>false</code>. List servers under <code>upstreams</code>. Under <code>overrides</code>, pin each tool's fingerprint and map its target argument with <code>resource_from</code>. Use <code>/id</code> for <code>read_order</code> and <code>refund</code>. Check that each acts on the resource it names. <a href="/docs/guides/connect-an-existing-mcp-setup">Connect an existing MCP setup</a></p>
-<p>Use the policy CLI (<code>implemented</code>) to create four keys, sign the tested policy and renew its freshness statement. The policy serial floor and policy refresh on the plane are <code>experimental</code>. <a href="/docs/guides/supervise-and-stop-a-run#2-sign-the-policy">Sign the policy</a></p>
+<p>Use the policy CLI (<code>implemented</code>) to create four keys, sign the tested policy and renew its freshness statement. The plane keeps the policy serial floor and refreshes the policy (both <code>implemented</code>). <a href="/docs/guides/supervise-and-stop-a-run#2-sign-the-policy">Sign the policy</a></p>
 <pre><code class="language-sh">cd &#34;$WORK&#34;
 guardana-control policy keygen --out keys/bundle
 guardana-control policy keygen --out keys/freshness
@@ -304,7 +308,7 @@ guardana-gateway run --config plane.yaml
 <p>Wait until every test call appears in the collector's trail (<code>experimental</code>).</p>
 <pre><code class="language-sh">guardana-gateway trail trail/plane
 </code></pre>
-<p>Export the evidence (<code>experimental</code>).</p>
+<p>Export the evidence (<code>implemented</code>).</p>
 <pre><code class="language-sh">guardana-gateway trail export trail/plane &gt; plane.export.jsonl
 </code></pre>
 <p>Create an owner-only findings directory. Check the run against its procedure with <code>supervise</code> (<code>experimental</code>).</p>
@@ -340,7 +344,7 @@ guardana-control supervise --procedure refund.procedure.json --runs state/runs \
 <p>Lift the stop and close the run (<code>experimental</code>).</p>
 <pre><code class="language-sh">guardana-control stops lift --route state/route.signed.json --public-key state/route.pub \
     --key ../../keys/lift/signing.key --run &#34;$RUN_ID&#34; state/stops
-guardana-control runs close state/runs &#34;$RUN_ID&#34;
+guardana-control runs close --tenant acme --project refunds state/runs &#34;$RUN_ID&#34;
 </code></pre>
 <p>Press Ctrl-C in the plane and collector terminals. Remove <code>$WORK</code> if it was only for this test.</p>
 <h2 id="what-this-guide-does-not-show">What this guide does not show</h2>
@@ -384,6 +388,7 @@ guardana-control runs close state/runs &#34;$RUN_ID&#34;
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -414,6 +419,7 @@ guardana-control runs close state/runs &#34;$RUN_ID&#34;
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -438,6 +444,8 @@ guardana-control runs close state/runs &#34;$RUN_ID&#34;
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>

@@ -25,7 +25,7 @@ type Stats struct {
 	Sent          int64
 	CloseFailures int64
 	// RefreshFailures counts tools/list reads that failed, each of which
-	// dropped that upstream's entries.
+	// dropped that upstream's entries unless a later read had replaced them.
 	RefreshFailures int64
 	// RunsRefusedAtRequest counts run tokens the HTTP listener refused before
 	// the library read the request; RunsRefusedAtMessage counts those refused
@@ -34,8 +34,8 @@ type Stats struct {
 	RunsRefusedAtRequest RunRefusals
 	RunsRefusedAtMessage RunRefusals
 	// SessionsRefused counts the sessionless POSTs a stateful listener
-	// counted as opens and refused at its cap on live sessions; SessionsLive
-	// is how many sessions it holds now, zero on any other listener.
+	// refused at its cap on live sessions; SessionsLive is how many sessions
+	// it holds now, zero on any other listener.
 	SessionsRefused int64
 	SessionsLive    int64
 	// Withheld counts the answers to calls and forwarded lists that quoted a
@@ -257,8 +257,25 @@ func (a *Adapter) connect(ctx context.Context, up Upstream) (*mcp.ClientSession,
 			}
 		},
 	})
-	client.AddSendingMiddleware(upstreamSending)
+	client.AddSendingMiddleware(upstreamSending, libraryTools)
 	return client.Connect(ctx, up.Transport, nil)
+}
+
+// libraryTools answers a tools/list the manifest made to hand the library a
+// page, and clears the cache lifetime an upstream gives any other. The library
+// would otherwise answer a refresh from a page an older read left behind, and
+// the manifest would take it for what the upstream lists now.
+func libraryTools(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		if page, ok := ctx.Value(handedKey{}).(*mcp.ListToolsResult); ok && method == methodListTools {
+			return page, nil
+		}
+		res, err := next(ctx, method, req)
+		if l, ok := res.(*mcp.ListToolsResult); ok {
+			return withoutTTL(l, func(c *mcp.ListToolsResult) *int { return &c.TTLMs }), err
+		}
+		return res, err
+	}
 }
 
 // startFailed is a failure of Start as logText words it, after what failed

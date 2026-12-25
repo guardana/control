@@ -20,7 +20,8 @@
 // Beside the entries sits the ledger, in its own directory under the journal's,
 // written under the same lock: the plane's mark that it spent an approval or
 // gave it up. The approvals directory an approver writes holds no such mark,
-// so nothing an approver can write makes the plane read either.
+// so nothing an approver can write makes the plane read either. A mark is
+// forgotten only once no entry names its approval.
 //
 // An entry carries no envelope and no decision. A lost hold is closed, never
 // resumed, and keeping what a retry would be compared against would widen what

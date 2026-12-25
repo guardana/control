@@ -202,8 +202,8 @@ func isTestName(name string) bool {
 	return rest == "" || !unicode.IsLower(r)
 }
 
-// needsRootTests is every entry of expected-skips.txt whose message is
-// "needs root".
+// needsRootTests is every entry of expected-skips.txt whose message says the
+// test needs root, whatever else it says.
 func needsRootTests(skips []byte) ([]testreport.Run, error) {
 	var root []testreport.Run
 	for _, line := range strings.Split(string(skips), "\n") {
@@ -214,7 +214,7 @@ func needsRootTests(skips []byte) ([]testreport.Run, error) {
 		if len(fields) != 3 {
 			return nil, fmt.Errorf("%s: %q is not <import path> <test name> <message>", expectedSkipsPath, line)
 		}
-		if fields[2] == needsRootSkip {
+		if strings.Contains(fields[2], needsRootSkip) {
 			root = append(root, testreport.Run{Package: fields[0], Test: fields[1]})
 		}
 	}
@@ -314,6 +314,7 @@ func TestTwoAccountGapsRefusesWhatTheListMisses(t *testing.T) {
 			"func TestA(t *testing.T) {}\n\nfunc TestHelperActsAsAnotherAccount(t *testing.T) {}\n\nfunc helper() {}\n"
 		ordinary = "//go:build unix\n\npackage p\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {}\n\nfunc TestRoot(t *testing.T) {}\n"
 		skips    = "# header\nexample.com/m/p TestRoot needs root\nexample.com/m/p TestB another reason\n"
+		given    = "example.com/m/p TestRoot giving a file another owner needs root\nexample.com/m/p TestB another reason\n"
 	)
 	files := map[string][]byte{"p/a_twoaccounts_test.go": []byte(tagged), "p/b_test.go": []byte(ordinary)}
 	complete := "example.com/m/p TestA\nexample.com/m/p TestRoot\n"
@@ -340,6 +341,11 @@ func TestTwoAccountGapsRefusesWhatTheListMisses(t *testing.T) {
 				t.Errorf("gaps = %q; want only one holding %q", gaps, c.want)
 			}
 		})
+	}
+	const inNoJob = "example.com/m/p TestRoot, which scripts/expected-skips.txt skips as needing root, runs in no job"
+	gaps, err := twoAccountGaps(twoAccountSources{module: mod, files: files, skips: []byte(given), runs: []byte("example.com/m/p TestA\n")})
+	if err != nil || len(gaps) != 1 || !strings.Contains(gaps[0], inNoJob) {
+		t.Errorf("a skip whose message says more than needs root: gaps = %q, %v; want only one holding %q", gaps, err, inNoJob)
 	}
 	if _, err := twoAccountGaps(twoAccountSources{module: mod, files: files, skips: []byte(skips), runs: []byte("# none\n")}); err == nil {
 		t.Error("a list naming no test was taken")

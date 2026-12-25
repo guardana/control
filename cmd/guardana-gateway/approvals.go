@@ -263,9 +263,11 @@ func holdState(s holdjournal.State) gateway.HoldState {
 // what the pass could not say is as much of the report as what it read.
 func holdListing(listing holdjournal.Listing) gateway.HoldListing {
 	out := gateway.HoldListing{
-		Interrupted: listing.Interrupted,
-		Unreadable:  listing.Unreadable,
-		Complete:    listing.Complete,
+		Interrupted:  listing.Interrupted,
+		Unreadable:   listing.Unreadable,
+		Foreign:      listing.Foreign,
+		ForeignBound: listing.ForeignBound,
+		Complete:     listing.Complete,
 	}
 	for _, e := range listing.Held {
 		out.Held = append(out.Held, gateway.HoldEntry{
@@ -320,29 +322,37 @@ func openJournal(cfg *gatewayconfig.Config) (gateway.HoldJournal, *holdjournal.J
 	if cfg.Approvals.HoldJournalDir == "" {
 		return nil, nil, nil
 	}
-	j, err := holdjournal.Open(cfg.Resolve(cfg.Approvals.HoldJournalDir),
-		holdjournal.WithMaxEntries(cfg.Approvals.MaxRecords),
-		holdjournal.WithMaxEntryBytes(cfg.Approvals.MaxRecordBytes))
+	j, err := holdjournal.Open(cfg.Resolve(cfg.Approvals.HoldJournalDir), journalOptions(cfg)...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("approvals.hold_journal_dir: %w", err)
 	}
-	ledger, err := openLedger(j, cfg.Approvals.TTL)
+	ledger, err := openLedger(j)
 	if err != nil {
 		return nil, nil, errors.Join(fmt.Errorf("approvals.hold_journal_dir: %w", err), j.Close())
 	}
 	return &holdJournal{journal: j, ledger: ledger}, j, nil
 }
 
-// openLedger opens the ledger beside the journal and forgets the marks older
-// than one approval lifetime: an approval spent at a time t expires before t
-// plus that lifetime, so no record such a mark speaks for is still live.
-func openLedger(j *holdjournal.Journal, ttl time.Duration) (*holdjournal.Ledger, error) {
+// journalOptions are the bounds and the owner cfg gives its hold journal, as
+// run opens it and doctor reads it.
+func journalOptions(cfg *gatewayconfig.Config) []holdjournal.Option {
+	return []holdjournal.Option{
+		holdjournal.WithMaxEntries(cfg.Approvals.MaxRecords),
+		holdjournal.WithMaxEntryBytes(cfg.Approvals.MaxRecordBytes),
+		holdjournal.WithOwner(cfg.TenantID, cfg.ProjectID),
+	}
+}
+
+// openLedger opens the ledger beside the journal and refuses one holding a
+// mark that cannot be read, before anything is decided by it. It forgets no
+// mark: doctor judges a ledger as this open does, and settle forgets.
+func openLedger(j *holdjournal.Journal) (*holdjournal.Ledger, error) {
 	ledger, err := j.Ledger()
 	if err != nil {
 		return nil, err
 	}
-	if _, err := ledger.Prune(context.Background(), time.Now().Add(-ttl)); err != nil {
-		return nil, fmt.Errorf("the ledger's sweep: %w", err)
+	if _, err := j.InspectLedger(); err != nil {
+		return nil, fmt.Errorf("reading the ledger's marks: %w", err)
 	}
 	return ledger, nil
 }

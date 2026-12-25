@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1"
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/ingest/egresslog"
 	"github.com/guardana/control/internal/observe"
 )
@@ -115,6 +116,9 @@ func FuzzImport(f *testing.F) {
 		f.Add([]byte(s.line))
 	}
 	d := envoy(f)
+	for _, b := range formatseeds.Files(f, "egress-access-log-imported", "*/input.jsonl") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, in []byte) {
 		b, err := egresslog.Import(bytes.NewReader(in), d, descSHA, received)
 		if err != nil {

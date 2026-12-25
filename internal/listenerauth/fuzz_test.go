@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/listenerauth"
 	"github.com/guardana/control/pkg/contract"
 )
@@ -25,6 +26,9 @@ func FuzzParse(f *testing.F) {
 		[]byte(""),
 	} {
 		f.Add(seed)
+	}
+	for _, b := range formatseeds.Files(f, "listener-token-file") {
+		f.Add(b)
 	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		lines, err := listenerauth.Parse(raw)

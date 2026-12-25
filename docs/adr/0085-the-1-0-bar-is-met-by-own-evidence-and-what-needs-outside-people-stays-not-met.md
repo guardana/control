@@ -60,6 +60,7 @@ backlog's scope block. The parts:
    Amended by [ADR-0086](0086-controlled-attempts-are-counted-at-the-victim.md): it runs on `attempts run`, not `scenario run`.
 2. scripted agents, then agents driven by a model, as a lab job outside CI
    (B37);
+   Amended by [ADR-0111](0111-the-1-0-candidate-reruns-the-scripted-attempts-and-model-driven-attempts-follow-1-0.md): scripted attempts stay in the 1.0 programme under B46, and model-driven attempts follow 1.0.
 3. scripted operator and approver personas, for the functional half of B38;
 4. fault injection and crash points (B14, B32);
 5. isolation under real accounts, and the offline archives (B13, B32);

@@ -39,11 +39,16 @@ type Ledger struct {
 	// entries is how many marks the directory holds; only this process
 	// writes them, under the lock.
 	entries int
+	// loose is why each mark that stands, by name, may not be on disk. A file
+	// system may report a failed sync once and answer the next with success,
+	// so none made here afterwards clears one: only opening the ledger again.
+	loose map[string]error
 }
 
 // Ledger opens the ledger directory of j, making it and its marker where the
-// journal holds none, and sweeps the writes a crash left unfinished. It is the
-// same handle on every call. A journal opened read-only has no ledger.
+// journal holds none, sweeps the writes a crash left unfinished, and forces
+// every mark it finds to disk before one is answered from. It is the same
+// handle on every call. A journal opened read-only has no ledger.
 func (j *Journal) Ledger() (*Ledger, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -56,6 +61,11 @@ func (j *Journal) Ledger() (*Ledger, error) {
 	if err := j.root.Mkdir(ledgerDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return nil, fmt.Errorf("%w: the ledger: %w", ErrNotAJournal, err)
 	}
+	// A directory found here may be one a killed start made and never synced,
+	// and every mark in it is lost with its name, so it is synced as a new one.
+	if err := j.syncDir(); err != nil {
+		return nil, fmt.Errorf("the ledger: %w", err)
+	}
 	info, err := j.root.Lstat(ledgerDir)
 	if err != nil {
 		return nil, fmt.Errorf("%w: the ledger: %w", ErrNotAJournal, err)
@@ -67,7 +77,7 @@ func (j *Journal) Ledger() (*Ledger, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: the ledger: %w", ErrNotAJournal, err)
 	}
-	l := &Ledger{j: j, dirFiles: dirFiles{root: root}, opened: info}
+	l := &Ledger{j: j, dirFiles: dirFiles{root: root}, opened: info, loose: map[string]error{}}
 	if err := l.init(); err != nil {
 		return nil, errors.Join(err, root.Close())
 	}
@@ -76,7 +86,8 @@ func (j *Journal) Ledger() (*Ledger, error) {
 }
 
 // init judges the directory as opened, then reads or writes its marker,
-// refuses a foreign name, sweeps the temporary files and counts the marks.
+// refuses a foreign name, sweeps the temporary files, forces what it read to
+// disk and counts the marks.
 func (l *Ledger) init() error {
 	if err := l.judge(); err != nil {
 		return err
@@ -90,10 +101,13 @@ func (l *Ledger) init() error {
 			return err
 		}
 	}
-	for _, name := range temps {
-		if err := l.root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%w: the ledger: %w", ErrNotAJournal, err)
-		}
+	if err := l.sweep(temps); err != nil {
+		return fmt.Errorf("%w: the ledger: %w", ErrNotAJournal, err)
+	}
+	// A mark found here may be one a killed process linked and never synced,
+	// and a call that finds a mark answers from it as durable.
+	if err := l.syncDir(); err != nil {
+		return fmt.Errorf("the ledger: %w", err)
 	}
 	l.entries = len(names)
 	return nil
@@ -120,11 +134,10 @@ func (l *Ledger) read() (names, temps []string, unmarked bool, err error) {
 	return nil, nil, false, fmt.Errorf("%w: the ledger holds no %s", ErrNotAJournal, ledgerMarkerFile)
 }
 
-// InspectLedger judges the ledger of a journal opened read-only as opening it
-// for writing would, and reads every mark as the sweep after that open does,
-// writing nothing: it refuses where that open or sweep would refuse, and
-// reports how many marks the ledger holds. A journal with no ledger directory
-// yet holds none, since that open makes one.
+// InspectLedger judges the ledger as opening it for writing would, and reads
+// every mark as a sweep does, writing nothing: it refuses where that open or a
+// sweep would refuse, and reports how many marks the ledger holds. A journal
+// with no ledger directory yet holds none, since that open makes one.
 func (j *Journal) InspectLedger() (int, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -285,8 +298,10 @@ func (l *Ledger) begin(ctx context.Context, now time.Time) error {
 // proof. It answers nil when this call made the mark, ErrSpent when the mark
 // was there already, ErrSettled when the approval is marked not resumed, and
 // ErrTooManyEntries at the bound. An error wrapping ErrMaybeRecorded is a
-// mark that may stand: the caller runs nothing on it, and a later spend of
-// the same approval finds it if it survived.
+// mark that may stand: the caller runs nothing on it, and until the ledger is
+// opened again or a prune forgets the mark, a call that finds its name and any
+// lookup of its binding are refused the same way. A spend or a settle that finds
+// no such name makes its own mark.
 func (l *Ledger) Spend(ctx context.Context, b approval.Binding, req, appr, proof string, now time.Time) error {
 	if err := checkMarkNames(b, req, appr); err != nil {
 		return err
@@ -303,7 +318,7 @@ func (l *Ledger) Spend(ctx context.Context, b approval.Binding, req, appr, proof
 	case m == MarkNotResumed:
 		return ErrSettled
 	}
-	return l.mark(LedgerEntry{Mark: MarkConsumed, Binding: b, RequestID: req, ApprovalID: appr, Proof: proof, Written: now}, ErrSpent)
+	return l.mark(LedgerEntry{Mark: MarkConsumed, Binding: b, RequestID: req, ApprovalID: appr, Proof: proof, Written: now})
 }
 
 // Settle marks approval appr of request req under b not resumed at now. It
@@ -326,18 +341,16 @@ func (l *Ledger) Settle(ctx context.Context, b approval.Binding, req, appr strin
 	case m == MarkNotResumed:
 		return nil
 	}
-	err := l.mark(LedgerEntry{Mark: MarkNotResumed, Binding: b, RequestID: req, ApprovalID: appr, Written: now}, nil)
-	if errors.Is(err, errExists) {
-		return nil
-	}
-	return err
+	return l.mark(LedgerEntry{Mark: MarkNotResumed, Binding: b, RequestID: req, ApprovalID: appr, Written: now})
 }
 
 // markOf is the mark of one approval, the consumed one first, read from the
-// names alone: only this process writes them, under the lock.
+// names alone: only this process writes them, under the lock. It answers no
+// mark a power loss could still take.
 func (l *Ledger) markOf(b approval.Binding, req, appr string) (Mark, error) {
 	for _, m := range []Mark{MarkConsumed, MarkNotResumed} {
-		info, err := l.root.Lstat(markName(b, req, appr, m))
+		name := markName(b, req, appr, m)
+		info, err := l.root.Lstat(name)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			continue
@@ -346,14 +359,28 @@ func (l *Ledger) markOf(b approval.Binding, req, appr string) (Mark, error) {
 		case !info.Mode().IsRegular():
 			return MarkUnknown, fmt.Errorf("%w: the ledger's mark of %q is not a regular file", ErrForeignFile, cause(req))
 		}
+		if err := l.refuseLoose(name); err != nil {
+			return MarkUnknown, err
+		}
 		return m, nil
 	}
 	return MarkUnknown, nil
 }
 
-// mark files e under its name, which must not be there; lost is what an
-// existing name answers.
-func (l *Ledger) mark(e LedgerEntry, lost error) error {
+// refuseLoose refuses an answer from a mark whose name begins with prefix and
+// may not be on disk.
+func (l *Ledger) refuseLoose(prefix string) error {
+	for name, why := range l.loose {
+		if strings.HasPrefix(name, prefix) {
+			return fmt.Errorf("the ledger answers from this mark once it is opened again: %w", why)
+		}
+	}
+	return nil
+}
+
+// mark files e under its name, which markOf found free. A name that turns out
+// to exist is then this create's own link, answered as if it were another's.
+func (l *Ledger) mark(e LedgerEntry) error {
 	e.SchemaVersion = LedgerSchemaVersion
 	body, err := encodeMark(e, l.j.opts.maxEntryBytes)
 	if err != nil {
@@ -362,15 +389,17 @@ func (l *Ledger) mark(e LedgerEntry, lost error) error {
 	if l.entries >= l.j.opts.maxEntries {
 		return fmt.Errorf("%w: the ledger holds %d marks, limit %d", ErrTooManyEntries, l.entries, l.j.opts.maxEntries)
 	}
-	err = l.create(markName(e.Binding, e.RequestID, e.ApprovalID, e.Mark), body)
+	name := markName(e.Binding, e.RequestID, e.ApprovalID, e.Mark)
+	err = l.create(name, body)
+	if errors.Is(err, errExists) {
+		err = fmt.Errorf("%w: %w", ErrMaybeRecorded, err)
+	}
 	switch {
-	case errors.Is(err, errExists):
-		if lost != nil {
-			return lost
-		}
-		return err
-	case err == nil, errors.Is(err, ErrMaybeRecorded):
+	case err == nil:
 		l.entries++
+	case errors.Is(err, ErrMaybeRecorded):
+		l.entries++
+		l.loose[name] = err
 	}
 	return err
 }
@@ -387,12 +416,15 @@ func (l *Ledger) Lookup(ctx context.Context, b approval.Binding, now time.Time) 
 		return nil, err
 	}
 	defer l.j.mu.Unlock()
+	prefix := bindingPrefix(b)
+	if err := l.refuseLoose(prefix); err != nil {
+		return nil, err
+	}
 	names, _, err := l.list()
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[string]Mark)
-	prefix := bindingPrefix(b)
 	for _, name := range names {
 		if !strings.HasPrefix(name, prefix) {
 			continue
@@ -406,42 +438,6 @@ func (l *Ledger) Lookup(ctx context.Context, b approval.Binding, now time.Time) 
 		}
 	}
 	return out, nil
-}
-
-// Prune removes every mark written before before and reports how many. A mark
-// that will not decode cannot be dated and stays; the pass goes on and the
-// refusal is returned beside the count.
-func (l *Ledger) Prune(ctx context.Context, before time.Time) (int, error) {
-	if err := l.begin(ctx, before); err != nil {
-		return 0, err
-	}
-	defer l.j.mu.Unlock()
-	names, _, err := l.list()
-	if err != nil {
-		return 0, err
-	}
-	pruned := 0
-	var errs []error
-	for _, name := range names {
-		e, err := l.readMark(name)
-		if err != nil {
-			errs = append(errs, err)
-			continue
-		}
-		if !e.Written.Before(before) {
-			continue
-		}
-		if err := l.root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			errs = append(errs, err)
-			continue
-		}
-		pruned++
-		l.entries = max(l.entries-1, 0)
-	}
-	if pruned > 0 {
-		errs = append(errs, l.syncDir())
-	}
-	return pruned, errors.Join(errs...)
 }
 
 // readMark reads the mark filed under name and holds it to that name.

@@ -115,10 +115,14 @@ func (j *Journal) Forget(ctx context.Context, requestID string) error {
 	return nil
 }
 
-// List reads at most bound entries and reports what it found. A non-positive
-// bound reads nothing and reports Complete false, because a pass that examined
-// nothing has not found the journal empty; so does a pass a bound stopped, and
-// one that met an entry it could not decode.
+// List hands back at most bound entries and reports what it found. A
+// non-positive bound reads nothing and reports Complete false, because a pass
+// that examined nothing has not found the journal empty; so does a pass a bound
+// stopped, and one that met an entry it could not decode. Only entries that
+// decode and belong to the owner WithOwner names, or to any where it names
+// none, take part of bound. Another owner's entries and those that will not
+// decode are each counted apart, and each kind has a bound of its own, the
+// entries the directory may hold, which keeps the pass finite.
 func (j *Journal) List(ctx context.Context, bound int) (Listing, error) {
 	if err := ctx.Err(); err != nil {
 		return Listing{}, err
@@ -136,12 +140,12 @@ func (j *Journal) List(ctx context.Context, bound int) (Listing, error) {
 		return Listing{}, err
 	}
 	limit := min(bound, j.opts.maxEntries)
-	out := Listing{Complete: len(names) <= limit}
-	if len(names) > limit {
-		names = names[:limit]
-	}
+	out := Listing{Complete: true}
 	for _, name := range names {
-		j.readInto(&out, name)
+		if !j.readInto(&out, name, limit) {
+			out.Complete = false
+			break
+		}
 	}
 	if out.Unreadable > 0 {
 		out.Complete = false
@@ -149,24 +153,42 @@ func (j *Journal) List(ctx context.Context, bound int) (Listing, error) {
 	return out, nil
 }
 
-// readInto reads one entry into the listing. An entry that will not decode, or
-// that disagrees with the name it is filed under, is counted and never held:
-// the pass cannot speak for that trail, and says so through Unreadable.
-func (j *Journal) readInto(out *Listing, name string) {
-	id, ok := decodeName(name)
-	if !ok {
-		out.Unreadable++
-		return
-	}
-	entry, err := j.readEntry(name, id)
+// readInto reads one entry into the listing, or reports that the bound its
+// kind counts against was reached already, which ends the pass. An entry that
+// will not decode, or that disagrees with the name it is filed under, is
+// counted and never held: the pass cannot speak for that trail, nor say whose
+// it is, so it takes no part of the owner's bound.
+func (j *Journal) readInto(out *Listing, name string, limit int) bool {
+	entry, err := j.readNamed(name)
 	switch {
 	case err != nil:
+		if out.Unreadable == j.opts.maxEntries {
+			return false
+		}
 		out.Unreadable++
+	case !j.opts.owner.owns(entry.IDs):
+		if out.Foreign == j.opts.maxEntries {
+			out.ForeignBound = true
+			return false
+		}
+		out.Foreign++
+	case len(out.Held)+out.Interrupted == limit:
+		return false
 	case entry.State == StateHeld:
 		out.Held = append(out.Held, entry)
 	default:
 		out.Interrupted++
 	}
+	return true
+}
+
+// readNamed reads the entry a file's name says it holds.
+func (j *Journal) readNamed(name string) (Entry, error) {
+	id, ok := decodeName(name)
+	if !ok {
+		return Entry{}, fmt.Errorf("%w: %q", ErrNameMismatch, cause(name))
+	}
+	return j.readEntry(name, id)
 }
 
 // entryNames lists the entry files, sorted, so two passes over one directory

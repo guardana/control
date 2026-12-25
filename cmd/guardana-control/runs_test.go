@@ -42,6 +42,12 @@ func openArgs(dir string, w runs.Identity, ttl string, extra ...string) []string
 	return append(append(args, extra...), dir)
 }
 
+// closeArgs is a whole unsigned runs close call for the tenant and the project
+// of w.
+func closeArgs(dir, id string, w runs.Identity) []string {
+	return []string{"runs", "close", "--tenant", w.TenantID, "--project", w.ProjectID, dir, id}
+}
+
 // opened is what runs open printed, line by line.
 type opened struct{ runID, root, expiresAt, token string }
 
@@ -169,10 +175,10 @@ func TestTheTokenIsPrintedOnce(t *testing.T) {
 	call("runs", "list", dir)
 	call(openArgs(dir, who, "1h", "--parent", o.token)...)
 	call(openArgs(dir, who, "1h", "--parent", secret)...)
-	call("runs", "close", dir, o.token)
-	call("runs", "close", dir, secret)
-	call("runs", "close", dir, o.runID)
-	call("runs", "close", dir, o.runID)
+	call(closeArgs(dir, o.token, who)...)
+	call(closeArgs(dir, secret, who)...)
+	call(closeArgs(dir, o.runID, who)...)
+	call(closeArgs(dir, o.runID, who)...)
 	call("runs", "list", dir)
 	for _, out := range seen {
 		if leaks(out, secret) {
@@ -214,7 +220,7 @@ func TestRunsOpenRefusesAndWritesNothing(t *testing.T) {
 	dir := runsDir(t)
 	parent := openRun(t, dir, who, "1h")
 	closed := openRun(t, dir, who, "1h")
-	if code, _, stderr := invoke(t, "runs", "close", dir, closed.runID); code != exitOK {
+	if code, _, stderr := invoke(t, closeArgs(dir, closed.runID, who)...); code != exitOK {
 		t.Fatalf("closing a fixture answered %d: %s", code, stderr)
 	}
 	other := who
@@ -282,12 +288,12 @@ func recordNames(t *testing.T, dir string) string {
 func TestRunsCloseThenList(t *testing.T) {
 	dir := runsDir(t)
 	a, b := openRun(t, dir, who, "2h"), openRun(t, dir, who, "2h")
-	code, stdout, stderr := invoke(t, "runs", "close", dir, a.runID)
+	code, stdout, stderr := invoke(t, closeArgs(dir, a.runID, who)...)
 	if code != exitOK || stdout != "closed "+a.runID+"\n" || stderr != "" {
 		t.Errorf("close answered %d, %q, %q", code, stdout, stderr)
 	}
 	code, stdout, stderr = invoke(t, "runs", "list", dir)
-	if code != exitOK || stderr != "" {
+	if code != exitOK || stderr != noneLeftOut {
 		t.Fatalf("list answered %d: %q", code, stderr)
 	}
 	want := map[string]string{a.runID: "closed", b.runID: "open"}
@@ -308,7 +314,7 @@ func TestRunsCloseThenList(t *testing.T) {
 func TestRunsCloseRefusals(t *testing.T) {
 	dir := runsDir(t)
 	a := openRun(t, dir, who, "1h")
-	if code, _, stderr := invoke(t, "runs", "close", dir, a.runID); code != exitOK {
+	if code, _, stderr := invoke(t, closeArgs(dir, a.runID, who)...); code != exitOK {
 		t.Fatalf("close answered %d: %s", code, stderr)
 	}
 	for name, c := range map[string]struct{ id, want string }{
@@ -316,7 +322,7 @@ func TestRunsCloseRefusals(t *testing.T) {
 		"an unknown":  {"run-" + strings.Repeat("0", 32), "no such run"},
 		"a malformed": {"run-XYZ", "the argument is not a run id"},
 	} {
-		code, stdout, stderr := invoke(t, "runs", "close", dir, c.id)
+		code, stdout, stderr := invoke(t, closeArgs(dir, c.id, who)...)
 		if line := oneStderrLine(t, stderr); code != exitFail || stdout != "" || !strings.HasPrefix(line, brand.CLI+": runs close: ") || !strings.Contains(line, c.want) {
 			t.Errorf("closing %s: exit %d, stdout %q, stderr %q; want 1 and %q", name, code, stdout, line, c.want)
 		}
@@ -334,7 +340,7 @@ func TestRunsListPrintsEachField(t *testing.T) {
 	if err := a.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if code, stdout, stderr := invoke(t, "runs", "list", dir); code != exitOK || stdout != "no runs\n" || stderr != "" {
+	if code, stdout, stderr := invoke(t, "runs", "list", dir); code != exitOK || stdout != "no runs\n" || stderr != noneLeftOut {
 		t.Errorf("a runs directory with no run lists as %d, %q, %q", code, stdout, stderr)
 	}
 	o := openRun(t, dir, who, "3h")
@@ -345,7 +351,7 @@ func TestRunsListPrintsEachField(t *testing.T) {
 	opened := expires.Add(-3 * time.Hour).Format(time.RFC3339Nano)
 	want := o.runID + " open root " + o.runID + " project_id orders tenant_id acme principal_type user principal_id alice agent_id planner" +
 		" opened_at " + opened + " expires_at " + o.expiresAt + "\n"
-	if code, stdout, stderr := invoke(t, "runs", "list", dir); code != exitOK || stdout != want || stderr != "" {
+	if code, stdout, stderr := invoke(t, "runs", "list", dir); code != exitOK || stdout != want || stderr != noneLeftOut {
 		t.Errorf("list answered %d, %q, %q; want %q", code, stdout, stderr, want)
 	}
 }

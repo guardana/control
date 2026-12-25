@@ -1,0 +1,2 @@
+{"object_type":"customer","object_id":"cust-1","relation":"export_orders","subject_type":"service","subject_id":"demo-agent"}
+{"object_type":"customer","object_id":"cust-1","relation":"files.read","subject_type":"service","subject_id":"demo-agent"}

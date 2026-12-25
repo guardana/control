@@ -111,7 +111,7 @@ func lostHoldOf(t *testing.T, records, holds string, expires time.Time, lost los
 	err = journal.Record(ctx, holdjournal.Entry{
 		SchemaVersion: "1.0",
 		State:         holdjournal.StateHeld,
-		IDs:           evidence.IDs{RequestID: lost.request, ProjectID: "orders", TenantID: "acme"},
+		IDs:           evidence.IDs{RequestID: lost.request, ProjectID: lost.envelope.GetProjectId(), TenantID: lost.envelope.GetTenantId()},
 		LastEventID:   lost.event,
 		Binding:       binding,
 		Approval:      held,

@@ -95,7 +95,7 @@ func closeRun(t *testing.T, dir, id string, at time.Time) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(a.CloseRun(context.Background(), id, at), a.Close()); err != nil {
+	if err := errors.Join(a.CloseRun(context.Background(), id, runs.Scope{TenantID: who.TenantID, ProjectID: who.ProjectID}, at), a.Close()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -127,7 +127,7 @@ func TestCoverageJoinsEachConnectionToTheRunItsCallerNames(t *testing.T) {
 	pruned := runAt(t, c.runs, who, now.Add(-3*time.Hour), time.Hour)
 	closed := runAt(t, c.runs, who, now.Add(-time.Hour), 2*time.Hour)
 	cutoff := now.Add(-90 * time.Minute).UTC().Format(time.RFC3339)
-	if code, stdout, stderr := invoke(t, "runs", "prune", "--expired-before", cutoff, "--archive", filepath.Join(c.dir, "archive"), c.runs); code != exitOK {
+	if code, stdout, stderr := invoke(t, "runs", "prune", "--tenant", who.TenantID, "--project", who.ProjectID, "--expired-before", cutoff, "--archive", filepath.Join(c.dir, "archive"), c.runs); code != exitOK {
 		t.Fatalf("prune: exit %d, %q, %q", code, stdout, stderr)
 	}
 	closeRun(t, c.runs, closed, now.Add(-30*time.Minute))

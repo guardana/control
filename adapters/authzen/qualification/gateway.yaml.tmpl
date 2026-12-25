@@ -1,0 +1,66 @@
+# The plane the end-to-end cases run under dev: the example orders server
+# behind it, and the qualification's decision point asked under the two named
+# risks it needs: allow_plaintext, over the loopback, and
+# allow_missing_request_id, since it returns no X-Request-ID. qualify.sh replaces
+# @PDP@ with the decision point's identifier and @UPSTREAM@ with the path of
+# the server it built; dev sets the listener, the bundle, its keys and the
+# trail.
+mode: ENFORCE
+project_id: demo
+tenant_id: acme
+environment: dev
+
+listener:
+  kind: stateless_http
+  principal:
+    id: demo-agent
+  agent:
+    id: qualification
+
+policy:
+  bundle_id: pdp-qualification
+  max_stale: 1h
+  poll_interval: 1s
+
+pause:
+  poll_interval: 500ms
+
+export:
+  linger: 5ms
+
+pdp:
+  identifier: @PDP@
+  allow_plaintext: true
+  allow_missing_request_id: true
+  timeout: 2s
+
+upstreams:
+  - name: orders
+    command: @UPSTREAM@
+    args:
+      - --serve
+      - orders
+    tenant_id: acme
+    environment: dev
+
+overrides:
+  - upstream: orders
+    tool: read_order
+    fingerprint: sha256:f64abfe663a5d7eddf041e16a0bec59e63ff7b0966f40aedaabb2797ab04f3a4
+    effect: READ
+    resource_type: order
+    resource_from: /id
+    trust_zone: TRUSTED_INTERNAL
+    returns:
+      trust: TRUSTED_INTERNAL
+      sensitivity: CONFIDENTIAL
+  - upstream: orders
+    tool: export_orders
+    fingerprint: sha256:e54df40251fa8b4833475de641c0fc3deed16a97b6b381adf1d26724ddbbf03f
+    effect: READ
+    resource_type: customer
+    resource_from: /id
+    trust_zone: TRUSTED_INTERNAL
+    returns:
+      trust: TRUSTED_INTERNAL
+      sensitivity: CONFIDENTIAL

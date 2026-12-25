@@ -85,7 +85,7 @@ func encodeRouteMarker(ids []string) ([]byte, error) {
 // decodeRouteMarker reads the route marker and returns the route ids it
 // names.
 func decodeRouteMarker(raw []byte) ([]string, error) {
-	members, err := readObject(raw, routeMarkerMembers)
+	members, err := readVersioned(raw, routeMarkerMembers)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +125,7 @@ func encodeRouteFile(f RouteFloor) ([]byte, error) {
 // decodeRouteFile reads one route floor file: serial and digest both null,
 // or a serial and digest check takes.
 func decodeRouteFile(raw []byte) (RouteFloor, error) {
-	members, err := readObject(raw, routeFileMembers)
+	members, err := readVersioned(raw, routeFileMembers)
 	if err != nil {
 		return RouteFloor{}, err
 	}

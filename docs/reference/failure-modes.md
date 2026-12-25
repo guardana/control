@@ -163,6 +163,8 @@ records look alike. The call never runs. `run` prints `lost holds:` with the
 count. Entries that reconciliation cannot settle stay open and count in
 `guardana_control_pipeline_holds_unmeasured_total`. An unreadable journal or
 one beyond the reconciliation limit sets
-`guardana_control_pipeline_reconcile_incomplete` to 1.
+`guardana_control_pipeline_reconcile_incomplete` to 1. Entries of another
+tenant or project are left and count in
+`guardana_control_pipeline_holds_foreign_total`.
 Without a hold journal the trail is never closed, as `/healthz` says under
 `approvals.limits`.

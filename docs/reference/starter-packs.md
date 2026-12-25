@@ -8,8 +8,7 @@ covers: [examples/starter-packs/**, cmd/guardana-control/starterpacks_test.go]
 # Starter policy packs
 
 Two policy documents to start from, each with the cases that prove what it
-decides. They are `experimental`: a later release may change a rule. Each
-pack is a directory under
+decides. Each pack is a directory under
 [examples/starter-packs](../../examples/starter-packs): `policy.json`, the
 document, and `cases/`, one [policy test](policy-format.md#a-test-case) case
 per decision it relies on, allow, deny and unknown among them. A test in
@@ -41,6 +40,10 @@ Every other call matches no rule, and no rule matched is `DENY` with
 | `unknown-unclassified`: the call names no effect class | `INDETERMINATE Block [REQUIRED_FIELD_ABSENT]` |
 | `unknown-stale-read`: the policy is older than its budget | `INDETERMINATE Block [POLICY_STALE RULE_ALLOW]` |
 | `stale-read-fail-open`: the same, with `fail_open_read` | `INDETERMINATE Execute [POLICY_STALE RULE_ALLOW FAIL_OPEN_READ_CONFIGURED]` |
+
+Both packs set `maxStaleSeconds` to 3600. A policy last confirmed more than an
+hour ago is stale whatever wider `policy.max_stale` the operator sets; a
+narrower one, such as the default of ten minutes, applies in its place.
 
 Left unguarded: what a read carries out in its arguments. A read of an
 untrusted page whose address holds data the agent read earlier is still a

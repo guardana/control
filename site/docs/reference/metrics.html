@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -88,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -112,6 +114,8 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
@@ -337,6 +341,20 @@ edit made here does not survive the next run.</p>
 <td>Hold journal entries a reconciliation could not settle.</td>
 </tr>
 <tr>
+<td><code>guardana_control_pipeline_holds_foreign_total</code></td>
+<td>counter</td>
+<td></td>
+<td><code>Pipeline.HoldsForeign</code></td>
+<td>Hold journal entries of another tenant or project a reconciliation left as they were.</td>
+</tr>
+<tr>
+<td><code>guardana_control_pipeline_give_ups_unconfirmed_total</code></td>
+<td>counter</td>
+<td></td>
+<td><code>Pipeline.GiveUpsUnconfirmed</code></td>
+<td>Expired holds where the sweep that took the hold got no confirmation from the spent ledger that the approval was given up or spent.</td>
+</tr>
+<tr>
 <td><code>guardana_control_pipeline_held_trails_left_open_total</code></td>
 <td>counter</td>
 <td></td>
@@ -470,6 +488,13 @@ edit made here does not survive the next run.</p>
 <td>Time spent waiting on the decision point over every ask, in seconds of the plane's clock.</td>
 </tr>
 <tr>
+<td><code>guardana_control_pdp_answers_without_request_id_total</code></td>
+<td>counter</td>
+<td></td>
+<td><code>DecisionPoint.WithoutRequestID</code></td>
+<td>Answers read as an allow or a denial though they returned no request identifier, which only pdp.allow_missing_request_id permits.</td>
+</tr>
+<tr>
 <td><code>guardana_control_adapter_admitted_total</code></td>
 <td>counter</td>
 <td></td>
@@ -530,7 +555,7 @@ edit made here does not survive the next run.</p>
 <td>counter</td>
 <td></td>
 <td><code>Adapter.SessionsRefused</code></td>
-<td>Sessionless POSTs a stateful listener counted as opens and answered 503 at its cap on live sessions.</td>
+<td>Sessionless POSTs a stateful listener answered 503 at its cap on live sessions.</td>
 </tr>
 <tr>
 <td><code>guardana_control_adapter_sessions_live</code></td>
@@ -1009,6 +1034,7 @@ edit made here does not survive the next run.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -1039,6 +1065,7 @@ edit made here does not survive the next run.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -1063,6 +1090,8 @@ edit made here does not survive the next run.</p>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>

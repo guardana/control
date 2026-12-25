@@ -122,8 +122,8 @@ func rosterSign(v rosterSignValues, source string, now time.Time, stdout, stderr
 }
 
 // rosterLockWait bounds how long roster sign waits for another signer's lock
-// on the output directory and, within what is left of it, for any lock of
-// --out. A test shortens it.
+// on the output directory, and nothing it does once it holds that lock: its
+// wait for a lock of --out, outLockWait, starts then. A test shortens it.
 var rosterLockWait = 10 * time.Second
 
 // afterRosterLock runs once replaceRoster holds the directory's lock, before
@@ -164,6 +164,14 @@ func replaceRoster(out string, read *trust.Envelope, next trust.Document, key ed
 	if !sameEnvelope(read, prev) {
 		return fmt.Errorf("--out %s changed since roster sign first read it; nothing was written, so read it and sign again", out)
 	}
+	return writeRoster(root, out, body, judged)
+}
+
+// writeRoster puts body over the entry judged at out in the directory root
+// holds. It waits outLockWait for any lock of --out.
+func writeRoster(root *os.Root, out string, body []byte, judged fs.FileInfo) error {
+	ctx, cancel := outWait()
+	defer cancel()
 	beforeOutReplaced(out)
 	if err := ondisk.ReplaceJudgedIn(ctx, root, filepath.Base(out), body, rosterFileMode, judged); err != nil {
 		return fmt.Errorf("--out %s: %w", out, err)

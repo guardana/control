@@ -80,9 +80,10 @@ type lister struct {
 }
 
 // forward walks one paginated list of every upstream, in configured order,
-// each bounded like a manifest refresh, and keeps each upstream's items
-// without the gateway's namespace. An upstream whose items quote a secret,
-// or cannot be scanned, fails the whole list, as an upstream that fails does.
+// each bounded like a manifest refresh, so what bounds the merged list is
+// that times the upstreams. It keeps each upstream's items without the
+// gateway's namespace. An upstream whose items quote a secret, or cannot be
+// scanned, fails the whole list, as an upstream that fails does.
 func forward[T any](ctx context.Context, l lister, page func(context.Context, *mcp.ClientSession, string) ([]*T, string, error), meta func(*T) *mcp.Meta) ([]*T, error) {
 	items := []*T{}
 	for _, name := range l.a.names {

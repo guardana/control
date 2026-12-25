@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/policy"
 	"github.com/guardana/control/internal/policykey"
 )
@@ -23,6 +24,12 @@ func FuzzParseStatement(f *testing.F) {
 	f.Add([]byte(`[]`))
 	grown := strings.Replace(envelopeFile, `"f1"`, `"`+strings.Repeat("\u2028", 1300)+`"`, 1)
 	f.Add([]byte(grown + strings.Repeat(" ", max(0, 4096-len(grown)))))
+	for _, b := range formatseeds.Files(f, "freshness-statement") {
+		f.Add(b)
+	}
+	for _, b := range formatseeds.Files(f, "signed-envelope") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		held := bytes.Clone(raw)
 		env, err := policykey.ParseStatement(raw)
@@ -30,13 +37,7 @@ func FuzzParseStatement(f *testing.F) {
 			t.Fatal("ParseStatement changed its input")
 		}
 		if err != nil {
-			matched := 0
-			for _, s := range statementFileRefusals() {
-				if errors.Is(err, s) {
-					matched++
-				}
-			}
-			if matched != 1 {
+			if matched := matchedRefusals(err); matched != 1 {
 				t.Fatalf("refusal %v matches %d sentinels", err, matched)
 			}
 			return
@@ -58,6 +59,17 @@ func FuzzParseStatement(f *testing.F) {
 			t.Fatalf("the parts do not read back: %v", err)
 		}
 	})
+}
+
+// matchedRefusals is how many of ParseStatement's refusals err is.
+func matchedRefusals(err error) int {
+	matched := 0
+	for _, s := range statementFileRefusals() {
+		if errors.Is(err, s) {
+			matched++
+		}
+	}
+	return matched
 }
 
 // sameParts compares two envelopes' parts, bytes compared with bytes.Equal,

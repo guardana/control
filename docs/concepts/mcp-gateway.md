@@ -104,9 +104,14 @@ middleware's: it goes to the library's own handler, like every method the
 middleware does not answer. A session idle for `listener.session_idle`,
 30 minutes by default, ends, so sessions a client opens and abandons do not
 hold the plane's memory; the client initializes again. At most
-`listener.max_sessions`, 1024 by default, are live at once, and an open past
-them is answered `503`; without authentication the cap bounds memory, not
-fairness, since one client that keeps its sessions active can hold every place.
+`listener.max_sessions`, 1024 by default, are live at once. A `POST` without a
+session id takes a place too, whatever it says, until it is answered, because
+the library serves it on a session of its own. At the cap every such `POST` gets
+`503`, a `ping` or `server/discover` too, so a liveness probe should not use
+them. A request on a live session takes no place. A client that initializes and
+goes away holds its place until `listener.session_idle` ends the session.
+Without authentication the cap bounds how many sessions are live, not fairness:
+one client that keeps its sessions active can hold every place.
 
 ```mermaid
 sequenceDiagram
@@ -155,7 +160,29 @@ agent's `_meta`.
 
 The manifest is what the upstream lists plus the operator's classification of
 each definition. Nothing else classifies: a tool's own annotations are hints
-(invariant 2).
+(invariant 2). One upstream's list is at most 100 pages, 10,000 entries and
+16 MiB of JSON. Past any of them the plane does not start, and a refresh drops
+all of that upstream's tools rather than keep the old ones. When two reads of
+one upstream's list overlap, the manifest ends with the one that began last.
+
+The 16 MiB counts the encoded items of all pages together, without HTML
+escapes. Each upstream has its own, so a resource or prompt list merged from
+every upstream can reach 16 MiB for each. It is not a bound on memory: decoded,
+a list can take tens of times its encoded size, depending on its schemas, and
+the manifest holds every upstream's.
+
+Three limits of a refresh are open (B47 in the [backlog](../backlog.md)):
+
+- While a list is read again, a call is classified by the definition the
+  manifest holds, and its `Mcp-Param-*` headers are composed from the one
+  being read. The body stays the authorized bytes, so an upstream that
+  compares the two refuses the call; one that trusts the header alone, or an
+  intermediary that routes by it, acts on a definition nobody classified.
+- A list's cursors do not count toward the 16 MiB and stay in memory as keys
+  of the library's cache.
+- A list is read again only when the upstream announces a change. A change
+  made while its stream was down, or by an upstream that never announces one,
+  stays unseen until the plane restarts.
 
 | Field | Comes from | Used for |
 | --- | --- | --- |

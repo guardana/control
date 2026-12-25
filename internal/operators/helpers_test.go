@@ -60,8 +60,13 @@ func standard() []any {
 
 func rosterBody(t testing.TB, serial int64, keys []any) []byte {
 	t.Helper()
+	return rosterBodyOf(t, "roster-a", serial, keys)
+}
+
+func rosterBodyOf(t testing.TB, id string, serial int64, keys []any) []byte {
+	t.Helper()
 	body, err := canon.Canonicalize(map[string]any{
-		"kind": trust.DocumentKind, "rosterId": "roster-a", "serial": serial,
+		"kind": trust.DocumentKind, "rosterId": id, "serial": serial,
 		"issuedAt": "2026-10-30T00:00:00Z", "expiresAt": "2026-10-31T00:00:00Z", "keys": keys,
 	})
 	if err != nil {
@@ -84,21 +89,33 @@ func sign(t testing.TB, payloadType string, body []byte, signer, keyid string) o
 // world is a roster file the root signed, its floor, and a roster port over
 // them at a fixed clock.
 type world struct {
-	path   string
-	roster trust.Roster
+	id, path, floor string
+	roster          trust.Roster
 }
 
 func newWorld(t testing.TB, keys []any) *world {
 	t.Helper()
-	dir := t.TempDir()
-	w := &world{path: filepath.Join(dir, "roster.json")}
-	floor := filepath.Join(dir, "floor")
-	if err := policystate.InitAuthority(t.Context(), floor, "roster-a"); err != nil {
+	return newWorldOf(t, "roster-a", keys)
+}
+
+// newWorldOf is newWorld for a roster of id.
+func newWorldOf(t testing.TB, id string, keys []any) *world {
+	t.Helper()
+	floor := filepath.Join(t.TempDir(), "floor")
+	if err := policystate.InitAuthority(t.Context(), floor, id); err != nil {
 		t.Fatal(err)
 	}
-	w.write(t, 1, keys)
+	return openWorld(t, id, floor, 1, keys)
+}
+
+// openWorld is a roster of id at serial in a file of its own, and a port
+// over it and the floor at floor.
+func openWorld(t testing.TB, id, floor string, serial int64, keys []any) *world {
+	t.Helper()
+	w := &world{id: id, path: filepath.Join(t.TempDir(), "roster.json"), floor: floor}
+	w.write(t, serial, keys)
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
-	r, err := trust.Open(t.Context(), trust.Config{Root: public("root"), RosterID: "roster-a", Path: w.path, FloorDir: floor, Clock: func() time.Time { return now }})
+	r, err := trust.Open(t.Context(), trust.Config{Root: public("root"), RosterID: id, Path: w.path, FloorDir: floor, Clock: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +125,7 @@ func newWorld(t testing.TB, keys []any) *world {
 
 func (w *world) write(t testing.TB, serial int64, keys []any) {
 	t.Helper()
-	raw, err := trust.MarshalFile(sign(t, trust.PayloadType, rosterBody(t, serial, keys), "root", idOf("root")))
+	raw, err := trust.MarshalFile(sign(t, trust.PayloadType, rosterBodyOf(t, w.id, serial, keys), "root", idOf("root")))
 	if err != nil {
 		t.Fatal(err)
 	}

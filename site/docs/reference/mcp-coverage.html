@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -88,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -112,6 +114,8 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
@@ -147,11 +151,10 @@
 </details>
 <main id="main" class="prose">
 <h1 id="mcp-enforcement-coverage">MCP enforcement coverage</h1>
-<p>What this build does with each Model Context Protocol method, on each
-revision and transport. <a href="/docs/status">status.md</a> is the inventory;
-<a href="/docs/concepts/mcp-gateway">concepts/mcp-gateway</a> explains the mechanism, and
-<a href="/docs/adr/0013-mcp-interception-approvals-and-modes">ADR-0013</a> records the
-decisions.</p>
+<p>What this build does with each MCP method, by revision and transport.
+Inventory: <a href="/docs/status">status.md</a>; mechanism:
+<a href="/docs/concepts/mcp-gateway">concepts/mcp-gateway</a>; decisions:
+<a href="/docs/adr/0013-mcp-interception-approvals-and-modes">ADR-0013</a>.</p>
 <h2 id="revisions-and-transports">Revisions and transports</h2>
 <div class="tbl">
 <table>
@@ -174,7 +177,7 @@ decisions.</p>
 <td><code>stateful_http</code></td>
 <td><code>2025-11-25</code> and older</td>
 <td>configuration, or bearer token's principal</td>
-<td>A <code>2026-07-28</code> request gets <code>-32022</code> and the versions served, so a client renegotiates. Sessions end idle after <code>listener.session_idle</code>; past <code>listener.max_sessions</code> live, an open gets <code>503</code></td>
+<td>A <code>2026-07-28</code> request gets <code>-32022</code> and the versions served, so a client renegotiates. Sessions end idle after <code>listener.session_idle</code>; at <code>listener.max_sessions</code>, any <code>POST</code> without a session id gets <code>503</code></td>
 </tr>
 <tr>
 <td><code>stdio</code></td>
@@ -191,7 +194,7 @@ decisions.</p>
 digest covers. A request with a body gets 30 seconds for it, and 30 seconds
 per 64 KiB slice of its answer: a client reading slower is cut, and one reading
 a slice every 29 seconds holds a handler throughout.</p>
-<p>An upstream is reached over Streamable HTTP (<code>upstreams[].endpoint</code>) or as a
+<p>Upstreams are reached over Streamable HTTP (<code>upstreams[].endpoint</code>) or as a
 child process (<code>upstreams[].command</code>).</p>
 <h2 id="methods">Methods</h2>
 <ul class="stack">
@@ -199,11 +202,11 @@ child process (<code>upstreams[].command</code>).</p>
 <li><p class="rt"><code>tools/<wbr/>call</code></p><dl><dt>What the gateway does</dt><dd>Admits an <code>ActionEnvelope</code>; if the mode lets it run, applies the plane's obligations, none under <code>OBSERVE</code>, sends the authorized bytes, compacted by the adapter, and closes the trail with those</dd><dt>Decided</dt><dd>yes</dd></dl></li>
 <li><p class="rt"><code>resources/<wbr/>read</code></p><dl><dt>What the gateway does</dt><dd>Translated as a <code>READ</code> of the URI. Routed only when one upstream is configured; with several it is <code>ACTION_UNCLASSIFIED</code>: nothing says which server holds the URI</dd><dt>Decided</dt><dd>yes</dd></dl></li>
 <li><p class="rt"><code>prompts/<wbr/>get</code></p><dl><dt>What the gateway does</dt><dd>Translated as a <code>READ</code> of the prompt, its arguments authorized as a canonical JSON object of strings. Routed as above</dd><dt>Decided</dt><dd>yes</dd></dl></li>
-<li><p class="rt"><code>resources/<wbr/>list</code>, <code>resources/<wbr/>templates/<wbr/>list</code>, <code>prompts/<wbr/>list</code></p><dl><dt>What the gateway does</dt><dd>Merged from every upstream, bounded, with the gateway's own <code>_meta</code> keys stripped and <code>cacheScope: private</code>; <code>-31103</code> when an item quotes a credential</dd><dt>Decided</dt><dd>no: a listing names no action</dd></dl></li>
+<li><p class="rt"><code>resources/<wbr/>list</code>, <code>resources/<wbr/>templates/<wbr/>list</code>, <code>prompts/<wbr/>list</code></p><dl><dt>What the gateway does</dt><dd>Merged from every upstream, each list at most 100 pages, 10,000 entries and 16 MiB, with the gateway's own <code>_meta</code> keys stripped and <code>cacheScope: private</code>; <code>-31103</code> when an item quotes a credential</dd><dt>Decided</dt><dd>no: a listing names no action</dd></dl></li>
 <li><p class="rt">a batch</p><dl><dt>What the gateway does</dt><dd>On <code>stateful_http</code>, before <code>2025-06-18</code>: each member as if sent alone</dd><dt>Decided</dt><dd>each call</dd></dl></li>
 <li><p class="rt"><code>tools/<wbr/>call</code> with no <code>id</code></p><dl><dt>What the gateway does</dt><dd>Dropped by the library</dd><dt>Decided</dt><dd>no</dd></dl></li>
 <li><p class="rt"><code>notifications/<wbr/>cancelled</code></p><dl><dt>What the gateway does</dt><dd>After the send, the upstream's call is cancelled, never resent, and recorded unknown</dd><dt>Decided</dt><dd>no</dd></dl></li>
-<li><p class="rt">everything else</p><dl><dt>What the gateway does</dt><dd>Handled by the library's own server, which registers nothing to forward</dd><dt>Decided</dt><dd>no</dd></dl></li>
+<li><p class="rt">everything else</p><dl><dt>What the gateway does</dt><dd>Handled by the library's own server, which forwards nothing</dd><dt>Decided</dt><dd>no</dd></dl></li>
 </ul>
 <h2 id="what-the-gateway-cannot-do">What the gateway cannot do</h2>
 <div class="tbl">
@@ -229,7 +232,7 @@ child process (<code>upstreams[].command</code>).</p>
 </tr>
 <tr>
 <td>An upstream's own notifications and requests</td>
-<td>A changed tool list refreshes the manifest; sampling, roots and progress reach no agent</td>
+<td>A changed tool list <a href="/docs/concepts/mcp-gateway#what-the-manifest-holds">refreshes</a> the manifest; sampling, roots and progress reach no agent</td>
 </tr>
 <tr>
 <td>Resuming a hold the plane lost</td>
@@ -477,6 +480,7 @@ block in every mode. The codes below are the enforcement point's own.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -507,6 +511,7 @@ block in every mode. The codes below are the enforcement point's own.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -531,6 +536,8 @@ block in every mode. The codes below are the enforcement point's own.</p>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>

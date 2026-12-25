@@ -54,6 +54,45 @@ func TestASignerThatCannotTakeTheLockWritesNothing(t *testing.T) {
 	}
 }
 
+// TestARosterSignWaitsForOutOnItsOwn: while a reader holds a lock of --out,
+// roster sign refuses once the wait for --out ran out and names it, whether
+// the directory's wait is longer, as long, or over long before: that one
+// ended when the signer took the directory's lock. --out stays as it was. The
+// control is the same signing once the reader let go.
+func TestARosterSignWaitsForOutOnItsOwn(t *testing.T) {
+	for name, forDir := range map[string]time.Duration{
+		"a longer wait for the directory":    time.Minute,
+		"the same wait for the directory":    shortLockWait,
+		"a wait for the directory long over": time.Nanosecond,
+	} {
+		t.Run(name, func(t *testing.T) {
+			tr := newRosterTree(t)
+			now := time.Date(2026, 10, 30, 9, 0, 0, 0, time.UTC)
+			signRosterInto(t, tr, tr.out, now)
+			writeFixture(t, tr.source, strings.Replace(rosterSource(seeded(0x61).Public().(ed25519.PublicKey)), `"serial":3`, `"serial":4`, 1))
+			before, judged := readFile(t, tr.out), lstatOf(t, tr.out)
+			savedOut, savedDir := outLockWait, rosterLockWait
+			outLockWait, rosterLockWait = shortLockWait, forDir
+			defer func() { outLockWait, rosterLockWait = savedOut, savedDir }()
+			release := readerLocked(t, tr.out)
+
+			code, stderr := commandWithin(t, func() (int, string) {
+				code, _, stderr := rosterSignAt(t, tr, trust.DefaultLifetime, now.Add(time.Hour))
+				return code, stderr
+			})
+			const want = "--out's wait of 300ms"
+			if code != exitFail || !strings.Contains(stderr, "--out "+tr.out) || !strings.Contains(stderr, want) || strings.Contains(stderr, "the directory's lock") {
+				t.Errorf("signing under a reader's lock of --out: exit %d, stderr %q; want a refusal naming %s alone", code, stderr, want)
+			}
+			unchangedSince(t, tr.out, judged, before)
+			release()
+			if code, _, stderr := rosterSignAt(t, tr, trust.DefaultLifetime, now.Add(time.Hour)); code != exitOK {
+				t.Errorf("the control, the reader gone: exit %d, stderr %q", code, stderr)
+			}
+		})
+	}
+}
+
 // TestTheSerialIsCheckedInTheDirectoryWritten: --out names its directory
 // through a link. Once the signer holds the lock on the directory the link
 // named, that directory takes a roster at serial 2 and the link is pointed at

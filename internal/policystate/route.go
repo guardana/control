@@ -61,7 +61,7 @@ func InitRoute(ctx context.Context, dir, routeID string) (err error) {
 		return err
 	}
 	name := routeName(routeID)
-	if err := files.CreateNoReplaceIn(d.root, name, body, 0o600); err != nil {
+	if err := createIn(d.root, name, body, 0o600); err != nil {
 		if errors.Is(err, files.ErrExists) {
 			return fmt.Errorf("%w: %s", ErrExists, name)
 		}
@@ -109,7 +109,7 @@ func (d *dir) writeRouteMarker(ids []string, create bool) error {
 		return err
 	}
 	if create {
-		err = files.CreateNoReplaceIn(d.root, routeMarkerFile, body, 0o600)
+		err = createIn(d.root, routeMarkerFile, body, 0o600)
 	} else {
 		err = replaceIn(d.root, routeMarkerFile, body, 0o600)
 	}

@@ -79,6 +79,7 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [Upgrade a plane from 0.20](guides/upgrade-a-plane-from-0-20.md): Upgrade a plane, its collector and its operator commands from 0.20 to 0.21.
 - [Upgrade a plane from 0.21](guides/upgrade-a-plane-from-0-21.md): Upgrade a plane, its collector and its operator commands from 0.21 to 0.22, and roll back.
 - [Upgrade a plane from 0.22](guides/upgrade-a-plane-from-0-22.md): Upgrade a plane, its collector, its operator commands and its enforcement clients from 0.22 to 0.23, and roll back.
+- [Upgrade a plane from 0.23](guides/upgrade-a-plane-from-0-23.md): Upgrade a plane, its operator commands and its enforcement clients from 0.23 to 0.24, and roll back.
 - [Watch a plane without a collector](guides/watch-a-plane-without-a-collector.md): Run the collector the gateway binary ships, point a plane at it with its credential, read each request's trail in the segments it writes, and prune them.
 - [Watch an egress proxy](guides/watch-an-egress-proxy.md): Have Envoy or Squid write their access log as JSON lines, import it as observations, and see in the coverage map the destinations the proxy logged.
 - [Write and test a policy](guides/write-and-test-a-policy.md): Write an agent-policy/v1alpha1 document, lint it, prove what it decides with cases, sign it into the bundle a plane loads, and vouch that the bundle is current.
@@ -111,6 +112,7 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [The approvals page](reference/console.md): What guardana-control console serves, what it prints, what it refuses and what it cannot tell you.
 - [Coverage of runs' egress](reference/coverage-runs.md): How guardana-control coverage --runs counts each run's egress connections from an egress proxy's authenticated callers, its rows and its exit status.
 - [Coverage](reference/coverage.md): What guardana-control coverage reads, its inventory, the state of declared paths, undeclared egress hosts and executables, the join, and its exit status.
+- [Crash points](reference/crash-points.md): What a kill or a power loss leaves in the stores named here, what the next start does with it, and each row's test.
 - [Outside detectors](reference/detectors.md): How an outside detector is admitted by an authority-signed descriptor, sends signed batches of findings, and where they land.
 - [Dev mode](reference/dev.md): What guardana-gateway dev lays out, refuses, prints and stops, and how --scenario runs each scenario on a plane of its own.
 - [Egress access log](reference/egress-access-log.md): The descriptor of an egress proxy's access log, how its lines map to connection observations, what is never read, each refusal, and the trust it claims.
@@ -135,7 +137,9 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [OWASP Top 10 for Agentic Applications](reference/risks/owasp-agentic-top-10.md): The 2026 agentic risks, the tests that exercise Guardana Control's controls, the paths around them, and the remaining gaps.
 - [OWASP Top 10 for LLM Applications](reference/risks/owasp-llm-top-10.md): The 2026 LLM risks, tests for effects on connected tools, and gaps in the model, its data, and the application that uses its output.
 - [Run view](reference/run-view.md): The page guardana-control supervise --view draws for one run, what each mark on it means, and what the command refuses to overwrite.
-- [Runs](reference/runs.md): The runs directory, what runs open, close, list and prune print and refuse, and what a plane with runs.dir does with a token.
+- [Closes a signed plane holds](reference/runs-closes.md): Where a signed plane keeps a run's close, what it holds when it cannot write or judge one, the bound on that, the counters and the way out.
+- [Prune a runs directory](reference/runs-prune.md): What runs prune archives, removes, keeps and refuses in a runs directory, its output and exit status, and the limits of a directory two projects share.
+- [Runs](reference/runs.md): The runs directory, what runs open, close and list print and refuse, and what a plane with runs.dir does with a token.
 - [Scenario format](reference/scenario-format.md): Every member of an agent-scenario/v1alpha1 document, how scenario run holds a live plane to one, and what it exits with.
 - [Starter policy packs](reference/starter-packs.md): The read-only and approval-for-writes packs, what each decides, what it assumes about the plane, the cases that prove it, and what it leaves unguarded.
 - [Supervision](reference/supervision.md): The procedure document, what guardana-control supervise checks for one opened run, its verdicts and its exit status.
@@ -276,3 +280,6 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [ADR-0106: The observation and finding contracts move to v1, and 0.x records stay readable](adr/0106-the-observation-and-finding-contracts-move-to-v1-and-0x-records-stay-readable.md): accepted
 - [ADR-0107: The enforcement API moves to v1 with the same messages and the same refusal](adr/0107-the-enforcement-api-moves-to-v1-with-the-same-messages-and-the-same-refusal.md): accepted
 - [ADR-0108: The newest checkpoint is anchored by a copy kept off the collector's host](adr/0108-the-newest-checkpoint-is-anchored-by-a-copy-kept-off-the-collectors-host.md): accepted
+- [ADR-0109: An operator's command acts on one project, and a shared directory keeps stated limits](adr/0109-an-operators-command-acts-on-one-project-and-a-shared-directory-keeps-stated-limits.md): accepted
+- [ADR-0110: An answer with no request identifier is read only on a setting](adr/0110-an-answer-with-no-request-identifier-is-read-only-on-a-setting.md): accepted
+- [ADR-0111: The 1.0 candidate reruns the scripted attempts with their controls, and model-driven attempts follow 1.0](adr/0111-the-1-0-candidate-reruns-the-scripted-attempts-and-model-driven-attempts-follow-1-0.md): accepted

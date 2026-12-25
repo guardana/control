@@ -9,11 +9,16 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/guardana/control/internal/enforceclient"
 )
 
 const casesDir = "../../testdata/enforce"
+
+// harnessNow is the time every client under test reads: the expiries the
+// shared files carry stand on either side of it.
+func harnessNow() time.Time { return time.Date(2026, time.October, 11, 12, 0, 10, 0, time.UTC) }
 
 // caller is one client under test, bound to a receiver's socket and a token.
 type caller func(ctx context.Context, tool string, args []byte, exec enforceclient.Exec) (enforceclient.Answer, error)

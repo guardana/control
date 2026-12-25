@@ -17,8 +17,10 @@ export const enforceDir = () => join(testdata(), "enforce");
 export const formatsDir = () => join(testdata(), "formats");
 
 // Every read, parse and verify function src exports: the fixture directory
-// of testdata/formats whose format it reads, or why it runs none.
-export const SRC_READERS: Readonly<Record<string, { reads: string } | { none: string }>> = {
+// of testdata/formats whose format it reads, or why it runs none. Its member
+// "of" lists the read- fixtures that go through it when not all of them do.
+export type SrcReader = { reads: string; of?: readonly string[] } | { none: string };
+export const SRC_READERS: Readonly<Record<string, SrcReader>> = {
   readNotice: { reads: "notifier" },
   readIncidentPackage: { reads: "incident-package" },
   parseLine: { reads: "stop-list" },
@@ -26,8 +28,8 @@ export const SRC_READERS: Readonly<Record<string, { reads: string } | { none: st
   parseEnvelope: { reads: "signed-envelope" },
   readDescriptor: { reads: "source-descriptor" },
   readDescriptorFile: { reads: "detector-descriptor" },
-  verifyLift: { reads: "lift" },
-  readSignedLift: { reads: "lift" },
+  verifyLift: { reads: "lift", of: ["read-v1alpha4"] },
+  readSignedLift: { reads: "lift", of: ["read-v1alpha2", "read-v1alpha3"] },
   readEnvelope: { none: "an action envelope of the v1 wire contract, which the digest goldens hold; the wire-messages fixtures are evidence events, which this client does not read" },
   verifyPae: { none: "a signature over bytes, no format of its own" },
   parseJsonBytes: { none: "JSON text, which every format here is read through" },
@@ -286,10 +288,24 @@ export function portLines(suite: string): string[][] {
   });
 }
 
+const CALL_RULES = [
+  "a configuration without a socket, a header-safe token or a timeout a timer can hold is refused",
+  "a run whose result cannot be reported is completed UNKNOWN at the client's times, and says the tool ran",
+  "the tool starts only before the expiry, read with the answer and again before the tool",
+  "a confirmation is held to 1024 bytes of UTF-8 before anything writes it",
+  "what a tool throws is a tool error, whatever it is",
+  "a result that throws as it is read is a bad result of a tool that ran, NotSentError included",
+  "a complete that fails too keeps the tool's error or the bad result",
+  "a call hands back the tool's result, with the clock's time where the tool gave none",
+  "an answer that switches protocols is no answer, and ends the wait at once",
+  "the timeout ends the wait for an answer that began and does not go on",
+  "an admission that owes an abort carries an error of its own",
+];
+
 // requiredTests names every test a run must pass: one per digest golden,
 // arguments hash and binding, one per literal, case and vector, one per
-// case of each process port's suite, and one per format fixture directory
-// it reads.
+// case of each process port's suite, one per format fixture directory it
+// reads, and the rules of a call that no case file holds.
 export function requiredTests(): string[] {
   const names: string[] = [];
   for (const f of digestFiles()) {
@@ -309,6 +325,7 @@ export function requiredTests(): string[] {
   }
   for (const id of clientCases()) names.push(`case ${id}`);
   for (const v of vectors()) names.push(`vector ${v.id}`);
+  names.push(...CALL_RULES);
   names.push("the fold table hashes to the value internal/canon pins");
   for (const c of portCases(NOTIFIER_SUITE, "notifier", NOTIFIER_KEYS)) names.push(`notifier ${c.rule}/${c.case}`);
   names.push("notifier: every case of the suite ran");
@@ -333,5 +350,6 @@ export function requiredTests(): string[] {
   }
   names.push("the formats this runner reads are the ones the inventory requires");
   names.push("every reader src exports is in the inventory, and each format reader is the one its fixtures run through");
+  names.push("a format whose fixtures do not go through its reader is reported");
   return names;
 }

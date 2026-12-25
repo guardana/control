@@ -61,8 +61,9 @@ const maxPublicKeyFileBytes = 1 << 10
 const publicLineBytes = 44
 
 // floorLockWait bounds how long a command waits for another holder of the
-// floor directory's lock; renew waits for any lock of --out within what is
-// left of it. A test shortens it.
+// floor directory's lock, and nothing it does once it holds that lock: a
+// renew's wait for a lock of --out, outLockWait, starts once the floor is
+// raised. A test shortens it.
 var floorLockWait = 10 * time.Second
 
 // renewPaths is what renew is told.
@@ -176,9 +177,9 @@ var writeOut = policykey.WriteStatementOver
 // write says the statement was written.
 func raiseAndWrite(floor, out string, s signed, issuedAt time.Time) error {
 	written := false
-	err := raiseSignerFloor(floor, s.st, issuedAt, func(ctx context.Context) error {
+	err := raiseSignerFloor(floor, s.st, issuedAt, func() error {
 		afterRaise()
-		if err := writeJudged(ctx, out, s); err != nil {
+		if err := writeJudged(out, s); err != nil {
 			return err
 		}
 		written = true
@@ -193,10 +194,12 @@ func raiseAndWrite(floor, out string, s signed, issuedAt time.Time) error {
 // writeJudged checks out for a newer statement and writes s over what it
 // judged there. A statement another renew put at out in between is judged
 // in turn, so an older one is replaced and a newer one kept: a read or a
-// write refused with nothing written judges out again while ctx lasts, and
-// any other failure ends the renew with its error, which names a file it
-// left.
-func writeJudged(ctx context.Context, out string, s signed) error {
+// write refused with nothing written judges out again while outLockWait
+// lasts, and any other failure ends the renew with its error, which names a
+// file it left.
+func writeJudged(out string, s signed) error {
+	ctx, cancel := outWait()
+	defer cancel()
 	var refused error
 	var prev fs.FileInfo
 	again := false
@@ -220,8 +223,7 @@ func writeJudged(ctx context.Context, out string, s signed) error {
 		}
 		refused = err
 	}
-	err := fmt.Errorf("--out %s: %w within the floor directory's wait of %s; the signer floor was raised to the statement and this renew wrote nothing there",
-		out, ctx.Err(), floorLockWait)
+	err := fmt.Errorf("--out %s: %w; the signer floor was raised to the statement and this renew wrote nothing there", out, context.Cause(ctx))
 	if refused != nil {
 		err = fmt.Errorf("%w; the last refusal: %w", err, refused)
 	}

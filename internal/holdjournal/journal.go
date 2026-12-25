@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/guardana/control/internal/evidence"
 	"github.com/guardana/control/internal/files"
 )
 
@@ -27,6 +28,17 @@ const (
 type options struct {
 	maxEntries    int
 	maxEntryBytes int
+	owner         *owner
+}
+
+// owner is the tenant and project whose entries a journal hands back.
+type owner struct{ tenant, project string }
+
+// owns reports whether ids name o. A journal opened for no owner hands back
+// every entry, and an owner missing a name owns none.
+func (o *owner) owns(ids evidence.IDs) bool {
+	return o == nil ||
+		o.tenant != "" && o.project != "" && ids.TenantID == o.tenant && ids.ProjectID == o.project
 }
 
 // Option configures a journal at Open.
@@ -51,6 +63,16 @@ func WithMaxEntryBytes(n int) Option {
 			return fmt.Errorf("%w: max entry bytes %d is not positive", ErrInvalidOption, n)
 		}
 		o.maxEntryBytes = n
+		return nil
+	}
+}
+
+// WithOwner names the tenant and project of the plane reading the journal. A
+// listing then counts an entry of any other as foreign and never hands it
+// back. An empty tenant or project owns nothing: it is no name to match on.
+func WithOwner(tenant, project string) Option {
+	return func(o *options) error {
+		o.owner = &owner{tenant: tenant, project: project}
 		return nil
 	}
 }
@@ -242,7 +264,10 @@ func (j *Journal) init() error {
 	if !j.writable {
 		return nil
 	}
-	return j.sweep(temps)
+	if err := j.sweep(temps); err != nil {
+		return fmt.Errorf("%w: %w", ErrNotAJournal, err)
+	}
+	return nil
 }
 
 // sortEntries says what a directory listing holds: whether the marker is
@@ -307,17 +332,6 @@ func (j *Journal) writeMarker() error {
 	}
 	if err := j.create(markerFile, append(raw, '\n')); err != nil {
 		return fmt.Errorf("%w: %w", ErrNotAJournal, err)
-	}
-	return nil
-}
-
-// sweep removes the writes nobody put in place. Only a plane sweeps, and only
-// under its lock, so no live writer's file is taken away from it.
-func (j *Journal) sweep(temps []string) error {
-	for _, name := range temps {
-		if err := j.root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("%w: %w", ErrNotAJournal, err)
-		}
 	}
 	return nil
 }

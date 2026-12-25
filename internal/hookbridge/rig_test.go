@@ -26,6 +26,9 @@ import (
 
 const runToken = "run-a.a1"
 
+// executionLifetime is how long an execution the plane hands out stays open.
+const executionLifetime = time.Minute
+
 // Rules for the plane, as JSON.
 const (
 	allowRefunds   = `{"id":"allow-refunds","effect":"ALLOW","when":{"action":{"name":["refund"]}}}`
@@ -152,7 +155,7 @@ func newPlane(t *testing.T, o planeOptions) *plane {
 		o.tools = []enforce.Tool{{Name: "refund", Provider: "payments", Classification: classify.Classification{Effect: controlv1.EffectClass_EFFECT_CLASS_TRANSACT, ResourceType: "account", ResourceFrom: "/account"}}}
 	}
 	a, err := enforce.New(enforce.Config{
-		Socket: pl.socket, ExecutionLifetime: time.Minute,
+		Socket: pl.socket, ExecutionLifetime: executionLifetime,
 		ProjectID: "proj-1", TenantID: "tenant-1", Environment: "prod",
 		Identity: enforce.Identity{
 			Principal: &controlv1.Principal{Id: "user-1", TenantId: "tenant-1", Type: "user"},
@@ -210,9 +213,10 @@ func socketPath(t *testing.T) string {
 	return filepath.Join(dir, "s")
 }
 
-func clientFor(t *testing.T, socket string) *enforceclient.Client {
+// clientFor is a client of the receiver at socket that reads the time from now.
+func clientFor(t *testing.T, socket string, now func() time.Time) *enforceclient.Client {
 	t.Helper()
-	c, err := enforceclient.New(enforceclient.Config{Socket: socket, Token: runToken, Timeout: 5 * time.Second})
+	c, err := enforceclient.New(enforceclient.Config{Socket: socket, Token: runToken, Timeout: 5 * time.Second, Now: now})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,8 +10,8 @@ generated: go test ./internal/docscheck -run TestVersionsPageIsTheCode
 
 The `0.x` product makes no compatibility promise between minor releases
 ([CHANGELOG.md](../../CHANGELOG.md), [ADR-0008](../adr/0008-branching-and-release-policy.md)).
-Each format has its own version. Readers reject unsupported versions,
-including new major versions, without fallback
+Each format has its own version. Readers reject unsupported versions
+without fallback
 (invariant 3 in [AGENTS.md](../../AGENTS.md)).
 
 ## The formats
@@ -27,15 +27,15 @@ an `experimental` one may change in any release.
 | Format | Owner | Written | Read | Stability | Defined in |
 | --- | --- | --- | --- | --- | --- |
 | Wire messages (`guardana.control.v1`, `schema_version`) | `wire-contracts` | `1.0` | `1.x` | `stable` | [contracts.md](../contracts.md#schema-versioning) |
-| Evidence export (`guardana.control.evidence-export`) | `evidence-export` | `1.1` | `1.x` | `experimental` | [contracts.md](../contracts.md#the-evidence-export) |
-| Checkpoint export (`guardana.control.checkpoint-export`) | `trail-checkpoints` | `0.1` | `0.x` | `experimental` | [trail verification](../spec/trail-verification.md#the-checkpoint-export) |
-| Checkpoint anchor (`guardana.control.checkpoint-anchor`) | `trail-checkpoints` | `1.0` | `1.0` | `experimental` | [trail verification](../spec/trail-verification.md#the-checkpoint-anchor) |
+| Evidence export (`guardana.control.evidence-export`) | `evidence-export` | `1.1` | `1.x` | `stable` | [contracts.md](../contracts.md#the-evidence-export) |
+| Checkpoint export (`guardana.control.checkpoint-export`) | `trail-checkpoints` | `0.1` | `0.x` | `stable` | [trail verification](../spec/trail-verification.md#the-checkpoint-export) |
+| Checkpoint anchor (`guardana.control.checkpoint-anchor`) | `trail-checkpoints` | `1.0` | `1.0` | `stable` | [trail verification](../spec/trail-verification.md#the-checkpoint-anchor) |
 | Segment manifest (`guardana.control.segments`) | `trail-collector` | `0.1`, `0.2` | `0.1`, `0.2` | `experimental` | [ADR-0092](../adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project.md) |
 | Policy document (`apiVersion`) | `policy-matcher` | — | `agent-policy/v1alpha1` | `stable` | [policy-format.md](policy-format.md#the-document) |
 | Freshness statement (`kind`) | `policy-matcher` | `agent-policy-freshness/v1alpha1` | `agent-policy-freshness/v1alpha1` | `stable` | [ADR-0038](../adr/0038-a-signed-freshness-statement-and-a-serial-floor.md) |
-| Trust roster (`kind`) | `trust-roster` | `trust-roster/v1alpha1` | `trust-roster/v1alpha1` | `experimental` | [ADR-0071](../adr/0071-operators-are-named-by-a-signed-roster.md) |
+| Trust roster (`kind`) | `trust-roster` | `trust-roster/v1alpha1` | `trust-roster/v1alpha1` | `stable` | [ADR-0071](../adr/0071-operators-are-named-by-a-signed-roster.md) |
 | Approval answer (`kind`) | `approval-authority` | `approval-answer/v1alpha1` | `approval-answer/v1alpha1` | `experimental` | [ADR-0073](../adr/0073-an-approval-counts-only-as-the-plane-judges-it.md) |
-| Floor directories (`schema_version`) | `policy-floor` | `1.0` | `1.x` | `experimental` | [cli.md](cli.md#guardana-control) |
+| Floor directories (`schema_version`) | `policy-floor` | `1.0` | `1.x` | `stable` | [cli.md](cli.md#guardana-control) |
 | State backup manifest (`schema_version`) | `backup-restore` | `0.2` | `0.x` | `experimental` | [back up and restore a plane](../guides/back-up-and-restore-a-plane.md#what-a-backup-holds) |
 | Scenario (`kind`) | `scenario-runs` | — | `agent-scenario/v1alpha1` | `experimental` | [scenario-format.md](scenario-format.md#the-document) |
 | Attempt manifest (`kind`) | `controlled-attempts` | — | `attempt-manifest/v1alpha1` | `experimental` | [attempt-format.md](attempt-format.md#the-manifest) |
@@ -81,9 +81,9 @@ an `experimental` one may change in any release.
 | Signed envelope (DSSE JSON around the freshness statement, roster, approval answer, route, stop list header, lift and detector kinds) | `policy-keys` | unversioned | unversioned | `stable` | [contracts.md](../contracts.md#signed-files-and-their-project-checks) |
 | Signed pause envelope | `mcp-gateway` | unversioned | unversioned | `experimental` | [pausing calls](../concepts/enforcement-modes.md#pausing-calls) |
 | Signed run record envelope | `operator-runs` | unversioned | unversioned | `experimental` | [runs.md](runs.md#a-signed-runs-directory) |
-| Checkpoint envelope | `trail-checkpoints` | unversioned | unversioned | `experimental` | [trail verification](../spec/trail-verification.md#the-checkpoint-export) |
+| Checkpoint envelope | `trail-checkpoints` | unversioned | unversioned | `stable` | [trail verification](../spec/trail-verification.md#the-checkpoint-export) |
 | Public key line | `policy-keys` | unversioned | unversioned | `stable` | [ADR-0018](../adr/0018-keys-and-bundles-on-disk.md) |
-| Checkpoint key file | `trail-checkpoints` | unversioned | unversioned | `experimental` | [sign a plane's trail](../guides/sign-a-planes-trail.md) |
+| Checkpoint key file | `trail-checkpoints` | unversioned | unversioned | `stable` | [sign a plane's trail](../guides/sign-a-planes-trail.md) |
 | Evidence spool frames | `evidence-spool` | unversioned | unversioned | `experimental` | [ADR-0014](../adr/0014-evidence-spool-and-sinks.md) |
 | `notify` state directory | `run-supervision` | `1` | `1` | `experimental` | [findings.md](findings.md#notify) |
 
@@ -124,9 +124,9 @@ again the findings that still may stop a run.
 
 ## What 0.23 changed
 
-Observation and finding records move to `1.0`, the enforcement API to
-`/enforce/v1/`, and the checkpoint payload to `guardana.control.evidence.v1`.
-See [upgrade a plane from 0.22](../guides/upgrade-a-plane-from-0-22.md).
+Observation and finding records, the enforcement API and the checkpoint
+payload moved to `1.0` or `v1`: see
+[upgrade a plane from 0.22](../guides/upgrade-a-plane-from-0-22.md).
 
 ## Reading files an older release wrote
 
@@ -144,11 +144,13 @@ The classes ([ADR-0105](../adr/0105-every-format-names-its-owner-its-class-and-t
 3. **Unversioned.** A key keeps its meaning for the major; an unknown key is
    refused, a removed one naming its replacement.
 
-- **Evidence export, runs directory marker and root states, hold journal,
-  spent ledger and floor directories.** Any minor of major `1` is read.
-  This includes floors for bundles, signers, trust rosters, routes, signed
-  pause files and stop lists.
-- **Stop list.** See its row above.
+- **Evidence export, checkpoint export and floor directories.** Any minor of
+  the listed major is read; another major is refused by its version. A member
+  a later minor adds is refused by name, so an older reader takes only a file
+  without one.
+- **Checkpoint anchor.** A later minor is refused, naming the version.
+- **Runs directory marker and root states, hold journal and spent ledger.**
+  Any minor of major `1` is read.
 - **Approvals directory.** Any minor of major 2 is read. A 2.1 record names
   the authority holding it and the call's tenant and project; a 2.0 record
   names none of them and is read as held under `directory`. A 1.0 directory
@@ -176,12 +178,10 @@ The classes ([ADR-0105](../adr/0105-every-format-names-its-owner-its-class-and-t
   refusals by reason, callers dropped and source kind. Version `0.2` adds
   runs in doubt and `every_run_doubted` to import reports. Descriptors use
   `0.2` for egress access log mappings and `0.3` for host process mappings.
-  Each `0.1` descriptor keeps its digest. In 0.14, `observe import` and
-  `coverage` refuse logs with `0.3` lines as damaged. 0.20 refuses logs with
+  Each `0.1` descriptor keeps its digest. 0.20 refuses logs with
   `0.4` lines as damaged and `0.3` descriptors as unknown versions.
-  `observe export` preserves log lines. Its exports can carry records at
-  `0.1`, `0.2`, `0.3`, `0.4`, `0.5` and `1.0`. The 0.22 export counts `1.0`
-  lines as `unsupported_version` gaps.
+  `observe export` preserves log lines, of every version read. The 0.22 export
+  counts `1.0` lines as `unsupported_version` gaps.
 
 `internal/docscheck` holds the table to the code; `internal/formatcompat`
 runs each fixture in `testdata/formats` through its format's reader.

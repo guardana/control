@@ -9,6 +9,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // members is one JSON object's members, each value as its bytes stand.
@@ -51,7 +52,7 @@ func (m members) next(dec *json.Decoder, allowed []string) error {
 	}
 	name, _ := tok.(string)
 	if !slices.Contains(allowed, name) {
-		return errors.New("a member this format does not have")
+		return fmt.Errorf("a member this format does not have: %s", quoted(name))
 	}
 	if _, twice := m[name]; twice {
 		return fmt.Errorf("%s: given twice", name)
@@ -65,6 +66,44 @@ func (m members) next(dec *json.Decoder, allowed []string) error {
 	}
 	m[name] = v
 	return nil
+}
+
+// namedVersion is the version raw names where it is a JSON object of format,
+// whatever else it holds, and empty otherwise.
+func namedVersion(raw []byte, format string) string {
+	var top members
+	if json.Unmarshal(raw, &top) != nil {
+		return ""
+	}
+	if f, err := top.str("format"); err != nil || f != format {
+		return ""
+	}
+	v, err := top.str("version")
+	if err != nil {
+		return ""
+	}
+	return v
+}
+
+// refuseOtherMajor refuses, naming it, a version of a major other than major.
+// A reader asks it before it judges a member, since it cannot know what
+// another major may hold. A version that is not MAJOR.MINOR passes.
+func refuseOtherMajor(v, major string) error {
+	named, minor, _ := strings.Cut(v, ".")
+	if decimal(named) && decimal(minor) && named != major {
+		return fmt.Errorf("version %s: major %s is not one this reader reads", v, named)
+	}
+	return nil
+}
+
+// quoted is a member name the input chose, safe to print: at most 64 of its
+// bytes, escaped.
+func quoted(name string) string {
+	const limit = 64
+	if len(name) > limit {
+		name = name[:limit] + "..."
+	}
+	return strconv.QuoteToASCII(name)
 }
 
 func (m members) str(name string) (string, error) {

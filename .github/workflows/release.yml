@@ -179,6 +179,13 @@ jobs:
         # binaries and files.
         run: scripts/check-demo-archive.sh dist
 
+      - name: Run the archives offline
+        # The same archives where there is no network but the loopback: the
+        # demo's and a plane's workflows have to pass, and an unreachable
+        # decision point, collector, HTTP upstream and webhook each have to
+        # fail where an operator looks.
+        run: scripts/check-offline-archive.sh dist
+
       - name: Run the snapshot image
         # With no arguments the gateway prints its version and exits, so this
         # runs the binary the image holds, as the user the image names.
@@ -434,6 +441,11 @@ jobs:
         # Before anything is attested or published: a demo archive that lacks
         # a file or fails a scenario leaves the draft unpublished.
         run: scripts/check-demo-archive.sh dist
+
+      - name: Run the archives offline
+        # Before anything is attested or published: archives whose workflows
+        # need a network beyond the loopback leave the draft unpublished.
+        run: scripts/check-offline-archive.sh dist
 
       - name: Attest the assets
         # checksums.txt names every archive and every bill of materials, so one

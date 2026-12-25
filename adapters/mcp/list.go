@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -21,12 +22,15 @@ import (
 const cacheScopePrivate = "private"
 
 // Bounds on what the adapter reads from one upstream list and keeps of the
-// lists it shaped: an upstream decides how long its list is, and a list
-// that never ends would otherwise hold the manifest, a forwarded list and
-// the memory behind them.
+// lists it shaped: an upstream decides how long its list is, and the list
+// timeout alone would let one that never ends be read, and kept, for as long
+// as it lasts. maxListBytes counts
+// the encoded items of every page together; the decoded list can take tens of
+// times that in memory, which nothing here bounds.
 const (
 	maxListPages   = 100
 	maxListEntries = 10000
+	maxListBytes   = 16 << 20
 	maxCachedLists = 1024
 )
 
@@ -62,10 +66,11 @@ var metaKeyVerdict = brandMeta + "verdict"
 const markDecidedPerCall = "DECIDED_PER_CALL"
 
 // readAll reads a paginated list page by page and refuses one longer than
-// maxListPages pages or maxListEntries entries.
+// maxListPages pages, maxListEntries entries or maxListBytes bytes of items,
+// before it keeps the page that passes the bound.
 func readAll[T any](ctx context.Context, page func(ctx context.Context, cursor string) ([]T, string, error)) ([]T, error) {
 	var out []T
-	cursor := ""
+	cursor, size := "", 0
 	for pages := 0; ; pages++ {
 		if pages == maxListPages {
 			return nil, fmt.Errorf("%w: more than %d pages", ErrListBound, maxListPages)
@@ -77,12 +82,48 @@ func readAll[T any](ctx context.Context, page func(ctx context.Context, cursor s
 		if len(out)+len(items) > maxListEntries {
 			return nil, fmt.Errorf("%w: more than %d entries", ErrListBound, maxListEntries)
 		}
+		for i := range items {
+			n, err := jsonBytes(items[i])
+			if err != nil {
+				return nil, fmt.Errorf("mcp: measure a listed item: %w", err)
+			}
+			if size += n; size > maxListBytes {
+				return nil, fmt.Errorf("%w: more than %d bytes", ErrListBound, maxListBytes)
+			}
+		}
 		out = append(out, items...)
 		if next == "" {
 			return out, nil
 		}
 		cursor = next
 	}
+}
+
+// jsonBytes is the size of v's JSON with the characters json.Marshal always
+// escapes for HTML and JavaScript counted as themselves, so a list of markup
+// is not measured at several times what its upstream sent.
+func jsonBytes(v any) (int, error) {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return 0, err
+	}
+	n := len(raw)
+	for i := 0; i < len(raw); i++ {
+		if raw[i] != '\\' {
+			continue
+		}
+		i++ // the escaped character, which may itself be a backslash
+		if raw[i] != 'u' {
+			continue
+		}
+		switch string(raw[i+1 : i+5]) {
+		case "003c", "003e", "0026":
+			n -= len(`\u003c`) - len("<")
+		case "2028", "2029":
+			n -= len(`\u2028`) - len("\u2028")
+		}
+	}
+	return n, nil
 }
 
 // stripMeta returns m without the keys under the gateway's namespace, or m

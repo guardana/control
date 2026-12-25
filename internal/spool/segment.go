@@ -101,7 +101,7 @@ func (s *Spool) ensureSegment(size int64) error {
 		return err
 	}
 	if err := s.opts.syncDir(s.root); err != nil {
-		return errors.Join(fmt.Errorf("spool: %w", err), seg.file.Close(), s.root.Remove(seg.name))
+		return s.discard(seg.file, seg.name, fmt.Errorf("spool: %w", err))
 	}
 	s.segments = append(s.segments, seg)
 	s.cur = seg
@@ -125,13 +125,14 @@ func (s *Spool) retire() error {
 // committed length through the descriptor the write went to, the cut is
 // forced to disk, and the file closed. A record whose sync failed may be on
 // disk whole, so a cut that is not forced to disk too leaves a tail nobody can
-// vouch for, and the spool refuses everything from then on.
+// vouch for, and the spool refuses everything from then on. A segment left
+// empty is removed, and the removal forced to disk the same way.
 func (s *Spool) repair(cause error) error {
 	seg := s.cur
 	s.cur = nil
 	err := errors.Join(cutSynced(seg.file, seg.size), seg.file.Close())
 	if err == nil && seg.size == 0 {
-		err = s.root.Remove(seg.name)
+		err = s.remove(seg.name)
 		s.segments = s.segments[:len(s.segments)-1]
 	}
 	if err != nil {
@@ -166,7 +167,7 @@ func (s *Spool) release() error {
 				return err
 			}
 		}
-		if err := s.root.Remove(seg.name); err != nil {
+		if err := s.remove(seg.name); err != nil {
 			s.breakWith(fmt.Errorf("spool: releasing a segment: %w", err))
 			return s.broken
 		}
@@ -264,8 +265,29 @@ func (s *Spool) resolve(c Cursor) (Cursor, error) {
 	return s.settle(c), nil
 }
 
+// remove deletes the spool's file name and forces the removal to disk under
+// every fsync policy. A power loss could otherwise undo it and keep what was
+// written or removed next, which Open refuses as a gap in the sequence.
+func (s *Spool) remove(name string) error {
+	if err := s.root.Remove(name); err != nil {
+		return err
+	}
+	return s.opts.syncDir(s.root)
+}
+
+// discard closes and removes f, the file just created at name, for cause.
+// When the removal is not known to be on disk the spool is broken, as after a
+// repair that failed.
+func (s *Spool) discard(f segmentFile, name string, cause error) error {
+	if err := errors.Join(f.Close(), s.remove(name)); err != nil {
+		s.breakWith(fmt.Errorf("spool: removing %s after %w: %w", name, cause, err))
+		return s.broken
+	}
+	return cause
+}
+
 // syncDir forces the directory's entries to disk, so a file created before a
-// power loss is found after it.
+// power loss is found after it and one removed is not.
 func syncDir(root *os.Root) error {
 	d, err := root.Open(".")
 	if err != nil {

@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -88,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -112,6 +114,8 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
@@ -223,15 +227,18 @@ which differ from yours when a rewriting obligation applied. Keep
 <code>guardana-control approvals approve</code>; send the same tool and arguments again
 after <code>pending.retryAfter</code>.</li>
 </ul>
-<p>An <code>OUTCOME_EXECUTE</code> answer with no <code>decision</code> or no <code>execution.handle</code> is
-malformed; run nothing.</p>
+<p>An <code>OUTCOME_EXECUTE</code> answer with no <code>decision</code>, no <code>execution.handle</code> or no
+<code>execution.expiresAt</code> is malformed; run nothing. Start no tool at or past
+<code>expiresAt</code>: send one abort with <code>ABORT_CAUSE_NOT_SENT</code> instead.</p>
 <p>An obligation you do not know is a reason to abort, never to run.</p>
 <p>In the <code>experimental</code> <a href="/docs/status#typescript-client">TypeScript client</a>,
 <code>Client.admit</code> leaves any returned <code>handle</code> for you to close. If it returns
 <code>abortOwed</code>, call <code>abort</code> once with that handle and cause. If it returns
 <code>authorized</code> bytes, run the tool with exactly those bytes and call <code>complete</code>
 once with the handle. If you give up before sending, call <code>abort</code> once with
-the handle and <code>ABORT_CAUSE_NOT_SENT</code>.</p>
+the handle and <code>ABORT_CAUSE_NOT_SENT</code>. <code>admit</code> held <code>expiresAt</code> to its clock
+only as it read the answer: if you start the tool later, compare it again
+yourself, and once it is reached send that one abort instead.</p>
 <h3 id="4-report-how-it-ended">4. Report how it ended</h3>
 <p>Send <code>complete</code> to <code>/enforce/v1/complete</code> with the handle, the bytes you
 sent and a status: success, failure, timeout, cancelled or unknown. When you
@@ -292,6 +299,12 @@ prints it <code>decided, not enforced</code>, naming the cooperating client
 <ul>
 <li>It is not a security boundary. A client can ignore <code>BLOCK</code>, send other bytes
 and report the authorized ones; the plane records what it is told.</li>
+<li>The plane does not know who calls. <code>listener.principal</code> stands in for the
+caller in a policy's <code>when.principal</code>, in the <code>subject</code> sent to the decision
+point, in the principal an approver is shown and in the envelope a call's
+trail records, whatever a request says, and two processes with one run token
+are one caller. A principal pause or stop of anyone blocks every call.
+<code>doctor</code> names the rules that use <code>when.principal</code>.</li>
 <li>Arguments a client reports whose canonical form differs from the authorized
 ones halt that run's material calls until restart, and no other run's until
 <code>flow.max_runs</code> runs are halted; past that, a mismatch halts material calls
@@ -344,6 +357,7 @@ point the listener back at an MCP kind, or remove the plane.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -374,6 +388,7 @@ point the listener back at an MCP kind, or remove the plane.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -398,6 +413,8 @@ point the listener back at an MCP kind, or remove the plane.</p>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>

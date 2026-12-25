@@ -113,6 +113,7 @@ var configFields = []field[Config]{
 	durationField("pdp.timeout", "100ms", func(c *Config) *time.Duration { return &c.PDP.Timeout }),
 	intField("pdp.max_in_flight", "16", func(c *Config) *int { return &c.PDP.MaxInFlight }),
 	boolField("pdp.allow_plaintext", "false", func(c *Config) *bool { return &c.PDP.AllowPlaintext }),
+	boolField("pdp.allow_missing_request_id", "false", func(c *Config) *bool { return &c.PDP.AllowMissingRequestID }),
 	credential(stringField("pdp.proxy", "", false, func(c *Config) *string { return &c.PDP.Proxy })),
 
 	enumField("approvals.authority", "", approvalAuthorities, true, func(c *Config) *string { return &c.Approvals.Authority }),

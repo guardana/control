@@ -11,6 +11,273 @@ verify one.
 
 ## [Unreleased]
 
+The wire contract is unchanged, so a plane and its clients upgrade in any
+order. Read [upgrade a plane from
+0.23](docs/guides/upgrade-a-plane-from-0-23.md) first: it has a step for each
+change marked **Breaking** below.
+
+### Added
+
+- `pdp.allow_missing_request_id`, off by default, lets the plane read a
+  decision point's answer that carries no `X-Request-ID`. Topaz returns none.
+  With it on each question opens its own HTTP/1.1 connection, `pdp.proxy`
+  beside it is refused at load, `run` and `dev` warn on standard error,
+  `doctor` names the risk before its first check, and `/healthz` and
+  `guardana_control_pdp_answers_without_request_id_total` count the answers
+  read without one. ADR-0110 records the setting and what it leaves open. The
+  qualification harness for a decision point is in
+  `adapters/authzen/qualification/`.
+- `runs list` takes `--tenant` and `--project` as a filter, and refuses a value
+  no run can have, such as one with a trailing space. It says on standard error
+  how many runs it left out and whether its bound cut the listing before the
+  filter applied.
+- Nobody authenticates the caller of an enforcement API plane, so
+  `listener.principal` stands in for it. `doctor` prints where: a rule's
+  `when.principal`, the subject a decision point is asked about, what an
+  approver is shown and the trail. It names the loaded policy's rules that use
+  `when.principal`.
+- `/healthz` shows `closes_in_doubt`, `closes_in_doubt_now` and
+  `refused_close_in_doubt` under `runs.signed`, and `holds_foreign` and
+  `give_ups_unconfirmed` among the approvals counts; `/metrics` gains
+  `guardana_control_pipeline_holds_foreign_total` and
+  `guardana_control_pipeline_give_ups_unconfirmed_total`. The page
+  [Closes a signed plane holds](docs/reference/runs-closes.md) is new, and
+  `runs prune` has [a page of its own](docs/reference/runs-prune.md).
+- Two operators of one roster attack each other's holds, pauses, runs and stop
+  lists in `cmd/guardana-gateway` and `cmd/guardana-control`, under `signed`
+  and in a shared `directory`. Under `signed` every attempt but two is refused
+  or changes nothing. The two are pinned as stated limits: a closed record
+  signed by a roster key that never held `operate` in the project ends the run,
+  and a prune under a project's own name, which signs nothing and names no
+  operator, removes that project's expired runs whoever runs it. Under
+  `directory` no key says who runs a command: a close or a prune under another
+  project's name leaves the runs, and one under the project's own name acts.
+- Tests cut a floor's write at every step, for every floor kind
+  (`internal/policystate`): the floor reads as its old value or its new one,
+  never lower, and a half-made floor refuses.
+- The shared client cases gain `client/execution-expired` and four answer
+  vectors on an execution's expiry, with a control client that ignores the
+  expiry and has to fail.
+- The Python and TypeScript format tests replace each reader in turn with
+  one that raises, and every read fixture of that format has to end in that
+  error. A table entry that parses JSON and never calls the reader no longer
+  passes.
+- The fuzz targets of 36 formats' readers start from the fixtures under
+  `testdata/formats/`. An inventory test names the reader of every fixture file
+  and fails for a file that no fuzz target of that reader adds, unless no
+  target calls the reader at all; 13 formats have no such target. The pause,
+  stop list, detector and checkpoint floor decoders gain fuzz targets. Two
+  targets met a documented refusal their lists did not hold, a signed pause
+  file read as an unsigned one and a stop list line of another version than its
+  route's, and now take each only for the input that earns it.
+- The gates of the TypeScript and Python clients hold every test file to its
+  count of tests, so a test outside the required names cannot be deleted
+  unseen. A shared fixture that adds a test changes the number in each client.
+- `scripts/check-offline-archive.sh` runs what a user runs from the release
+  archives, in a network namespace with the loopback alone: the demo's
+  workflows, a plane's own, and one failure that has to show for each of four
+  services a configuration names: a decision point, a collector, an HTTP
+  upstream and a webhook. It proves the isolation from the inside before the
+  first step. `make check-offline-archive` runs it over binaries it builds, CI
+  runs that on every pull request as "Offline archive", and the release
+  workflow runs the script over the archives it built. macOS has no such
+  namespace: the steps run with the network up, the script's last line says so
+  and its status is 3, which the make target reports and passes.
+- "Offline archive" is declared a required check beside "Two accounts" and
+  "External MCP client". Tests pin the command each of the three jobs runs, the
+  recipes of the make targets they call and the release workflow's two offline
+  steps, so none can throw its result away and stay green. The offline check
+  fails unless exactly its listed steps passed, each once.
+- Eight components are `implemented`, each with the checklist of ADR-0104 in
+  its row of the [status](docs/status.md) page: starter packs, the policy
+  floor, policy refresh, credential echo, the enforcement reference client,
+  the trust roster, signed checkpoints and the evidence export. Seven formats
+  they own are `stable`
+  ([format versions](docs/reference/versions.md)).
+- The MCP gateway page states three open limits of a tool list's refresh,
+  which backlog task B47 closes before the gateway is promoted.
+- ADR-0109 records that an operator's command acts on one project and the
+  limits of a directory two projects share. ADR-0111 keeps the scripted
+  attempts in the 1.0 programme, as backlog task B46. The backlog gains B47 to
+  B52. ADR-0110 states what the Topaz qualification script trusts in the shell
+  that runs it; B49 closes that before `external-pdp` is `stable`.
+
+### Changed
+
+- **Breaking:** `guardana-control runs close` and `runs prune` refuse to run
+  without `--tenant` and `--project`, on an unsigned runs directory as on a
+  signed one. Close refuses a run of another tenant or project. Prune leaves
+  and counts a tree of another, and refuses a tree that mixes them. Both
+  restores still close every run of the directory they restore.
+- **Breaking:** the Go, TypeScript and Python enforcement clients start nothing
+  at or past an execution's `expires_at`, checked when the admit answer is read
+  and again directly before the tool runs, and then send one abort with
+  `ABORT_CAUSE_NOT_SENT`. An `EXECUTE` with no expiry is malformed.
+  `HANDLE_UNKNOWN` to an abort at or past the expiry is the expected end.
+  Python's `Admitted` gains `expires_at`, and TypeScript's
+  `Admission.expiresAt` is set whenever `handle` is. A clock reading that is no
+  time, or one earlier than the reading the answer was judged at, gives no
+  leave to start either. The TypeScript client cuts the expiry to the
+  millisecond, so it errs early. The hook bridge holds the expiry only when it
+  reads the answer, since the runtime starts the tool after the hook returns.
+- **Breaking:** `runs list` writes a line to standard error on every success,
+  with the filter or without it: the count of records it left out. A script
+  that treats any output there as a failure needs changing.
+- **Breaking** for a TypeScript caller of `admit`: when an abort is owed the
+  result now carries an `error` of kind `abort_owed` beside `abortOwed`. A
+  caller that returns on `error` before it reads `abortOwed` no longer sends
+  the abort; read `abortOwed` first.
+- **Breaking:** on a stateful MCP listener every POST without a session id
+  takes a place under `listener.max_sessions` until its handler returns, not
+  only an `initialize`. At the cap a `ping` and `server/discover` without a
+  session get 503.
+- An upstream's tool list is held to 16 MiB of JSON across its pages, beside
+  the bounds on pages and entries. Over it a start fails naming the upstream,
+  a refresh drops that upstream's tools and keeps the others', and a
+  forwarded list errors.
+- **Breaking:** a plane's roster port judges the roster it holds against the
+  roster floor at every lookup. That lookup is unavailable when the floor is
+  above the roster, forked from it, at no serial or unreadable. The port keeps
+  the roster, so a floor lowered later lets no older roster in. During a
+  rotation a plane whose roster file lags a floor it shares refuses every
+  signed act until its file catches up. The authorizer also compares the roster
+  id: an authentication made under another roster id is denied as revoked.
+- `runs check-token` judges a signed record through the operator ports,
+  opened read-only for each request, and answers `ERR` for a run of another
+  tenant or project whatever the roster's state.
+- A signed pause file's envelope, and a checkpoint where it enters a log (the
+  collector's receiver and the signer), are refused when a string holds a
+  byte that is not UTF-8 or half of a surrogate pair. A stored log that holds
+  such a line is read as before.
+- A checkpoint file or a floor file with a member its format does not have
+  is refused by the member's name, cut to 64 bytes and escaped.
+- A floor file, an evidence or checkpoint export or a checkpoint anchor of
+  another major is refused by its version, whatever members it holds. The
+  Python reader of the trail formats names the member it refuses.
+- The coverage reader refuses an evidence export whose header version has a
+  leading zero or a part over 9 digits, such as `1.09`, which it read before.
+  The checkpoint reader and the Python verifier already refused it. Such a
+  version is never named as another major, and no refusal prints it.
+- `operators roster sign` and `policy renew` give `--out` a wait of its own,
+  ten seconds, apart from their directory's lock, and a refusal names the wait
+  that ended. A renew whose raise of the floor takes longer than the floor
+  directory's wait no longer fails when no reader is in its way.
+- The conformance suites of the operator authenticator, operator
+  authorizer, approval authority and listener authenticator ports carry
+  another tenant's and another project's input, and require `unavailable`,
+  or an `INDETERMINATE` retry for the approval authority, when the port
+  cannot judge it.
+- The nightly report reads each job's conclusion from the run itself, so it
+  names a matrix leg that never got a runner and reports whatever the other
+  jobs came to.
+- `golang.org/x/tools` moves to 0.54.0 and `golang.org/x/vuln` to 1.11.0;
+  the CodeQL actions move to 4.39.7.
+
+### Fixed
+
+- A signed plane forgot a run's close when it read the closed record while the
+  operator ports gave no answer. Putting the run's open record back then ran
+  the closed run again. Such a close is now held in doubt in memory. Until the
+  plane takes a closed record of the run, it refuses the run's open record and
+  a child it never admitted below that run. At a start, such a close refuses
+  the start unless `state/` already holds it. A call reads the closes in doubt,
+  the held closes and `state/` in the order a close moves through them. A
+  closed record is judged even when its caller hangs up. Another project's
+  closed record is told apart before the ports are asked. ADR-0076's amendment
+  states the limits, among them that the bound of 64 can fill under seventeen
+  or more callers presenting forged closes, or with closes whose records were
+  then pruned, until the plane restarts.
+- A plane closed the holds another tenant or project had left in a shared hold
+  journal. The journal is now opened for the plane's own tenant and project.
+  Another's entries are left and counted, and take none of
+  `approvals.reconcile_max`; an entry that will not decode takes none of it
+  either. Each of those two kinds has a bound of its own,
+  `approvals.max_records`, and reaching it stops the pass, unmeasured.
+- The expiry sweep closed a hold the same way whether or not the spent
+  ledger confirmed the give-up. The verdict stays, and the hold is counted in
+  `give_ups_unconfirmed` when the ledger errored or answered what it does
+  not document.
+- Two reads of one MCP upstream's tool list could overlap, and whichever
+  ended last was installed, so a refresh that dropped an upstream's tools
+  could lose to the start's older answer. The read that began last is the
+  one held, and when a read ends the gateway hands the client library the
+  list it holds.
+- A decision point's answer was judged only by the header named exactly
+  `X-Request-ID`. A name with a space before its colon was read as no
+  identifier, so an answer naming another question could be taken. Every
+  spelling of the name is now judged.
+- The first read of a signed pause file was held to one poll interval, so a
+  short interval refused a start on a loaded machine. It has five seconds,
+  or one interval where that is longer.
+- The TypeScript client's `call` could reject after the tool had run, when its
+  clock threw or the result could not be reported, and then sent no completion.
+  Once the tool is entered it now always sends one closing request and never
+  rejects: a completion, or the one abort when the tool throws `NotSentError`.
+  A clock that throws after the tool ends the run at the start it read before
+  the tool, and a result it cannot report is completed as unknown. A clock that
+  throws before the tool sends the one abort, and `admit` hands back the handle
+  and the abort owed, with `clockThrew`.
+- The hold journal made its spent ledger's directory and never synced its
+  own, so a power loss after a start could lose the ledger with the spends
+  in it. No call ran twice for it: a restarted plane resumes no hold. But
+  an identical retry was then held under a new approval and not refused
+  with `APPROVAL_ALREADY_USED`, so an approver could approve a call that had
+  already run without being told. The journal's directory is synced before
+  the ledger is used, and a sync that fails refuses the ledger.
+- The three enforcement clients sent a `side_effect_confirmation` of any
+  length. The receiver refuses one past 1024 bytes, so a run the tool had
+  finished ended abandoned. Such a confirmation is now a bad result, as one
+  that is not UTF-8 is in all three (the Python client refused that one
+  already), and the run is completed as unknown. The Go client completes a tool
+  that panics or ends its goroutine as unknown, completes as unknown and no
+  longer aborts when `ErrNotSent` comes joined with another error, and treats a
+  result time outside the years 1 to 9999 as a bad result. The TypeScript
+  client ends the wait as a transport error when an answer switches protocols,
+  keeps the tool's error or the bad result when the complete fails, reports an
+  owed abort from `admit` as error kind `abort_owed`, and refuses a `timeoutMs`
+  that is not a whole number. What stays open: the Go client does not bound a
+  peer that answers `101` and holds the connection; TypeScript's `complete`
+  reads the object it is given more than once, so give it a plain one; the
+  Python client judges a clock set back correctly only on a UTC clock, its
+  default.
+- `runs prune` removes a run's temporary file before its record, so a prune
+  stopped part way and run again no longer leaves behind a file holding a
+  removed run's identity and the hash of its secret.
+- A plane spent an approval and stopped before it resumed the call. Restarted
+  more than one approval lifetime later, it closed that hold as
+  `APPROVAL_EXPIRED`. It is `APPROVAL_NOT_RESUMED`: a ledger mark is now
+  forgotten only when it is older than one approval lifetime and no hold
+  journal entry names its approval, and a start forgets marks, then closes the
+  holds it lost, then forgets expired approval records. While an entry cannot
+  be read no mark is forgotten, so a ledger that fills refuses every spend
+  until an operator removes that entry. A spent or given-up mark found in the
+  ledger is forced to disk before the plane answers from it. A mark whose write
+  may not have reached the disk is not answered from on that plane: the
+  identical retry is `EVIDENCE_UNAVAILABLE` there, and `APPROVAL_ALREADY_USED`
+  again after a restart. A removal that could not be forced to disk is
+  reported.
+- After a power loss a start could refuse the evidence spool as corrupt. The
+  loss could undo a segment's removal or the cut of a torn tail, or take
+  records a killed process had written and not synced. A removal is now synced
+  before anything relies on it, and a start forces the directory, the last
+  segment and the quarantine to disk before it writes; a sync that fails
+  refuses the start. A record a killed process had quarantined and not synced
+  could also be lost to a power loss after its segment was released.
+- A plane's first read of a signed stop list had one `reaction.poll_interval`
+  for what it asks the operator ports, so a short interval refused a start on
+  a loaded machine. The first read has five seconds, or one interval where
+  that is longer; later reads keep one interval.
+- A writer of a segmented log read a `segments.json` whoever owned it. It
+  refuses one that another account owns or that the group or others may
+  write, as it refuses every other file of the log's directory.
+- `scripts/release-notes.sh` took minutes or more for a long section under
+  macOS's bash 3.2. It reads the section in one pass.
+- `policy renew` gave the write of `--out` no wait of its own, so on a loaded
+  machine the wait could end before `--out` was first judged.
+- The setgid tests of the runs directory no longer skip on a failed `chmod`
+  or a missing bit, and give their directory a group of the process's own.
+- The upgrade guide from 0.18 has its prune step in the 0.19 form again.
+
 ## [0.23.0] - 2026-12-17
 
 Upgrade the plane and every enforcement client together. Upgrade the plane

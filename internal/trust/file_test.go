@@ -132,7 +132,8 @@ func TestTheFileKindNeverTakesALowerOrForkedRoster(t *testing.T) {
 
 // TestAFloorLoweredBehindThePlaneDoesNotLowerTheRosterHeld lowers the floor
 // file by hand, which only write access to the directory can, and offers the
-// lower roster: the floor would take it, the roster held refuses it.
+// lower roster: the floor would take it, the roster held refuses it. A floor
+// at no serial also keeps the roster held from answering.
 func TestAFloorLoweredBehindThePlaneDoesNotLowerTheRosterHeld(t *testing.T) {
 	r := newRig(t, signed(t, doc(1, "alice", "bob")))
 	writeRoster(t, r.path, signed(t, doc(3, "alice")))
@@ -143,12 +144,12 @@ func TestAFloorLoweredBehindThePlaneDoesNotLowerTheRosterHeld(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeRoster(t, r.path, signed(t, doc(2, "alice", "bob")))
-	wantNoKey(t, "bob at serial 2 after the floor was lowered", r.lookup(t, "bob"), trust.StateUnknownKey, trust.CauseUnknownKey)
+	wantHeldRefused(t, "serial 2 offered after the floor was lowered", r, 3, trust.CauseFloorNoSerial)
 	if err := os.WriteFile(filepath.Join(r.floor, name), []byte(lowered), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	writeRoster(t, r.path, signed(t, doc(3, "alice", "bob")))
-	wantNoKey(t, "bob in another serial 3 after the floor was lowered", r.lookup(t, "bob"), trust.StateUnknownKey, trust.CauseUnknownKey)
+	wantHeldRefused(t, "another serial 3 offered after the floor was lowered", r, 3, trust.CauseFloorNoSerial)
 }
 
 func TestAFirstRosterBelowTheFloorIsNeverTaken(t *testing.T) {

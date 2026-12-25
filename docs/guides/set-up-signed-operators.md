@@ -11,10 +11,9 @@ Require a named person's key for each approval, pause, run or stop.
 Directory write access alone does not qualify. With `approvals.authority: signed`,
 a roster signed by your pinned root key names each operator. See
 [signed operations](../concepts/signed-operations.md) for why each piece is
-signed and what signatures never prove. The roster and the
-approval authority are `experimental`
-([trust-roster](../status.md#trust-roster),
-[approval-authority](../status.md#approval-authority)). Nothing here is a
+signed and what signatures never prove. The
+[roster](../status.md#trust-roster) is `implemented` and the
+[approval authority](../status.md#approval-authority) `experimental`. Nothing here is a
 security boundary yet.
 
 ## Prerequisites
@@ -143,6 +142,11 @@ The command writes both filenames and the existing file's owner UID to
 blocks approval of every waiting call. Without a valid rejection each waiting
 call stays `INDETERMINATE`. `/healthz` counts the file under `misnamed`, and
 inbox pruning never removes it, so remove it by hand.
+
+An answer signed by a key outside the roster, or one copied under another
+hold's name, leaves the hold it names `INDETERMINATE` while the file stands:
+any account in the inbox's group can stall a hold, and only a granted
+operator's answer runs it.
 
 ### 5. Pause a tool
 

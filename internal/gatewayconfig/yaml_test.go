@@ -3,6 +3,8 @@ package gatewayconfig
 import (
 	"strings"
 	"testing"
+
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // TestTheReaderFlattensWhatItReads pins the paths the loader binds against,
@@ -223,6 +225,9 @@ func FuzzParseYAML(f *testing.F) {
 	f.Add("mode: !!str x\n")
 	f.Add("mode: 'x'\n")
 	f.Add("mode: a\nmode: b\n")
+	for _, b := range formatseeds.Files(f, "configuration-file") {
+		f.Add(string(b))
+	}
 	f.Fuzz(func(t *testing.T, document string) {
 		entries, err := parseYAML(document)
 		if err != nil {

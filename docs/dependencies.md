@@ -272,6 +272,23 @@ and none of it is in the release archives.
   `examples/connect-a-filesystem-server/client/uv.lock`. Maintained by the MCP
   project, with frequent releases.
 
+## The decision point qualification
+
+`adapters/authzen/qualification/qualify.sh` qualifies the AuthZEN adapter
+against a decision point this module does not contain. Topaz is in no request
+path, in no `make quality` or CI run and in no release archive; the harness's
+own Go tests run with the module's.
+
+- Topaz 0.33.31 (Apache-2.0, read at the pinned commit), from
+  `github.com/aserto-dev/topaz`. `adapters/authzen/qualification/upstream.txt`
+  pins the version, the commit, the release asset and the sha256 of the asset
+  and of its two binaries, `topazd` and `topaz`. The script downloads
+  nothing: whoever runs it unpacks the asset and names the directory, and a
+  binary whose digest is not the pinned one is refused. The pinned asset is
+  the macOS arm64 one, so the run is made on a developer machine. Maintained
+  by Aserto; 0.33.32 followed nine days later. Moved by hand, and a move is a
+  new qualification run, since a result names the version it measured.
+
 ## The website
 
 `site/` holds the website's static files ([ADR-0030](adr/0030-a-static-website-drawn-from-the-repository.md)),

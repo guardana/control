@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -13,8 +14,14 @@ import (
 	"time"
 
 	adaptermcp "github.com/guardana/control/adapters/mcp"
+	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/brand"
+	"github.com/guardana/control/internal/core"
+	"github.com/guardana/control/internal/gateway"
 	"github.com/guardana/control/internal/gatewayconfig"
+	"github.com/guardana/control/internal/pause"
+	"github.com/guardana/control/internal/policy/bundle"
+	"github.com/guardana/control/internal/policykey"
 )
 
 // demo is a demo's two inputs as dev takes them: a configuration without the
@@ -24,8 +31,10 @@ type demo struct {
 }
 
 // writeDemo writes a demo whose plane runs APPROVE over the live document,
-// calls upstream, reads its pause file as often as it may and holds exported
-// records for linger, with extra appended to the configuration.
+// calls upstream and holds exported records for linger, with extra appended to
+// the configuration. It reads its pause file twice a second: a read not
+// answered within the interval blocks every call, and a loaded machine misses
+// the shortest interval the configuration takes.
 func writeDemo(t *testing.T, upstream, linger, extra string) demo {
 	t.Helper()
 	var b strings.Builder
@@ -43,7 +52,7 @@ policy:
   bundle_id: scenario-fixture
   poll_interval: 1s
 pause:
-  poll_interval: 100ms
+  poll_interval: 500ms
 export:
   linger: %s
 upstreams:
@@ -373,5 +382,71 @@ func TestDevRenewsSoonEnoughForItsPollInterval(t *testing.T) {
 		case c.want != 0 && (err != nil || got != c.want):
 			t.Errorf("a %v budget polled every %v: %v, %v; want %v", c.budget, c.poll, got, err, c.want)
 		}
+	}
+}
+
+// stalledJudge takes every signed pause file until it is stalled, and then
+// answers no read before the read's own bound ends it.
+type stalledJudge struct{ stalled bool }
+
+func (j *stalledJudge) Judge(ctx context.Context, f pause.Signed) (pause.SignedBy, error) {
+	if !j.stalled {
+		return pause.SignedBy{Subject: "alice", KeyID: f.Body.KeyID, Serial: f.Body.Serial, Floor: f.Body.Serial}, nil
+	}
+	<-ctx.Done()
+	return pause.SignedBy{}, fmt.Errorf("%w: %w", pause.ErrAuthority, ctx.Err())
+}
+
+// judgedByStalled gives p a poller of a signed pause file that pauses nothing,
+// read under judge, and a pipeline over it, both on clock.
+func judgedByStalled(t *testing.T, p *plane, judge *stalledJudge, clock func() time.Time) {
+	t.Helper()
+	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{0x21}, ed25519.SeedSize))
+	keyID := policykey.KeyID(key.Public().(ed25519.PublicKey))
+	path := filepath.Join(t.TempDir(), "pause", "pause.json")
+	if err := os.Mkdir(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := pause.InitSigned(t.Context(), path, pause.Header{KeyID: keyID, PlaneID: "plane-a", Tenant: "acme", Project: "orders", Serial: 1},
+		pause.Signer{KeyID: keyID, Sign: func(payloadType string, body []byte) ([]byte, error) {
+			return bundle.SignBytesAs(payloadType, body, key)
+		}, Accept: func(pause.Signed) error { return nil }}); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	if p.poller, err = pause.Open(pause.Options{Path: path, Interval: 100 * time.Millisecond, Clock: clock, Judge: judge, PlaneOwned: true}); err != nil {
+		t.Fatal(err)
+	}
+	mode, err := p.cfg.Mode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := p.pipelineConfig(p.seam(), mode, p.pdp)
+	config.Clock = clock
+	if p.pipeline, err = gateway.New(config); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAPausePollSlowerThanItsIntervalBlocksEveryCall: a read of the pause file
+// its judge does not answer within the interval leaves the state unknown, and
+// a call the last read let through is blocked. The clock stands still, so the
+// block is the read's own and never a snapshot grown old.
+func TestAPausePollSlowerThanItsIntervalBlocksEveryCall(t *testing.T) {
+	p := newTree(t).plane(t)
+	at := time.Now()
+	judge := &stalledJudge{}
+	judgedByStalled(t, p, judge, func() time.Time { return at })
+	if d := admitRead(p, "req-answered"); d.Action != core.Execute {
+		t.Fatalf("a read under an answered poll is %v: %v", d.Action, d.Decision)
+	}
+	judge.stalled = true
+	if s := p.poller.Poll(); s.State() != pause.Unknown || s.Cause() != pause.CauseAuthority {
+		t.Errorf("a poll its judge does not answer = %s, %q; want unknown, %q", s.State(), s.Cause(), pause.CauseAuthority)
+	}
+	d := admitRead(p, "req-stalled")
+	if codes := d.Decision.GetReasonCodes(); d.Action != core.Block || d.Decision.GetVerdict() != controlv1.Verdict_VERDICT_INDETERMINATE ||
+		len(codes) != 1 || codes[0] != "PAUSE_STATE_UNAVAILABLE" {
+		t.Errorf("a read after it is %v: %v; want it blocked with PAUSE_STATE_UNAVAILABLE alone", d.Action, d.Decision)
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // withoutEachKey is raw once per key, with that key's pair removed.
@@ -43,6 +45,9 @@ func FuzzDecodeRecord(f *testing.F) {
 		f.Add(s)
 	}
 	admin := new(Admin)
+	for _, b := range formatseeds.Files(f, "run-record", "*/*.run.json") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		rec, err := decodeRecord(raw)
 		if err != nil {
@@ -74,6 +79,9 @@ func FuzzDecodeState(f *testing.F) {
 	}
 	for _, s := range withoutEachKey(f, []byte(seed)) {
 		f.Add(s)
+	}
+	for _, b := range formatseeds.Files(f, "runs-directory-marker-and-root-state", "*/*.state.json") {
+		f.Add(b)
 	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		root, s, err := decodeState(raw)

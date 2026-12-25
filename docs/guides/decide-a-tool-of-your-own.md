@@ -100,8 +100,9 @@ The answer's `outcome` is one of three:
   `guardana-control approvals approve`; send the same tool and arguments again
   after `pending.retryAfter`.
 
-An `OUTCOME_EXECUTE` answer with no `decision` or no `execution.handle` is
-malformed; run nothing.
+An `OUTCOME_EXECUTE` answer with no `decision`, no `execution.handle` or no
+`execution.expiresAt` is malformed; run nothing. Start no tool at or past
+`expiresAt`: send one abort with `ABORT_CAUSE_NOT_SENT` instead.
 
 An obligation you do not know is a reason to abort, never to run.
 
@@ -110,7 +111,9 @@ In the `experimental` [TypeScript client](../status.md#typescript-client),
 `abortOwed`, call `abort` once with that handle and cause. If it returns
 `authorized` bytes, run the tool with exactly those bytes and call `complete`
 once with the handle. If you give up before sending, call `abort` once with
-the handle and `ABORT_CAUSE_NOT_SENT`.
+the handle and `ABORT_CAUSE_NOT_SENT`. `admit` held `expiresAt` to its clock
+only as it read the answer: if you start the tool later, compare it again
+yourself, and once it is reached send that one abort instead.
 
 ### 4. Report how it ended
 
@@ -182,6 +185,12 @@ your function makes a call of its own and lets that call's exception out,
 
 - It is not a security boundary. A client can ignore `BLOCK`, send other bytes
   and report the authorized ones; the plane records what it is told.
+- The plane does not know who calls. `listener.principal` stands in for the
+  caller in a policy's `when.principal`, in the `subject` sent to the decision
+  point, in the principal an approver is shown and in the envelope a call's
+  trail records, whatever a request says, and two processes with one run token
+  are one caller. A principal pause or stop of anyone blocks every call.
+  `doctor` names the rules that use `when.principal`.
 - Arguments a client reports whose canonical form differs from the authorized
   ones halt that run's material calls until restart, and no other run's until
   `flow.max_runs` runs are halted; past that, a mismatch halts material calls

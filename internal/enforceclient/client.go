@@ -41,10 +41,16 @@ type Config struct {
 	// Token is the run token every request presents.
 	Token string
 	// Timeout bounds each request, including the complete or abort sent
-	// after the caller's context ended.
+	// after the caller's context ended. It does not bound a receiver that
+	// answers 101 with Upgrade and then holds the connection: the transport
+	// hands the connection over and no longer watches the request's context.
 	Timeout time.Duration
-	// Now reads the clock for the start and end of a tool run that does not
-	// report its own. Nil reads the system clock.
+	// Now reads the clock an execution's expiry is held to, and the start and
+	// end of a tool run that does not report its own. No tool starts at a
+	// reading of the zero time, of a time outside years 1 to 9999 or before
+	// the reading taken with the answer. An expiry is held to the nanosecond,
+	// so a clock coarser than that can start a tool late by up to its own
+	// unit. Nil reads the system clock.
 	Now func() time.Time
 }
 
@@ -82,7 +88,9 @@ func New(cfg Config) (*Client, error) {
 	return &Client{
 		token:   cfg.Token,
 		timeout: cfg.Timeout,
-		now:     now,
+		// Two readings that both carry a monotonic one compare by it alone,
+		// which would hide a system clock set back between them.
+		now: func() time.Time { return now().Round(0) },
 		http: &http.Client{
 			Transport: transport,
 			// A redirect is an answer this contract does not have; following

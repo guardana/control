@@ -129,7 +129,7 @@ func TestASignedLayoutRefusesAnUnsignedWriteNamingTheKey(t *testing.T) {
 	o := openRunOK(t, s, tenantP1)
 	for name, args := range map[string][]string{
 		"open":  openArgs(s.dir, tenantP1, "1h"),
-		"close": {"runs", "close", s.dir, o},
+		"close": closeArgs(s.dir, o, tenantP1),
 	} {
 		code, _, stderr := invoke(t, args...)
 		if code == exitOK || !strings.Contains(stderr, "--key <operator key file> --roster") {
@@ -141,8 +141,8 @@ func TestASignedLayoutRefusesAnUnsignedWriteNamingTheKey(t *testing.T) {
 		t.Errorf("runs open --key alone answered %d: %q; want a usage error", code, stderr)
 	}
 	for name, args := range map[string][]string{
-		"a signed close without --project":     append(append([]string{"runs", "close"}, s.flags()...), "--tenant", "t1", s.dir, o),
-		"--tenant and --project without --key": {"runs", "close", "--tenant", "t1", "--project", "p1", s.dir, o},
+		"a signed close without --project": append(append([]string{"runs", "close"}, s.flags()...), "--tenant", "t1", s.dir, o),
+		"a signed close without --tenant":  append(append([]string{"runs", "close"}, s.flags()...), "--project", "p1", s.dir, o),
 	} {
 		if code, _, stderr := invoke(t, args...); code != exitUsage || !strings.Contains(stderr, "--tenant and --project") {
 			t.Errorf("%s answered %d: %q; want a usage error naming --tenant and --project", name, code, stderr)
@@ -289,7 +289,7 @@ func TestRunsListAndPruneReadASignedLayout(t *testing.T) {
 	}
 	archive := filepath.Join(t.TempDir(), "archive")
 	cutoff := time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339)
-	code, _, stderr = invoke(t, "runs", "prune", "--expired-before", cutoff, "--archive", archive, s.dir)
+	code, _, stderr = invoke(t, "runs", "prune", "--tenant", "t1", "--project", "p1", "--expired-before", cutoff, "--archive", archive, s.dir)
 	if code == exitOK || !strings.Contains(stderr, "cutoff") {
 		t.Fatalf("a prune past now answered %d: %q; want the cutoff refused", code, stderr)
 	}
@@ -299,7 +299,7 @@ func TestRunsListAndPruneReadASignedLayout(t *testing.T) {
 	}
 	defer func() { _ = admin.Close() }()
 	cut := time.Now().Add(2 * time.Hour)
-	got, err := admin.Prune(t.Context(), runs.PruneRequest{ExpiredBefore: cut, Archive: archive, Now: cut})
+	got, err := admin.Prune(t.Context(), runs.PruneRequest{Scope: runs.Scope{TenantID: "t1", ProjectID: "p1"}, ExpiredBefore: cut, Archive: archive, Now: cut})
 	if err != nil || len(got.Trees) != 1 || got.Trees[0] != id {
 		t.Fatalf("Prune over the signed layout = %+v, %v", got, err)
 	}

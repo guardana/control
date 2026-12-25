@@ -189,7 +189,11 @@ func TestACancelAfterTheSendReachesTheUpstream(t *testing.T) {
 		defer close(answered)
 		_, _ = cs.CallTool(ctx, &sdk.CallToolParams{Name: "slow", Arguments: map[string]any{"path": "/x"}})
 	}()
-	<-reached
+	select {
+	case <-reached:
+	case <-answered:
+		t.Fatal("the call ended without reaching the upstream")
+	}
 	cancel()
 	<-answered
 	select {

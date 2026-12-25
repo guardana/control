@@ -58,6 +58,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -88,6 +89,7 @@
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -112,6 +114,8 @@
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>
@@ -157,6 +161,8 @@ under <code>signed</code> the pause file is version <code>4</code>, whose body a
 plane's <code>plane_id</code>, which the plane compares with its own beside the path.
 Version <code>3</code> is refused, naming <code>pause sign</code>, which signs its entries again as
 <code>4</code> at the next serial. A body is held to the authenticator's 20 KiB bound.</p>
+<p>Amended on 2026-12-24, at the end: the first signed read has a bound of its
+own, and the envelope is held to strict JSON.</p>
 <h2 id="context">Context</h2>
 <p>Under ADR-0019 write access to the pause file is the authority to pause and
 to lift. Under <code>approvals.authority: signed</code> an approval counts only signed
@@ -214,6 +220,28 @@ copy between them is taken. A signed body is held to the authenticator's
 a fork; <code>internal/pause</code> tests the reader, the writer's serial and its refusal
 of a file that changed under it; <code>cmd/guardana-gateway</code> tests the start
 refusal and a plane serving the file end to end.</p>
+<h2 id="amendment-the-first-read-has-its-own-bound-and-the-envelope-is-strict">Amendment: the first read has its own bound, and the envelope is strict</h2>
+<p>Dated 2026-12-24, in 0.24.</p>
+<ul>
+<li>A signed read asks the operator ports, and the read at a start was held to
+one <code>pause.poll_interval</code>. With a short interval a start on a loaded
+machine refused. The first read now has five seconds, or one interval
+where that is longer. Each call to an operator port inside it keeps the
+ports' own bound, two seconds by default, so a roster lookup slower than
+that still refuses the start.</li>
+<li>The read right before the plane listens, and every read after, keeps one
+interval. A plane whose ports always answer slower than that starts, and
+blocks every call with the pause state unknown until a read ends in time.
+ADR-0019's sentence that the checks at a start refuse it holds for the
+first read only.</li>
+<li>The envelope of a signed pause file is held to strict JSON: a string
+holding a byte that is not UTF-8, or half of a surrogate pair, refuses the
+file. The decoder read both as U+FFFD without a word, so two spellings
+named one key id.</li>
+</ul>
+<p><code>internal/pause</code> tests the bound with a judge slower than one interval and
+one slower than the bound, and each refused spelling; <code>cmd/guardana-gateway</code>
+tests a plane whose pause read is always slower than its interval.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0075-a-signed-plane-takes-a-pause-only-from-an-operators-signature.md">docs/adr/0075-a-signed-plane-takes-a-pause-only-from-an-operators-signature.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.23.0, and <a href="https://github.com/guardana/control/tree/v0.23.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -247,6 +275,7 @@ refusal and a plane serving the file end to end.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-20">Upgrade a plane from 0.20</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -277,6 +306,7 @@ refusal and a plane serving the file end to end.</p>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
 <li><a href="/docs/reference/coverage">Coverage</a></li>
+<li><a href="/docs/reference/crash-points">Crash points</a></li>
 <li><a href="/docs/reference/detectors">Outside detectors</a></li>
 <li><a href="/docs/reference/dev">Dev mode</a></li>
 <li><a href="/docs/reference/egress-access-log">Egress access log</a></li>
@@ -301,6 +331,8 @@ refusal and a plane serving the file end to end.</p>
 <li><a href="/docs/reference/risks/owasp-agentic-top-10">OWASP Top 10 for Agentic Applications</a></li>
 <li><a href="/docs/reference/risks/owasp-llm-top-10">OWASP Top 10 for LLM Applications</a></li>
 <li><a href="/docs/reference/run-view">Run view</a></li>
+<li><a href="/docs/reference/runs-closes">Closes a signed plane holds</a></li>
+<li><a href="/docs/reference/runs-prune">Prune a runs directory</a></li>
 <li><a href="/docs/reference/runs">Runs</a></li>
 <li><a href="/docs/reference/scenario-format">Scenario format</a></li>
 <li><a href="/docs/reference/starter-packs">Starter policy packs</a></li>

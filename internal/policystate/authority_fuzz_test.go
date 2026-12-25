@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"slices"
 	"testing"
+
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // FuzzAuthorityFile holds the authority floor file's reader to the floor
@@ -18,6 +20,9 @@ func FuzzAuthorityFile(f *testing.F) {
 		`{"schema_version":"1.0","roster_id":"roster-a","serial":5,"serial":9}`,
 	} {
 		f.Add([]byte(seed))
+	}
+	for _, b := range formatseeds.Files(f, "floor-directories", "*/authority/*.authority.json") {
+		f.Add(b)
 	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		floor, err := decodeAuthorityFile(raw)
@@ -48,6 +53,9 @@ func FuzzAuthorityMarker(f *testing.F) {
 		`{"schema_version":"1.0","kind":"authority","roster_ids":[]}`,
 	} {
 		f.Add([]byte(seed))
+	}
+	for _, b := range formatseeds.Files(f, "floor-directories", "*/authority/authority.meta") {
+		f.Add(b)
 	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		ids, err := decodeAuthorityMarker(raw)

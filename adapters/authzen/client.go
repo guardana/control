@@ -8,6 +8,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
+	"sync/atomic"
 	"time"
 
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
@@ -41,6 +43,25 @@ type Client struct {
 	slots     chan struct{}
 	transport *http.Transport
 	http      *http.Client
+	// missingID is Options.AllowMissingRequestID, and withoutID counts the
+	// answers read under it.
+	missingID bool
+	withoutID atomic.Uint64
+}
+
+// Stats counts what a client did since New.
+type Stats struct {
+	// WithoutRequestID is the answers read as an allow or a denial though they
+	// carried no request identifier, which only AllowMissingRequestID permits.
+	WithoutRequestID uint64
+}
+
+// Stats returns the counts so far; a client nobody built has none.
+func (c *Client) Stats() Stats {
+	if c == nil {
+		return Stats{}
+	}
+	return Stats{WithoutRequestID: c.withoutID.Load()}
 }
 
 // New checks opts and returns a client. It contacts nothing.
@@ -57,6 +78,13 @@ func New(opts Options) (*Client, error) {
 		IdleConnTimeout:        90 * time.Second,
 		MaxResponseHeaderBytes: maxHeaderBytes,
 	}
+	if opts.AllowMissingRequestID {
+		// With no identifier returned, the connection is all that ties an
+		// answer to its question, so no connection carries two.
+		transport.DisableKeepAlives = true
+		transport.Protocols = new(http.Protocols)
+		transport.Protocols.SetHTTP1(true)
+	}
 	if cfg.proxy != nil {
 		transport.Proxy = http.ProxyURL(cfg.proxy)
 	}
@@ -70,6 +98,7 @@ func New(opts Options) (*Client, error) {
 		timeout:   opts.Timeout,
 		slots:     make(chan struct{}, opts.InFlight),
 		transport: transport,
+		missingID: opts.AllowMissingRequestID,
 		http: &http.Client{
 			Transport:     transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
@@ -91,7 +120,8 @@ func (c *Client) Identifier() string {
 // naming its cause: an envelope without the identifiers mapping version 1
 // needs, a client nobody built, an ask past the in-flight bound or no answer
 // are unavailable; the deadline is a timeout; a 200 this client will not read
-// is refused.
+// is refused, and so, under AllowMissingRequestID, is an answer after an
+// interim one that names a request.
 func (c *Client) Ask(ctx context.Context, env *controlv1.ActionEnvelope) core.External {
 	if c == nil || c.http == nil {
 		return core.ExternalUnavailable()
@@ -113,21 +143,47 @@ func (c *Client) Ask(ctx context.Context, env *controlv1.ActionEnvelope) core.Ex
 
 // post sends one question and reads its answer.
 func (c *Client) post(ctx context.Context, body []byte, requestID string) core.External {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.endpoint, bytes.NewReader(body))
+	var early interim
+	req, err := c.request(ctx, body, requestID, &early)
 	if err != nil {
 		return core.ExternalUnavailable()
+	}
+	resp, err := c.http.Do(req)
+	if err == nil {
+		defer resp.Body.Close() //nolint:errcheck // the answer is read; nothing to lose on close
+	}
+	switch {
+	case early.named.Load():
+		// Do can still return an answer: a trace the caller's context carries
+		// is asked after early, and its error is the one the transport sees.
+		return core.ExternalAnswerRefused()
+	case err != nil:
+		return failed(ctx)
+	}
+	return c.answer(ctx, resp, requestID)
+}
+
+// request is the question as it is sent. Under the setting, early watches the
+// interim answers to it.
+func (c *Client) request(ctx context.Context, body []byte, requestID string, early *interim) (*http.Request, error) {
+	if c.missingID {
+		ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{Got1xxResponse: early.got})
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.endpoint, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
 	}
 	for k, v := range c.headers {
 		req.Header.Set(k, v)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("X-Request-ID", requestID)
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return failed(ctx)
-	}
-	defer resp.Body.Close() //nolint:errcheck // the answer is read; nothing to lose on close
+	req.Header.Set(requestIDHeader, requestID)
+	return req, nil
+}
+
+// answer reads the response to one question.
+func (c *Client) answer(ctx context.Context, resp *http.Response, requestID string) core.External {
 	if ctx.Err() != nil {
 		// The transport can hand back a response that arrived after ctx
 		// ended, such as one the server wrote on seeing the connection
@@ -137,7 +193,8 @@ func (c *Client) post(ctx context.Context, body []byte, requestID string) core.E
 	if resp.StatusCode != http.StatusOK {
 		return core.ExternalUnavailable()
 	}
-	if !isJSON(resp.Header.Values("Content-Type")) || !echoes(resp.Header.Values("X-Request-ID"), requestID) {
+	returned := identify(resp.Header, requestID)
+	if !isJSON(resp.Header.Values("Content-Type")) || !c.binds(returned) {
 		return core.ExternalAnswerRefused()
 	}
 	text, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswerBytes+1))
@@ -148,8 +205,26 @@ func (c *Client) post(ctx context.Context, body []byte, requestID string) core.E
 		return failed(ctx)
 	case len(text) > maxAnswerBytes:
 		return core.ExternalAnswerRefused()
+	case c.missingID && identify(resp.Trailer, requestID) == idOther:
+		// The trailer is whole only once the body is read to its end.
+		return core.ExternalAnswerRefused()
 	}
-	return readAnswer(text, c.cfg.listed)
+	return c.read(text, returned == idAbsent)
+}
+
+// binds reports whether what an answer's header returned ties the answer to
+// its question: the identifier sent, or none where the setting reads that.
+func (c *Client) binds(returned identity) bool {
+	return returned == idSent || c.missingID && returned == idAbsent
+}
+
+// read reads the answer's body, and counts one read with no identifier.
+func (c *Client) read(text []byte, unnamed bool) core.External {
+	answer := readAnswer(text, c.cfg.listed)
+	if unnamed && answer != core.ExternalAnswerRefused() {
+		c.withoutID.Add(1)
+	}
+	return answer
 }
 
 // failed names why no answer came back: the deadline, or anything else.
@@ -158,10 +233,4 @@ func failed(ctx context.Context) core.External {
 		return core.ExternalTimeout()
 	}
 	return core.ExternalUnavailable()
-}
-
-// echoes reports whether the answer returned exactly the identifier sent,
-// once.
-func echoes(values []string, sent string) bool {
-	return len(values) == 1 && values[0] == sent
 }

@@ -40,7 +40,7 @@ func encodePauseMarker(tenant, project string) ([]byte, error) {
 }
 
 func decodePauseMarker(raw []byte) (tenant, project string, err error) {
-	members, err := readObject(raw, pauseMarkerMembers)
+	members, err := readVersioned(raw, pauseMarkerMembers)
 	if err != nil {
 		return "", "", err
 	}
@@ -86,7 +86,7 @@ func encodePauseFile(f PauseFloor) ([]byte, error) {
 // decodePauseFile reads one pause floor file: serial and digest both null,
 // or a serial and digest check takes.
 func decodePauseFile(raw []byte) (PauseFloor, error) {
-	members, err := readObject(raw, pauseFileMembers)
+	members, err := readVersioned(raw, pauseFileMembers)
 	if err != nil {
 		return PauseFloor{}, err
 	}

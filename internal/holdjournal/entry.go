@@ -99,6 +99,12 @@ type Listing struct {
 	// Unreadable counts entries the journal could not decode. They are
 	// unmeasured, never skipped, and a pass that met one is not complete.
 	Unreadable int
+	// Foreign counts entries, in any state, of another tenant or project than
+	// the owner the journal was opened for; zero where it was opened for none.
+	Foreign int
+	// ForeignBound says the pass stopped at more such entries than the
+	// directory may hold.
+	ForeignBound bool
 	// Complete is false when a bound stopped the pass before the journal was
 	// read out, or an entry could not be decoded: either way the pass has not
 	// seen every hold, and may not report itself done.

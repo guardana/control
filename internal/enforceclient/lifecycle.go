@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	enforcev1 "github.com/guardana/control/api/gen/go/guardana/control/enforce/v1"
+	"github.com/guardana/control/pkg/contract"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -32,19 +34,38 @@ const (
 type Admission struct {
 	Handle     string
 	Authorized []byte
-	// ExpiresAt is zero when the answer carried no expiry.
+	// ExpiresAt is the first instant the receiver no longer knows Handle at:
+	// the tool starts before it or not at all.
 	ExpiresAt time.Time
+	// readAt is the clock's reading as the answer was read.
+	readAt time.Time
 }
+
+// expired reports whether the receiver has given a up. It compares as the
+// receiver does, so the expiry itself is already too late.
+func (a Admission) expired(now time.Time) bool { return !now.Before(a.ExpiresAt) }
+
+// mayStart reports whether a tool may start under a at now. A clock that went
+// back since the answer was read no longer says how much of the execution's
+// lifetime has passed, so it gives no leave to start.
+func (a Admission) mayStart(now time.Time) bool {
+	return sendable(now) && !now.Before(a.readAt) && !a.expired(now)
+}
+
+// sendable reports whether t is a time a request can carry. The zero time is
+// what a clock with no reading returns.
+func sendable(t time.Time) bool { return !t.IsZero() && timestamppb.New(t).IsValid() }
 
 // Admit sends one admit for tool with args, and key as its request key when
 // key is not empty. It never sends a complete or an abort.
 //
 // The error is nil only when the caller may run the tool with exactly
 // adm.Authorized and must then report the run with one Complete on
-// adm.Handle. An error wrapping ErrAbortOwed comes with the cause the caller
-// must send in one Abort on adm.Handle; with any other error the client acts
-// on no execution, the receiver's sweep closes one it opened, and the cause
-// is UNSPECIFIED.
+// adm.Handle. Admit held adm.ExpiresAt to the clock as it read the answer; a
+// caller that starts the tool later holds it again. An error wrapping
+// ErrAbortOwed comes with the cause the caller must send in one Abort on
+// adm.Handle; with any other error the client acts on no execution, the
+// receiver's sweep closes one it opened, and the cause is UNSPECIFIED.
 func (c *Client) Admit(ctx context.Context, tool string, args []byte, key string, carry Carry) (Answer, Admission, enforcev1.AbortCause, error) {
 	const none = enforcev1.AbortCause_ABORT_CAUSE_UNSPECIFIED
 	ans := Answer{Outcome: enforcev1.Outcome_OUTCOME_BLOCK}
@@ -71,12 +92,13 @@ func (c *Client) Admit(ctx context.Context, tool string, args []byte, key string
 	if ex.GetHandle() == "" {
 		return ans, Admission{}, none, fmt.Errorf("%w: an EXECUTE answer with no handle", ErrMalformedAnswer)
 	}
-	ans.Outcome = enforcev1.Outcome_OUTCOME_EXECUTE
-	adm := Admission{Handle: ex.GetHandle()}
-	if ts := ex.GetExpiresAt(); ts != nil {
-		adm.ExpiresAt = ts.AsTime()
+	if !ex.GetExpiresAt().IsValid() {
+		return ans, Admission{}, none, fmt.Errorf("%w: an EXECUTE answer with no expiry", ErrMalformedAnswer)
 	}
-	if cause := owed(ctx, ex, args, carry); cause != none {
+	ans.Outcome = enforcev1.Outcome_OUTCOME_EXECUTE
+	adm := Admission{Handle: ex.GetHandle(), ExpiresAt: ex.GetExpiresAt().AsTime()}
+	adm.readAt = c.now()
+	if cause := owed(ctx, ex, args, carry, adm.mayStart(adm.readAt)); cause != none {
 		return ans, adm, cause, fmt.Errorf("%w: %s", ErrAbortOwed, cause)
 	}
 	adm.Authorized = ex.GetAuthorizedArguments()
@@ -85,7 +107,7 @@ func (c *Client) Admit(ctx context.Context, tool string, args []byte, key string
 
 // owed is the cause of the abort an execution needs instead of a run, or
 // UNSPECIFIED when the tool may run.
-func owed(ctx context.Context, ex *enforcev1.Execution, args []byte, carry Carry) enforcev1.AbortCause {
+func owed(ctx context.Context, ex *enforcev1.Execution, args []byte, carry Carry, mayStart bool) enforcev1.AbortCause {
 	authorized := ex.GetAuthorizedArguments()
 	switch {
 	case len(ex.GetObligations()) > 0:
@@ -93,7 +115,7 @@ func owed(ctx context.Context, ex *enforcev1.Execution, args []byte, carry Carry
 	case len(authorized) == 0,
 		carry != CarryAuthorized && !bytes.Equal(authorized, args):
 		return enforcev1.AbortCause_ABORT_CAUSE_ARGUMENTS_DIFFER
-	case ctx.Err() != nil:
+	case ctx.Err() != nil, !mayStart:
 		return enforcev1.AbortCause_ABORT_CAUSE_NOT_SENT
 	}
 	return enforcev1.AbortCause_ABORT_CAUSE_UNSPECIFIED
@@ -101,42 +123,63 @@ func owed(ctx context.Context, ex *enforcev1.Execution, args []byte, carry Carry
 
 // Complete sends one complete for handle, reporting sent as the bytes that
 // left and r's status as completionStatus reads it with toolErr. A zero
-// StartedAt or EndedAt is taken from the client's clock. An r whose
-// ResultHash is not a result hash is completed UNKNOWN with neither the hash
-// nor the confirmation, and the error includes ErrBadResult.
+// StartedAt or EndedAt is taken from the client's clock, and left out when
+// that reads none. An r that cannot be reported, as Result says, is completed
+// UNKNOWN with neither the hash nor the confirmation, and the error includes
+// ErrBadResult.
 //
 // The error is nil only when r could be reported and the receiver answered
 // ENDING_RECORDED; it never includes toolErr.
 func (c *Client) Complete(ctx context.Context, handle string, sent []byte, r Result, toolErr error) (enforcev1.Ending, error) {
-	if r.StartedAt.IsZero() {
-		r.StartedAt = c.now()
+	var now time.Time
+	if !sendable(r.StartedAt) || !sendable(r.EndedAt) {
+		now = c.now()
 	}
-	if r.EndedAt.IsZero() {
-		r.EndedAt = c.now()
+	_, ending, err := c.report(ctx, handle, sent, r, now, now, toolErr)
+	return ending, err
+}
+
+// report sends the complete, with started and ended in place of a time r does
+// not give or no request can carry, and returns r with the times it sent.
+func (c *Client) report(ctx context.Context, handle string, sent []byte, r Result, started, ended time.Time, toolErr error) (Result, enforcev1.Ending, error) {
+	req := &enforcev1.CompleteRequest{Handle: handle, SentArguments: sent, Status: enforcev1.CompletionStatus_COMPLETION_STATUS_UNKNOWN}
+	var bad error = ErrBadResult
+	if reportable(r) {
+		bad = nil
+		req.Status = completionStatus(r.Status, toolErr)
+		req.ResultHash, req.SideEffectConfirmation = r.ResultHash, r.SideEffectConfirmation
 	}
-	req := &enforcev1.CompleteRequest{
-		Handle:                 handle,
-		SentArguments:          sent,
-		Status:                 completionStatus(r.Status, toolErr),
-		StartedAt:              timestamppb.New(r.StartedAt),
-		EndedAt:                timestamppb.New(r.EndedAt),
-		ResultHash:             r.ResultHash,
-		SideEffectConfirmation: r.SideEffectConfirmation,
+	if !sendable(r.StartedAt) {
+		r.StartedAt = started
 	}
-	var bad error
-	if !resultHash(r.ResultHash) {
-		bad = ErrBadResult
-		req.Status = enforcev1.CompletionStatus_COMPLETION_STATUS_UNKNOWN
-		req.ResultHash, req.SideEffectConfirmation = "", ""
+	if !sendable(r.EndedAt) {
+		r.EndedAt = ended
 	}
+	req.StartedAt, req.EndedAt = timestamp(r.StartedAt), timestamp(r.EndedAt)
 	resp := &enforcev1.CompleteResponse{}
 	if err := c.post(ctx, PathComplete, req, resp); err != nil {
-		return refusedEnding(err), errors.Join(bad, err)
+		return r, refusedEnding(err), errors.Join(bad, err)
 	}
 	if resp.GetEnding() != enforcev1.Ending_ENDING_RECORDED {
-		return resp.GetEnding(), errors.Join(bad, fmt.Errorf("%w: %s", ErrNotRecorded, resp.GetEnding()))
+		return r, resp.GetEnding(), errors.Join(bad, fmt.Errorf("%w: %s", ErrNotRecorded, resp.GetEnding()))
 	}
-	return resp.GetEnding(), bad
+	return r, resp.GetEnding(), bad
+}
+
+// timestamp is t as a request carries it, or nothing when none can.
+func timestamp(t time.Time) *timestamppb.Timestamp {
+	if !sendable(t) {
+		return nil
+	}
+	return timestamppb.New(t)
+}
+
+// reportable reports whether a complete can carry what r says and the receiver
+// takes it.
+func reportable(r Result) bool {
+	return resultHash(r.ResultHash) &&
+		len(r.SideEffectConfirmation) <= contract.MaxStringBytes && utf8.ValidString(r.SideEffectConfirmation) &&
+		(r.StartedAt.IsZero() || sendable(r.StartedAt)) && (r.EndedAt.IsZero() || sendable(r.EndedAt))
 }
 
 // resultHash reports whether h is no hash, or "sha256:" and 64 lower-case

@@ -17,11 +17,10 @@ import (
 // another account could replace it in, a link or a directory the group or
 // others may reach or of another account, and a name no writer leaves, a
 // file judged as a writer judges it and a sealed segment's name against the
-// manifest, none when there is none. Where a writer reads or removes a file
-// without judging it, a manifest or a temporary file a crash left, it
-// refuses one the group or others may write. It takes no lock and makes,
-// cuts and removes nothing. dir is named as DirOf names it; an absent dir
-// is an error matching fs.ErrNotExist.
+// manifest, none when there is none. A temporary file a crash left is
+// judged as the others are, though a writer removes it unjudged. It takes no
+// lock and makes, cuts and removes nothing. dir is named as DirOf names it;
+// an absent dir is an error matching fs.ErrNotExist.
 func JudgeDir(dir string, maxLine int) error {
 	abs, err := DirOf(dir)
 	if err != nil {

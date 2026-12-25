@@ -102,6 +102,39 @@ func TestAKeyRevokedAfterItsAuthenticationPermitsNothing(t *testing.T) {
 	wantPerm(t, "bob lowered to read after his answer", z.Authorize(t.Context(), bob, approve("t1", "B")), operators.PermDenied, operators.CauseNoGrant)
 }
 
+// TestAnAuthenticationUnderAnotherRosterPermitsNothing: roster-b names
+// alice's own key for alice with the grants roster-a gives her, so only the
+// roster id tells the two authentications apart.
+func TestAnAuthenticationUnderAnotherRosterPermitsNothing(t *testing.T) {
+	a, b := newWorld(t, standard()), newWorldOf(t, "roster-b", standard())
+	z := authorizer(t, a.roster, operators.Bounds{})
+	foreign := authenticated(t, b, "alice")
+	wantPerm(t, "alice as roster-b names her", z.Authorize(t.Context(), foreign, approve("t1", "A")), operators.PermDenied, operators.CauseRevoked)
+	if n := z.Status().Counts[operators.CauseRevoked]; n != 1 {
+		t.Errorf("the refusal was counted %d times, want 1", n)
+	}
+	wantPerm(t, "the control, the same authentication under roster-b", authorizer(t, b.roster, operators.Bounds{}).Authorize(t.Context(), foreign, approve("t1", "A")),
+		operators.PermPermitted, operators.CauseNone)
+	wantPerm(t, "the control, alice as another port over roster-a names her",
+		z.Authorize(t.Context(), authenticated(t, newWorld(t, standard()), "alice"), approve("t1", "A")), operators.PermPermitted, operators.CauseNone)
+}
+
+// TestAnOperatorRevokedThroughAnotherPortsRosterPermitsNothing: a second port
+// takes serial 2, which revokes bob, into the floor both share, while this
+// port's roster file still names him.
+func TestAnOperatorRevokedThroughAnotherPortsRosterPermitsNothing(t *testing.T) {
+	w := newWorld(t, standard())
+	z := authorizer(t, w.roster, operators.Bounds{})
+	bob := authenticated(t, w, "bob")
+	wantPerm(t, "bob before the second port", z.Authorize(t.Context(), bob, approve("t1", "B")), operators.PermPermitted, operators.CauseNone)
+	openWorld(t, "roster-a", w.floor, 2, []any{entry("alice", "alice", grant{"t1", "A", "operate"})})
+	wantPerm(t, "bob after it", z.Authorize(t.Context(), bob, approve("t1", "B")), operators.PermUnavailable, operators.CauseRosterUnavailable)
+	again := authenticator(t, w.roster, operators.Bounds{}).Authenticate(t.Context(), operators.ActApprove, answer(t, "bob"))
+	if again.State() != operators.AuthUnavailable || again.Cause() != operators.CauseRosterUnavailable {
+		t.Errorf("a new answer of bob's = state %d cause %q, want unavailable %q", again.State(), again.Cause(), operators.CauseRosterUnavailable)
+	}
+}
+
 func TestAnAuthorizerWithNoRosterAnswerIsUnavailable(t *testing.T) {
 	w := newWorld(t, standard())
 	alice := authenticated(t, w, "alice")

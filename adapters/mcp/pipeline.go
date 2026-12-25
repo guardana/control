@@ -78,9 +78,9 @@ const (
 // Refusals of what an upstream serves.
 const (
 	// ErrListBound is an upstream list longer than the adapter reads: more
-	// pages or more entries than the bound. A tools/list past it leaves that
-	// upstream's tools unclassified.
-	ErrListBound Error = "mcp: an upstream list exceeds the bound on pages or entries"
+	// pages, entries or bytes than the bound. A tools/list past it fails Start,
+	// and on a refresh drops that upstream's tools.
+	ErrListBound Error = "mcp: an upstream list exceeds the bound on pages, entries or bytes"
 )
 
 // Refusals of an execution the adapter was handed and does not send. Each is

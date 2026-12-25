@@ -82,3 +82,54 @@ func TestARecordThatCannotBeMadeDurableMayBeFiled(t *testing.T) {
 	}
 	record(t, j, "req-1")
 }
+
+// TestALinkNobodyCanLookBehindMayHaveLanded: a spend's link answers an error,
+// and the ledger's directory cannot be searched to see whether the mark landed.
+// The spend says the mark may stand, whether it does or not. Once the directory
+// answers, a retry is refused where the mark stands and makes its own where
+// none does; a lookup is refused either way.
+func TestALinkNobodyCanLookBehindMayHaveLanded(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("the superuser searches a directory whatever its mode")
+	}
+	for name, c := range map[string]struct {
+		landed bool
+		retry  error
+	}{
+		"the link landed": {true, holdjournal.ErrMaybeRecorded},
+		"it did not":      {false, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := newDir(t)
+			_, l := openLedger(t, dir)
+			ledger := filepath.Join(dir, ledgerSub)
+			open := func() error { return os.Chmod(ledger, 0o700) } //nolint:gosec // G302: as the journal makes it
+			t.Cleanup(func() { _ = open() })
+			restore := holdjournal.SetStep(func(_, op, _ string, do func() error) error {
+				if op != "link" {
+					return do()
+				}
+				if c.landed {
+					if err := do(); err != nil {
+						return err
+					}
+				}
+				return errors.Join(errRefused, os.Chmod(ledger, 0))
+			})
+			err := spendCut(l)
+			restore()
+			if chmodErr := open(); chmodErr != nil {
+				t.Fatal(chmodErr)
+			}
+			if !errors.Is(err, holdjournal.ErrMaybeRecorded) || !errors.Is(err, errRefused) {
+				t.Fatalf("the spend: %v, want ErrMaybeRecorded with the disk's refusal", err)
+			}
+			if err := spendCut(l); !errors.Is(err, c.retry) {
+				t.Errorf("the spend again: %v, want %v", err, c.retry)
+			}
+			if _, err := l.Lookup(context.Background(), ledgerBinding, base()); !errors.Is(err, holdjournal.ErrMaybeRecorded) {
+				t.Errorf("a lookup: %v, want ErrMaybeRecorded", err)
+			}
+		})
+	}
+}

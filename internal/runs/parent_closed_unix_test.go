@@ -252,7 +252,7 @@ func TestAnUnsignedChildOfAClosedParentStillResolves(t *testing.T) {
 	dir, a, p := setup(t)
 	parent, _ := openRoot(t, a)
 	child, childToken := openUnder(t, a, parent.ID, alice)
-	if err := a.CloseRun(t.Context(), parent.ID, opened.Add(time.Minute)); err != nil {
+	if err := a.CloseRun(t.Context(), parent.ID, ofAlice, opened.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if run, err := p.Resolve(t.Context(), childToken, alice, opened.Add(2*time.Minute)); err != nil || run.ID != child.ID {

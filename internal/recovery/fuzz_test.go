@@ -3,6 +3,7 @@ package recovery_test
 import (
 	"testing"
 
+	"github.com/guardana/control/internal/formatseeds"
 	"github.com/guardana/control/internal/recovery"
 )
 
@@ -12,6 +13,9 @@ func FuzzParseManifest(f *testing.F) {
 	f.Add([]byte(manifestWith("0.1", goodEntry)))
 	f.Add([]byte(manifestWith("0.1", "")))
 	f.Add([]byte(`{}`))
+	for _, b := range formatseeds.Files(f, "state-backup-manifest") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		m, err := recovery.ParseManifest(raw)
 		if err != nil {

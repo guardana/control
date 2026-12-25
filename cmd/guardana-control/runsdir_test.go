@@ -42,6 +42,9 @@ func copyRecord(t *testing.T, dir, src, id string, set map[string]string) {
 // childID is the i-th run id a test writes by hand.
 func childID(i int) string { return fmt.Sprintf("run-%032x", i) }
 
+// noneLeftOut is what a whole list with no filter says on stderr.
+const noneLeftOut = brand.CLI + ": runs list: 0 record(s) of another tenant or project left out\n"
+
 // TestRunsListStopsAtAThousand: a thousand runs list whole; one more lists the
 // first thousand and fails, saying the listing is incomplete.
 func TestRunsListStopsAtAThousand(t *testing.T) {
@@ -51,15 +54,15 @@ func TestRunsListStopsAtAThousand(t *testing.T) {
 		copyRecord(t, dir, root.runID, childID(i), map[string]string{"parent": root.runID})
 	}
 	code, stdout, stderr := invoke(t, "runs", "list", dir)
-	if n := strings.Count(stdout, "\n"); code != exitOK || n != 1000 || stderr != "" {
-		t.Fatalf("a thousand runs list as %d with %d lines and %q, want 0, 1000 lines and nothing", code, n, stderr)
+	if n := strings.Count(stdout, "\n"); code != exitOK || n != 1000 || stderr != noneLeftOut {
+		t.Fatalf("a thousand runs list as %d with %d lines and %q, want 0, 1000 lines and none left out", code, n, stderr)
 	}
 	copyRecord(t, dir, root.runID, childID(1000), map[string]string{"parent": root.runID})
 	code, stdout, stderr = invoke(t, "runs", "list", dir)
 	if n := strings.Count(stdout, "\n"); code != exitFail || n != 1000 {
 		t.Errorf("1001 runs list as %d with %d lines, want 1 and 1000 lines", code, n)
 	}
-	if line := oneStderrLine(t, stderr); !strings.HasPrefix(line, brand.CLI+": runs list: the listing is incomplete") || !strings.Contains(line, "1000") {
+	if line := oneStderrLine(t, stderr); !strings.HasPrefix(line, brand.CLI+": runs list: the listing is incomplete") || !strings.HasSuffix(line, "it stops at 1000 runs, 1 record(s) left out unread") {
 		t.Errorf("1001 runs: stderr %q, want the listing called incomplete at 1000", line)
 	}
 }
@@ -79,7 +82,7 @@ func TestRunsListReadsExpiryByTheClock(t *testing.T) {
 	times["closed_at"] = past.Add(time.Minute).Format(time.RFC3339Nano)
 	copyRecord(t, dir, root.runID, childID(2), times)
 	code, stdout, stderr := invoke(t, "runs", "list", dir)
-	if code != exitOK || stderr != "" {
+	if code != exitOK || stderr != noneLeftOut {
 		t.Fatalf("list answered %d: %q", code, stderr)
 	}
 	for id, state := range map[string]string{childID(1): "expired", childID(2): "closed", root.runID: "open"} {
@@ -121,7 +124,7 @@ func TestRunsRefuseADirectoryThatIsNotOne(t *testing.T) {
 // created.
 func TestOnlyRunsOpenMakesAnEmptyDirectoryARunsDirectory(t *testing.T) {
 	dir := runsDir(t)
-	for _, args := range [][]string{{"runs", "list", dir}, {"runs", "close", dir, childID(1)}} {
+	for _, args := range [][]string{{"runs", "list", dir}, closeArgs(dir, childID(1), who)} {
 		code, stdout, stderr := invoke(t, args...)
 		if line := oneStderrLine(t, stderr); code != exitFail || stdout != "" || !strings.Contains(line, "the directory is not a runs directory") {
 			t.Errorf("runs %s on an empty directory: exit %d, stdout %q, stderr %q; want 1, not a runs directory", args[1], code, stdout, line)
@@ -146,7 +149,7 @@ func TestOnlyRunsOpenMakesAnEmptyDirectoryARunsDirectory(t *testing.T) {
 // line under the command's own name, saying want.
 func expectEveryCommandRefuses(t *testing.T, dir, want string) {
 	t.Helper()
-	for _, args := range [][]string{openArgs(dir, who, "1h"), {"runs", "close", dir, childID(1)}, {"runs", "list", dir}} {
+	for _, args := range [][]string{openArgs(dir, who, "1h"), closeArgs(dir, childID(1), who), {"runs", "list", dir}} {
 		code, stdout, stderr := invoke(t, args...)
 		command := "runs " + args[1]
 		if line := oneStderrLine(t, stderr); code != exitFail || stdout != "" || !strings.HasPrefix(line, brand.CLI+": "+command+": ") || !strings.Contains(line, want) {
@@ -156,7 +159,7 @@ func expectEveryCommandRefuses(t *testing.T, dir, want string) {
 }
 
 // TestRunsUsageErrors: the wrong number of arguments is a usage error, with
-// nothing on stdout; a flagless command answers with the help.
+// nothing on stdout; no command, or an unknown one, answers with the help.
 func TestRunsUsageErrors(t *testing.T) {
 	dir := runsDir(t)
 	for name, c := range map[string]struct {
@@ -165,8 +168,8 @@ func TestRunsUsageErrors(t *testing.T) {
 	}{
 		"runs alone":        {[]string{"runs"}, helpText()},
 		"runs unknown":      {[]string{"runs", "explain", dir}, helpText()},
-		"list without dir":  {[]string{"runs", "list"}, helpText()},
-		"list with two":     {[]string{"runs", "list", dir, dir}, helpText()},
+		"list without dir":  {[]string{"runs", "list"}, brand.CLI + ": runs list: takes the runs directory, with every flag before it\n"},
+		"list with two":     {[]string{"runs", "list", dir, dir}, brand.CLI + ": runs list: takes the runs directory, with every flag before it\n"},
 		"close with one":    {[]string{"runs", "close", dir}, brand.CLI + ": runs close: takes the runs directory and a run id\n"},
 		"close with three":  {[]string{"runs", "close", dir, childID(1), childID(2)}, brand.CLI + ": runs close: takes the runs directory and a run id\n"},
 		"close with a flag": {[]string{"runs", "close", "--force", dir, childID(1)}, "flag provided but not defined: -force"},
