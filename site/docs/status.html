@@ -959,7 +959,8 @@ decision. <code>cmd/guardana-gateway</code> configures the client from the <code
 checks the decision point's published metadata in <code>doctor</code> and counts the asks
 on <code>/healthz</code>.</p>
 <p>An answer's body is read up to 64 KiB of decoded bytes, and its headers are
-bounded too. An answer has to declare its content type once, as JSON. An ask
+bounded too. Published metadata longer than 64 KiB leaves the check in
+<code>doctor</code> unknown. An answer has to declare its content type once, as JSON. An ask
 ends at <code>pdp.timeout</code>, and an ask past <code>pdp.max_in_flight</code> is unavailable at
 once. No redirect is followed, and a proxy named in the environment is not
 used. An answer has to return the question's <code>X-Request-ID</code> once, under that
@@ -1013,8 +1014,7 @@ Compressed bytes that decode to nothing have no bound of their own: 64 MiB
 of them ahead of a small allow are read, and the allow counts. Only
 <code>pdp.timeout</code> ends such a read. The metadata <code>doctor</code> reads is read the same
 way (<a href="/docs/backlog">backlog B53</a>).</li>
-<li>No test holds the header bound at its edge, and none holds the size bound on
-the metadata.</li>
+<li>No test holds the header bound at its edge.</li>
 </ul>
 <p>With <code>pdp.allow_missing_request_id</code> on, only the connection ties an answer to
 its question:</p>
@@ -1041,7 +1041,8 @@ loopback plaintext with <code>pdp.allow_missing_request_id</code> on. It says no
 TLS or of a remote Topaz. It holds no case for an obligation, a slow answer, an
 unreadable one or an allow that carries a context member: in the case that
 lists one as informational, Topaz returned an empty <code>context</code>. With the setting
-off, the client refused each live answer, since Topaz returns no identifier.</p>
+off, the client refused each live answer to a question, since Topaz returns no
+identifier.</p>
 <p>The harness trusts the shell it runs in. It hashes the two Topaz binaries before
 the build and runs them later by path. Another Go root, toolchain or module
 cache builds other code, and the result file names no Go version. The user's
@@ -1063,7 +1064,7 @@ still <code>experimental</code>.</p>
 <p>Promotion checklist:</p>
 <ul>
 <li>adversarial: <code>adapters/authzen</code> <code>TestAnswers</code>; <code>adapters/authzen</code> <code>TestOnlyStatus200IsAnAnswer</code>; <code>adapters/authzen</code> <code>TestRequestIDIsReturned</code>; <code>adapters/authzen</code> <code>TestOnlyAnAbsentRequestIDIsReadUnderTheSetting</code>; <code>adapters/authzen</code> <code>TestEverySpellingOfARequestIDIsJudged</code>; <code>adapters/authzen</code> <code>TestNewRefuses</code>; <code>adapters/authzen</code> <code>TestContentTypeIsJSON</code>; <code>adapters/authzen</code> <code>TestContentTypeIsDeclaredOnce</code>; <code>adapters/authzen</code> <code>TestProxyFromTheEnvironmentIsNotUsed</code>; <code>internal/policy/match</code> <code>TestCompileRefusesExternalOffDeny</code>; <code>internal/core</code> <code>TestTheAnswerNeverGrants</code>; <code>internal/gateway/e2e</code> <code>TestAHeldRequestTheDecisionPointNowDeniesDoesNotRun</code></li>
-<li>bounds: <code>adapters/authzen</code> <code>TestAnswerSizeIsBounded</code>; <code>adapters/authzen</code> <code>TestResponseHeadersAreBounded</code>; <code>adapters/authzen</code> <code>TestDeadline</code>; <code>adapters/authzen</code> <code>TestInFlightBound</code>; <code>adapters/authzen</code> <code>TestQuestionsUnderTheSettingNeverShareAConnection</code>; <code>adapters/authzen</code> <code>TestSixteenInterimAnswersAreReadAndNoMore</code>; <code>cmd/guardana-gateway</code> <code>TestAnAskPastTheConfiguredTimeoutIsATimeout</code>; <code>cmd/guardana-gateway</code> <code>TestAnAskAnsweredWithinTheConfiguredTimeoutIsAllowed</code>; <code>cmd/guardana-gateway</code> <code>TestTheBoundOnAsksInFlightIsTheConfiguredOne</code></li>
+<li>bounds: <code>adapters/authzen</code> <code>TestAnswerSizeIsBounded</code>; <code>adapters/authzen</code> <code>TestResponseHeadersAreBounded</code>; <code>adapters/authzen</code> <code>TestDeadline</code>; <code>adapters/authzen</code> <code>TestInFlightBound</code>; <code>adapters/authzen</code> <code>TestQuestionsUnderTheSettingNeverShareAConnection</code>; <code>adapters/authzen</code> <code>TestSixteenInterimAnswersAreReadAndNoMore</code>; <code>adapters/authzen</code> <code>TestMetadataSizeIsBounded</code>; <code>cmd/guardana-gateway</code> <code>TestAnAskPastTheConfiguredTimeoutIsATimeout</code>; <code>cmd/guardana-gateway</code> <code>TestAnAskAnsweredWithinTheConfiguredTimeoutIsAllowed</code>; <code>cmd/guardana-gateway</code> <code>TestTheBoundOnAsksInFlightIsTheConfiguredOne</code></li>
 <li>fail-closed: <code>adapters/authzen</code> <code>TestTransportFailureIsUnavailable</code>; <code>adapters/authzen</code> <code>TestAnAnswerPastTheDeadlineIsATimeout</code>; <code>adapters/authzen</code> <code>TestNoQuestionWithoutIdentifiers</code>; <code>adapters/authzen</code> <code>TestCheckDiscoveryUnreachable</code>; <code>internal/core</code> <code>TestSilenceBlocksEveryEffectClass</code>; <code>internal/gateway</code> <code>TestSilenceBlocksEveryEffectClassUnderEnforce</code>; <code>internal/gateway</code> <code>TestAPolicyThatReadsAnAnswerNobodyGivesBlocks</code>; <code>internal/gateway/e2e</code> <code>TestTheDecisionPointsAnswerPerEffectClass</code>; <code>cmd/guardana-gateway</code> <code>TestAWrongOrAbsentDecisionPointBlocksOnARunningPlane</code></li>
 <li>formats: n/a: owns no versioned format; the question's mapping is fixed by ADR-0017 and the goldens under <code>adapters/authzen/testdata/</code>, and neither a question nor an answer carries a version</li>
 <li>docs: <a href="/docs/guides/let-a-decision-point-veto">let a decision point veto calls</a>; <a href="/docs/concepts/how-a-call-is-decided">how a call is decided</a>; <a href="/docs/concepts/threat-model">threat model</a>; <a href="/docs/reference/failure-modes">failure modes</a></li>

@@ -237,7 +237,7 @@ input is incomplete, never complete.</p>
 <td>B53</td>
 <td>Bound the bytes a decision point's answer takes on the wire</td>
 <td>none</td>
-<td>The AuthZEN client's 64 KiB bound counts decoded bytes and the client accepts gzip, so compressed bytes that decode to nothing are read until <code>pdp.timeout</code> ends the ask. The client bounds the bytes it reads of an answer, and of the published metadata, before any decoding, or it asks for no encoding and refuses an encoded answer. The bound has a test that fails on the client as it stands, and the header bound and the metadata's size bound each gain a test at their edge (<a href="/docs/adr/0017-an-external-decision-point-can-veto">ADR-0017</a>). <code>external-pdp</code> is not promoted to <code>stable</code> before this</td>
+<td>The AuthZEN client's 64 KiB bound counts decoded bytes and the client accepts gzip, so compressed bytes that decode to nothing are read until <code>pdp.timeout</code> ends the ask. The client bounds the bytes it reads of an answer, and of the published metadata, before any decoding, or it asks for no encoding and refuses an encoded answer. The bound has a test that fails on the client as it stands, and the header bound gains a test at its edge (<a href="/docs/adr/0017-an-external-decision-point-can-veto">ADR-0017</a>). <code>external-pdp</code> is not promoted to <code>stable</code> before this</td>
 </tr>
 </tbody>
 </table>

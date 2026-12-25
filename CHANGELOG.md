@@ -107,8 +107,9 @@ change marked **Breaking** below.
   attempts in the 1.0 programme, as backlog task B46. The backlog gains B47 to
   B53. ADR-0110 states what the Topaz qualification script trusts in the shell
   that runs it; B49 closes that before `external-pdp` is `stable`. The
-  decision point's 64 KiB bound counts decoded bytes, so a compressed answer
-  is read until `pdp.timeout` ends the ask; B53 bounds the bytes on the wire.
+  decision point's 64 KiB bound counts decoded bytes, so compressed bytes that
+  decode to nothing are read until `pdp.timeout` ends the ask; B53 bounds the
+  bytes on the wire.
 
 ### Changed
 

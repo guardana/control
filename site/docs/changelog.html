@@ -254,8 +254,9 @@ limits of a directory two projects share. ADR-0111 keeps the scripted
 attempts in the 1.0 programme, as backlog task B46. The backlog gains B47 to
 B53. ADR-0110 states what the Topaz qualification script trusts in the shell
 that runs it; B49 closes that before <code>external-pdp</code> is <code>stable</code>. The
-decision point's 64 KiB bound counts decoded bytes, so a compressed answer
-is read until <code>pdp.timeout</code> ends the ask; B53 bounds the bytes on the wire.</li>
+decision point's 64 KiB bound counts decoded bytes, so compressed bytes that
+decode to nothing are read until <code>pdp.timeout</code> ends the ask; B53 bounds the
+bytes on the wire.</li>
 </ul>
 <h3 id="changed">Changed</h3>
 <ul>

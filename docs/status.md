@@ -489,7 +489,8 @@ checks the decision point's published metadata in `doctor` and counts the asks
 on `/healthz`.
 
 An answer's body is read up to 64 KiB of decoded bytes, and its headers are
-bounded too. An answer has to declare its content type once, as JSON. An ask
+bounded too. Published metadata longer than 64 KiB leaves the check in
+`doctor` unknown. An answer has to declare its content type once, as JSON. An ask
 ends at `pdp.timeout`, and an ask past `pdp.max_in_flight` is unavailable at
 once. No redirect is followed, and a proxy named in the environment is not
 used. An answer has to return the question's `X-Request-ID` once, under that
@@ -544,8 +545,7 @@ What the transport leaves open:
   of them ahead of a small allow are read, and the allow counts. Only
   `pdp.timeout` ends such a read. The metadata `doctor` reads is read the same
   way ([backlog B53](backlog.md)).
-- No test holds the header bound at its edge, and none holds the size bound on
-  the metadata.
+- No test holds the header bound at its edge.
 
 With `pdp.allow_missing_request_id` on, only the connection ties an answer to
 its question:
@@ -572,7 +572,8 @@ loopback plaintext with `pdp.allow_missing_request_id` on. It says nothing of
 TLS or of a remote Topaz. It holds no case for an obligation, a slow answer, an
 unreadable one or an allow that carries a context member: in the case that
 lists one as informational, Topaz returned an empty `context`. With the setting
-off, the client refused each live answer, since Topaz returns no identifier.
+off, the client refused each live answer to a question, since Topaz returns no
+identifier.
 
 The harness trusts the shell it runs in. It hashes the two Topaz binaries before
 the build and runs them later by path. Another Go root, toolchain or module
@@ -597,7 +598,7 @@ still `experimental`.
 Promotion checklist:
 
 - adversarial: `adapters/authzen` `TestAnswers`; `adapters/authzen` `TestOnlyStatus200IsAnAnswer`; `adapters/authzen` `TestRequestIDIsReturned`; `adapters/authzen` `TestOnlyAnAbsentRequestIDIsReadUnderTheSetting`; `adapters/authzen` `TestEverySpellingOfARequestIDIsJudged`; `adapters/authzen` `TestNewRefuses`; `adapters/authzen` `TestContentTypeIsJSON`; `adapters/authzen` `TestContentTypeIsDeclaredOnce`; `adapters/authzen` `TestProxyFromTheEnvironmentIsNotUsed`; `internal/policy/match` `TestCompileRefusesExternalOffDeny`; `internal/core` `TestTheAnswerNeverGrants`; `internal/gateway/e2e` `TestAHeldRequestTheDecisionPointNowDeniesDoesNotRun`
-- bounds: `adapters/authzen` `TestAnswerSizeIsBounded`; `adapters/authzen` `TestResponseHeadersAreBounded`; `adapters/authzen` `TestDeadline`; `adapters/authzen` `TestInFlightBound`; `adapters/authzen` `TestQuestionsUnderTheSettingNeverShareAConnection`; `adapters/authzen` `TestSixteenInterimAnswersAreReadAndNoMore`; `cmd/guardana-gateway` `TestAnAskPastTheConfiguredTimeoutIsATimeout`; `cmd/guardana-gateway` `TestAnAskAnsweredWithinTheConfiguredTimeoutIsAllowed`; `cmd/guardana-gateway` `TestTheBoundOnAsksInFlightIsTheConfiguredOne`
+- bounds: `adapters/authzen` `TestAnswerSizeIsBounded`; `adapters/authzen` `TestResponseHeadersAreBounded`; `adapters/authzen` `TestDeadline`; `adapters/authzen` `TestInFlightBound`; `adapters/authzen` `TestQuestionsUnderTheSettingNeverShareAConnection`; `adapters/authzen` `TestSixteenInterimAnswersAreReadAndNoMore`; `adapters/authzen` `TestMetadataSizeIsBounded`; `cmd/guardana-gateway` `TestAnAskPastTheConfiguredTimeoutIsATimeout`; `cmd/guardana-gateway` `TestAnAskAnsweredWithinTheConfiguredTimeoutIsAllowed`; `cmd/guardana-gateway` `TestTheBoundOnAsksInFlightIsTheConfiguredOne`
 - fail-closed: `adapters/authzen` `TestTransportFailureIsUnavailable`; `adapters/authzen` `TestAnAnswerPastTheDeadlineIsATimeout`; `adapters/authzen` `TestNoQuestionWithoutIdentifiers`; `adapters/authzen` `TestCheckDiscoveryUnreachable`; `internal/core` `TestSilenceBlocksEveryEffectClass`; `internal/gateway` `TestSilenceBlocksEveryEffectClassUnderEnforce`; `internal/gateway` `TestAPolicyThatReadsAnAnswerNobodyGivesBlocks`; `internal/gateway/e2e` `TestTheDecisionPointsAnswerPerEffectClass`; `cmd/guardana-gateway` `TestAWrongOrAbsentDecisionPointBlocksOnARunningPlane`
 - formats: n/a: owns no versioned format; the question's mapping is fixed by ADR-0017 and the goldens under `adapters/authzen/testdata/`, and neither a question nor an answer carries a version
 - docs: [let a decision point veto calls](guides/let-a-decision-point-veto.md); [how a call is decided](concepts/how-a-call-is-decided.md); [threat model](concepts/threat-model.md); [failure modes](reference/failure-modes.md)
