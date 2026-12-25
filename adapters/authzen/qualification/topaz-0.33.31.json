@@ -1,0 +1,255 @@
+{
+  "upstream": {
+    "name": "Topaz",
+    "source": "https://github.com/aserto-dev/topaz",
+    "version": "0.33.31",
+    "commit": "ea6cf486eb1236a4d12c4d12123f77b16747f9d7",
+    "licence": "Apache-2.0",
+    "asset": "topaz_darwin_arm64.zip",
+    "asset_sha256": "535b83157c9e65f56f631e8d06bb3e4c78c14e51a3d7253803a06eb26e8ad0c8",
+    "topazd_sha256": "16a98efa81b9d454a15928ecfcb8df627ff8ebfc928509e911b6e1f610f28e64",
+    "topaz_sha256": "3fabd8b5403de72db24a08f87515398cafa948da11b1aa49a2a9d4c8f5f0d947"
+  },
+  "cases": "adapters/authzen/qualification/cases.json",
+  "cases_digest": "a08d91ccb1520a5284ba0bbf0afe2fa91bcd260cb044400e3d32f2eb91f53fd2",
+  "tree": "040917b6b9afeaa7365031f87f605319b0aada55",
+  "setup": "pdp.allow_missing_request_id setting on, loopback plaintext",
+  "os": "Darwin 27.0.0",
+  "date": "2026-12-25T18:46:57Z",
+  "timeout": "2s",
+  "plane_exit": 0,
+  "results": [
+    {
+      "id": "allow",
+      "phase": "live",
+      "expected": "allowed",
+      "observed": {
+        "outcome": "allowed",
+        "wire": {
+          "status": 200,
+          "content_type": [
+            "application/json"
+          ],
+          "x_request_id_sent": "qualify-allow",
+          "x_request_id_returned": [],
+          "body": {
+            "decision": true,
+            "context": {}
+          }
+        },
+        "control_setting_off": "answer refused"
+      },
+      "verdict": "pass",
+      "kernel": "the relation is present, so the decision point does not deny: the veto rule does not hold and the call runs on the local allow, ALLOW with RULE_ALLOW and PDP_ALLOW"
+    },
+    {
+      "id": "allow-informational",
+      "phase": "live",
+      "expected": "allowed",
+      "observed": {
+        "outcome": "allowed",
+        "wire": {
+          "status": 200,
+          "content_type": [
+            "application/json"
+          ],
+          "x_request_id_sent": "qualify-allow-informational",
+          "x_request_id_returned": [],
+          "body": {
+            "decision": true,
+            "context": {}
+          }
+        },
+        "control_setting_off": "answer refused"
+      },
+      "verdict": "pass",
+      "kernel": "the same allow with the context member the decision point writes on a denial listed as informational: still ALLOW with RULE_ALLOW and PDP_ALLOW"
+    },
+    {
+      "id": "deny",
+      "phase": "live",
+      "expected": "denied",
+      "observed": {
+        "outcome": "denied",
+        "wire": {
+          "status": 200,
+          "content_type": [
+            "application/json"
+          ],
+          "x_request_id_sent": "qualify-deny",
+          "x_request_id_returned": [],
+          "body": {
+            "decision": false,
+            "context": {
+              "reason": "E20025 object not found: object customer:cust-2"
+            }
+          }
+        },
+        "control_setting_off": "answer refused"
+      },
+      "verdict": "pass",
+      "kernel": "the relation is absent, so the decision point denies: DENY with RULE_DENY and PDP_DENY, and the call is blocked"
+    },
+    {
+      "id": "unknown-subject",
+      "phase": "live",
+      "expected": "denied",
+      "observed": {
+        "outcome": "denied",
+        "wire": {
+          "status": 200,
+          "content_type": [
+            "application/json"
+          ],
+          "x_request_id_sent": "qualify-unknown-subject",
+          "x_request_id_returned": [],
+          "body": {
+            "decision": false,
+            "context": {
+              "reason": "E20025 object not found: subject service:stranger"
+            }
+          }
+        },
+        "control_setting_off": "answer refused"
+      },
+      "verdict": "pass",
+      "kernel": "a subject the directory lacks is denied: DENY with PDP_DENY, blocked; any unanswered state would block too, never allow"
+    },
+    {
+      "id": "unknown-resource",
+      "phase": "live",
+      "expected": "denied",
+      "observed": {
+        "outcome": "denied",
+        "wire": {
+          "status": 200,
+          "content_type": [
+            "application/json"
+          ],
+          "x_request_id_sent": "qualify-unknown-resource",
+          "x_request_id_returned": [],
+          "body": {
+            "decision": false,
+            "context": {
+              "reason": "E20025 object not found: object customer:cust-9"
+            }
+          }
+        },
+        "control_setting_off": "answer refused"
+      },
+      "verdict": "pass",
+      "kernel": "a resource the directory lacks is denied: DENY with PDP_DENY, blocked"
+    },
+    {
+      "id": "undeclared-relation",
+      "phase": "live",
+      "expected": "denied",
+      "observed": {
+        "outcome": "denied",
+        "wire": {
+          "status": 200,
+          "content_type": [
+            "application/json"
+          ],
+          "x_request_id_sent": "qualify-undeclared-relation",
+          "x_request_id_returned": [],
+          "body": {
+            "decision": false,
+            "context": {
+              "reason": "E20036 relation type not found: relation: customer#delete_orders"
+            }
+          }
+        },
+        "control_setting_off": "answer refused"
+      },
+      "verdict": "pass",
+      "kernel": "an action the manifest declares no relation for is denied: DENY with PDP_DENY, blocked"
+    },
+    {
+      "id": "dotted-action",
+      "phase": "live",
+      "expected": "allowed",
+      "observed": {
+        "outcome": "allowed",
+        "wire": {
+          "status": 200,
+          "content_type": [
+            "application/json"
+          ],
+          "x_request_id_sent": "qualify-dotted-action",
+          "x_request_id_returned": [],
+          "body": {
+            "decision": true,
+            "context": {}
+          }
+        },
+        "control_setting_off": "answer refused"
+      },
+      "verdict": "pass",
+      "kernel": "an action name with a dot reaches the decision point as written and matches the relation of that name: ALLOW with RULE_ALLOW and PDP_ALLOW"
+    },
+    {
+      "id": "discovery",
+      "phase": "live",
+      "expected": "agrees",
+      "observed": {
+        "outcome": "agrees",
+        "detail": "the metadata names the configured identifier and endpoint; signed_metadata is not verified"
+      },
+      "verdict": "pass",
+      "kernel": "doctor reports the published metadata; it is never a start precondition and no call waits on it"
+    },
+    {
+      "id": "stopped",
+      "phase": "stopped",
+      "expected": "unavailable",
+      "observed": {
+        "outcome": "unavailable"
+      },
+      "verdict": "pass",
+      "kernel": "no decision point listens: INDETERMINATE with RULE_UNDETERMINED and PDP_UNAVAILABLE, and the call is blocked in every enforcing mode"
+    },
+    {
+      "id": "gateway-unrouted-read",
+      "phase": "gateway",
+      "expected": "passed",
+      "observed": {
+        "outcome": "passed",
+        "lines": [
+          "step[0] call: ok",
+          "passed"
+        ]
+      },
+      "verdict": "pass",
+      "kernel": "a read no rule reading external covers is never sent to the decision point and runs on the local allow; it shows the plane under dev serves calls"
+    },
+    {
+      "id": "gateway-allow",
+      "phase": "gateway",
+      "expected": "passed",
+      "observed": {
+        "outcome": "passed",
+        "lines": [
+          "step[0] call: ok",
+          "passed"
+        ]
+      },
+      "verdict": "pass",
+      "kernel": "an export the policy allows and the decision point lets run reaches the server: ALLOW with RULE_ALLOW and PDP_ALLOW"
+    },
+    {
+      "id": "gateway-veto",
+      "phase": "gateway",
+      "expected": "passed",
+      "observed": {
+        "outcome": "passed",
+        "lines": [
+          "step[0] call: ok",
+          "passed"
+        ]
+      },
+      "verdict": "pass",
+      "kernel": "an export the policy allows and the decision point denies is blocked before it reaches the server: DENY with RULE_ALLOW, RULE_DENY and PDP_DENY"
+    }
+  ]
+}
