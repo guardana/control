@@ -88,12 +88,17 @@ change marked **Breaking** below.
   recipes of the make targets they call and the release workflow's two offline
   steps, so none can throw its result away and stay green. The offline check
   fails unless exactly its listed steps passed, each once.
-- Eight components are `implemented`, each with the checklist of ADR-0104 in
+- Nine components are `implemented`, each with the checklist of ADR-0104 in
   its row of the [status](docs/status.md) page: starter packs, the policy
   floor, policy refresh, credential echo, the enforcement reference client,
-  the trust roster, signed checkpoints and the evidence export. Seven formats
-  they own are `stable`
+  the trust roster, signed checkpoints, the evidence export and the external
+  decision point. Seven formats they own are `stable`
   ([format versions](docs/reference/versions.md)).
+- The external decision point was qualified against Topaz 0.33.31 on the
+  merged tree: twelve of twelve cases pass with
+  `pdp.allow_missing_request_id` on, over loopback plaintext. The result is
+  `adapters/authzen/qualification/topaz-0.33.31.json`; the
+  [status](docs/status.md#external-pdp) page says what it does not show.
 - The MCP gateway page states three open limits of a tool list's refresh,
   which backlog task B47 closes before the gateway is promoted.
 - ADR-0109 records that an operator's command acts on one project and the

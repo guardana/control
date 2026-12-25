@@ -351,7 +351,7 @@ Sources: `ROADMAP.md`, `internal/gateway/pause.go`, `adapters/authzen/client.go`
 - **Extensions** are separate programs speaking versioned data contracts, and
   definitions (policies, scenarios, procedures, and later detector rules and
   routes) are documents a team writes and tests. An external decision point
-  can already veto over AuthZEN (`experimental`).
+  can already veto over AuthZEN (`implemented`).
   [extending/adapters.md](../extending/adapters.md) is the first guide.
 
 ## What is deliberately not here
@@ -390,7 +390,8 @@ Sources: `ROADMAP.md`, `internal/gateway/pause.go`, `adapters/authzen/client.go`
 | `internal/docscheck/` | The documentation gate, run by `make docs-check` | `implemented` |
 | `internal/`, everything else | What is not intentionally public | as [status.md](../status.md) labels each component |
 | `pkg/`, the other three packages | The rest of the public Go surface | `planned` |
-| `adapters/mcp/`, `adapters/otel/`, `adapters/authzen/` | The MCP adapter, the OTLP exporter and collector, and the AuthZEN client | `experimental` |
+| `adapters/mcp/`, `adapters/otel/` | The MCP adapter, and the OTLP exporter and collector | `experimental` |
+| `adapters/authzen/` | The AuthZEN client | `implemented` |
 | `adapters/`, the rest | Other protocol and framework adapters | `planned` |
 | `internal/ingest/`, `internal/coverage/` | The importers of observations and the coverage map, [ADR-0040](../adr/0040-observations-a-record-a-log-and-one-importer.md), [ADR-0069](../adr/0069-an-egress-proxys-access-log-is-an-independent-sensor-on-a-kind-neutral-descriptor.md), [ADR-0044](../adr/0044-coverage-judges-each-plane-and-joins-only-a-whole-export.md) | `experimental` |
 | `internal/supervise/`, `internal/findinglog/`, `internal/notify/` | One run checked against its procedure, the findings log and the notifier, [ADR-0045](../adr/0045-one-run-is-supervised-against-its-procedure.md) | `experimental` |

@@ -67,7 +67,7 @@ Together: a plane, one running gateway, can ask an organization's
 authorization service over
 AuthZEN about calls its policy names. The answer can veto a call the policy
 allows and never grants one, and a silent service blocks those calls in every
-mode that enforces (`experimental`,
+mode that enforces (`implemented`,
 [external-pdp](../status.md#external-pdp),
 [let a decision point veto](../guides/let-a-decision-point-veto.md)).
 

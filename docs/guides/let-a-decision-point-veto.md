@@ -18,7 +18,7 @@ rule in your signed bundle, and while the decision point is silent, the calls
 it governs are blocked in every mode that enforces; `OBSERVE` records the
 silence and runs them
 ([ADR-0017](../adr/0017-an-external-decision-point-can-veto.md)). This is
-`experimental`; [status.md](../status.md) is the inventory.
+`implemented`; [status.md](../status.md) is the inventory.
 
 This is the external-veto API. The separate
 [Enforcement API](../adr/0051-a-tool-outside-mcp-is-admitted-completed-and-aborted-through-an-enforcement-api.md)

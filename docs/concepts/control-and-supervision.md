@@ -105,7 +105,7 @@ plane takes only on a signature, and what that signature proves.
 
 | API | Role | Current stage |
 | --- | --- | --- |
-| AuthZEN authorization evaluation | Consult an organization's external PDP for a veto of configured calls; the signed local policy remains the source of every grant. | `experimental` |
+| AuthZEN authorization evaluation | Consult an organization's external PDP for a veto of configured calls; the signed local policy remains the source of every grant. | `implemented` |
 | Enforcement API | Let a custom tool ask before acting, receive authorized argument bytes, and report completion or abort under a run token. | `experimental`, [guide](../guides/decide-a-tool-of-your-own.md) |
 | Control plane API | Let authenticated operators read evidence and manage approvals, pause and stop within scoped rights. | `planned` |
 
