@@ -107,6 +107,40 @@ func TestADocumentThatEndsPastTheDeadlineIsUnread(t *testing.T) {
 	}
 }
 
+// TestMetadataSizeIsBounded: metadata of exactly 64 KiB is compared, and one
+// byte more is unknown. The padding is trailing space, so a document cut at the
+// bound would still parse and agree.
+func TestMetadataSizeIsBounded(t *testing.T) {
+	cases := []struct {
+		name   string
+		size   int
+		want   DiscoveryVerdict
+		detail string
+	}{
+		{"at the bound", 65536, DiscoveryAgrees, "names the configured identifier and endpoint"},
+		{"one byte past the bound", 65537, DiscoveryUnknown, "within the bound"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p, opts := discoveryPDP(t, "", func(b string) string {
+				doc := `{"policy_decision_point":"` + b + `","access_evaluation_endpoint":"` + b + askedPath + `"}`
+				doc += strings.Repeat(" ", tc.size-len(doc))
+				if len(doc) != tc.size {
+					t.Fatalf("the document is %d bytes, want %d", len(doc), tc.size)
+				}
+				return doc
+			})
+			r := client(t, opts).CheckDiscovery(within(t, 10*time.Second))
+			if r.Verdict != tc.want || !strings.Contains(r.Detail, tc.detail) {
+				t.Errorf("%d bytes = %v (%s), want %v (%s)", tc.size, r.Verdict, r.Detail, tc.want, tc.detail)
+			}
+			if p.hits() != 1 {
+				t.Errorf("the check made %d requests, want 1", p.hits())
+			}
+		})
+	}
+}
+
 // TestCheckDiscoveryUnreachable: a document that cannot be fetched is
 // unknown, never an agreement.
 func TestCheckDiscoveryUnreachable(t *testing.T) {
