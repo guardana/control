@@ -181,8 +181,9 @@ jobs:
 
       - name: Run the archives offline
         # The same archives where there is no network but the loopback: the
-        # demo's and a plane's workflows have to pass, and each unreachable
-        # service a configuration names has to fail where an operator looks.
+        # demo's and a plane's workflows have to pass, and an unreachable
+        # decision point, collector, HTTP upstream and webhook each have to
+        # fail where an operator looks.
         run: scripts/check-offline-archive.sh dist
 
       - name: Run the snapshot image
