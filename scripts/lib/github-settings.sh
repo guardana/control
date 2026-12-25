@@ -55,6 +55,7 @@ REQUIRED_CHECKS=(
   "Wire contract compatibility"
   "External MCP client"
   "Two accounts"
+  "Offline archive"
   "CodeQL"
   "Known Go vulnerabilities"
   "Dependency advisories"

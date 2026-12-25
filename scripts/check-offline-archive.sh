@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # shellcheck source-path=SCRIPTDIR
 # Runs what a user runs from the archives with no network but the loopback:
-# the demo's workflows, a plane's own, and then one failure per service a
-# configuration can name, each of which has to be seen and not passed over.
+# the demo's workflows, a plane's own, and then one failure for each of four
+# services, the decision point, the collector, an HTTP upstream and the
+# webhook, which has to be seen and not passed over. The steps that pass have
+# to be exactly the ones listed_steps names.
 #
 # On Linux the workflows run in an empty network namespace, which takes root
 # or a passwordless sudo to make; they run as the caller's own account. Before
@@ -222,6 +224,50 @@ after() {
   return 1
 }
 
+# listed_steps prints each step a run has to pass, as passed records it: the
+# demo's, with one for each scenario file of the checkout, the product's and
+# the visible failures.
+listed_steps() {
+  local s name
+  for s in "${root}/${demo}"/scenarios/*.json; do
+    name="${s##*/}"
+    printf 'demo: scenario %s\n' "${name%.json}"
+  done
+  cat <<'STEPS'
+demo: a held call, approved, ran
+demo: trail
+demo: /metrics
+product: policy test
+product: policy sign, renew and state init
+product: runs open
+product: doctor
+product: run with a stdio upstream
+product: pause and unpause
+product: runs close
+product: trail export and verify
+product: supervise
+product: state backup and restore
+failure: an unreachable https decision point blocks the call with PDP_UNAVAILABLE
+failure: an unreachable https collector leaves calls running and its retries counted
+failure: an unreachable HTTP upstream refuses the start, and doctor names it
+failure: an unreachable webhook fails notify, and the finding stays undelivered
+STEPS
+}
+
+# hold_steps dies unless each listed step passed exactly once and no other did.
+hold_steps() {
+  local listed step
+  listed="$(listed_steps)"
+  while IFS= read -r step; do
+    [[ "$(printf '%s\n' ${steps[@]+"${steps[@]}"} | grep -Fxc -- "${step}" || true)" == 1 ]] ||
+      die "the listed step '${step}' did not pass exactly once"
+  done <<<"${listed}"
+  for step in ${steps[@]+"${steps[@]}"}; do
+    grep -Fxq -- "${step}" <<<"${listed}" || die "the step '${step}' passed and is not listed"
+  done
+}
+
+steps=()
 demo_steps=0
 product_steps=0
 failure_steps=0
@@ -232,6 +278,7 @@ passed() {
     failure) failure_steps=$((failure_steps + 1)) ;;
     *) die "no class $1" ;;
   esac
+  steps+=("$1: $2")
   printf 'ok %s: %s\n' "$1" "$2"
 }
 
@@ -301,9 +348,7 @@ inside() {
   product_workflows
   visible_failures "${away}"
 
-  [[ ${demo_steps} -gt 0 ]] || die "no demo workflow ran"
-  [[ ${product_steps} -gt 0 ]] || die "no product workflow ran"
-  [[ ${failure_steps} -gt 0 ]] || die "no visible failure was tried"
+  hold_steps
   if [[ "${isolated}" == true ]]; then
     printf 'check-offline-archive: offline: %d demo, %d product and %d visible failure step(s) passed with no network but the loopback and no Go on PATH\n' \
       "${demo_steps}" "${product_steps}" "${failure_steps}"
