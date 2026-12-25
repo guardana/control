@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -57,23 +56,24 @@ func startInBackground(t *testing.T, a *mcp.Adapter) <-chan error {
 // last and brings none of them back.
 func TestAnOlderListDoesNotUndoARefreshOverTheBudget(t *testing.T) {
 	v := newVictim()
-	release := make(chan struct{})
+	release := newGate()
+	defer release.open()
 	asked := answerLists(v, func(n int64, _ string, own func() (sdk.Result, error)) (sdk.Result, error) {
 		switch n {
 		case 1:
 			old, err := own()
 			changeReadFile(v)
-			<-release
+			<-release.opened
 			return old, err
 		case 2:
 			return largeTools(n, "more"), nil
 		}
 		return largeTools(n, ""), nil
 	})
-	a := adapterOver(t, v, rigOptions{})
+	a := adapterOver(t, v, rigOptions{listTimeout: ctxBound})
 	started := startInBackground(t, a)
 	waitFor(t, "the refresh over the budget to fail", func() bool { return a.Stats().RefreshFailures == 1 })
-	close(release)
+	release.open()
 	if err := <-started; err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -90,12 +90,13 @@ func TestAnOlderListDoesNotUndoARefreshOverTheBudget(t *testing.T) {
 // which no override pins, and not the one Start read before the change.
 func TestAnOlderListDoesNotUndoAChangedDefinition(t *testing.T) {
 	v := newVictim()
-	release := make(chan struct{})
+	release := newGate()
+	defer release.open()
 	answerLists(v, func(n int64, _ string, own func() (sdk.Result, error)) (sdk.Result, error) {
 		res, err := own()
 		if n == 1 {
 			changeReadFile(v)
-			<-release
+			<-release.opened
 		}
 		return res, err
 	})
@@ -105,7 +106,7 @@ func TestAnOlderListDoesNotUndoAChangedDefinition(t *testing.T) {
 		e := entryOf(a, "read_file")
 		return e != nil && e.Tool.Description == changedDefinition
 	})
-	close(release)
+	release.open()
 	if err := <-started; err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -129,7 +130,9 @@ func expectChangedReadFile(t *testing.T, a *mcp.Adapter) {
 // the same.
 func TestARefreshReadsNoPageAnOlderReadLeftBehind(t *testing.T) {
 	v := newVictim()
-	release, startDone := make(chan struct{}), make(chan struct{})
+	release, startDone := newGate(), newGate()
+	defer release.open()
+	defer startDone.open()
 	asked := answerLists(v, func(n int64, cursor string, own func() (sdk.Result, error)) (sdk.Result, error) {
 		res, err := own()
 		if err != nil {
@@ -143,17 +146,17 @@ func TestARefreshReadsNoPageAnOlderReadLeftBehind(t *testing.T) {
 		switch n {
 		case 2:
 			changeReadFile(v)
-			<-release
+			<-release.opened
 		case 3:
-			close(release)
-			<-startDone
+			release.open()
+			<-startDone.opened
 		}
 		return &page, nil
 	})
 	a := adapterOver(t, v, rigOptions{})
 	started := startInBackground(t, a)
 	err := <-started
-	close(startDone)
+	startDone.open()
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
@@ -170,11 +173,12 @@ func TestARefreshReadsNoPageAnOlderReadLeftBehind(t *testing.T) {
 // fails, and what the refresh found stays held.
 func TestAnOlderReadThatFailsLeavesTheNewerList(t *testing.T) {
 	v := newVictim()
-	release := make(chan struct{})
+	release := newGate()
+	defer release.open()
 	answerLists(v, func(n int64, _ string, own func() (sdk.Result, error)) (sdk.Result, error) {
 		if n == 1 {
 			changeReadFile(v)
-			<-release
+			<-release.opened
 			return nil, errors.New("refused")
 		}
 		return own()
@@ -185,7 +189,7 @@ func TestAnOlderReadThatFailsLeavesTheNewerList(t *testing.T) {
 		e := entryOf(a, "read_file")
 		return e != nil && e.Tool.Description == changedDefinition
 	})
-	close(release)
+	release.open()
 	if err := <-started; err == nil {
 		t.Fatal("Start succeeded over a list it could not read")
 	}
@@ -222,10 +226,17 @@ func boundOverride(t *testing.T) func(*victim, *testing.T) []mcp.Override {
 
 // overlap is where a change of the upstream's tools stands beside Start's read
 // of them. bind changes read_file to boundTool once the upstream can say so,
-// and each channel is closed when what it names has happened.
+// and each gate is opened when what it names has happened.
 type overlap struct {
-	bind                         func()
-	newerHeld, firstPage, startd chan struct{}
+	bind                                    func()
+	listening, newerHeld, firstPage, startd *gate
+}
+
+// open lets go every handler still held.
+func (o *overlap) open() {
+	for _, g := range []*gate{o.listening, o.newerHeld, o.firstPage, o.startd} {
+		g.open()
+	}
 }
 
 // TestACallIsSentUnderTheDefinitionHeld: over HTTP the library fills a call's
@@ -249,7 +260,7 @@ func TestACallIsSentUnderTheDefinitionHeld(t *testing.T) {
 				return now
 			}
 			o.bind()
-			<-o.newerHeld
+			<-o.newerHeld.opened
 			return old
 		}, 2},
 		"an older second page lands last, under a cursor of its own": {func(o *overlap, n int64, cursor string, old, now sdk.Result) sdk.Result {
@@ -258,7 +269,7 @@ func TestACallIsSentUnderTheDefinitionHeld(t *testing.T) {
 				return page(&sdk.ListToolsResult{}, "older")
 			case cursor == "older":
 				o.bind()
-				<-o.newerHeld
+				<-o.newerHeld.opened
 				return old
 			}
 			return now
@@ -267,11 +278,11 @@ func TestACallIsSentUnderTheDefinitionHeld(t *testing.T) {
 			switch {
 			case n == 1:
 				o.bind()
-				<-o.firstPage
+				<-o.firstPage.opened
 				return old
 			case cursor == "newer":
-				close(o.firstPage)
-				<-o.startd
+				o.firstPage.open()
+				<-o.startd.opened
 				return &sdk.ListToolsResult{}
 			}
 			return page(now, "newer")
@@ -279,10 +290,9 @@ func TestACallIsSentUnderTheDefinitionHeld(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			v := newVictim()
-			listening := v.listening()
-			o := &overlap{newerHeld: make(chan struct{}), firstPage: make(chan struct{}), startd: make(chan struct{})}
+			o := &overlap{listening: v.listening(), newerHeld: newGate(), firstPage: newGate(), startd: newGate()}
 			o.bind = func() {
-				<-listening
+				<-o.listening.opened
 				v.server.AddTool(boundTool(), v.handler("read_file"))
 			}
 			var old sdk.Result
@@ -305,14 +315,14 @@ func TestACallIsSentUnderTheDefinitionHeld(t *testing.T) {
 	}
 }
 
-// listening is closed once the upstream has told a client that it listens for
+// listening is opened once the upstream has told a client that it listens for
 // changes.
-func (v *victim) listening() <-chan struct{} {
-	listening, once := make(chan struct{}), sync.Once{}
+func (v *victim) listening() *gate {
+	listening := newGate()
 	v.server.AddSendingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
 		return func(ctx context.Context, m string, req sdk.Request) (sdk.Result, error) {
 			if strings.HasPrefix(m, "notifications/subscriptions/") {
-				once.Do(func() { close(listening) })
+				listening.open()
 			}
 			return next(ctx, m, req)
 		}
@@ -342,6 +352,7 @@ func (v *victim) agentOverlapped(t *testing.T, o *overlap) *sdk.ClientSession {
 	upstream := &sdk.StreamableClientTransport{Endpoint: serveHTTP(t, sdk.NewStreamableHTTPHandler(
 		func(*http.Request) *sdk.Server { return v.server }, &sdk.StreamableHTTPOptions{Stateless: true}))}
 	a := newAdapter(t, v, mcp.KindStatelessHTTP, upstream, rigOptions{overrides: boundOverride(t)})
+	t.Cleanup(func() { _ = a.Close() })
 	started := startInBackground(t, a)
 	held := make(chan struct{})
 	go func() {
@@ -349,15 +360,18 @@ func (v *victim) agentOverlapped(t *testing.T, o *overlap) *sdk.ClientSession {
 		if err := <-started; err != nil {
 			t.Errorf("Start: %v", err)
 		}
-		close(o.startd)
+		o.startd.open()
+	}()
+	defer func() {
+		o.open()
+		<-held
 	}()
 	waitFor(t, "the refresh to install the bound definition", func() bool {
 		e := entryOf(a, "read_file")
 		return e != nil && e.Classified
 	})
-	close(o.newerHeld)
+	o.newerHeld.open()
 	<-held
-	t.Cleanup(func() { _ = a.Close() })
 	h, err := a.Handler()
 	if err != nil {
 		t.Fatal(err)

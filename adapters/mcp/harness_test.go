@@ -41,12 +41,55 @@ const (
 	zoneExternal   = controlv1.TrustZone_TRUST_ZONE_UNTRUSTED_EXTERNAL
 )
 
+// waitBound is when a wait for a state gives up, and ctxBound when a request
+// does. A state is taken as soon as it is there, so only a failure lasts this
+// long. A request outlives a wait made while it is served, so the wait is what
+// fails and no handler reports to a test that has ended.
+const (
+	waitBound = time.Minute
+	ctxBound  = 2 * waitBound
+)
+
 func ctxT(t *testing.T) context.Context {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), ctxBound)
 	t.Cleanup(cancel)
 	return ctx
 }
+
+// reached polls until done, and reports whether it was within waitBound and
+// how long that took.
+func reached(done func() bool) (time.Duration, bool) {
+	start := time.Now()
+	for !done() {
+		if waited := time.Since(start); waited > waitBound {
+			return waited.Round(time.Millisecond), false
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return time.Since(start), true
+}
+
+// waitFor ends the test, naming what never came, unless done is true within
+// waitBound. Off the test's own goroutine, use reached.
+func waitFor(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	if waited, ok := reached(done); !ok {
+		t.Fatalf("waited %v for %s", waited, what)
+	}
+}
+
+// gate holds whoever receives from opened until it is open. A test that parks
+// an upstream's handler on one defers open: a rig's cleanups wait for that
+// handler, and run after the test's defers.
+type gate struct {
+	opened chan struct{}
+	once   sync.Once
+}
+
+func newGate() *gate { return &gate{opened: make(chan struct{})} }
+
+func (g *gate) open() { g.once.Do(func() { close(g.opened) }) }
 
 // victim is the upstream server. Every tool records the raw argument bytes
 // it received; slow waits for its context or two seconds. A read and a

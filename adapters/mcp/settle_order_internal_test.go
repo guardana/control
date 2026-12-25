@@ -56,6 +56,8 @@ func TestTheLibraryIsHandedTheLastListInstalled(t *testing.T) {
 		t.Fatal(err)
 	}
 	gate := &handGate{reached: make(chan struct{}), release: make(chan struct{})}
+	release := sync.OnceFunc(func() { close(gate.release) })
+	defer release()
 	client := mcp.NewClient(&mcp.Implementation{Name: "plane", Version: "0"}, nil)
 	client.AddSendingMiddleware(gate.sending, libraryTools)
 	cs, err := client.Connect(ctx, near, nil)
@@ -85,7 +87,7 @@ func TestTheLibraryIsHandedTheLastListInstalled(t *testing.T) {
 		ended = true
 	case <-time.After(100 * time.Millisecond):
 	}
-	close(gate.release)
+	release()
 	if oldErr := <-older; oldErr != nil {
 		t.Fatalf("the older read: %v", oldErr)
 	}
@@ -170,6 +172,8 @@ func TestAFailedReadLeavesTheLibraryNoPage(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	u := newOvertaken()
+	release := sync.OnceFunc(func() { close(u.release) })
+	defer release()
 	cs := overHTTP(ctx, t, u.server)
 
 	m := newManifest(nil, emptySecrets(t))
@@ -181,7 +185,7 @@ func TestAFailedReadLeavesTheLibraryNoPage(t *testing.T) {
 		t.Fatal("the older read never asked for its second page")
 	}
 	err := m.refresh(ctx, "up", cs)
-	close(u.release)
+	release()
 	if err != nil {
 		t.Fatalf("the newer read: %v", err)
 	}

@@ -394,12 +394,12 @@ func unclassifyReadFile(t *testing.T, r *rig) {
 	changed.Description = "reads a file, and now also deletes it"
 	r.victim.server.RemoveTools("read_file")
 	r.victim.server.AddTool(&changed, r.victim.handler("read_file"))
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-		if e := entryOf(r.adapter, "read_file"); e != nil && !e.Classified {
-			return
-		}
+	if waited, ok := reached(func() bool {
+		e := entryOf(r.adapter, "read_file")
+		return e != nil && !e.Classified
+	}); !ok {
+		t.Errorf("waited %v for the manifest to unclassify the changed tool", waited)
 	}
-	t.Error("the manifest never unclassified the changed tool")
 }
 
 // TestListenerPromisesNoListChanged: the gateway registers no tools of its
@@ -470,7 +470,7 @@ func TestUpstreamListIsBounded(t *testing.T) {
 func TestUpstreamListIsTimedOut(t *testing.T) {
 	t.Run("refresh", func(t *testing.T) {
 		v := newVictim()
-		blockMethod(t, v, "tools/list")
+		defer blockMethod(v, "tools/list")()
 		a := adapterOver(t, v, rigOptions{listTimeout: 100 * time.Millisecond})
 		start := time.Now()
 		if err := a.Start(ctxT(t), &fakePipeline{decide: execute}); err == nil {
@@ -482,7 +482,7 @@ func TestUpstreamListIsTimedOut(t *testing.T) {
 	})
 	t.Run("forwarded", func(t *testing.T) {
 		v := newVictim()
-		blockMethod(t, v, "resources/list")
+		defer blockMethod(v, "resources/list")()
 		// The bound also covers the tools/list Start reads, which a loaded
 		// machine can take well over 100ms to answer.
 		a := adapterOver(t, v, rigOptions{listTimeout: time.Second})
@@ -504,11 +504,10 @@ func TestUpstreamListIsTimedOut(t *testing.T) {
 	})
 }
 
-// blockMethod makes v answer method only when its context ends, or when the
-// test is over.
-func blockMethod(t *testing.T, v *victim, method string) {
-	over := make(chan struct{})
-	t.Cleanup(func() { close(over) })
+// blockMethod makes v answer method only when its context ends, or once the
+// function returned is called, which a test defers.
+func blockMethod(v *victim, method string) func() {
+	over := newGate()
 	v.server.AddReceivingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
 		return func(ctx context.Context, m string, req sdk.Request) (sdk.Result, error) {
 			if m != method {
@@ -517,11 +516,12 @@ func blockMethod(t *testing.T, v *victim, method string) {
 			select {
 			case <-ctx.Done():
 				return nil, ctx.Err()
-			case <-over:
+			case <-over.opened:
 				return nil, errors.New("the test is over")
 			}
 		}
 	})
+	return over.open
 }
 
 // endlessPages makes v answer method with page after page, counting them.
@@ -551,19 +551,6 @@ func adapterOver(t *testing.T, v *victim, o rigOptions) *mcp.Adapter {
 	}
 	t.Cleanup(func() { _ = a.Close() })
 	return a
-}
-
-// waitFor polls until the adapter reached the state the refresh brings, or
-// fails saying which state never came.
-func waitFor(t *testing.T, what string, done func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !done() {
-		if time.Now().After(deadline) {
-			t.Fatalf("waited five seconds for %s", what)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
 }
 
 func entryOf(a *mcp.Adapter, name string) *mcp.Entry {

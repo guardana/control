@@ -34,7 +34,11 @@ func TestACallItsAgentGaveUpOnIsAbortedUnsent(t *testing.T) {
 		defer close(answered)
 		_, _ = cs.CallTool(ctx, &sdk.CallToolParams{Name: "read_file", Arguments: map[string]any{"path": "/x"}})
 	}()
-	<-admitting
+	select {
+	case <-admitting:
+	case <-answered:
+		t.Fatal("the call ended without being put to the pipeline")
+	}
 	cancel()
 	<-answered
 	waitFor(t, "the call to be closed or aborted", func() bool { return len(r.pipe.aborted())+len(r.pipe.closed()) > 0 })

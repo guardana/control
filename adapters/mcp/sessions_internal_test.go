@@ -74,6 +74,20 @@ func serveOpen(h http.Handler, hold string) int {
 	return rec.Code
 }
 
+// holdOpen sends h one open, waits until l holds it at the moment hold names,
+// and returns where its status arrives.
+func holdOpen(t *testing.T, h http.Handler, l *library, hold string) <-chan int {
+	t.Helper()
+	code := make(chan int, 1)
+	go func() { code <- serveOpen(h, hold) }()
+	select {
+	case <-l.reached:
+	case got := <-code:
+		t.Fatalf("the open to hold was answered %d before the library held it", got)
+	}
+	return code
+}
+
 // TestAnOpenHoldsOnePlaceAtEveryMoment: beside one live session, an open held
 // before the library lists its session, after that and before its answer, or
 // once its answer has begun, is one place under a cap of three: one more open
@@ -92,9 +106,7 @@ func holdOneOpen(t *testing.T, moment string) {
 	if got := serveOpen(h, ""); got != http.StatusOK {
 		t.Fatalf("the first open: %d", got)
 	}
-	first := make(chan int, 1)
-	go func() { first <- serveOpen(h, moment) }()
-	<-l.reached
+	first := holdOpen(t, h, l, moment)
 	if got := serveOpen(h, ""); got != http.StatusOK {
 		t.Errorf("a third open of three: %d, want 200", got)
 	}
@@ -136,9 +148,7 @@ func TestSessionsNobodyOpenedAreCountedBesideAnOpenInFlight(t *testing.T) {
 				l.keepOnly("x", "y")
 			}
 			h := newCap(3, l).handler(l)
-			first := make(chan int, 1)
-			go func() { first <- serveOpen(h, "before listed") }()
-			<-l.reached
+			first := holdOpen(t, h, l, "before listed")
 			l.keepOnly("x", "y")
 			if got := serveOpen(h, ""); got != http.StatusServiceUnavailable {
 				t.Errorf("a fourth place of three: %d, want 503", got)
@@ -167,9 +177,7 @@ func TestSessionsNobodyOpenedAreCountedBesideAnOpenInFlight(t *testing.T) {
 func TestASessionNobodyOpenedPassesForAnOpenInFlight(t *testing.T) {
 	l := newLibrary()
 	h := newCap(2, l).handler(l)
-	first := make(chan int, 1)
-	go func() { first <- serveOpen(h, "before listed") }()
-	<-l.reached
+	first := holdOpen(t, h, l, "before listed")
 	l.keepOnly("x")
 	for i, want := range []int{http.StatusOK, http.StatusServiceUnavailable} {
 		if got := serveOpen(h, ""); got != want {

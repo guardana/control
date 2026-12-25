@@ -41,7 +41,7 @@ func twoUpstreams(t *testing.T, shared bool) (*mcp.Adapter, *fakePipeline, *vict
 		t.Cleanup(func() { _ = ss.Close() })
 		return ct
 	}
-	cfg := newConfig(t, first, mcp.KindStatelessHTTP, connect(first), rigOptions{})
+	cfg := newConfig(t, first, mcp.KindStatelessHTTP, connect(first), rigOptions{listTimeout: ctxBound})
 	cfg.Upstreams = append(cfg.Upstreams, mcp.Upstream{Name: "second", Transport: connect(second), TenantID: "t1", Environment: "prod"})
 	cfg.Overrides = append(cfg.Overrides,
 		mcp.Override{Upstream: "second", Tool: "other", Fingerprint: second.fingerprint(t, "other"), Classification: classify.Classification{Effect: effectRead, ResourceType: "file", ResourceFrom: "/path"}},
@@ -223,12 +223,12 @@ func TestACallAdmittedBeforeItsToolMovedIsNotSent(t *testing.T) {
 		once.Do(func() {
 			second.server.AddTool(second.tools["read_file"], second.handler("read_file"))
 			first.server.RemoveTools("read_file")
-			for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-				if e := entryOf(a, "read_file"); entriesNamed(a, "read_file") == 1 && e != nil && e.Upstream == "second" && e.Classified {
-					return
-				}
+			if waited, ok := reached(func() bool {
+				e := entryOf(a, "read_file")
+				return entriesNamed(a, "read_file") == 1 && e != nil && e.Upstream == "second" && e.Classified
+			}); !ok {
+				t.Errorf("waited %v for the manifest to move read_file to the second upstream", waited)
 			}
-			t.Error("the manifest never moved read_file to the second upstream")
 		})
 	}
 	res, err := callTool(t, connectHTTP(t, url, "agent-a", v20260728, nil), "read_file", map[string]any{"path": "/x"})

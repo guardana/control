@@ -13,15 +13,15 @@ import (
 	"github.com/guardana/control/adapters/mcp"
 )
 
-// holdTool makes the victim's tool name wait until free is closed, and says
-// on entered that a call reached it.
-func holdTool(r *rig, name string) (entered chan struct{}, free chan struct{}) {
-	entered, free = make(chan struct{}, 1), make(chan struct{})
+// holdTool makes the victim's tool name wait until free is open, and says on
+// entered that a call reached it.
+func holdTool(r *rig, name string) (entered chan struct{}, free *gate) {
+	entered, free = make(chan struct{}, 1), newGate()
 	r.victim.mu.Lock()
 	r.victim.replaced[name] = func(ctx context.Context, _ *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 		entered <- struct{}{}
 		select {
-		case <-free:
+		case <-free.opened:
 		case <-ctx.Done():
 		}
 		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "held " + upstreamMark}}}, nil
@@ -36,18 +36,23 @@ func holdTool(r *rig, name string) (entered chan struct{}, free chan struct{}) {
 func TestACallIsInFlightUntilItsClosingRecord(t *testing.T) {
 	forEachKind(t, rigOptions{}, func(t *testing.T, r *rig) {
 		entered, free := holdTool(r, "read_file")
+		defer free.open()
 		cs := r.connect(t, "agent")
 		answered := make(chan error, 1)
 		go func() {
 			_, err := callTool(t, cs, "read_file", map[string]any{"path": "/a"})
 			answered <- err
 		}()
-		<-entered
+		select {
+		case <-entered:
+		case err := <-answered:
+			t.Fatalf("the call was answered before it reached its upstream: %v", err)
+		}
 		if n := r.adapter.InFlight(); n != 1 {
 			t.Errorf("a call at its upstream counts %d in flight, want 1", n)
 		}
 		r.pipe.mu.Lock()
-		close(free)
+		free.open()
 		time.Sleep(200 * time.Millisecond)
 		left := r.adapter.Drain(100 * time.Millisecond)
 		r.pipe.mu.Unlock()

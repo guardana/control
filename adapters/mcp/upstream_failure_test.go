@@ -296,7 +296,7 @@ func TestForwardedListsLoseTheGatewaysKeys(t *testing.T) {
 // whatever the method, rather than with the error's own text.
 func TestAnUnansweredCallIsOneFixedError(t *testing.T) {
 	r := newRig(t, mcp.KindStdio, rigOptions{timeout: 100 * time.Millisecond})
-	blockMethod(t, r.victim, "resources/read")
+	defer blockMethod(r.victim, "resources/read")()
 	agent := r.connect(t, "agent-a")
 	_, callErr := callTool(t, agent, "slow", map[string]any{"path": "/x"})
 	_, readErr := agent.ReadResource(ctxT(t), &sdk.ReadResourceParams{URI: "file:///r"})
