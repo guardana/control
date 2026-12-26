@@ -11,10 +11,20 @@ verify one.
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-26
+
 The wire contract is unchanged, so a plane and its clients upgrade in any
 order. Read [upgrade a plane from
 0.23](docs/guides/upgrade-a-plane-from-0-23.md) first: it has a step for each
 change marked **Breaking** below.
+
+0.24 scopes an operator's commands to one project. It tests recovery at the
+crash points its reference page lists and isolation under two real accounts,
+and the enforcement clients start nothing at or past an execution's expiry.
+Nine components move to `implemented` under the checklist of ADR-0104, the
+external decision point among them after its qualification against Topaz, and
+seven formats those components own are `stable`. The MCP gateway and operator
+runs stay `experimental`; their pages state the limits that hold them there.
 
 ### Added
 
@@ -4716,7 +4726,8 @@ yet.
   independence of this project from Guardana
   ([ADR-0024](docs/adr/0024-control-and-guardana-are-independent.md)).
 
-[Unreleased]: https://github.com/guardana/control/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/guardana/control/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/guardana/control/releases/tag/v0.24.0
 [0.23.0]: https://github.com/guardana/control/releases/tag/v0.23.0
 [0.22.0]: https://github.com/guardana/control/releases/tag/v0.22.0
 [0.21.0]: https://github.com/guardana/control/releases/tag/v0.21.0

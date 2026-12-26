@@ -158,11 +158,19 @@
 <a href="/docs/adr/0008-branching-and-release-policy">ADR-0008</a>. Each release is built,
 signed and attested from its tag; <a href="https://github.com/guardana/control/blob/main/RELEASING.md">RELEASING.md</a> shows how to
 verify one.</p>
-<h2 id="unreleased"><a href="https://github.com/guardana/control/compare/v0.23.0...HEAD">Unreleased</a></h2>
+<h2 id="unreleased"><a href="https://github.com/guardana/control/compare/v0.24.0...HEAD">Unreleased</a></h2>
+<h2 id="0240---2026-12-26"><a href="https://github.com/guardana/control/releases/tag/v0.24.0">0.24.0</a> - 2026-12-26</h2>
 <p>The wire contract is unchanged, so a plane and its clients upgrade in any
 order. Read <a href="/docs/guides/upgrade-a-plane-from-0-23">upgrade a plane from
 0.23</a> first: it has a step for each
 change marked <strong>Breaking</strong> below.</p>
+<p>0.24 scopes an operator's commands to one project. It tests recovery at the
+crash points its reference page lists and isolation under two real accounts,
+and the enforcement clients start nothing at or past an execution's expiry.
+Nine components move to <code>implemented</code> under the checklist of ADR-0104, the
+external decision point among them after its qualification against Topaz, and
+seven formats those components own are <code>stable</code>. The MCP gateway and operator
+runs stay <code>experimental</code>; their pages state the limits that hold them there.</p>
 <h3 id="added">Added</h3>
 <ul>
 <li><code>pdp.allow_missing_request_id</code>, off by default, lets the plane read a
