@@ -204,11 +204,21 @@ var closeMoves = map[string]closeMove{
 		again := make(chan func())
 		go func() { again <- p.BlockCloses() }()
 		time.Sleep(queued)
-		release()
+		// The second block can take the closes before the first has handed
+		// them on. The first then ends only once the second lets go, and
+		// the round does not count as moved as named.
+		handed := make(chan struct{})
+		go func(first func()) { first(); close(handed) }(release)
 		release = <-again
 		time.Sleep(queued)
-		defer release()
-		return p.EndHeldWrite(id) == nil
+		defer func() { release(); <-handed }()
+		inOrder := false
+		select {
+		case <-handed:
+			inOrder = true
+		default:
+		}
+		return p.EndHeldWrite(id) == nil && inOrder
 	}},
 }
 
