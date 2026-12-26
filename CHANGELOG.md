@@ -179,6 +179,10 @@ change marked **Breaking** below.
 - The nightly report reads each job's conclusion from the run itself, so it
   names a matrix leg that never got a runner and reports whatever the other
   jobs came to.
+- `make test` and `make test-race` give one package's tests twenty minutes.
+  The ten that `go test` gives by default applied unstated, and the tests of
+  `cmd/guardana-gateway`, which start real planes, reached them on a loaded
+  machine. A test that hangs still fails.
 - `golang.org/x/tools` moves to 0.54.0 and `golang.org/x/vuln` to 1.11.0;
   the CodeQL actions move to 4.39.7.
 

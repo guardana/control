@@ -326,6 +326,10 @@ cannot judge it.</li>
 <li>The nightly report reads each job's conclusion from the run itself, so it
 names a matrix leg that never got a runner and reports whatever the other
 jobs came to.</li>
+<li><code>make test</code> and <code>make test-race</code> give one package's tests twenty minutes.
+The ten that <code>go test</code> gives by default applied unstated, and the tests of
+<code>cmd/guardana-gateway</code>, which start real planes, reached them on a loaded
+machine. A test that hangs still fails.</li>
 <li><code>golang.org/x/tools</code> moves to 0.54.0 and <code>golang.org/x/vuln</code> to 1.11.0;
 the CodeQL actions move to 4.39.7.</li>
 </ul>

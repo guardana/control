@@ -258,13 +258,17 @@ lint:
 # PKGS that narrows the root module is a choice, and is not checked.
 COVERED := . scripts/lib/go-modules.sh; go_packages_covered
 
+# One package's tests get twenty minutes. The ten go test gives by default are
+# no bound this project chose, and the tests of cmd/guardana-gateway, which
+# start real planes, reach them on a loaded machine. A test that hangs still
+# fails, with every goroutine's stack.
 test:
-	$(call each_module,{ [[ "$$pkgs" != ./... ]] || ($(COVERED) "$(GO)" "$$dir"); } && $(GO) -C "$$dir" test -count=1 -shuffle=on -json $$pkgs | $(GO) run scripts/test-report.go $$([[ "$$dir" != . || "$$pkgs" != ./... ]] || echo -evidence docs/status.md) && { [[ "$$pkgs" == ./... ]] || echo "test: evidence not checked (PKGS narrowed)"; },test)
+	$(call each_module,{ [[ "$$pkgs" != ./... ]] || ($(COVERED) "$(GO)" "$$dir"); } && $(GO) -C "$$dir" test -count=1 -shuffle=on -timeout 20m -json $$pkgs | $(GO) run scripts/test-report.go $$([[ "$$dir" != . || "$$pkgs" != ./... ]] || echo -evidence docs/status.md) && { [[ "$$pkgs" == ./... ]] || echo "test: evidence not checked (PKGS narrowed)"; },test)
 
 # Through the reporter, as test is: a TestMain only a race build compiles could
 # otherwise return before m.Run and pass with no test run.
 test-race:
-	$(call each_module,{ [[ "$$pkgs" != ./... ]] || ($(COVERED) "$(GO)" "$$dir"); } && $(GO) -C "$$dir" test -count=1 -race -json $$pkgs | $(GO) run scripts/test-report.go,test-race)
+	$(call each_module,{ [[ "$$pkgs" != ./... ]] || ($(COVERED) "$(GO)" "$$dir"); } && $(GO) -C "$$dir" test -count=1 -race -timeout 20m -json $$pkgs | $(GO) run scripts/test-report.go,test-race)
 
 # The seeds of every fuzz target run in test and test-race; quality checks
 # that every target declared is compiled, and the nightly run and the release
