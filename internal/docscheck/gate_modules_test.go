@@ -292,6 +292,19 @@ func TestTheTestTargetsRefuseCodeBuiltFromOutsideTheirModules(t *testing.T) {
 	}
 }
 
+// TestTheTestTargetsStateTheLimitForOnePackage: without -timeout go test
+// applies a default nobody here chose, and with -timeout 0 a test that hangs
+// never fails.
+func TestTheTestTargetsStateTheLimitForOnePackage(t *testing.T) {
+	lines := readLines(t, repoFS(t), "Makefile")
+	for _, target := range []string{"test", "test-race"} {
+		i := slices.Index(lines, target+":")
+		if i < 0 || i+1 >= len(lines) || !strings.Contains(lines[i+1], " -timeout 20m -json ") || strings.Count(lines[i+1], "-timeout") != 1 {
+			t.Errorf("Makefile: %s does not pass -timeout 20m, and no other limit, to go test", target)
+		}
+	}
+}
+
 // wantTestTargetsCovered wants the Makefile's test and test-race to run
 // go_packages_covered over each module before its tests.
 func wantTestTargetsCovered(t *testing.T) {
