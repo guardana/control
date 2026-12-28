@@ -153,6 +153,50 @@ func TestAStreamsEndAsksForOneRead(t *testing.T) {
 	}
 }
 
+// TestAStreamWithoutAWordIsTakenForOpenAtItsBound: a stream its upstream has
+// not acknowledged is open, and its list read, once the pace's opening has
+// passed and not a nanosecond before. One that ended before it was never open
+// and asks for nothing later.
+func TestAStreamWithoutAWordIsTakenForOpenAtItsBound(t *testing.T) {
+	const opening = 40 * time.Millisecond
+	for name, tc := range map[string]struct {
+		lived time.Duration
+		open  bool
+	}{
+		"ends a nanosecond before the bound": {opening - 1, false},
+		"lives to the bound":                 {opening, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p := steadyPace
+				p.opening = opening
+				w := newWatcher(&sync.Mutex{}, time.Hour, p)
+				open, _, err := w.listen(t.Context(), func(context.Context) (mcp.Result, error) {
+					time.Sleep(opening - 1)
+					synctest.Wait()
+					if signalled(w) {
+						t.Error("a read asked for before the bound")
+					}
+					time.Sleep(tc.lived - (opening - 1))
+					synctest.Wait()
+					if got := signalled(w); got != tc.open {
+						t.Errorf("a read asked for after %v: %v, want %v", tc.lived, got, tc.open)
+					}
+					return nil, errors.New("ended")
+				})
+				if err == nil || open != tc.open {
+					t.Errorf("a stream that lived %v and ended with %v was open: %v, want %v", tc.lived, err, open, tc.open)
+				}
+				time.Sleep(opening)
+				synctest.Wait()
+				if signalled(w) {
+					t.Error("a read asked for once the stream had ended")
+				}
+			})
+		})
+	}
+}
+
 // TestWhenAListIsReadAgain: when a watcher reads, from the start, by what each
 // read came to. A list that could not be had is asked for again after a wait
 // that doubles from a second to a minute, never longer than the period; one
