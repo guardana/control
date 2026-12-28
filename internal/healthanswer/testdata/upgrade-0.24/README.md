@@ -11,7 +11,12 @@ byte for byte. `-counted` is the handler of `GET /healthz`, `-whole` that of
 | `signed-pause` | a signed pause |
 | `signed-runs` | signed runs, a close in doubt under a roster below its floor |
 | `enforce` | the enforcement API, one execution open and one call denied |
-| `halted` | halted on arguments that were not authorized, its spool closed |
+| `halted` | halted on arguments that were not authorized, its spool closed and its exporter stopped by that |
+| `checkpoints` | two checkpoints shipped, one it could raise no floor to, and four it could not keep |
+| `unread` | the plane of `stopped` once neither its pause file nor its stop list can be read |
+
+Between them they carry every member 0.24.0 writes that this build reads;
+`upgrade024_test.go` names the ones a later release added.
 
 `generate/health_test.go` builds the planes and asks their handlers. In an
 export of the tag:

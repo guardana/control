@@ -1,5 +1,5 @@
-// Lays out two stopped planes with this release's own writers and has its
-// binary back each up. Run inside an export of v0.24.0, as ../README.md says.
+// Lays out a stopped plane of the directory authority and has this release's
+// binary back it up. Run inside an export of v0.24.0, as ../README.md says.
 package recovery_test
 
 import (
@@ -12,35 +12,28 @@ import (
 	"github.com/guardana/control/internal/policystate"
 )
 
-func TestWriteUpgradeBackups(t *testing.T) {
+func TestWriteUpgradeDirectoryBackup(t *testing.T) {
 	out, binary := os.Getenv("UPGRADE_BACKUPS"), os.Getenv("CONTROL_BINARY")
 	if out == "" || binary == "" {
-		t.Skip("UPGRADE_BACKUPS names the directory the backups are made in and CONTROL_BINARY the release's command")
+		t.Skip("UPGRADE_BACKUPS names the directory the backup is made in and CONTROL_BINARY the release's command")
 	}
 	directory, _, _ := stopsPlane(t)
 	directory.raiseFloor(t, 1, d1, t0)
 	directory.addPause(t, "p1")
-	directory.keepFloors(t, "plane_id: plane-a\n")
+	directory.keepFloors(t)
 	directory.backUp(t, binary, filepath.Join(out, "directory"), "plane.yaml", "route/route.json", "route/route.pub")
-	signed, _, _ := signedStops(t)
-	signed.keepFloors(t, "")
-	// A run record holds the digest of a token, which a secret scan reports.
-	if err := os.RemoveAll(signed.path("runs")); err != nil {
-		t.Fatal(err)
-	}
-	signed.backUp(t, binary, filepath.Join(out, "signed"), "plane.yaml")
 }
 
 // keepFloors gives p a route floor at serial 4 and a checkpoint floor at 5,
-// its configuration naming the second and starting with top.
-func (p *plane) keepFloors(t *testing.T, top string) {
+// of made-up digests, its configuration naming the second and the plane.
+func (p *plane) keepFloors(t *testing.T) {
 	t.Helper()
 	const spool = "evidence:\n  dir: spool\n"
 	cfg := string(readOrFail(t, p.path("plane.yaml")))
 	if strings.Count(cfg, spool) != 1 {
 		t.Fatal("the configuration does not hold the block this edits")
 	}
-	writeFile(t, p.path("plane.yaml"), []byte(top+strings.Replace(cfg, spool,
+	writeFile(t, p.path("plane.yaml"), []byte("plane_id: plane-a\n"+strings.Replace(cfg, spool,
 		spool+"  checkpoint_key: checkpoint.key\n  checkpoint_floor_dir: checkpointfloor\n", 1)))
 	p.putCheckpointFloor(t, 5)
 	if err := policystate.InitRoute(t.Context(), p.path("routefloor"), "refunds"); err != nil {

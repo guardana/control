@@ -5,17 +5,22 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/guardana/control/adapters/enforce"
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/core"
+	"github.com/guardana/control/internal/evidence/checkpoint"
 	"github.com/guardana/control/internal/gateway"
+	"github.com/guardana/control/internal/policystate"
+	"github.com/guardana/control/internal/reaction/stoplist"
 )
 
 func TestWriteUpgradeHealthAnswers(t *testing.T) {
@@ -42,6 +47,17 @@ func TestWriteUpgradeHealthAnswers(t *testing.T) {
 
 	stopped, _, _ := stoppedRuns(t, "", "")
 	keep("stopped", stopped)
+
+	// The same plane once neither file can be read.
+	for _, path := range []string{stopped.cfg.Resolve(stopped.cfg.Pause.File), filepath.Join(stopped.cfg.Resolve(stopped.cfg.Reaction.Stops), stoplist.FileName)} {
+		if err := os.WriteFile(path, []byte("neither a pause file nor a stop list\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stopped.poller.Poll()
+	stopped.stops.poller.Poll()
+	keep("unread", stopped)
+
 	keep("signed-stops", built(buildOneAccount(t, signedStopsTree(t))))
 	keep("signed-pause", built(buildOneAccount(t, signedPauseTree(t))))
 
@@ -68,8 +84,10 @@ func TestWriteUpgradeHealthAnswers(t *testing.T) {
 	}
 	keep("enforce", enforcer)
 
+	keep("checkpoints", checkpointsKept(t))
+
 	// A read closed with other bytes than were authorized halts the plane,
-	// and a closed spool cannot report on itself.
+	// and a closed spool cannot report on itself and stops the exporter.
 	halted := newTree(t).plane(t)
 	d := halted.pipeline.Admit(t.Context(), gateway.Admission{Envelope: readEnvelope(), Arguments: []byte(`{"id":"ord-1"}`)})
 	if d.Action != core.Execute {
@@ -82,5 +100,58 @@ func TestWriteUpgradeHealthAnswers(t *testing.T) {
 	if err := halted.spool.Close(); err != nil {
 		t.Fatal(err)
 	}
+	halted.export(t.Context())
 	keep("halted", halted)
+}
+
+// checkpointsKept is a plane whose floor stood at checkpoint 7: it shipped a
+// chain of three lines and two checkpoints, kept a third it could raise no
+// floor to, and then failed four times to keep one.
+func checkpointsKept(t *testing.T) *plane {
+	t.Helper()
+	tr := newTree(t)
+	signCheckpoints(t, tr, testCheckpointKey)
+	floor := filepath.Join(tr.dir, "cpfloor")
+	if _, err := policystate.RaiseCheckpoint(t.Context(), floor, treeScope, 7, checkpoint.Digest([]byte("the seventh"))); err != nil {
+		t.Fatal(err)
+	}
+	c := collectFor(t, filepath.Join(shortTempDir(t), "trail"))
+	exportTo(t, c.url)
+	setEnv(t, "export.headers.Authorization", "Bearer "+collectToken)
+	p, err := buildOneAccount(t, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireSigning(t, p.checkpoints)
+	for _, line := range proposalChain(t, "req-1", 3) {
+		if err := p.evidenceSink().Append(t.Context(), line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.checkpoints.stop()
+	p.checkpoints.stop()
+	ctx, cancel := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	wg.Go(func() { p.export(ctx) })
+	wg.Go(func() { _ = p.checkpoints.export.Run(ctx) })
+	for deadline := time.Now().Add(30 * time.Second); p.checkpoints.export.Stats().Accepted < 2 || p.exporter.Stats().Acknowledged < 3; {
+		if time.Now().After(deadline) {
+			t.Fatalf("shipped %+v and %+v", p.checkpoints.export.Stats(), p.exporter.Stats())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	wg.Wait()
+	c.stop(t)
+	if err := os.RemoveAll(floor); err != nil {
+		t.Fatal(err)
+	}
+	p.checkpoints.stop()
+	if err := p.checkpoints.log.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for range 4 {
+		p.checkpoints.stop()
+	}
+	return p
 }

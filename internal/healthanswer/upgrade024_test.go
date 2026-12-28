@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/guardana/control/internal/healthanswer"
@@ -14,7 +15,7 @@ import (
 
 // planes024 is each plane of 0.24.0 that answered, in both shapes: counted,
 // as GET /healthz gives it, and whole, as health.socket does.
-var planes024 = []string{"stopped", "signed-stops", "signed-pause", "signed-runs", "enforce", "halted"}
+var planes024 = []string{"stopped", "signed-stops", "signed-pause", "signed-runs", "enforce", "halted", "checkpoints", "unread"}
 
 func answer024(t *testing.T, name string) (healthanswer.Answer, []byte) {
 	t.Helper()
@@ -127,8 +128,18 @@ func TestAnAnswer024WroteReadsIntoItsFields(t *testing.T) {
 		}, []any{"ENFORCE", "enforce", uint64(1), uint64(1), uint64(1), uint64(0), uint64(1), uint64(1), "absent", uint64(65536), uint64(1)}},
 		"halted-counted": {func(a healthanswer.Answer) []any {
 			return []any{at(a.Status), at(a.Halted), at(a.Halt.ExecutedArgsMismatch), at(a.Halt.EvidenceUnwritable), at(a.Pipeline.Mismatches), at(a.Pipeline.Executed),
-				at(a.Runs.Kept), at(a.Spool.Bytes), len(a.Problems), a.Problems[0]}
-		}, []any{"halted", true, true, false, uint64(1), uint64(1), uint64(1), "absent", 1, "spool: spool: the spool is not open"}},
+				at(a.Runs.Kept), at(a.Spool.Bytes), at(a.Exporter.Stopped), len(a.Problems), a.Problems[0]}
+		}, []any{"halted", true, true, false, uint64(1), uint64(1), uint64(1), "absent", "spool: the spool is not open", 1, "spool: spool: the spool is not open"}},
+		"checkpoints-counted": {func(a healthanswer.Answer) []any {
+			c := a.Checkpoints
+			return []any{at(a.Status), at(c.Integrity), strings.Join(c.Causes, " "), at(c.Sequence), at(c.Kept), at(c.SignFailures), at(c.AppendFailures),
+				at(c.FloorFailures), at(c.Exported), at(c.ExportQuarantined), at(c.ExportRefused), at(a.Exporter.Acknowledged), at(a.Exporter.Stopped)}
+		}, []any{"degraded", "unknown", "append_failed floor_unreadable", uint64(10), uint64(3), uint64(0), uint64(4),
+			uint64(1), uint64(2), uint64(0), uint64(0), uint64(3), "absent"}},
+		"unread-counted": {func(a healthanswer.Answer) []any {
+			return []any{at(a.Status), at(a.Pause.State), at(a.Pause.Cause), a.Pause.Polls.Failed["malformed"], at(a.Stops.State), at(a.Stops.Cause),
+				a.Stops.Polls.Failed["header changed"], len(a.Problems)}
+		}, []any{"halted", "unknown", "malformed", uint64(1), "unknown", "header changed", uint64(1), 2}},
 	} {
 		a, _ := answer024(t, name)
 		if a.Schema != "3" {
@@ -136,6 +147,88 @@ func TestAnAnswer024WroteReadsIntoItsFields(t *testing.T) {
 		}
 		if got := c.read(a); !slices.Equal(got, c.want) {
 			t.Errorf("%s reads as\n%v\nwant\n%v", name, got, c.want)
+		}
+	}
+}
+
+// since024 is each member of the reader that no answer of 0.24.0 carries,
+// with the release that added it.
+var since024 = map[string]string{"runs.signed.closes_signer_unknown_now": "0.25"}
+
+// membersOf adds to into the path of every member the reader has under of,
+// the members of a list's elements by the list's path. What a map holds is
+// named by its writer, so its path is the last.
+func membersOf(of reflect.Type, under string, into map[string]bool) {
+	for of.Kind() == reflect.Pointer || of.Kind() == reflect.Slice {
+		of = of.Elem()
+	}
+	if of.Kind() != reflect.Struct {
+		return
+	}
+	for i := range of.NumField() {
+		name := under + of.Field(i).Tag.Get("json")
+		into[name] = true
+		membersOf(of.Field(i).Type, name+".", into)
+	}
+}
+
+// carriedIn adds to into the path of every member v holds that is not null,
+// going no deeper than the reader does.
+func carriedIn(v any, under string, reader, into map[string]bool) {
+	switch v := v.(type) {
+	case []any:
+		for _, e := range v {
+			carriedIn(e, under, reader, into)
+		}
+	case map[string]any:
+		for name, member := range v {
+			name = under + name
+			if member == nil {
+				continue
+			}
+			into[name] = true
+			if hasMembers(reader, name) {
+				carriedIn(member, name+".", reader, into)
+			}
+		}
+	}
+}
+
+func hasMembers(reader map[string]bool, name string) bool {
+	for member := range reader {
+		if strings.HasPrefix(member, name+".") {
+			return true
+		}
+	}
+	return false
+}
+
+// TestTheAnswers024WroteCarryEveryMemberTheReaderHas: a member the reader has
+// under another name than its writer gave it reads as absent, which no single
+// answer shows, so between them the answers carry each member but those a
+// later release added, and none the reader has no name for.
+func TestTheAnswers024WroteCarryEveryMemberTheReaderHas(t *testing.T) {
+	reader, carried := map[string]bool{}, map[string]bool{}
+	membersOf(reflect.TypeFor[healthanswer.Answer](), "", reader)
+	for _, plane := range planes024 {
+		for _, shape := range []string{"-counted", "-whole"} {
+			_, raw := answer024(t, plane+shape)
+			carriedIn(tree(t, raw), "", reader, carried)
+		}
+	}
+	for name := range reader {
+		if release, later := since024[name]; later == carried[name] {
+			t.Errorf("%s: an answer carries it %v, and the release that added it is named %q", name, carried[name], release)
+		}
+	}
+	for name := range carried {
+		if !reader[name] {
+			t.Errorf("%s: an answer carries it and the reader has no such member", name)
+		}
+	}
+	for name := range since024 {
+		if !reader[name] {
+			t.Errorf("%s: named as added later and the reader has no such member", name)
 		}
 	}
 }
