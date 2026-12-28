@@ -14,7 +14,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -191,12 +190,10 @@ func (v *victim) overrides(t *testing.T) []mcp.Override {
 }
 
 // upstreamGate sits between the gateway's upstream client and the victim, so a
-// test can make a reachable upstream answer something no client can read. The
-// manifest is read at Start, through the gate in its passing state.
+// test can put a handler of its own around a reachable upstream.
 type upstreamGate struct {
-	mu      sync.RWMutex
-	next    http.Handler
-	garbage atomic.Bool
+	mu   sync.RWMutex
+	next http.Handler
 }
 
 // wrap puts f around the handler while the server may be serving.
@@ -207,16 +204,10 @@ func (g *upstreamGate) wrap(f func(http.Handler) http.Handler) {
 }
 
 func (g *upstreamGate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !g.garbage.Load() {
-		g.mu.RLock()
-		next := g.next
-		g.mu.RUnlock()
-		next.ServeHTTP(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte("{\"jsonrpc\":\"2.0\",\"id\":"))
+	g.mu.RLock()
+	next := g.next
+	g.mu.RUnlock()
+	next.ServeHTTP(w, r)
 }
 
 // collector is the OTLP endpoint the exporter drains into. answer, when set,

@@ -4,6 +4,8 @@ package main
 
 import (
 	"bytes"
+	"net"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -35,12 +37,39 @@ func underWay(t *testing.T) (cmd *exec.Cmd, output *bytes.Buffer, running func()
 	}
 	root := filepath.Dir(filepath.Dir(r.repo))
 	running = func() string { return processesNaming(t, root) }
-	// The harness names the template, so the collector is known by its flag.
-	started := func() bool { return strings.Contains(running(), " --config ") }
+	started := func() bool { return listens(running()) }
 	if waitFor(started); !started() {
-		t.Fatalf("no collector was seen running:\n%s", output)
+		t.Fatalf("no collector was seen listening:\n%s", output)
 	}
 	return cmd, output, running
+}
+
+// listens reports whether a collector among running takes a connection. The
+// harness names the template, so the collector is known by its flag, and its
+// command line stands before it is the stand-in: one that listens has read
+// the harness as its parent.
+func listens(running string) bool {
+	for _, line := range strings.Split(running, "\n") {
+		_, config, found := strings.Cut(line, " --config ")
+		if !found {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Clean(config))
+		if err != nil {
+			continue
+		}
+		var cfg standInConfig
+		if decodeOne(raw, &cfg) != nil {
+			continue
+		}
+		conn, err := net.DialTimeout("tcp", cfg.Receivers.OTLP.Protocols.HTTP.Endpoint, time.Second)
+		if err != nil {
+			continue
+		}
+		_ = conn.Close()
+		return true
+	}
+	return false
 }
 
 // expectNothingLeft allows the processes of the run less time than the step

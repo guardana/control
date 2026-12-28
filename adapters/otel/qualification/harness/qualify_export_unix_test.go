@@ -189,7 +189,14 @@ func TestAnExportWithoutItsModesLeavesNoResult(t *testing.T) {
 	// A directory without x cannot be emptied as the test ends.
 	t.Cleanup(func() { _ = exec.Command("chmod", "-R", "u+rwx", filepath.Dir(t.TempDir())).Run() }) //nolint:gosec // G204: this test's own directory
 	r.shell("git config tar.umask 0177")
-	r.refused("the export is not the commit")(r.qualify())
+	status, text, res := r.qualify()
+	// A find that reports a directory it cannot enter ends the listing; one
+	// that passes over it leaves the comparison to refuse what it did list.
+	unlisted := strings.Contains(text, "the export's files cannot be listed")
+	unequal := strings.Contains(text, "the export is not the commit")
+	if status != 2 || res != nil || (!unlisted && !unequal) {
+		t.Errorf("exit %d, a result %v; want 2, none and the export refused:\n%s", status, res != nil, text)
+	}
 	if exists(t, r.built) {
 		t.Error("the harness was built")
 	}

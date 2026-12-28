@@ -144,7 +144,7 @@ func (s *standInCollector) serve() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	defer stop()
 	// A test binary that is killed, or whose time is up, stops nothing itself.
-	go orphaned(ctx, func() { os.Exit(1) })
+	go orphaned(ctx, os.Getppid(), func() { os.Exit(1) })
 	http1 := s.cfg.Receivers.OTLP.Protocols.HTTP
 	var lc net.ListenConfig
 	l, err := lc.Listen(ctx, "tcp", http1.Endpoint)

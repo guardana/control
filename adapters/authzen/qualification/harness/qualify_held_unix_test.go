@@ -157,7 +157,13 @@ func TestAForgedObjectIsNotTheCommit(t *testing.T) {
 			body := r.output("cat-file", c.kind, c.object)
 			r.shell("git update-ref HEAD " + strings.TrimSpace(r.output("rev-parse", "HEAD~1")))
 			r.forge(id, c.kind, body)
-			r.refused("the export is not the commit")(r.qualify())
+			status, text, res := r.qualify()
+			// A git that hashes the commit it archives refuses the forged one itself.
+			archived := strings.Contains(text, "git archive exited")
+			unequal := strings.Contains(text, "the export is not the commit")
+			if status != 2 || res != nil || (!archived && !unequal) {
+				t.Errorf("exit %d, a result %v; want 2, none and the commit refused:\n%s", status, res != nil, text)
+			}
 			if exists(t, r.built) {
 				t.Error("the binaries were built")
 			}

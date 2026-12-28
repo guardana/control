@@ -31,13 +31,15 @@ func main() {
 func notified(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
-	go orphaned(ctx, stop)
+	go orphaned(ctx, os.Getppid(), stop)
 	return run(ctx, args, stdout, stderr)
 }
 
-// orphaned calls end once the process that started this one is gone.
-func orphaned(ctx context.Context, end func()) {
-	for parent := os.Getppid(); os.Getppid() == parent; {
+// orphaned calls end once parent, the process that started this one, is gone.
+// The caller reads parent: read here, it could be whoever took this process in
+// after its own parent ended.
+func orphaned(ctx context.Context, parent int, end func()) {
+	for os.Getppid() == parent {
 		select {
 		case <-ctx.Done():
 			return
