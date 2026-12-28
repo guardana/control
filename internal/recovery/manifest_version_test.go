@@ -10,13 +10,16 @@ import (
 )
 
 // TestAnotherMajorIsNamedWhateverItHolds: another major may add, drop and
-// retype members, and its version is still what the refusal names.
+// retype members, and name a kind or an authority this build does not know.
+// Its version is still what the refusal names.
 func TestAnotherMajorIsNamedWhateverItHolds(t *testing.T) {
 	for _, raw := range []string{
 		manifestWith("1.0", goodEntry),
 		strings.Replace(manifestWith("1.0", goodEntry), `"kind"`, `"added":{"in":1},"kind"`, 1),
 		`{"added":1,"schema_version":"1.0"}`,
 		`{"schema_version":"1.0","kind":7,"entries":{}}`,
+		strings.Replace(manifestWith("1.0", goodEntry), `"state-backup"`, `"plane-backup"`, 1),
+		strings.Replace(manifestWith("1.0", goodEntry), `"authority":"directory"`, `"authority":"quorum"`, 1),
 	} {
 		_, err := recovery.ParseManifest([]byte(raw))
 		if !errors.Is(err, recovery.ErrVersion) || errors.Is(err, recovery.ErrManifest) || !strings.HasSuffix(err.Error(), `: "1.0", this build reads 0.x`) {

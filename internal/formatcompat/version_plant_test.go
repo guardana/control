@@ -42,7 +42,8 @@ type planting struct {
 }
 
 // plantings is a member added and, for each of members that does not name
-// the format, that member dropped and that member given another JSON type.
+// the format, that member dropped, given another JSON type and given another
+// value of its own type.
 func plantings(members []string, rule versionRule) []planting {
 	all := []planting{{"a member added", func(d document) document {
 		return slices.Insert(slices.Clone(d), 0, jsonMember{addedMember, json.RawMessage("1")})
@@ -55,7 +56,8 @@ func plantings(members []string, rule versionRule) []planting {
 			planting{strconv.Quote(name) + " dropped", func(d document) document {
 				return slices.DeleteFunc(slices.Clone(d), func(m jsonMember) bool { return m.name == name })
 			}},
-			planting{strconv.Quote(name) + " retyped", func(d document) document { return d.retyped(name) }})
+			planting{strconv.Quote(name) + " retyped", func(d document) document { return d.retyped(name) }},
+			planting{strconv.Quote(name) + " of another value", func(d document) document { return d.revalued(name) }})
 	}
 	return all
 }
@@ -94,6 +96,31 @@ func (d document) retyped(name string) document {
 		return d.with(name, `{"retyped":1}`)
 	}
 	return d.with(name, `"retyped"`)
+}
+
+// revalued is d with the member name, where it has it, a value of its own JSON
+// type that no reader knows. The string is of no enumeration and, by its
+// spaces, no identifier, time, digest or path; no count or serial is below 0;
+// a list or an object holds a member no format has. A boolean has only its
+// other value, which a reader does know, and null has none, so it stays. A
+// string that may be any text is judged by no reader.
+func (d document) revalued(name string) document {
+	old := string(d.get(name))
+	switch {
+	case old == "" || old == "null":
+		return d
+	case old == "true":
+		return d.with(name, "false")
+	case old == "false":
+		return d.with(name, "true")
+	case old[0] == '"':
+		return d.with(name, `" of another major "`)
+	case old[0] == '[':
+		return d.with(name, `[{"of_another_major":-7}]`)
+	case old[0] == '{':
+		return d.with(name, `{"of_another_major":-7}`)
+	}
+	return d.with(name, "-7")
 }
 
 // version is the version d's member holds, empty where it holds none.
