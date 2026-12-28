@@ -49,14 +49,26 @@ type goConsts struct {
 //	                          composite literal or once in a function's body
 //	<file>.go#<func>(<key>)   the default beside key in the one call of func with it
 //	<file>.ts#<NAME>          an exported integer constant of a client
+//	<glob>.json#<path>        the integer every matching file holds at a dotted path
+//	len(<glob>)               how many files match
 func (g goConsts) value(at string) (constValue, error) {
+	if glob, ok := strings.CutPrefix(at, "len("); ok {
+		return g.countOf(strings.TrimSuffix(glob, ")"))
+	}
 	file, name, ok := strings.Cut(at, "#")
 	if !ok || name == "" {
 		return constValue{}, fmt.Errorf("%q is not <file>#<Name>", at)
 	}
-	if strings.HasSuffix(file, ".ts") {
+	switch path.Ext(file) {
+	case ".ts":
 		return g.exportedInteger(file, name)
+	case ".json":
+		return g.jsonMember(file, name)
 	}
+	return g.goValue(file, name)
+}
+
+func (g goConsts) goValue(file, name string) (constValue, error) {
 	f, err := g.parse(file)
 	if err != nil {
 		return constValue{}, err

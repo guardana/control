@@ -1,8 +1,8 @@
-// Numbers a page states and the constants behind them. A tie names a phrase
-// of a page and the constant that holds its number, and every number with a
-// unit in the details of an implemented row is tied or set apart with a
-// reason. A number spelled in words, or written with no unit, is held only
-// where a tie names it.
+// Numbers a page states and the code behind them. A tie names a phrase of a
+// page and what in the tree holds its number, and every number scanNumbers
+// finds in the details of an implemented row is tied or set apart with a
+// reason. A number the scan cannot tell from prose, such as a count in words
+// or one in parentheses, is held only where a tie names it.
 package docscheck
 
 import (
@@ -32,6 +32,11 @@ func (n numberTie) String() string { return fmt.Sprintf("%s %q, tied to %s", n.w
 type numberApart struct{ row, phrase, reason string }
 
 var numberTies = []numberTie{
+	{"wire-contracts", "8 files", "len(api/proto/guardana/control/v1/*.proto)", "count"},
+	{"wire-contracts", "2 files each", "len(api/proto/guardana/control/observe/v1/*.proto)", "count"},
+	{"wire-contracts", "2 files each", "len(api/proto/guardana/control/finding/v1/*.proto)", "count"},
+	{"decision-kernel", "25 fixtures", "len(testdata/policy/fixtures/*.json)", "count"},
+	{"starter-packs", "`maxStaleSeconds` is 3600", "examples/starter-packs/*/policy.json#bundle.maxStaleSeconds", "count"},
 	{"policy-floor", "8192 bytes", "internal/policystate/dir.go#maxFileBytes", "bytes"},
 	{"policy-floor", "73728", "internal/policystate/marker.go#maxMarkerBytes", "bytes"},
 	{"policy-floor", "32 bundle ids", "internal/policystate/marker.go#MaxBundleIDs", "count"},
@@ -48,6 +53,7 @@ var numberTies = []numberTie{
 	{"external-pdp", "sixteen interim answers", "adapters/authzen/identity.go#maxInterim", "count"},
 	{"external-pdp", "one second from its start", "adapters/authzen/connection.go#connectMargin", "seconds"},
 	{"external-pdp", "90 seconds", "adapters/authzen/client.go#New.IdleConnTimeout", "seconds"},
+	{"external-pdp", "one second; while", "adapters/authzen/connection.go#connectMargin", "seconds"},
 	{"mcp-gateway", "at most 1 MiB", "internal/healthanswer/read.go#MaxBytes", "MiB"},
 	{"mcp-gateway", "the answer's 1 MiB", "internal/healthanswer/read.go#MaxBytes", "MiB"},
 	{"mcp-gateway", "5m", "internal/gatewayconfig/fields.go#durationField(upstream.list_refresh)", "minutes"},
@@ -62,10 +68,13 @@ var numberTies = []numberTie{
 	{"credential-echo", "8 characters", "internal/secretscan/spell.go#minBase64Core", "count"},
 	{"credential-echo", "400 digits", "internal/secretscan/number.go#maxIntegerDigits", "count"},
 	{"enforce-client", "262144 bytes", "internal/enforceclient/client.go#MaxAnswerBytes", "bytes"},
+	{"enforce-client", "1024 errors", "internal/enforceclient/notsent.go#maxToolErrors", "count"},
 	{"typescript-client", "32 bytes", "clients/typescript/src/webhook.ts#MIN_SECRET_BYTES", "bytes"},
 	{"typescript-client", "300 s", "clients/typescript/src/webhook.ts#RECEIVER_WINDOW_SECONDS", "seconds"},
 	{"trail-checkpoints", "100,000 checkpoints", "internal/evidence/checkpoint/report.go#MaxCheckpoints", "count"},
 	{"trail-checkpoints", "1,000,000 events", "internal/evidence/checkpoint/report.go#MaxEvents", "count"},
+	{"trail-collector", "10,000 sealed segments", "internal/segmentlog/manifest.go#MaxSegments", "count"},
+	{"trail-collector", "ten seconds", "cmd/" + brand.Gateway + "/collect.go#collectShutdown", "seconds"},
 	{"evidence-export", "100,000 records", "internal/trailfile/export.go#MaxExportLimit", "count"},
 	{"trust-roster", "7 days", "internal/trust/format.go#MaxLifetime", "days"},
 	{"trust-roster", "64 keys", "internal/trust/format.go#MaxKeys", "count"},
@@ -87,10 +96,13 @@ var numberTies = []numberTie{
 }
 
 var numbersApart = []numberApart{
+	{"decision-kernel", "10 000-case", "the size of a property's run, which the property's own test counts"},
 	{"external-pdp", "320 bytes", "what the HTTP library adds to the bound it is given; no code of this module holds it"},
 	{"external-pdp", "about 4 KiB", "the HTTP library's default read buffer, which the adapter does not set"},
 	{"mcp-gateway", "15 MiB", "the size of the definition in one measurement, not a bound"},
 	{"mcp-gateway", "0.6 seconds", "what one measurement took, not a bound; no test holds the figure"},
+	{"quality-gate", "0 hides", "a process's exit status, not a count"},
+	{"benchmarks", "1000 rules", "a size a benchmark is run at, not a bound"},
 }
 
 // numberUnit is a unit's size, in bytes, nanoseconds or ones, and whether it
@@ -117,18 +129,17 @@ var unitSpellings = map[string]string{
 	"h": "hours", "hour": "hours", "hours": "hours", "d": "days", "day": "days", "days": "days",
 }
 
-var numberWords = []string{"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-	"eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"}
+var numberWords = map[string]int64{"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+	"seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+	"fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20, "thirty": 30,
+	"forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
 
 var (
-	digitsPattern = `[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?`
+	digitsPattern = `(?:[0-9]{1,3}(?: [0-9]{3})+|[0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)`
 	unitPattern   = `(?:` + strings.Join(sortedKeys(unitSpellings), "|") + `)`
-	// scannedNumber is a number the scan holds: digits and a unit, or a
-	// duration of several units, such as 1h30m.
-	scannedNumber = regexp.MustCompile(`(?i)\b(?:` + digitsPattern + `[ -]?` + unitPattern + `|(?:[0-9]+(?:ms|s|m|h)){2,})\b`)
 	// statedNumber is any number of a tie's phrase, in digits or in words,
 	// and its unit where one follows.
-	statedNumber = regexp.MustCompile(`(?i)\b(?:(` + digitsPattern + `)|(` + strings.Join(numberWords, "|") + `))(?:[ -]?(` + unitPattern + `))?\b`)
+	statedNumber = regexp.MustCompile(`(?i)\b(?:(` + digitsPattern + `)|(` + strings.Join(sortedKeys(numberWords), "|") + `)\b)(?:[ -]?(` + unitPattern + `))?\b`)
 )
 
 // numberCheck is what the check reads: the tree, its module path, the status
@@ -165,7 +176,7 @@ func (c numberCheck) problems() []string {
 	for _, a := range c.apart {
 		text := c.rowText(a.row)
 		at := occurrences(text, a.phrase)
-		if !slices.ContainsFunc(scannedNumber.FindAllStringIndex(text, -1), within(at)) {
+		if !slices.ContainsFunc(scanNumbers(text), within(at)) {
 			problems = append(problems, fmt.Sprintf("%s %q is set apart and matches no number of the row", a.row, a.phrase))
 		}
 		if len(at) > 1 {
@@ -179,8 +190,8 @@ func (c numberCheck) problems() []string {
 	return append(problems, c.unclaimed(claimed)...)
 }
 
-// unclaimed is the reverse scan: every number with a unit in an implemented
-// row's details stands inside a phrase that claims it.
+// unclaimed is the reverse scan: every number found in an implemented row's
+// details stands inside a phrase that claims it.
 func (c numberCheck) unclaimed(claimed map[string][][]int) []string {
 	var problems []string
 	read := 0
@@ -189,7 +200,7 @@ func (c numberCheck) unclaimed(claimed map[string][][]int) []string {
 			continue
 		}
 		text := c.rowText(r.id)
-		for _, hit := range scannedNumber.FindAllStringIndex(text, -1) {
+		for _, hit := range scanNumbers(text) {
 			read++
 			if !within(claimed[r.id])(hit) {
 				problems = append(problems, fmt.Sprintf("%s states %q, which no tie and no exception claims: ...%s...",
@@ -241,9 +252,9 @@ func numberIn(phrase, unit string) (int64, error) {
 		return 0, fmt.Errorf("the phrase writes the unit %q, and the tie says %s", spelled, unit)
 	}
 	if word != "" {
-		return int64(slices.Index(numberWords, strings.ToLower(word))), nil
+		return numberWords[strings.ToLower(word)], nil
 	}
-	return strconv.ParseInt(strings.ReplaceAll(digits, ",", ""), 10, 64)
+	return strconv.ParseInt(strings.NewReplacer(",", "", " ", "").Replace(digits), 10, 64)
 }
 
 // text is the prose of a tie's page: a row's details, or another page whole.

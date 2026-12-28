@@ -130,6 +130,12 @@ func TestTheNumbersCheckNamesWhatDisagrees(t *testing.T) {
 			[]string{`held states "5 days", which no tie and no exception claims`}},
 		"a new number in a code span": {page("The largest", "It keeps `1h30m`. The largest"),
 			[]string{`held states "1h30m", which no tie and no exception claims`}},
+		"a new number of things": {page("The largest", "It keeps 90,000 sealed segments. The largest"),
+			[]string{`held states "90,000 sealed", which no tie and no exception claims`}},
+		"a new bound with no unit": {page("The largest", "It keeps at most 90,000. The largest"),
+			[]string{`held states "90,000", which no tie and no exception claims`}},
+		"a new bound in words": {page("The largest", "It waits up to fifty seconds. The largest"),
+			[]string{`held states "fifty seconds", which no tie and no exception claims`}},
 		"a claimed number stated again elsewhere in the row": {page("The largest", "It keeps 64 KiB. The largest"),
 			[]string{`held states "64 KiB", which no tie and no exception claims`}},
 		"a tie's phrase stated twice": {page("The largest", "A reader waits `30s`. The largest"),
@@ -191,23 +197,6 @@ func TestANumbersScanThatReadsNothingIsAProblem(t *testing.T) {
 	}
 }
 
-func TestWhatTheNumbersScanReads(t *testing.T) {
-	for text, want := range map[string][]string{
-		"64 KiB, 2 MiB and 1 GiB":                     {"64 KiB", "2 MiB", "1 GiB"},
-		"1 byte, 1,000,000 records, 3 entries":        {"1 byte", "1,000,000 records", "3 entries"},
-		"30 seconds, 5 minutes, 2 hours, 7 days":      {"30 seconds", "5 minutes", "2 hours", "7 days"},
-		"`30s`, `5m`, `24h`, `1h30m` and `250ms`":     {"30s", "5m", "24h", "1h30m", "250ms"},
-		"within 300 s, a 30-second wait, 1KiB":        {"300 s", "30-second", "1KiB"},
-		"1.5 MiB":                                     {"1.5 MiB"},
-		"10, 100 and 1000 rules, ADR-0042, `v1beta1`": nil,
-		"TestAtMost256Bytes, ten seconds":             nil,
-	} {
-		if got := scannedNumber.FindAllString(text, -1); !slices.Equal(got, want) {
-			t.Errorf("%q: read %q, want %q", text, got, want)
-		}
-	}
-}
-
 func TestAPhraseOccursOnlyWhole(t *testing.T) {
 	for _, c := range []struct {
 		text, phrase string
@@ -257,12 +246,15 @@ func TestEveryTieIsHeldToItsConstant(t *testing.T) {
 	}
 }
 
-// anotherNumber is a stated number with a digit before it, or the word one
-// below it.
+// anotherNumber is a stated number with a digit before it, or another word.
 func anotherNumber(number string) string {
 	word, _, _ := strings.Cut(number, " ")
-	if i := slices.Index(numberWords, word); i > 0 {
-		return numberWords[i-1] + number[len(word):]
+	if _, ok := numberWords[word]; ok {
+		other := "one"
+		if word == other {
+			other = "two"
+		}
+		return other + number[len(word):]
 	}
 	return "9" + number
 }
