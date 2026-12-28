@@ -527,7 +527,8 @@ func TestParseSignedHoldsTheFormat(t *testing.T) {
 
 // TestParseSignedNamesTheUpgradeAndHoldsItsBounds: a version 3 body is
 // refused naming the command that signs it again, and the serial, the
-// canonical form and the size hold their bounds.
+// canonical form and the size hold their bounds, the last with a body of
+// exactly MaxSignedBodyBytes taken.
 func TestParseSignedNamesTheUpgradeAndHoldsItsBounds(t *testing.T) {
 	_, err := ParseSigned(signedBody(t, func(m map[string]any) { m["schema_version"] = "3"; delete(m, "plane_id") }))
 	if want := "pause sign --plane-id"; err == nil || !strings.Contains(err.Error(), want) {
@@ -546,6 +547,46 @@ func TestParseSignedNamesTheUpgradeAndHoldsItsBounds(t *testing.T) {
 	if _, err := ParseSigned(make([]byte, MaxSignedBodyBytes+1)); !errors.Is(err, ErrTooLarge) {
 		t.Errorf("a body over the bound: %v", err)
 	}
+	if got, err := ParseSigned(fullSignedBody(t, MaxSignedBodyBytes)); err != nil || len(got.Entries) != fullEntries {
+		t.Errorf("a body at the bound: %d entries, %v; want its %d", len(got.Entries), err, fullEntries)
+	}
+	if _, err := ParseSigned(fullSignedBody(t, MaxSignedBodyBytes+1)); !errors.Is(err, ErrTooLarge) {
+		t.Errorf("a body one byte past the bound: %v, want ErrTooLarge", err)
+	}
+}
+
+// fullEntries is how many entries fullSignedBody writes: enough to pass
+// MaxSignedBodyBytes with every reason at its bound.
+const fullEntries = 40
+
+// fullSignedBody is a signedBody of exactly size bytes, its entries' reasons
+// lengthened until it fits. It does not go through MarshalSigned, which reads
+// back what it writes and so would refuse a body the reader refuses.
+func fullSignedBody(t *testing.T, size int) []byte {
+	t.Helper()
+	reasons := make([]string, fullEntries)
+	for i := range reasons {
+		reasons[i] = "r"
+	}
+	body := func() []byte {
+		entries := make([]any, 0, fullEntries)
+		for i, reason := range reasons {
+			entries = append(entries, map[string]any{"id": fmt.Sprintf("e%02d", i), "scope": map[string]any{"kind": "global"},
+				"created_at": "2026-10-30T12:00:00Z", "reason": reason})
+		}
+		return signedBody(t, func(m map[string]any) { m["entries"] = entries })
+	}
+	left := size - len(body())
+	for i := range reasons {
+		more := min(left, MaxReasonBytes-1)
+		reasons[i] += strings.Repeat("r", more)
+		left -= more
+	}
+	full := body()
+	if len(full) != size {
+		t.Fatalf("fullSignedBody made %d bytes, want %d", len(full), size)
+	}
+	return full
 }
 
 // TestASignedFileWhoseBodyNamesAnotherKeyIsMalformed: the key the body names

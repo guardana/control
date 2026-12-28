@@ -90,7 +90,8 @@ func TestCheckRefusesWhatNoEnvelopeCarries(t *testing.T) {
 }
 
 // TestTheBoundsAreTheContracts: a resource type of exactly 1024 bytes and a
-// pointer at both of its bounds are accepted, one byte or token more is not.
+// pointer at both of its bounds are accepted, and a pointer of one token more
+// is not.
 func TestTheBoundsAreTheContracts(t *testing.T) {
 	c := complete(effectRead)
 	c.ResourceType = strings.Repeat("r", 1024)

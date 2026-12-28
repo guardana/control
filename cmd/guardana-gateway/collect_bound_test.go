@@ -212,6 +212,40 @@ func TestPruneRemovesSealedSegmentsAndLeavesTheirTombstones(t *testing.T) {
 	}
 }
 
+// TestPruneRefusesATrailDirectoryThatIsALink: a trail named by a link to its
+// directory is not pruned, since a link may be changed to name another, and
+// the trail keeps its manifest and its segments; named by its own path it is
+// pruned.
+func TestPruneRefusesATrailDirectoryThatIsALink(t *testing.T) {
+	dir, _ := sealedTrail(t)
+	link := filepath.Join(filepath.Dir(dir), "link")
+	if err := os.Symlink(filepath.Base(dir), link); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(dir, segmentlog.ManifestName)
+	before, err := os.ReadFile(manifest) //nolint:gosec // G304: the test's own directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{link, link + string(os.PathSeparator)} {
+		var stdout, stderr bytes.Buffer
+		status := run(context.Background(), []string{"prune", "--through", "1", name}, &stdout, &stderr)
+		if status != exitFail || stdout.Len() != 0 || !strings.Contains(stderr.String(), "is a link or not a directory") {
+			t.Errorf("prune of %s answered %d with %q and %q; want %d naming the link", name, status, stdout.String(), stderr.String(), exitFail)
+		}
+	}
+	if after, err := os.ReadFile(manifest); err != nil || !bytes.Equal(after, before) { //nolint:gosec // G304: the test's own directory
+		t.Errorf("the refused prune changed the manifest to %q, %v", after, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "segment-00000001.jsonl")); err != nil {
+		t.Errorf("the refused prune removed the segment: %v", err)
+	}
+	var stdout, stderr bytes.Buffer
+	if status := run(context.Background(), []string{"prune", "--through", "1", dir}, &stdout, &stderr); status != exitOK {
+		t.Errorf("prune of the directory by its own path answered %d with %q", status, stderr.String())
+	}
+}
+
 // droppedTrail is a log in a new directory whose first segment was pruned
 // and its tombstone dropped, as a seal at the cap drops it, with segments 2
 // and 3 sealed, one line each, closed.
