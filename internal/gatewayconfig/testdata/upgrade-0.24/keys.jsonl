@@ -1,0 +1,124 @@
+{"path":"mode","kind":"one of","values":["OBSERVE","SHADOW","WARN","APPROVE","ENFORCE","LOCKDOWN"]}
+{"path":"project_id","kind":"string"}
+{"path":"tenant_id","kind":"string"}
+{"path":"environment","kind":"string"}
+{"path":"plane_id","kind":"string"}
+{"path":"log.level","kind":"one of","values":["debug","info","warn","error"]}
+{"path":"listener.kind","kind":"one of","values":["stateless_http","stateful_http","stdio","enforce_api"]}
+{"path":"listener.address","kind":"string"}
+{"path":"listener.socket","kind":"string"}
+{"path":"listener.execution_lifetime","kind":"duration"}
+{"path":"listener.max_body_bytes","kind":"bytes, plain or with KiB, MiB, GiB"}
+{"path":"listener.max_open_per_run","kind":"integer"}
+{"path":"listener.session_idle","kind":"duration"}
+{"path":"listener.max_sessions","kind":"integer"}
+{"path":"listener.principal.id","kind":"string"}
+{"path":"listener.principal.type","kind":"string"}
+{"path":"listener.principal.tenant_id","kind":"string"}
+{"path":"listener.agent.id","kind":"string"}
+{"path":"listener.agent.framework","kind":"string"}
+{"path":"listener.agent.version","kind":"string"}
+{"path":"listener.authenticator.kind","kind":"one of","values":["none","token_file"]}
+{"path":"listener.authenticator.token_file","kind":"string"}
+{"path":"health.address","kind":"string"}
+{"path":"health.socket","kind":"string"}
+{"path":"health.socket_uid","kind":"a numeric user id"}
+{"path":"policy.bundle_id","kind":"string"}
+{"path":"policy.bundle_file","kind":"string"}
+{"path":"policy.key_id","kind":"string"}
+{"path":"policy.public_key","kind":"string"}
+{"path":"policy.statement_file","kind":"string"}
+{"path":"policy.state_dir","kind":"string"}
+{"path":"policy.freshness_key_id","kind":"string"}
+{"path":"policy.freshness_public_key","kind":"string"}
+{"path":"policy.max_stale","kind":"duration"}
+{"path":"policy.poll_interval","kind":"duration"}
+{"path":"policy.fail_open_read","kind":"true or false"}
+{"path":"pdp.identifier","kind":"string"}
+{"path":"pdp.evaluation_endpoint","kind":"string"}
+{"path":"pdp.timeout","kind":"duration"}
+{"path":"pdp.max_in_flight","kind":"integer"}
+{"path":"pdp.allow_plaintext","kind":"true or false"}
+{"path":"pdp.allow_missing_request_id","kind":"true or false"}
+{"path":"pdp.proxy","kind":"string"}
+{"path":"approvals.authority","kind":"one of","values":["memory","directory","signed"]}
+{"path":"approvals.dir","kind":"string"}
+{"path":"approvals.hold_journal_dir","kind":"string"}
+{"path":"approvals.inbox_dir","kind":"string"}
+{"path":"approvals.ttl","kind":"duration"}
+{"path":"approvals.retry_after","kind":"duration"}
+{"path":"approvals.max_held","kind":"integer"}
+{"path":"approvals.max_held_per_run","kind":"integer"}
+{"path":"approvals.max_open","kind":"integer"}
+{"path":"approvals.max_records","kind":"integer"}
+{"path":"approvals.max_record_bytes","kind":"integer"}
+{"path":"approvals.reconcile_max","kind":"integer"}
+{"path":"trust.root_public_key","kind":"string"}
+{"path":"trust.roster","kind":"string"}
+{"path":"trust.roster_id","kind":"string"}
+{"path":"trust.floor_dir","kind":"string"}
+{"path":"operators.authenticator.kind","kind":"one of","values":["roster"]}
+{"path":"operators.authorizer.kind","kind":"one of","values":["roster"]}
+{"path":"pause.file","kind":"string"}
+{"path":"pause.poll_interval","kind":"duration"}
+{"path":"pause.floor_dir","kind":"string"}
+{"path":"runs.dir","kind":"string"}
+{"path":"flow.max_runs","kind":"integer"}
+{"path":"reaction.route","kind":"string"}
+{"path":"reaction.public_key","kind":"string"}
+{"path":"reaction.floor_dir","kind":"string"}
+{"path":"reaction.stops","kind":"string"}
+{"path":"reaction.stops_floor_dir","kind":"string"}
+{"path":"reaction.poll_interval","kind":"duration"}
+{"path":"evidence.dir","kind":"string"}
+{"path":"evidence.max_bytes","kind":"bytes, plain or with KiB, MiB, GiB"}
+{"path":"evidence.segment_bytes","kind":"bytes, plain or with KiB, MiB, GiB"}
+{"path":"evidence.closing_reserve","kind":"bytes, plain or with KiB, MiB, GiB"}
+{"path":"evidence.fsync","kind":"one of","values":["every_record","interval"]}
+{"path":"evidence.fsync_interval","kind":"duration"}
+{"path":"evidence.on_unwritable","kind":"one of","values":["block","allow_reads"]}
+{"path":"evidence.checkpoint_key","kind":"string"}
+{"path":"evidence.checkpoint_interval","kind":"duration"}
+{"path":"evidence.checkpoint_floor_dir","kind":"string"}
+{"path":"export.endpoint","kind":"string"}
+{"path":"export.allow_plaintext","kind":"true or false"}
+{"path":"export.collector_uid","kind":"a numeric user id"}
+{"path":"export.authorization_file","kind":"string"}
+{"path":"export.timeout","kind":"duration"}
+{"path":"export.in_flight","kind":"integer"}
+{"path":"export.max_batch","kind":"integer"}
+{"path":"export.linger","kind":"duration"}
+{"path":"export.backoff","kind":"duration"}
+{"path":"export.max_backoff","kind":"duration"}
+{"path":"list.shaping","kind":"one of","values":["none","annotate","hide"]}
+{"path":"list.ttl","kind":"duration"}
+{"path":"upstream.call_timeout","kind":"duration"}
+{"path":"upstream.list_timeout","kind":"duration"}
+{"path":"upstreams.N.name","kind":"string"}
+{"path":"upstreams.N.endpoint","kind":"string"}
+{"path":"upstreams.N.command","kind":"string"}
+{"path":"upstreams.N.tenant_id","kind":"string"}
+{"path":"upstreams.N.environment","kind":"string"}
+{"path":"overrides.N.upstream","kind":"string"}
+{"path":"overrides.N.tool","kind":"string"}
+{"path":"overrides.N.fingerprint","kind":"string"}
+{"path":"overrides.N.effect","kind":"one of","values":["READ","WRITE","DELETE","EXECUTE","COMMUNICATE","TRANSACT","IDENTITY_OR_ACCESS","CONFIGURE","SPAWN_OR_DELEGATE"]}
+{"path":"overrides.N.resource_type","kind":"string"}
+{"path":"overrides.N.resource_from","kind":"string"}
+{"path":"overrides.N.trust_zone","kind":"one of","values":["","TRUSTED_INTERNAL","PARTNER","UNTRUSTED_EXTERNAL","USER_CONTROLLED","MODEL_GENERATED"]}
+{"path":"overrides.N.returns.trust","kind":"one of","values":["","TRUSTED_INTERNAL","PARTNER","UNTRUSTED_EXTERNAL","USER_CONTROLLED","MODEL_GENERATED"]}
+{"path":"overrides.N.returns.sensitivity","kind":"one of","values":["","PUBLIC","INTERNAL","CONFIDENTIAL","RESTRICTED","SECRET"]}
+{"path":"tools.N.name","kind":"string"}
+{"path":"tools.N.effect","kind":"one of","values":["READ","WRITE","DELETE","EXECUTE","COMMUNICATE","TRANSACT","IDENTITY_OR_ACCESS","CONFIGURE"]}
+{"path":"tools.N.provider","kind":"string"}
+{"path":"tools.N.resource_type","kind":"string"}
+{"path":"tools.N.resource_from","kind":"string"}
+{"path":"tools.N.trust_zone","kind":"one of","values":["","TRUSTED_INTERNAL","PARTNER","UNTRUSTED_EXTERNAL","USER_CONTROLLED","MODEL_GENERATED"]}
+{"path":"tools.N.returns.trust","kind":"one of","values":["","TRUSTED_INTERNAL","PARTNER","UNTRUSTED_EXTERNAL","USER_CONTROLLED","MODEL_GENERATED"]}
+{"path":"tools.N.returns.sensitivity","kind":"one of","values":["","PUBLIC","INTERNAL","CONFIDENTIAL","RESTRICTED","SECRET"]}
+{"path":"listener.origins.N","kind":"list"}
+{"path":"pdp.informational_context.N","kind":"list"}
+{"path":"upstreams.N.args.N","kind":"list"}
+{"path":"upstreams.N.env.N","kind":"list"}
+{"path":"export.headers.<name>","kind":"map"}
+{"path":"pdp.headers.<name>","kind":"map"}

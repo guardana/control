@@ -1,0 +1,2 @@
+{"eventId":"evt-3","kind":"EVENT_KIND_ACTION_STARTED","requestId":"req-2","projectId":"proj-1","tenantId":"tenant-1","occurredAt":"2026-09-19T10:00:01Z","schemaVersion":"1.0","enforcementMode":"ENFORCEMENT_MODE_OBSERVE","executionId":"exec-1"}
+{"eventId":"evt-4","kind":"EVENT_KIND_FINDING_RAISED","projectId":"proj-1","tenantId":"tenant-1","schemaVersion":"1.0"}
