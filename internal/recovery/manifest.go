@@ -169,7 +169,7 @@ func versioned(raw []byte) (strictjson.Object, error) {
 // major spelled with a leading zero, but for 0 itself, is no version.
 func otherMajor(v, read string) bool {
 	major, _, _ := strings.Cut(v, ".")
-	spelled := major == "0" || !strings.HasPrefix(major, "0")
+	spelled := len(major) == 1 || !strings.HasPrefix(major, "0")
 	return major != read && spelled && strictjson.IsVersion(v, major)
 }
 
