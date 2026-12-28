@@ -18,6 +18,10 @@ was read and heard in time; that is new beside what the Decision and the
 Consequences below say
 ([findings](../reference/findings.md#the-finding-record-and-its-log)).
 
+Amended in 0.25.0: an unknown end does not meet `step_failed`. Four rule
+versions and the rule pack's version rise
+([amendment](#amendment-an-unknown-end-does-not-meet-step_failed)).
+
 ## Context
 
 Milestone 2 asks the supervisor to report a procedure's exceptions and the
@@ -48,10 +52,11 @@ with a stated bound. A tool in two bindings, a `binds` naming no binding and an
 exception on a rule that refuses one are refused.
 
 **A version per rule.** A rule's `rule_version` is the version of its code;
-what a document configures is named by the document's digest. The rules that
-may stop keep `"1"`, so a route signed under 0.9 still names what it named.
-`STEP_OUT_OF_ORDER` and `CONTINUED_AFTER_FAILURE` are `"2"`: an order between
-two proposals of one instant, or with a time missing, cannot be told, and a
+what a document configures is named by the document's digest.
+`REQUIRED_STEP_SKIPPED` and `EXCEPTION_TAKEN` are `"2"`, `STEP_OUT_OF_ORDER`
+and `CONTINUED_AFTER_FAILURE` are `"3"`. None of the four may stop a run, so
+no signed route names one. An order between two proposals of one instant, or
+with a time missing, cannot be told, and a
 place in an export never tells it, since a plane ships several batches at a
 time; before, a tie within one export was told by that place. One table in
 `internal/supervise` holds each rule's id, version, whether it can be
@@ -130,11 +135,13 @@ evasion; whether `_ARGUMENTS` stops a run is the route's choice.
 **Exceptions and `EXCEPTION_TAKEN`.** Each exception has an `id`, the one rule
 it waives, the step or tool it covers and one condition: `approval: granted`
 (an `APPROVAL_DECIDED` approved in that call's trail), `step_failed: <step>`
-(that step's `ACTION_FAILED`) or `reason: <code>` (a reason code of that
-call's policy decision). A condition is met, not met or unknown. Unknown takes
-no waiver and raises the finding the rule would raise, at most
-`INDETERMINATE` while the evidence can still arrive: a held approval confirms
-nothing until it is refused or expires. Exceptions may waive
+(an `ACTION_FAILED` of that step, in a trail not in doubt, whose result says
+the call failed) or `reason: <code>` (a reason code of that call's policy
+decision). A condition is met, not met or unknown. Unknown takes no waiver
+and raises the finding the rule would raise, at most `INDETERMINATE`. A held
+approval confirms nothing until it is refused or expires. An unknown end
+leaves `step_failed` unknown unless another call of that step meets the
+condition. Exceptions may waive
 `STEP_OUTSIDE_PROCEDURE` (only on `approval: granted`, since it may stop),
 `REQUIRED_STEP_SKIPPED`, `STEP_OUT_OF_ORDER` and `CONTINUED_AFTER_FAILURE`;
 any other rule refuses one in `0.2`. A waiver taken raises `EXCEPTION_TAKEN`
@@ -294,3 +301,27 @@ most whatever export their events came from, and neither stops a run; the
 line "whether `_ARGUMENTS` stops a run is the route's choice" is withdrawn,
 since no route may name either. A stop already written under version `1` is
 kept by a carry and lifted by its operator.
+
+## Amendment: an unknown end does not meet `step_failed`
+
+Dated 2026-12-28, in 0.25.
+
+`step_failed: <step>` is met only by an `ACTION_FAILED` of that step, in a
+trail not in doubt, whose result says the call failed. As in ADR-0045's
+amendment in 0.25.0, these are `FAILURE`, `TIMEOUT`, `CANCELLED`, `BLOCKED` or
+any result naming `EXECUTED_ARGS_MISMATCH`. `BLOCKED` here is a result's
+status: a call that ended blocked (`ACTION_BLOCKED`) does not meet
+`step_failed`. An unknown end leaves the condition unknown. No waiver is taken
+and the finding is `INDETERMINATE` at most. Where the step was called more than
+once, one call that failed meets the condition though another ended unknown.
+
+`REQUIRED_STEP_SKIPPED` and `EXCEPTION_TAKEN` rise to version `2`,
+`STEP_OUT_OF_ORDER` and `CONTINUED_AFTER_FAILURE` to `3`. None of the four may
+stop a run, so no signed route names one. Their findings have new ids, so
+supervising an earlier run again writes them anew. The id of a finding of an
+unchanged rule does not move. The Decision's line that the rules that may stop
+keep version `1` is withdrawn: `REPEATED_DENIAL` has been version `2` since
+0.11.0.
+
+The rule pack is version `2`. Its kind stays `rule-pack/v1alpha1`. A record
+that names pack version `1` is still read.

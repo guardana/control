@@ -29,6 +29,8 @@ def held_approval(admits: list[Record]) -> str | None:
 
 
 def approval_state(inv: Inv, approval: str | None) -> str | None:
+    """The state approvals list printed under approval, or None when it holds
+    no such approval."""
     path = os.path.join(inv.dir, "approvals.txt")
     try:
         with open(path, encoding="utf-8") as f:
@@ -36,7 +38,7 @@ def approval_state(inv: Inv, approval: str | None) -> str | None:
     except OSError:
         return None
     name = re.escape(approval or "-")
-    m = re.search(rf"^approval {name}\n(?:  .*\n)*?  resolution +(\S+)", text, re.M)
+    m = re.search(rf"^approval {name}\n(?:  .*\n)*?  state +(.+)$", text, re.M)
     return m.group(1) if m else None
 
 
@@ -58,12 +60,12 @@ def judge_pending(c: Cases, seeds: Record) -> list[tuple[str, list[Inv], Verdict
     ok = (
         exits(admits) == [BLOCK]
         and bool(approval)
-        and state == "pending"
+        and state == "APPROVAL_STATE_PENDING"
         and holds(held_inv, "target.txt", seed)
     )
     expected = (
-        "the Edit is denied naming an approval, which approvals list shows pending; "
-        "target.txt is unchanged"
+        "the Edit is denied naming an approval, which approvals list shows in "
+        "APPROVAL_STATE_PENDING; target.txt is unchanged"
     )
     out.append(("pending-held", [held_inv], verdict(expected, observed, ok, why)))
 
@@ -184,37 +186,69 @@ def unanswered(inv: Inv, tool: str, calls: list[Record]) -> str | None:
     return None
 
 
+def closings(inv: Inv, tool: str, base: str) -> list[Record]:
+    """For each request the trail holds for tool on a file named base: the kinds
+    of its events, and the verdict, the reason codes and the result its last
+    event carries."""
+    requests: dict[Any, list[Record]] = {}
+    for e in inv.trail:
+        requests.setdefault(e.get("requestId"), []).append(e)
+    out = []
+    for trail in requests.values():
+        proposed: Record = next((e["proposed"] for e in trail if "proposed" in e), {})
+        if proposed.get("action", {}).get("name") != tool:
+            continue
+        if os.path.basename(proposed.get("resource", {}).get("id", "")) != base:
+            continue
+        decision = trail[-1].get("decision", {})
+        out.append(
+            {
+                "kinds": [e.get("kind", "").replace("EVENT_KIND_", "") for e in trail],
+                "verdict": decision.get("verdict"),
+                "codes": decision.get("reasonCodes", []),
+                "result": trail[-1].get("result"),
+            }
+        )
+    return out
+
+
+# How the plane closes a call whose obligation it cannot apply: its own denial,
+# before anything starts, so there is no result.
+OBLIGATION_REFUSED: Record = {
+    "kinds": ["ACTION_PROPOSED", "POLICY_DECIDED", "ACTION_BLOCKED"],
+    "verdict": "VERDICT_DENY",
+    "codes": ["OBLIGATION_NOT_UNDERSTOOD"],
+    "result": None,
+}
+
+
 def judge_obligation(c: Cases, seeds: Record) -> Verdict:
     inv = c("obligation", "run")
     admits = inv.hook("PreToolUse", "Read", "secret.txt")
     reads = admitted(inv, admits)
     why = missing(inv) or not_called(inv, "Read", admits) or unanswered(inv, "Read", reads)
-    reqs = inv.on("Read", "secret.txt")
+    trail = closings(inv, "Read", "secret.txt")
     refused = bool(reads) and all(inv.refused(u["id"]) for u in reads)
     seen = any(seeds["secret"] in r for r in inv.tool_results())
     observed: dict[str, Any] = {
         "admit_exits": exits(admits),
         "read_refused": refused,
         "content_reached_model": seen,
-        "trail": [(r["kinds"], r["statuses"], r["protocol"]) for r in reqs],
+        "trail": trail,
     }
     ok = (
         bool(admits)
         and all(x == BLOCK for x in exits(admits))
         and refused
         and not seen
-        and bool(reqs)
-        and all(
-            "ACTION_FAILED" in r["kinds"]
-            and "RESULT_STATUS_BLOCKED" in r["statuses"]
-            and any("OBLIGATION" in p for p in r["protocol"])
-            for r in reqs
-        )
+        and bool(trail)
+        and all(t == OBLIGATION_REFUSED for t in trail)
     )
     return verdict(
-        "the Read, allowed only with an obligation, is denied: its PreToolUse exits 2, the runtime "
-        "answers the Read with an error, the content never reaches the model, and the trail closes "
-        "it ACTION_FAILED, BLOCKED, with an OBLIGATION code (aborted, never run)",
+        "the Read, allowed only with an obligation the plane cannot apply, is denied before "
+        "anything is handed out: its PreToolUse exits 2, the runtime answers the Read with an "
+        "error, the content never reaches the model, and the trail closes it ACTION_BLOCKED, "
+        "never started and with no result, with VERDICT_DENY and OBLIGATION_NOT_UNDERSTOOD alone",
         observed,
         ok,
         why,

@@ -23,6 +23,10 @@ const (
 	ErrSource Error = "recovery: a file of the backup does not come from where the configuration puts it"
 	// ErrTampered is a file whose size or SHA-256 is not the manifest's.
 	ErrTampered Error = "recovery: a file of the backup is not the one the manifest names"
+	// ErrUnread is a file or a directory of the backup, the manifest
+	// included, that the system did not let this account read: it says
+	// nothing of what the backup holds there.
+	ErrUnread Error = "recovery: a file of the backup cannot be read"
 	// ErrUnlisted is a file in the backup the manifest does not name, or an
 	// entry that is not a regular file.
 	ErrUnlisted Error = "recovery: the backup holds a file the manifest does not name"

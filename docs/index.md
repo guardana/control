@@ -68,6 +68,7 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [Read the evidence from a program](guides/read-the-evidence-from-a-program.md): Export a trail file in the versioned format, resume where the last export stopped, and rebuild each call's lifecycle without importing the project's internals.
 - [Run the gateway in a container](guides/run-in-a-container.md): Run the release image of the gateway with Docker, with its evidence on a volume and its port reachable from the host alone.
 - [Run the gateway](guides/run-the-gateway.md): Set up a plane's policy files, start the MCP gateway in OBSERVE, keep its policy confirmed, read its health, classify the tools it sees, and move it to ENFORCE.
+- [Send notices to chat or mail](guides/send-notices-to-chat-or-mail.md): Post findings and held calls to a Slack channel or a Microsoft Teams channel, or mail them, and keep the URL or password that does it.
 - [Set up signed operators](guides/set-up-signed-operators.md): Lay out the accounts and directories of a signed plane, sign and renew its operator roster, revoke a key, and approve or pause as a named operator.
 - [Sign a plane's trail](guides/sign-a-planes-trail.md): Make a plane's checkpoint key and floor, turn signing on, watch its integrity, and verify the trail from the collector.
 - [Supervise and stop a run](guides/supervise-and-stop-a-run.md): Run the refund example by hand on a live plane, supervise the run against its procedure, read its page, and stop it on a confirmed finding.
@@ -80,6 +81,7 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [Upgrade a plane from 0.21](guides/upgrade-a-plane-from-0-21.md): Upgrade a plane, its collector and its operator commands from 0.21 to 0.22, and roll back.
 - [Upgrade a plane from 0.22](guides/upgrade-a-plane-from-0-22.md): Upgrade a plane, its collector, its operator commands and its enforcement clients from 0.22 to 0.23, and roll back.
 - [Upgrade a plane from 0.23](guides/upgrade-a-plane-from-0-23.md): Upgrade a plane, its operator commands and its enforcement clients from 0.23 to 0.24, and roll back.
+- [Upgrade a plane from 0.24](guides/upgrade-a-plane-from-0-24.md): Upgrade a plane, its operator commands and its enforcement clients from 0.24 to 0.25, and roll back.
 - [Watch a plane without a collector](guides/watch-a-plane-without-a-collector.md): Run the collector the gateway binary ships, point a plane at it with its credential, read each request's trail in the segments it writes, and prune them.
 - [Watch an egress proxy](guides/watch-an-egress-proxy.md): Have Envoy or Squid write their access log as JSON lines, import it as observations, and see in the coverage map the destinations the proxy logged.
 - [Write and test a policy](guides/write-and-test-a-policy.md): Write an agent-policy/v1alpha1 document, lint it, prove what it decides with cases, sign it into the bundle a plane loads, and vouch that the bundle is current.
@@ -107,7 +109,8 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [Benchmarks](reference/benchmarks.md): What three calls on the authorization path and one tool call through the gateway cost on one machine, how they are measured, and what the numbers are not.
 - [Channels](reference/channels.md): For each way an agent's actions reach the plane, what it sees, what it keeps, what it decides, what it enforces, and the bypasses that remain.
 - [Claude Code hooks](reference/claude-code-hooks.md): What the claude-code hook profile covers, the hook settings it needs, what the bridge reads and answers per event, and the gaps it leaves.
-- [Command line](reference/cli.md): The two binaries, what each prints as its help, and the exit statuses they share.
+- [Command line](reference/cli.md): The three binaries, the help and shared exit statuses of guardana-control and guardana-gateway, and notifiers.md for guardana-notifier.
+- [Codex CLI hooks](reference/codex-cli-hooks.md): What the codex-cli hook profile covers, the settings it needs, what the bridge reads and answers per event, and the gaps it leaves. Not run on the runtime yet.
 - [Configuration](reference/configuration.md): Every key the gateway reads, with its environment variable, kind, default, whether it is required and the spellings it takes.
 - [The approvals page](reference/console.md): What guardana-control console serves, what it prints, what it refuses and what it cannot tell you.
 - [Coverage of runs' egress](reference/coverage-runs.md): How guardana-control coverage --runs counts each run's egress connections from an egress proxy's authenticated callers, its rows and its exit status.
@@ -120,9 +123,12 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [Findings](reference/findings.md): The finding records and reports supervise writes to the findings log, and how react, notify and findings export read them.
 - [Host process events](reference/host-process-events.md): The descriptor of a host process log, how its lines map to process observations, what is never read, each refusal, and the trust it claims.
 - [Incident packages](reference/incident.md): How incident export packages one finding, group or run with each input stated complete, gapped or missing, and how presets and coverage lines feed it.
+- [Agent clients and their MCP configuration](reference/mcp-clients.md): Which agent clients' MCP configuration files the setup commands read, the one file they change, and the paths in each client that bypass the gateway.
 - [MCP enforcement coverage](reference/mcp-coverage.md): Per revision, transport and method, what the gateway enforces today and what it does not.
+- [MCP setup commands](reference/mcp-setup.md): What `setup discover`, `plan`, `apply`, `undo` and `verify` read, write, refuse and print, their exit statuses and formats, and what they cannot see.
 - [Metrics](reference/metrics.md): Every metric a plane answers on /metrics, with its type, its label, the statistic it reads and what it counts.
 - [Notices and webhooks](reference/notices.md): How guardana-control notify formats notices for findings and held calls and posts them to a webhook.
+- [Chat and mail notifiers](reference/notifiers.md): The programs guardana-notifier holds for Slack, Microsoft Teams and mail, their settings, what each sends, their exit statuses and their limits.
 - [Obligations](reference/obligations.md): The catalogue of obligation types a policy rule may name, the parameters each takes, and what the tree does with one.
 - [Observation records](reference/observation-records.md): The descriptor of an observation record source, what its lines carry, how their ids are derived, and how refusals are counted.
 - [Observations](reference/observations.md): The source descriptor and its kinds, what an import of OpenTelemetry GenAI spans keeps and drops, the observation log and its export.
@@ -131,6 +137,7 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [Policy document format](reference/policy-format.md): Every member of an agent-policy/v1alpha1 document, the values each admits, the bounds, and the members of a policy test case.
 - [Signed reaction](reference/reaction-signed.md): How a signed plane takes its route, stop list header and lifts from roster operators, holds them to a stop list floor, and which commands sign them.
 - [Reaction](reference/reaction.md): The signed route, the stop list and the commands that write them, and how a plane refuses a stopped run's calls and reports its stops.
+- [Reading files an older release wrote](reference/reading-older-files.md): How each class of format is read across versions, and what the reader of each format does with a file of another minor or major.
 - [Reason codes](reference/reason-codes.md): Every reason code a decision may carry, with its number and the verdict it usually accompanies.
 - [Finding reviews](reference/reviews.md): How an operator records the review state of a finding or a group of findings, signed or as a claim, and reads its history.
 - [Advisories on agentic attacks](reference/risks/advisories.md): What the FBI, Google, and WorkOS reported, which parts apply to agents you run, and the tests and limits of the relevant controls.
@@ -165,7 +172,7 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 
 ## Project
 
-- [Adoption and incident workflows](adoption-and-incident-workflows.md): Planned acceptance requirements for MCP setup, coding hooks, tool-definition review and incident review, and the one policy comparison was built against.
+- [Adoption and incident workflows](adoption-and-incident-workflows.md): Planned acceptance requirements for coding hooks, tool-definition review and incident review, and those MCP setup and policy comparison were built against.
 - [Delivery backlog](backlog.md): Planned work ordered by user value, with dependencies and observable acceptance checks.
 - [Dependencies](dependencies.md): Every direct dependency and pinned tool of the module, why the standard library will not do, its licence and whether it sits in the request path.
 - [Implementation status](status.md): What exists in this repository today, component by component, the one inventory every other page points to.
@@ -283,3 +290,5 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [ADR-0109: An operator's command acts on one project, and a shared directory keeps stated limits](adr/0109-an-operators-command-acts-on-one-project-and-a-shared-directory-keeps-stated-limits.md): accepted
 - [ADR-0110: An answer with no request identifier is read only on a setting](adr/0110-an-answer-with-no-request-identifier-is-read-only-on-a-setting.md): accepted
 - [ADR-0111: The 1.0 candidate reruns the scripted attempts with their controls, and model-driven attempts follow 1.0](adr/0111-the-1-0-candidate-reruns-the-scripted-attempts-and-model-driven-attempts-follow-1-0.md): accepted
+- [ADR-0112: Chat and mail notifiers are one program apart from the binaries that answer approvals](adr/0112-chat-and-mail-notifiers-are-one-program-apart-from-the-binaries-that-answer-approvals.md): accepted
+- [ADR-0113: A client's file is changed by a plan, one server entry at a time](adr/0113-a-clients-file-is-changed-by-a-plan-one-server-entry-at-a-time.md): accepted

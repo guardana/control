@@ -161,28 +161,61 @@ agent's `_meta`.
 The manifest is what the upstream lists plus the operator's classification of
 each definition. Nothing else classifies: a tool's own annotations are hints
 (invariant 2). One upstream's list is at most 100 pages, 10,000 entries and
-16 MiB of JSON. Past any of them the plane does not start, and a refresh drops
-all of that upstream's tools rather than keep the old ones. When two reads of
-one upstream's list overlap, the manifest ends with the one that began last.
+16 MiB of JSON. Past any of them, or if the single tool-list read tried at
+start fails, the plane does not start. When two reads of one upstream's list
+overlap, the manifest ends with the one that began last.
 
-The 16 MiB counts the encoded items of all pages together, without HTML
-escapes. Each upstream has its own, so a resource or prompt list merged from
-every upstream can reach 16 MiB for each. It is not a bound on memory: decoded,
-a list can take tens of times its encoded size, depending on its schemas, and
-the manifest holds every upstream's.
+A refresh reads the list again. The plane refreshes on each announced change
+and every `upstream.list_refresh` (`5m` by default, `10s` to `24h`), even
+without a stream or announcements. It also refreshes whenever the change
+stream opens (so twice at start with a stream), and at once if a stream that
+ended cannot be reopened. A stream counts as open on acknowledgement or after
+10 seconds; one that keeps ending is reopened after 1 second, doubling up to
+1 minute.
 
-Three limits of a refresh are open (B47 in the [backlog](../backlog.md)):
+Each refresh drops the lists shaped for principals, so a `list.ttl` above
+`upstream.list_refresh` has no effect.
 
-- While a list is read again, a call is classified by the definition the
-  manifest holds, and its `Mcp-Param-*` headers are composed from the one
-  being read. The body stays the authorized bytes, so an upstream that
-  compares the two refuses the call; one that trusts the header alone, or an
-  intermediary that routes by it, acts on a definition nobody classified.
-- A list's cursors do not count toward the 16 MiB and stay in memory as keys
-  of the library's cache.
-- A list is read again only when the upstream announces a change. A change
-  made while its stream was down, or by an upstream that never announces one,
-  stays unseen until the plane restarts.
+The 16 MiB counts the encoded items and cursors of all pages together, without
+HTML escapes. The plane keeps no cursors after the read. Each upstream has its
+own 16 MiB, so a resource or prompt list merged from every upstream can reach
+16 MiB for each. It is not a bound on memory: decoded, a list can take tens of
+times its encoded size, depending on its schemas, and the manifest holds every
+upstream's.
+
+On a timeout, a broken connection or an answer that is no JSON-RPC message,
+a refresh tries up to three times at once. If all three fail, the plane drops
+that upstream's tools, counts the failure, logs `manifest refresh failed`, and
+asks again after 1 second, doubling the wait up to 1 minute or
+`upstream.list_refresh`, whichever is shorter. An error the upstream returns
+drops the tools without immediate retries, then uses the same growing wait.
+
+A malformed list or one past a bound drops the tools at once until the next
+announced change, stream or period. The plane fails closed, so a long period
+can lengthen that outage.
+
+The adapter composes `Mcp-Param-*` headers from the definition the call was
+judged by. If a refresh changes that definition after admission, the call is
+not sent, unless the call was already composed before its bytes left. Under
+`OBSERVE`, which holds no call to its classification, the call runs, and a
+call to a tool no upstream lists is sent without `Mcp-Param-*` headers.
+
+- An unannounced change can leave the old definition in force for one
+  `upstream.list_refresh` plus three tries of up to `upstream.list_timeout`
+  each; that timeout has no ceiling.
+- Over stdio, `upstream.list_timeout` does not bound a list read whose request
+  the child never takes: held tools stay in force and no failure is counted
+  while waiting. A start can wait the same way.
+- Reads have no minimum gap: an upstream announcing a change on every read
+  keeps the plane reading.
+- On protocol `2025-11-25` the library opens and reopens the stream without
+  telling the gateway; on `2026-07-28` it resumes a stream carrying event ids
+  with a `GET`. Either way, a change during the gap waits for the period, and a
+  `405` to that `GET` ends the session.
+- On protocol `2025-11-25` a list answer cut short, still arriving at the list
+  timeout or a plain `404` ends the session, dropping that upstream's tools
+  and refusing calls to them as unclassified. An ended session is not reopened
+  until the gateway restarts.
 
 | Field | Comes from | Used for |
 | --- | --- | --- |
@@ -345,3 +378,6 @@ short to scan by its key.
 Per revision and per transport, what is enforced and what is not, is
 [reference/mcp-coverage](../reference/mcp-coverage.md). How to run one is
 [guides/run-the-gateway](../guides/run-the-gateway.md).
+
+The [threat model](threat-model.md#another-local-account) covers what the
+plane checks on its own files, access control lists included.

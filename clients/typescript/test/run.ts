@@ -1,11 +1,14 @@
 // Runs every test file and fails unless each golden, literal, case and
 // vector the fixtures hold was run by a test that passed, each file ran the
-// number of tests TEST_COUNTS gives it, and no test failed or was skipped.
-// Its last line is its verdict.
+// number of tests TEST_COUNTS gives it, and no test failed, was skipped or was
+// registered with no function. A function that does nothing cannot be told from
+// a test.
+// Its last line is its verdict. With --results it also writes what each test
+// came to, which the gate holds the promotion evidence of docs/status.md to.
 //
-//   node test/run.ts [--testdata <dir>]
+//   node test/run.ts [--testdata <dir>] [--results <file>]
 
-import { readdirSync } from "node:fs";
+import { readdirSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { run } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -17,7 +20,7 @@ import { parseArgs } from "node:util";
 const TEST_COUNTS: ReadonlyMap<string, number> = new Map(Object.entries({
   "casefold.test.ts": 3,
   "cases.test.ts": 19,
-  "client.test.ts": 17,
+  "client.test.ts": 20,
   "detector.test.ts": 91,
   "digest.test.ts": 73,
   "expiry.test.ts": 9,
@@ -25,17 +28,20 @@ const TEST_COUNTS: ReadonlyMap<string, number> = new Map(Object.entries({
   "incident.test.ts": 53,
   "notice.test.ts": 8,
   "notifier.test.ts": 56,
-  "ran.test.ts": 8,
+  "ran.test.ts": 19,
   "reaction.test.ts": 204,
   "sensor.test.ts": 44,
-  "sensorline.test.ts": 8,
+  "sensorline.test.ts": 12,
   "unicode.test.ts": 1,
   "vectors.test.ts": 241,
   "version.test.ts": 6,
   "webhook.test.ts": 10,
 }));
 
-const { values } = parseArgs({ options: { testdata: { type: "string" } }, strict: true });
+// What the results call this suite: the client's directory in the repository.
+const SUITE = "clients/typescript";
+
+const { values } = parseArgs({ options: { testdata: { type: "string" }, results: { type: "string" } }, strict: true });
 if (values.testdata !== undefined) {
   process.env.TS_CLIENT_TESTDATA = values.testdata;
 }
@@ -65,14 +71,16 @@ if (files.length === 0) {
 
 const passed = new Set<string>();
 const ran = new Map<string, number>(files.map((f) => [basename(f), 0]));
+const results: object[] = [];
 let tests = 0;
 let failed = 0;
 let skipped = 0;
-for await (const event of run({ files, isolation: "process", concurrency: true })) {
+const execArgv = ["--import", new URL("bodies.ts", import.meta.url).href];
+for await (const event of run({ files, isolation: "process", concurrency: true, execArgv })) {
   if (event.type !== "test:pass" && event.type !== "test:fail") {
     continue;
   }
-  const d = event.data as { name: string; skip?: unknown; todo?: unknown; file?: string; details: { type?: string; error?: Error } };
+  const d = event.data as { name: string; nesting: number; skip?: unknown; todo?: unknown; file?: string; details: { type?: string; error?: Error } };
   if (d.details.type === "suite") {
     continue;
   }
@@ -81,6 +89,12 @@ for await (const event of run({ files, isolation: "process", concurrency: true }
   if (d.name !== d.file) {
     const file = basename(d.file ?? "no file");
     ran.set(file, (ran.get(file) ?? 0) + 1);
+  }
+  // A subtest is no test a checklist can name, and its name could be the one
+  // of a test that is gone; left out, it leaves the results short of the verdict.
+  if (d.nesting === 0) {
+    const result = d.skip !== undefined || d.todo !== undefined ? "skip" : event.type === "test:pass" ? "pass" : "fail";
+    results.push({ file: `${SUITE}/test/${basename(d.file ?? "no file")}`, test: d.name, result });
   }
   if (d.skip !== undefined || d.todo !== undefined) {
     skipped++;
@@ -92,6 +106,12 @@ for await (const event of run({ files, isolation: "process", concurrency: true }
   } else {
     passed.add(d.name);
   }
+}
+
+if (values.results !== undefined) {
+  const lines = [{ suite: SUITE, runtime: version }, ...results, { ran: results.length }];
+  // A file that is already there holds another run's results.
+  writeFileSync(values.results, lines.map((l) => `${JSON.stringify(l)}\n`).join(""), { flag: "wx" });
 }
 
 const unrun = required.filter((name) => !passed.has(name));

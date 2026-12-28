@@ -78,7 +78,7 @@ func TestAnUnansweredAskIsNotCountedAsRead(t *testing.T) {
 	}
 	opts.Timeout = 50 * time.Millisecond
 	late := client(t, opts)
-	late.http.Transport = answersPastTheDeadline{status: http.StatusOK, header: http.Header{"Content-Type": {"application/json"}}, body: `{"decision":true}`}
+	late.http = answersPastTheDeadline{status: http.StatusOK, header: http.Header{"Content-Type": {"application/json"}}, body: `{"decision":true}`}
 	if got := late.Ask(within(t, 30*time.Second), envelope()); got != core.ExternalTimeout() {
 		t.Errorf("an allow past the deadline = %v, want timeout", got)
 	}

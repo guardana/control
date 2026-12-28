@@ -69,11 +69,9 @@ func examine(ctx context.Context, path string, stdout, stderr io.Writer) int {
 	}
 	report(stdout, verdictOK, "configuration", fmt.Sprintf("%s parses, %d key(s) set, the rest at their defaults", path, len(cfg.Sources())))
 	printSettings(stdout, cfg)
-	// Before the checks: the first that fails ends the report, and the setting
+	// Before the checks: the first that fails ends the report, and a setting
 	// is a risk whatever they find.
-	if warning := missingRequestIDWarning(cfg); warning != "" {
-		writeLine(stdout, "       "+warning)
-	}
+	printConfigWarnings(stdout, "       ", configWarningsOf(cfg))
 	d := &examination{cfg: cfg, out: stdout}
 	status := d.check(ctx, stderr)
 	if err := d.close(); err != nil {

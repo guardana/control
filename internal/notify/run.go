@@ -86,6 +86,14 @@ type Summary struct {
 	// had read through before the run, all of them when it had read none:
 	// alerts of theirs may never have been delivered.
 	PrunedUnread int
+	// Waiting counts the alerts among the records read that the delivered
+	// list does not hold when the run ends, each once however often it was
+	// tried: those that failed, those an early stop never reached, and one
+	// whose mark did not reach the disk.
+	Waiting int
+	// WaitingKnown is whether Waiting was counted. It is false when the log
+	// was not read, was not held to the state's, or changed under the run.
+	WaitingKnown bool
 	// Failures name each failed delivery by its key, in log order.
 	Failures []Failure
 }
@@ -256,6 +264,8 @@ type deliveries struct {
 	reader  *approvals.Reader
 	sum     Summary
 	through int
+	// ours is whether the log was held to the one the state recorded.
+	ours bool
 }
 
 // all reads the log once through findinglog, which judges it and returns
@@ -284,9 +294,31 @@ func (d *deliveries) all(ctx context.Context) error {
 	}
 	d.sum.Pruned, d.sum.PrunedUnread, d.through = c.Pruned, max(c.Pruned-d.s.through, 0), c.Through
 	if len(c.Records) == 0 {
+		d.sum.WaitingKnown = true
 		return nil
 	}
-	return d.each(ctx, identity(c), c.Records, c.Lines)
+	d.ours = c.LogID != ""
+	err = d.each(ctx, identity(c), c.Records, c.Lines)
+	if d.ours && !errors.Is(err, ErrChanged) {
+		d.sum.Waiting, d.sum.WaitingKnown = d.waiting(c.Records), true
+	}
+	return err
+}
+
+// waiting counts the distinct alerts of records the delivered list does not
+// hold. An escalation that is not inform counts, so none is left out unsaid.
+func (d *deliveries) waiting(records []*findingv1.Record) int {
+	left := map[string]bool{}
+	for _, rec := range records {
+		f := rec.GetFindingRecord()
+		if f == nil || f.GetEscalation() == findingv1.Escalation_ESCALATION_INFORM {
+			continue
+		}
+		if k := key(f.GetFinding().GetFindingId(), f.GetFinding().GetVerdict()); !d.s.findings.keys[k] {
+			left[k] = true
+		}
+	}
+	return len(left)
 }
 
 // sameLog refuses c unless it is the log the state recorded, or the state
@@ -334,6 +366,7 @@ func (d *deliveries) each(ctx context.Context, id []byte, records []*findingv1.R
 			if err := d.s.checkLog(id); err != nil {
 				return err
 			}
+			d.ours = true
 		}
 		if err := d.one(ctx, rec, lines[i]); err != nil {
 			return err

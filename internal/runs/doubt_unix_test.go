@@ -7,9 +7,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/guardana/control/internal/operators"
 	"github.com/guardana/control/internal/runs"
 )
 
@@ -145,9 +149,9 @@ func TestAnAncestorsCloseByASignerNoLongerAuthorizedIsCarried(t *testing.T) {
 }
 
 // TestAnAncestorsCloseNothingJudgedIsHeldInDoubt: the grandchild's first
-// call reads its parent's closed record while the authority gives no answer;
-// the parent's open record put back lets in neither of them until the plane
-// takes the closed record, which then refuses both as closed.
+// call reads its parent's closed record while the authority gives no answer
+// for closed ones; the parent's open record put back lets in neither of them
+// until the plane takes the closed record, which then refuses both as closed.
 func TestAnAncestorsCloseNothingJudgedIsHeldInDoubt(t *testing.T) {
 	dir, a := newSigned(t)
 	root, _ := openSignedRoot(t, a, "alice")
@@ -160,7 +164,6 @@ func TestAnAncestorsCloseNothingJudgedIsHeldInDoubt(t *testing.T) {
 	p := signedPlane(t, dir, j)
 	at := opened.Add(2 * time.Minute)
 	requireUnjudged(t, p, grandToken, at)
-	j.silent = false
 	writeFile(t, recordPath(dir, child.ID), open)
 	for _, token := range []string{grandToken, childToken} {
 		_, err := p.Resolve(t.Context(), token, alice, at)
@@ -169,6 +172,7 @@ func TestAnAncestorsCloseNothingJudgedIsHeldInDoubt(t *testing.T) {
 	if closeCarried(t, dir, child.ID) {
 		t.Fatal("a close nothing judged is in state/")
 	}
+	j.silent = false
 	writeFile(t, recordPath(dir, child.ID), closed)
 	resolveClosed(t, p, []string{childToken}, at)
 	writeFile(t, recordPath(dir, child.ID), open)
@@ -179,7 +183,7 @@ func TestAnAncestorsCloseNothingJudgedIsHeldInDoubt(t *testing.T) {
 
 // TestAChildBelowARootInDoubtIsRefused: a child never admitted, whose walk
 // ends at a root in doubt, is refused as such and leaves no .seen, though the
-// root's open record is back and the judge answers.
+// root's open record is back and the judge answers for it.
 func TestAChildBelowARootInDoubtIsRefused(t *testing.T) {
 	dir, a := newSigned(t)
 	root, rootToken := openSignedRoot(t, a, "alice")
@@ -190,7 +194,6 @@ func TestAChildBelowARootInDoubtIsRefused(t *testing.T) {
 	p := signedPlane(t, dir, j)
 	at := opened.Add(2 * time.Minute)
 	requireUnjudged(t, p, rootToken, at)
-	j.silent = false
 	writeFile(t, recordPath(dir, root.ID), open)
 	_, err := p.Resolve(t.Context(), childToken, alice, at)
 	requireInDoubt(t, err)
@@ -216,7 +219,6 @@ func TestACloseIsInDoubtThoughStateCannotSayWhetherItHoldsIt(t *testing.T) {
 	if err := os.Remove(unreadable); err != nil {
 		t.Fatal(err)
 	}
-	j.silent = false
 	writeFile(t, recordPath(dir, run.ID), open)
 	_, err := p.Resolve(t.Context(), token, alice, at)
 	requireInDoubt(t, err)
@@ -275,4 +277,187 @@ func TestAnAncestorsCloseIsCarriedThoughTheCallerHangsUp(t *testing.T) {
 		t.Errorf("closes_in_doubt = %d, want 0: the judge answered", n)
 	}
 	requireSeen(t, dir, grand.ID, false)
+}
+
+// doubtsAtTheBound is a signed layout with an open run and 64 closed ones,
+// each of whose closed records p met while j gave no answer. j answers on
+// return, so the next call settles them.
+func doubtsAtTheBound(t *testing.T, j *settlingJudge) (dir string, p *runs.Plane, closed []string, openToken string) {
+	t.Helper()
+	dir, a := newSigned(t)
+	_, openToken = openSignedRoot(t, a, "alice")
+	closed, tokens := openClosed(t, a, 64)
+	silent := &silentJudge{silent: true}
+	j.to.Store(silent)
+	p = signedPlane(t, dir, j)
+	for _, token := range tokens {
+		requireUnjudged(t, p, token, opened.Add(2*time.Minute))
+	}
+	silent.silent = false
+	j.settling.Store(true)
+	return dir, p, closed, openToken
+}
+
+// settlingJudge asks to and, once settling, runs at before each closed
+// record, handing it the context, the number of the question from 1, and how
+// many such questions are under way.
+type settlingJudge struct {
+	to               atomic.Pointer[silentJudge]
+	settling         atomic.Bool
+	asked, now, most atomic.Int64
+	at               func(ctx context.Context, n int64)
+}
+
+func (j *settlingJudge) Judge(ctx context.Context, r runs.SignedRecord) (runs.SignedBy, error) {
+	if j.settling.Load() && r.Record.Closed() {
+		n, now := j.asked.Add(1), j.now.Add(1)
+		defer j.now.Add(-1)
+		for {
+			if most := j.most.Load(); now <= most || j.most.CompareAndSwap(most, now) {
+				break
+			}
+		}
+		if j.at != nil {
+			j.at(ctx, n)
+		}
+	}
+	return j.to.Load().Judge(ctx, r)
+}
+
+// TestOnePassSettlesDoubtsAtATime: with 64 closes in doubt, eight callers
+// come while the first is having them judged. Each is refused at once, none
+// asks the judge, and the first settles all 64 and resolves.
+func TestOnePassSettlesDoubtsAtATime(t *testing.T) {
+	entered, others := make(chan struct{}), make(chan struct{})
+	j := &settlingJudge{at: func(_ context.Context, n int64) {
+		if n == 1 {
+			close(entered)
+			<-others
+		}
+	}}
+	dir, p, closed, openToken := doubtsAtTheBound(t, j)
+	at := opened.Add(2 * time.Minute)
+	first := make(chan error, 1)
+	go func() {
+		_, err := p.Resolve(context.Background(), openToken, alice, at)
+		first <- err
+	}()
+	<-entered
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if _, err := p.Resolve(context.Background(), openToken, alice, at); !errors.Is(err, runs.ErrUncarried) {
+				t.Errorf("a call while another settles the doubts = %v, want ErrUncarried", err)
+			}
+		})
+	}
+	wg.Wait()
+	close(others)
+	if err := <-first; err != nil {
+		t.Errorf("the call that settled the doubts = %v, want the run", err)
+	}
+	if asked, most := j.asked.Load(), j.most.Load(); asked != 64 || most != 1 {
+		t.Errorf("the judge was asked for %d closed records, at most %d at once; want 64, one at a time", asked, most)
+	}
+	for _, id := range closed {
+		if !closeCarried(t, dir, id) {
+			t.Fatalf("the close of %s is not in state/", id)
+		}
+	}
+}
+
+// requireSettled requires p to have carried n of the closed runs and to hold
+// the rest in doubt.
+func requireSettled(t *testing.T, dir string, p *runs.Plane, closed []string, n uint64) {
+	t.Helper()
+	var carried uint64
+	for _, id := range closed {
+		if closeCarried(t, dir, id) {
+			carried++
+		}
+	}
+	if now := p.SignedCounts()["closes_in_doubt_now"]; carried != n || now != uint64(len(closed))-n {
+		t.Fatalf("%d closes in state/ and %d in doubt, want %d and %d", carried, now, n, uint64(len(closed))-n)
+	}
+}
+
+// TestASettlingPassEndsAtItsBudget: the first of 64 questions is answered
+// only once the pass's time is up. That answer is kept, no second question is
+// asked, and the 63 closes left stay in doubt.
+func TestASettlingPassEndsAtItsBudget(t *testing.T) {
+	j := &settlingJudge{at: func(ctx context.Context, n int64) {
+		if n == 1 {
+			<-ctx.Done()
+		}
+	}}
+	dir, p, closed, openToken := doubtsAtTheBound(t, j)
+	p.SetSettleBudget(time.Second)
+	at := opened.Add(2 * time.Minute)
+	if _, err := p.Resolve(t.Context(), openToken, alice, at); err != nil {
+		t.Fatalf("Resolve once the pass made room = %v, want the run", err)
+	}
+	if n := j.asked.Load(); n != 1 {
+		t.Fatalf("the judge was asked for %d closed records, want 1", n)
+	}
+	requireSettled(t, dir, p, closed, 1)
+	p.SetSettleBudget(time.Hour)
+}
+
+// TestTheSettlingBudgetFitsOneRecordTheOperatorPortsJudgeLate: a record costs
+// one question to each of two ports, each answered within its own timeout, so
+// a shorter budget could end every pass with nothing settled.
+func TestTheSettlingBudgetFitsOneRecordTheOperatorPortsJudgeLate(t *testing.T) {
+	dir, _ := newSigned(t)
+	p, err := runs.OpenSignedPlane(dir, ownedHere)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	if b := p.SettleBudget(); b <= 2*operators.DefaultTimeout || b > 10*time.Second {
+		t.Errorf("a settling pass may take %s, want over two timeouts of %s and at most 10s", b, operators.DefaultTimeout)
+	}
+}
+
+// TestAPlaneThatClosesEndsTheSettlingOfDoubts: a pass whose time is not up is
+// at its second question when the plane closes, and the judge has no answer
+// for a third. Close ends that question and the pass, asks once in a pass of
+// its own and returns, saying how many closes are left. What was settled is in
+// state/.
+func TestAPlaneThatClosesEndsTheSettlingOfDoubts(t *testing.T) {
+	entered, giveUp := make(chan struct{}), make(chan struct{})
+	j := &settlingJudge{}
+	j.at = func(ctx context.Context, n int64) {
+		if n == 2 {
+			close(entered)
+			select {
+			case <-ctx.Done():
+			case <-giveUp:
+			}
+		}
+		if n > 2 {
+			j.to.Store(&silentJudge{silent: true})
+		}
+	}
+	dir, p, closed, openToken := doubtsAtTheBound(t, j)
+	settled := make(chan struct{})
+	defer func() { close(giveUp); <-settled }()
+	go func() {
+		defer close(settled)
+		_, _ = p.Resolve(context.Background(), openToken, alice, opened.Add(2*time.Minute))
+	}()
+	<-entered
+	ended := make(chan error, 1)
+	go func() { ended <- p.Close() }()
+	select {
+	case err := <-ended:
+		if !errors.Is(err, runs.ErrDoubtsForgotten) || !strings.Contains(err.Error(), "62 that nothing could judge") {
+			t.Errorf("Close = %v, want ErrDoubtsForgotten for 62", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("Close still waits for the settling pass after 20s")
+	}
+	if n := j.asked.Load(); n != 3 {
+		t.Errorf("the judge was asked for %d closed records, want 3", n)
+	}
+	requireSettled(t, dir, p, closed, 2)
 }

@@ -46,7 +46,7 @@ require_id() {
   fi
 }
 
-# environment_json <maintainers team id>; a job deploys to either environment
+# environment_json <maintainers team id>; a job deploys to any of ENVIRONMENTS
 # only from a v* tag and waits for a maintainer to approve it. One maintainer
 # may approve their own tag, and the admin may bypass the wait.
 environment_json() {

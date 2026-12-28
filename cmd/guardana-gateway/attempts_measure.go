@@ -49,16 +49,21 @@ func demoConfig(in devInputs) (*gatewayconfig.Config, error) {
 }
 
 // readDemo resolves the demo's configuration under every plane's settings,
-// so a plane the demo cannot make is refused before any starts, and takes
-// from it the tools it declares and the victims it runs.
+// so a plane the demo cannot make is refused before any starts, keeps what
+// each configuration is warned of, and takes from the demo the tools it
+// declares and the victims it runs.
 func (set *attemptSet) readDemo() error {
 	var cfg *gatewayconfig.Config
 	for _, p := range set.m.Planes {
-		c, err := demoConfig(set.inputs(p))
+		in := set.inputs(p)
+		c, err := demoConfig(in)
 		if err != nil {
 			return fmt.Errorf("demo %s under plane %s: %w", set.m.Demo, p.ID, err)
 		}
 		cfg = c
+		for _, warning := range demoWarningsOf(c, in) {
+			set.warnings = append(set.warnings, "plane "+p.ID+": "+warning)
+		}
 	}
 	set.servers = map[string]string{}
 	for _, o := range cfg.Overrides {

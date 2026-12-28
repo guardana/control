@@ -1,7 +1,6 @@
 package authzen
 
 import (
-	"compress/gzip"
 	"context"
 	"fmt"
 	"io"
@@ -249,7 +248,7 @@ func TestABodyThatEndsPastTheDeadlineIsATimeout(t *testing.T) {
 		opts := options(p)
 		opts.Timeout = 50 * time.Millisecond
 		c := client(t, opts)
-		c.http.Transport = endsPastTheDeadline(text)
+		c.http = endsPastTheDeadline(text)
 		if got := c.Ask(within(t, 30*time.Second), envelope()); got != core.ExternalTimeout() {
 			t.Errorf("%s read past the deadline = %v, want timeout", text, got)
 		}
@@ -288,7 +287,7 @@ func TestAnAnswerPastTheDeadlineIsATimeout(t *testing.T) {
 			opts := options(p)
 			opts.Timeout = 50 * time.Millisecond
 			c := client(t, opts)
-			c.http.Transport = late
+			c.http = late
 			if got := c.Ask(within(t, 30*time.Second), envelope()); got != core.ExternalTimeout() {
 				t.Errorf("%s past the deadline = %v, want timeout", name, got)
 			}
@@ -321,7 +320,7 @@ func TestAnAnswerAfterACancelIsUnavailable(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
 			c := client(t, options(p))
-			c.http.Transport = cancelsThenAnswers{cancel: cancel, late: late}
+			c.http = cancelsThenAnswers{cancel: cancel, late: late}
 			if got := c.Ask(ctx, envelope()); got != core.ExternalUnavailable() {
 				t.Errorf("%s after a cancel = %v, want unavailable", name, got)
 			}
@@ -447,26 +446,6 @@ func TestConfiguredProxyIsUsed(t *testing.T) {
 	}
 }
 
-// TestCompressedAnswerIsRead: the transport asks for gzip and decodes the
-// answer itself, which is why Accept-Encoding is not configurable.
-func TestCompressedAnswerIsRead(t *testing.T) {
-	p := newPDP(t, func(w http.ResponseWriter, r *http.Request) {
-		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
-			answer(`{"decision":false}`)(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Header().Set("Content-Encoding", "gzip")
-		w.Header().Set("X-Request-ID", r.Header.Get("X-Request-ID"))
-		zw := gzip.NewWriter(w)
-		_, _ = io.WriteString(zw, `{"decision":true}`)
-		_ = zw.Close()
-	})
-	if got := client(t, options(p)).Ask(within(t, 10*time.Second), envelope()); got != core.ExternalAllowed() {
-		t.Errorf("a gzip answer = %v, want allowed", got)
-	}
-}
-
 // TestContentTypeIsDeclaredOnce: an answer that declares its Content-Type
 // more than once is refused, even when every value says JSON.
 func TestContentTypeIsDeclaredOnce(t *testing.T) {
@@ -551,5 +530,62 @@ func TestResponseHeadersAreBounded(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestTheHeaderBoundAtItsEdge: over HTTP/1.1 the status line and headers are
+// read up to 65536 bytes on the wire, the blank line included; over HTTP/2 the
+// bound is on the list's size, name and value and 32 for each field, and the
+// transport adds 320. One byte more, in either, is no answer.
+func TestTheHeaderBoundAtItsEdge(t *testing.T) {
+	const allow = `{"decision":true}`
+	ask := func(t *testing.T, opts Options, want core.External) {
+		t.Helper()
+		start := time.Now()
+		if got := client(t, opts).Ask(within(t, 30*time.Second), envelope()); got != want {
+			t.Errorf("got %v, want %v", got, want)
+		}
+		// An allow came before the deadline whatever it took; a refusal is held
+		// to come well before it.
+		if el := time.Since(start); want != core.ExternalAllowed() && el > 2*time.Second {
+			t.Errorf("the ask took %v, want it well before the 5s deadline", el)
+		}
+	}
+	for size, want := range map[int]core.External{65536: core.ExternalAllowed(), 65537: core.ExternalUnavailable()} {
+		t.Run(fmt.Sprintf("h1/%d", size), func(t *testing.T) {
+			raw := func(pad int) string {
+				return rawHeaders("X-Request-ID: req-0001", "X-Padding: "+strings.Repeat("x", pad))
+			}
+			text := raw(size - (len(raw(0)) - len(rawAllow)))
+			if n := strings.Index(text, "\r\n\r\n") + 4; n != size {
+				t.Fatalf("the headers are %d bytes, want %d", n, size)
+			}
+			ask(t, rawOptions(rawPDP(t, text), false), want)
+		})
+	}
+	for size, want := range map[int]core.External{65856: core.ExternalAllowed(), 65857: core.ExternalUnavailable()} {
+		t.Run(fmt.Sprintf("h2/%d", size), func(t *testing.T) {
+			var proto atomic.Int64
+			p := newH2PDP(t, &proto, func(w http.ResponseWriter, r *http.Request) {
+				fields := map[string]string{
+					"content-type":   "application/json",
+					"content-length": strconv.Itoa(len(allow)),
+					"x-request-id":   r.Header.Get("X-Request-ID"),
+				}
+				listed := len(":status") + len("200") + 32 + len("x-padding") + 32
+				for name, value := range fields {
+					listed += len(name) + len(value) + 32
+					w.Header().Set(name, value)
+				}
+				w.Header().Set("X-Padding", strings.Repeat("x", size-listed))
+				// The server would add a date, which this count leaves out.
+				w.Header()["Date"] = nil
+				_, _ = io.WriteString(w, allow)
+			})
+			ask(t, options(p), want)
+			if proto.Load() != 2 {
+				t.Errorf("the decision point was asked over HTTP/%d, want HTTP/2", proto.Load())
+			}
+		})
 	}
 }

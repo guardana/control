@@ -2,7 +2,7 @@
 title: Format versions
 summary: Every versioned file and message a user writes or reads, the version this tree writes, the versions it reads, and how stable each is.
 type: reference
-covers: [internal/evidence/*.go, internal/core/codes.go, adapters/mcp/translate.go, adapters/enforce/**, internal/gateway/decisions.go, internal/gateway/journal.go, internal/trailfile/export.go, internal/coverage/*.go, internal/policy/rules/rules.go, internal/policy/statement.go, internal/scenario/scenario.go, internal/supervise/*.go, cmd/guardana-control/procedure_cases.go, internal/findinglog/**, internal/observe/version.go, internal/ingest/*/descriptor.go, internal/observelog/export.go, internal/runs/s*.go, internal/reaction/**, internal/pause/*.go, internal/approvals/record.go, internal/holdjournal/**, internal/policystate/format.go, internal/hookbridge/**, internal/enforceclient/client.go, internal/policy/bundle/bundle.go, internal/spool/frame.go, internal/gatewayconfig/**, cmd/guardana-control/testcase.go, internal/*key/**, internal/notify/state.go, internal/checkpointfile/**]
+covers: [internal/evidence/*.go, internal/core/codes.go, adapters/mcp/translate.go, adapters/enforce/**, internal/gateway/decisions.go, internal/gateway/journal.go, internal/*/export.go, internal/coverage/*.go, internal/policy/**, internal/scenario/scenario.go, internal/supervise/*.go, cmd/guardana-control/*case*.go, internal/findinglog/**, internal/observe/version.go, internal/ingest/*/descriptor.go, internal/runs/s*.go, internal/reaction/**, internal/pause/*.go, internal/approvals/record.go, internal/holdjournal/**, internal/policystate/format.go, internal/hookbridge/**, internal/enforceclient/client.go, internal/spool/frame.go, internal/gatewayconfig/**, internal/*key/**, internal/notify/state.go, internal/checkpointfile/**, internal/healthanswer/**, adapters/otel/**, internal/*/manifest.go, internal/mcpsetup/**]
 generated: go test ./internal/docscheck -run TestVersionsPageIsTheCode
 ---
 
@@ -16,13 +16,13 @@ without fallback
 
 ## The formats
 
-Owner is the [status.md](../status.md) component whose code defines the
-format. Written is what this tree writes, `—` where only the operator or its
-detector writes the file. Read is what this tree accepts: `1.x` is any minor of major 1, and
-`—` means nothing here reads the format back. Both read unversioned where a
-format carries no version. A `stable` format keeps its class rule below;
+Owner is the [status.md](../status.md) component that defines the
+format. Written is what this tree writes, `—` where only an operator or a
+detector writes it. Read is what this tree accepts: `1.x` is any minor of major 1,
+`—` that nothing here reads it. Both read unversioned where a
+format carries no version. A `stable` format keeps its
+[class rule](reading-older-files.md);
 an `experimental` one may change in any release.
-[status.md](../status.md) is the inventory.
 
 | Format | Owner | Written | Read | Stability | Defined in |
 | --- | --- | --- | --- | --- | --- |
@@ -36,15 +36,15 @@ an `experimental` one may change in any release.
 | Trust roster (`kind`) | `trust-roster` | `trust-roster/v1alpha1` | `trust-roster/v1alpha1` | `stable` | [ADR-0071](../adr/0071-operators-are-named-by-a-signed-roster.md) |
 | Approval answer (`kind`) | `approval-authority` | `approval-answer/v1alpha1` | `approval-answer/v1alpha1` | `experimental` | [ADR-0073](../adr/0073-an-approval-counts-only-as-the-plane-judges-it.md) |
 | Floor directories (`schema_version`) | `policy-floor` | `1.0` | `1.x` | `stable` | [cli.md](cli.md#guardana-control) |
-| State backup manifest (`schema_version`) | `backup-restore` | `0.2` | `0.x` | `experimental` | [back up and restore a plane](../guides/back-up-and-restore-a-plane.md#what-a-backup-holds) |
+| State backup manifest (`schema_version`) | `backup-restore` | `0.1`, `0.2` | `0.x` | `experimental` | [back up and restore a plane](../guides/back-up-and-restore-a-plane.md#what-a-backup-holds) |
 | Scenario (`kind`) | `scenario-runs` | — | `agent-scenario/v1alpha1` | `experimental` | [scenario-format.md](scenario-format.md#the-document) |
 | Attempt manifest (`kind`) | `controlled-attempts` | — | `attempt-manifest/v1alpha1` | `experimental` | [attempt-format.md](attempt-format.md#the-manifest) |
 | Attempt report (`kind`) | `controlled-attempts` | `attempt-report/v1alpha1` | — | `experimental` | [attempt-format.md](attempt-format.md#the-report) |
 | Pause file (`schema_version`) | `mcp-gateway` | `4`, `5` | `1`, `2`, `3`, `4`, `5` | `experimental` | [pausing calls](../concepts/enforcement-modes.md#pausing-calls) |
 | Approvals directory (`schema_version`) | `approval-authority` | `2.1` | `2.x` | `experimental` | [approvals](../concepts/approvals-and-the-held-call.md#what-is-held-and-by-whom) |
 | Hold journal (`schema_version`) | `approval-authority` | `1.0`, `1.1` | `1.x` | `experimental` | [approvals](../concepts/approvals-and-the-held-call.md#a-hold-the-plane-loses) |
-| Spent ledger (`schema_version`) | `approval-authority` | `1.0` | `1.x` | `experimental` | [approvals](../concepts/approvals-and-the-held-call.md#an-approval-is-spent-once) |
-| Hook profile (`kind`) | `hook-bridge` | — | `hook-profile/v1alpha1` | `experimental` | [runtime-profiles](../extending/runtime-profiles.md#the-profile) |
+| Spent ledger (`schema_version`) | `approval-authority` | `1.0`, `1.1` | `1.x` | `experimental` | [approvals](../concepts/approvals-and-the-held-call.md#an-approval-is-spent-once) |
+| Hook profile (`kind`) | `hook-bridge` | — | `hook-profile/v1alpha1`, `hook-profile/v1alpha2` | `experimental` | [runtime-profiles](../extending/runtime-profiles.md#the-profile) |
 | Hook bridge handles (`version`) | `hook-bridge` | `1.0` | `1.x` | `experimental` | [runtime-profiles](../extending/runtime-profiles.md#what-the-bridge-does) |
 | Runs directory marker and root state (`schema_version`) | `operator-runs` | `1.0` | `1.x` | `experimental` | [contracts.md](../contracts.md#the-runs-directory) |
 | Run record (`schema_version`) | `operator-runs` | `2.0` | `2.x` | `experimental` | [contracts.md](../contracts.md#the-runs-directory) |
@@ -71,7 +71,7 @@ an `experimental` one may change in any release.
 | Reaction route (`kind`) | `run-stop` | — | `reaction-route/v1alpha2`, `reaction-route/v1alpha3`, `reaction-route/v1alpha4` | `experimental` | [contracts.md](../contracts.md#the-route) |
 | Stop list (`version`) | `run-stop` | `3.0`, `4.0` | `2.0`, `3.0`, `4.0` | `experimental` | [contracts.md](../contracts.md#the-stop-list) |
 | Lift (`kind`) | `run-stop` | `reaction-lift/v1alpha3`, `reaction-lift/v1alpha4` | `reaction-lift/v1alpha2`, `reaction-lift/v1alpha3`, `reaction-lift/v1alpha4` | `experimental` | [contracts.md](../contracts.md#the-lift) |
-| Health answer (`schema`) | `mcp-gateway` | `3` | — | `experimental` | [run the gateway](../guides/run-the-gateway.md#6-read-the-health) |
+| Health answer (`schema`) | `mcp-gateway` | `3` | `3` | `experimental` | [run the gateway](../guides/run-the-gateway.md#6-read-the-health) |
 | Policy comparison report (`kind`) | `candidate-policy` | `policy-comparison/v1alpha1` | — | `experimental` | [policy-compare.md](policy-compare.md#the-report) |
 | Policy case labels (`kind`) | `candidate-policy` | — | `policy-case-labels/v1alpha1` | `experimental` | [policy-compare.md](policy-compare.md#the-labels-file) |
 | Listener token file | `listener-authenticator` | — | `listener-tokens/v1alpha1` | `experimental` | [contracts.md](../contracts.md#the-listener-token-file) |
@@ -85,12 +85,32 @@ an `experimental` one may change in any release.
 | Public key line | `policy-keys` | unversioned | unversioned | `stable` | [ADR-0018](../adr/0018-keys-and-bundles-on-disk.md) |
 | Checkpoint key file | `trail-checkpoints` | unversioned | unversioned | `stable` | [sign a plane's trail](../guides/sign-a-planes-trail.md) |
 | Evidence spool frames | `evidence-spool` | unversioned | unversioned | `experimental` | [ADR-0014](../adr/0014-evidence-spool-and-sinks.md) |
+| OTLP logs request | `otel-export` | unversioned | unversioned | `experimental` | [the evidence spool](../concepts/evidence-and-the-spool.md#the-spool) |
 | `notify` state directory | `run-supervision` | `1` | `1` | `experimental` | [findings.md](findings.md#notify) |
+| MCP setup inventory (`kind`) | `mcp-config-preview` | `mcp-setup-inventory/v1alpha1` | `mcp-setup-inventory/v1alpha1` | `experimental` | [mcp-setup.md](mcp-setup.md#formats-and-bounds) |
+| MCP setup plan (`kind`) | `mcp-config-preview` | `mcp-setup-plan/v1alpha1` | `mcp-setup-plan/v1alpha1` | `experimental` | [mcp-setup.md](mcp-setup.md#formats-and-bounds) |
+| MCP setup backup (`kind`) | `mcp-config-preview` | `mcp-setup-backup/v1alpha1` | `mcp-setup-backup/v1alpha1` | `experimental` | [mcp-setup.md](mcp-setup.md#formats-and-bounds) |
+| MCP setup report (`kind`) | `mcp-config-preview` | `mcp-setup-report/v1alpha1` | `mcp-setup-report/v1alpha1` | `experimental` | [mcp-setup.md](mcp-setup.md#formats-and-bounds) |
+| Agent client MCP configuration, imported | `mcp-config-preview` | unversioned | unversioned | `experimental` | [mcp-setup.md](mcp-setup.md#formats-and-bounds) |
 
 The configuration file and a `policy test` case are refused whole for an
 unknown key, including one a later release added. Each signed envelope names
 its payload type. Spool frames have no cross-release readability guarantee.
 A policy bundle file is the wire message `PolicyBundle`.
+
+A format is `stable` only when [status.md](../status.md) labels its owner
+`implemented`, and `mcp-gateway`, `evidence-spool`, `otel-export`,
+`trail-collector` and `backup-restore` are `experimental`. The health answer,
+pause file, signed pause envelope, configuration file, segment manifest and
+state backup manifest lack only that `implemented` label. Evidence spool frames
+also need an amendment to [ADR-0014](../adr/0014-evidence-spool-and-sinks.md)
+promising cross-release readability and the removal of the sentence above that
+denies that guarantee. The OTLP logs request also lacks a note of its own and
+qualification against a collector; no result is tracked.
+
+`trail-collector`'s reader takes only the members its own exporter writes and
+refuses a request holding any other, reporting only the member's length, so
+upgrade the collector before the exporter.
 
 Which version a plane reads depends on its authority. 0.17 refuses each
 format 0.18 writes under `signed`
@@ -101,7 +121,7 @@ format 0.18 writes under `signed`
   and `state restore` carry `1` and `2` to `5`, and `pause sign` alone signs
   `3` again as `4`. 0.17 does not start on `4` (`3` alone under `signed`);
   0.19 does not start on `5` (`1` and `2` alone elsewhere).
-- State backup manifest: `0.2` is written, naming `plane_id` under `signed`;
+- State backup manifest: `0.2` is written under `signed`, naming `plane_id`, and `0.1` elsewhere;
   any `0.x` is read, and a signed restore of a `0.1` manifest, which names no
   plane, says `plane not checked`. 0.17 restores `0.2` only where it names no
   plane, outside `signed`.
@@ -130,58 +150,8 @@ payload moved to `1.0` or `v1`: see
 
 ## Reading files an older release wrote
 
-The classes ([ADR-0105](../adr/0105-every-format-names-its-owner-its-class-and-the-rule-an-upgrade-reads-it-by.md)):
-
-1. **Numbered** (`major.minor`). A record uses the lowest minor in its
-   major that defines its members. Readers refuse unsupported majors and
-   unknown members in single documents. `observe export` and `findings export`
-   count valid records of later `1.x` minors as `unsupported_version` gaps.
-   [`guardana.control.v1` wire messages](../contracts.md#schema-versioning)
-   accept higher minors when the fields are known.
-2. **Kind-named** (`name/vN`). A change is a new kind, read beside the old;
-   an unknown kind is refused, a retired one naming the command that
-   carries it on.
-3. **Unversioned.** A key keeps its meaning for the major; an unknown key is
-   refused, a removed one naming its replacement.
-
-- **Evidence export, checkpoint export and floor directories.** Any minor of
-  the listed major is read; another major is refused by its version. A member
-  a later minor adds is refused by name, so an older reader takes only a file
-  without one.
-- **Checkpoint anchor.** A later minor is refused, naming the version.
-- **Runs directory marker and root states, hold journal and spent ledger.**
-  Any minor of major `1` is read.
-- **Approvals directory.** Any minor of major 2 is read. A 2.1 record names
-  the authority holding it and the call's tenant and project; a 2.0 record
-  names none of them and is read as held under `directory`. A 1.0 directory
-  kept the plane's spent mark beside the answers, so it is refused: empty
-  it; its holds expire within `approvals.ttl`.
-- **Run record.** Any minor of major 2 is read, except in a signed runs directory's
-  `records/`, which reads major 3 alone. A major 1 record names no
-  project and is refused: open the run again
-  ([runs.md](runs.md#runs-an-earlier-release-opened)).
-- **Procedure.** A `0.1` document reads as before, with the same digest,
-  rules and findings. Its records keep schema `0.1` unless the report names
-  a source in doubt.
-- **Finding log.** Segmented logs have a manifest `log_id` and no header.
-  Readers still accept single files, including headerless files. Log readers
-  and writers refuse a valid later `1.x` minor and name the version. An
-  unknown member in a supported version is damage.
-- **Findings export.** Cursors work only in their log. Segmented logs key
-  cursors by `log_id` and segment. Cursors for pruned segments are refused as
-  expired. Single-file cursors use the header's `log_id` or, without a header,
-  the first line. The trailer's `identity` names the key type.
-- **Observation records and the source descriptor.** Readers refuse `0.x`
-  minors outside their tables. In `0.x` records, `0.5` names an
-  `observation-records` source. Otherwise, `0.4` marks a process or a
-  `host-process-events` import report. Version `0.3` adds connections,
-  refusals by reason, callers dropped and source kind. Version `0.2` adds
-  runs in doubt and `every_run_doubted` to import reports. Descriptors use
-  `0.2` for egress access log mappings and `0.3` for host process mappings.
-  Each `0.1` descriptor keeps its digest. 0.20 refuses logs with
-  `0.4` lines as damaged and `0.3` descriptors as unknown versions.
-  `observe export` preserves log lines, of every version read. The 0.22 export
-  counts `1.0` lines as `unsupported_version` gaps.
+What a reader does with a file of another minor or major is on
+[reading files an older release wrote](reading-older-files.md).
 
 `internal/docscheck` holds the table to the code; `internal/formatcompat`
 runs each fixture in `testdata/formats` through its format's reader.

@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -206,6 +213,7 @@ not survive the next run.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a>: Export a trail file in the versioned format, resume where the last export stopped, and rebuild each call's lifecycle without importing the project's internals.</li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a>: Run the release image of the gateway with Docker, with its evidence on a volume and its port reachable from the host alone.</li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a>: Set up a plane's policy files, start the MCP gateway in OBSERVE, keep its policy confirmed, read its health, classify the tools it sees, and move it to ENFORCE.</li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a>: Post findings and held calls to a Slack channel or a Microsoft Teams channel, or mail them, and keep the URL or password that does it.</li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a>: Lay out the accounts and directories of a signed plane, sign and renew its operator roster, revoke a key, and approve or pause as a named operator.</li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane's trail</a>: Make a plane's checkpoint key and floor, turn signing on, watch its integrity, and verify the trail from the collector.</li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a>: Run the refund example by hand on a live plane, supervise the run against its procedure, read its page, and stop it on a confirmed finding.</li>
@@ -218,6 +226,7 @@ not survive the next run.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a>: Upgrade a plane, its collector and its operator commands from 0.21 to 0.22, and roll back.</li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a>: Upgrade a plane, its collector, its operator commands and its enforcement clients from 0.22 to 0.23, and roll back.</li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a>: Upgrade a plane, its operator commands and its enforcement clients from 0.23 to 0.24, and roll back.</li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a>: Upgrade a plane, its operator commands and its enforcement clients from 0.24 to 0.25, and roll back.</li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a>: Run the collector the gateway binary ships, point a plane at it with its credential, read each request's trail in the segments it writes, and prune them.</li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a>: Have Envoy or Squid write their access log as JSON lines, import it as observations, and see in the coverage map the destinations the proxy logged.</li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a>: Write an agent-policy/v1alpha1 document, lint it, prove what it decides with cases, sign it into the bundle a plane loads, and vouch that the bundle is current.</li>
@@ -245,7 +254,8 @@ not survive the next run.</p>
 <li><a href="/docs/reference/benchmarks">Benchmarks</a>: What three calls on the authorization path and one tool call through the gateway cost on one machine, how they are measured, and what the numbers are not.</li>
 <li><a href="/docs/reference/channels">Channels</a>: For each way an agent's actions reach the plane, what it sees, what it keeps, what it decides, what it enforces, and the bypasses that remain.</li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a>: What the claude-code hook profile covers, the hook settings it needs, what the bridge reads and answers per event, and the gaps it leaves.</li>
-<li><a href="/docs/reference/cli">Command line</a>: The two binaries, what each prints as its help, and the exit statuses they share.</li>
+<li><a href="/docs/reference/cli">Command line</a>: The three binaries, the help and shared exit statuses of guardana-control and guardana-gateway, and notifiers.md for guardana-notifier.</li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a>: What the codex-cli hook profile covers, the settings it needs, what the bridge reads and answers per event, and the gaps it leaves. Not run on the runtime yet.</li>
 <li><a href="/docs/reference/configuration">Configuration</a>: Every key the gateway reads, with its environment variable, kind, default, whether it is required and the spellings it takes.</li>
 <li><a href="/docs/reference/console">The approvals page</a>: What guardana-control console serves, what it prints, what it refuses and what it cannot tell you.</li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs' egress</a>: How guardana-control coverage --runs counts each run's egress connections from an egress proxy's authenticated callers, its rows and its exit status.</li>
@@ -258,9 +268,12 @@ not survive the next run.</p>
 <li><a href="/docs/reference/findings">Findings</a>: The finding records and reports supervise writes to the findings log, and how react, notify and findings export read them.</li>
 <li><a href="/docs/reference/host-process-events">Host process events</a>: The descriptor of a host process log, how its lines map to process observations, what is never read, each refusal, and the trust it claims.</li>
 <li><a href="/docs/reference/incident">Incident packages</a>: How incident export packages one finding, group or run with each input stated complete, gapped or missing, and how presets and coverage lines feed it.</li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a>: Which agent clients' MCP configuration files the setup commands read, the one file they change, and the paths in each client that bypass the gateway.</li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a>: Per revision, transport and method, what the gateway enforces today and what it does not.</li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a>: What <code>setup discover</code>, <code>plan</code>, <code>apply</code>, <code>undo</code> and <code>verify</code> read, write, refuse and print, their exit statuses and formats, and what they cannot see.</li>
 <li><a href="/docs/reference/metrics">Metrics</a>: Every metric a plane answers on /metrics, with its type, its label, the statistic it reads and what it counts.</li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a>: How guardana-control notify formats notices for findings and held calls and posts them to a webhook.</li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a>: The programs guardana-notifier holds for Slack, Microsoft Teams and mail, their settings, what each sends, their exit statuses and their limits.</li>
 <li><a href="/docs/reference/obligations">Obligations</a>: The catalogue of obligation types a policy rule may name, the parameters each takes, and what the tree does with one.</li>
 <li><a href="/docs/reference/observation-records">Observation records</a>: The descriptor of an observation record source, what its lines carry, how their ids are derived, and how refusals are counted.</li>
 <li><a href="/docs/reference/observations">Observations</a>: The source descriptor and its kinds, what an import of OpenTelemetry GenAI spans keeps and drops, the observation log and its export.</li>
@@ -269,6 +282,7 @@ not survive the next run.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a>: Every member of an agent-policy/v1alpha1 document, the values each admits, the bounds, and the members of a policy test case.</li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a>: How a signed plane takes its route, stop list header and lifts from roster operators, holds them to a stop list floor, and which commands sign them.</li>
 <li><a href="/docs/reference/reaction">Reaction</a>: The signed route, the stop list and the commands that write them, and how a plane refuses a stopped run's calls and reports its stops.</li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a>: How each class of format is read across versions, and what the reader of each format does with a file of another minor or major.</li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a>: Every reason code a decision may carry, with its number and the verdict it usually accompanies.</li>
 <li><a href="/docs/reference/reviews">Finding reviews</a>: How an operator records the review state of a finding or a group of findings, signed or as a claim, and reads its history.</li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a>: What the FBI, Google, and WorkOS reported, which parts apply to agents you run, and the tests and limits of the relevant controls.</li>
@@ -303,7 +317,7 @@ not survive the next run.</p>
 </ul>
 <h2 id="project">Project</h2>
 <ul>
-<li><a href="/docs/adoption-and-incident-workflows">Adoption and incident workflows</a>: Planned acceptance requirements for MCP setup, coding hooks, tool-definition review and incident review, and the one policy comparison was built against.</li>
+<li><a href="/docs/adoption-and-incident-workflows">Adoption and incident workflows</a>: Planned acceptance requirements for coding hooks, tool-definition review and incident review, and those MCP setup and policy comparison were built against.</li>
 <li><a href="/docs/backlog">Delivery backlog</a>: Planned work ordered by user value, with dependencies and observable acceptance checks.</li>
 <li><a href="/docs/dependencies">Dependencies</a>: Every direct dependency and pinned tool of the module, why the standard library will not do, its licence and whether it sits in the request path.</li>
 <li><a href="/docs/status">Implementation status</a>: What exists in this repository today, component by component, the one inventory every other page points to.</li>
@@ -421,6 +435,8 @@ not survive the next run.</p>
 <li><a href="/docs/adr/0109-an-operators-command-acts-on-one-project-and-a-shared-directory-keeps-stated-limits">ADR-0109: An operator's command acts on one project, and a shared directory keeps stated limits</a>: accepted</li>
 <li><a href="/docs/adr/0110-an-answer-with-no-request-identifier-is-read-only-on-a-setting">ADR-0110: An answer with no request identifier is read only on a setting</a>: accepted</li>
 <li><a href="/docs/adr/0111-the-1-0-candidate-reruns-the-scripted-attempts-and-model-driven-attempts-follow-1-0">ADR-0111: The 1.0 candidate reruns the scripted attempts with their controls, and model-driven attempts follow 1.0</a>: accepted</li>
+<li><a href="/docs/adr/0112-chat-and-mail-notifiers-are-one-program-apart-from-the-binaries-that-answer-approvals">ADR-0112: Chat and mail notifiers are one program apart from the binaries that answer approvals</a>: accepted</li>
+<li><a href="/docs/adr/0113-a-clients-file-is-changed-by-a-plan-one-server-entry-at-a-time">ADR-0113: A client's file is changed by a plan, one server entry at a time</a>: accepted</li>
 </ul>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/index.md">docs/index.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
@@ -444,6 +460,7 @@ not survive the next run.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -456,6 +473,7 @@ not survive the next run.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -482,6 +500,7 @@ not survive the next run.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -494,9 +513,12 @@ not survive the next run.</p>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -505,6 +527,7 @@ not survive the next run.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

@@ -75,10 +75,11 @@ that names the hold member for member, signed by `approvals approve --key`; a
 claim for a signed hold is refused, and the console answers none. Any valid
 rejection wins over every approval and every unjudged file. Without a valid
 rejection, an unjudged file leaves the call `INDETERMINATE`.
-The plane reads and prunes only an inbox its
-own account owns: under the sticky bit the owner may remove any answer, a
-rejection among them
+The plane reads and prunes only its own account's inbox: under the sticky bit
+the owner may remove any answer, rejections included
 ([ADR-0073](../adr/0073-an-approval-counts-only-as-the-plane-judges-it.md)).
+Its sweep also removes temporary files a killed `approvals approve` or
+`reject` left, once they are one `approvals.ttl` old.
 
 Directory writers control only answers. A record carries no trail, position,
 envelope, decision or spent mark, so a forged record cannot add trail events
@@ -259,16 +260,16 @@ or replaced bundle, the call blocks with the approval spent
 ## An approval is spent once
 
 The plane marks spends and give-ups in `ledger/` inside
-`approvals.hold_journal_dir`. A refused close, a swept expiry and a restart
-closing a lost hold each try to mark the approval `not resumed`. A spent
-mark stops the give-up, and the sweep then closes the hold
-`APPROVAL_NOT_RESUMED`. When the ledger errors or gives an answer it does not
-document, a refused close blocks `INDETERMINATE` and leaves the hold open,
-and the sweep closes the hold `APPROVAL_EXPIRED` and counts it in
-`give_ups_unconfirmed`, as it does a spend that may stand. The restart
-closes the hold, counted in `unheld_records` unless the give-up landed. One
-compare-and-swap lets either the spend or give-up land. No approvals
-directory file says an approval was spent. A lost ledger only turns
+`approvals.hold_journal_dir`. A mark is kept until its own approval's expiry
+or later give-up, and while a journal entry names it. A refused close, swept
+expiry or restart closing a lost hold tries to mark the approval
+`not resumed`; a spent mark stops the give-up, and the sweep closes the hold
+`APPROVAL_NOT_RESUMED`. On a ledger error or undocumented answer, a refused
+close blocks `INDETERMINATE`, leaving the hold open, and the sweep closes it
+`APPROVAL_EXPIRED`, counting it in `give_ups_unconfirmed` like a spend that
+may stand. Restart closes the hold, counted in `unheld_records` unless the
+give-up landed. One compare-and-swap lets spend or give-up land. No approvals
+directory file records spends; a lost ledger only turns
 `APPROVAL_ALREADY_USED` into a new hold.
 
 ## Bounds
@@ -281,7 +282,7 @@ directory file says an approval was spent. A lost ledger only turns
 | `approvals.max_held_per_run` | unexpired holds per opened run, 16 by default, read only with `runs.dir`, below `approvals.max_held` | hold refused with `EVIDENCE_UNAVAILABLE` |
 | `approvals.max_open` | unclosed executions handed out | fresh and resumed calls block `EVIDENCE_UNAVAILABLE` |
 | `maxSweep` | expired holds one call closes on entry, as [above](#an-approval-is-spent-once) | the rest wait for the next call |
-| `approvals.max_records` | separate counts for directory records, journal entries and `ledger/` marks. The ledger needs room for spends and a mark per hold ending within one approval lifetime. | a hold is refused and a listing reports it is incomplete. With a full ledger, a spend or refused close blocks `INDETERMINATE`, `EVIDENCE_UNAVAILABLE`. The hold stands, and fills `approvals.max_held` until a call after its expiry sweeps it. |
+| `approvals.max_records` | separate counts for directory records, journal entries and [marks kept in `ledger/`](#an-approval-is-spent-once) | a hold is refused and a listing reports it is incomplete. With a full ledger, a spend or refused close blocks `INDETERMINATE`, `EVIDENCE_UNAVAILABLE`. The hold stands, and fills `approvals.max_held` until a call after its expiry sweeps it. |
 | `approvals.max_record_bytes` | one record or journal entry body | refused in either direction |
 | `approvals.reconcile_max` | the plane's own journal entries read per start | the pass stops and reports itself unmeasured |
 

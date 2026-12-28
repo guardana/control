@@ -43,7 +43,9 @@ type Event struct {
 
 // ReadEvent reads one event from r, at most the profile's max_event_bytes,
 // as one JSON object of valid UTF-8 with nothing after it, each member named
-// once.
+// once. An admit whose review flag holds anything but false is refused: no
+// action follows a review, so an execution opened for it would stay open, and
+// could spend an approval on nothing.
 func ReadEvent(p *Profile, r io.Reader) (Event, error) {
 	if p == nil {
 		return Event{}, ErrNoProfile
@@ -63,11 +65,25 @@ func ReadEvent(p *Profile, r io.Reader) (Event, error) {
 	if err != nil {
 		return Event{}, err
 	}
+	if review, present := flagOf(o, p.Members.Review); present && ev.Phase == PhaseAdmit && string(review) != "false" {
+		return Event{}, ErrReviewOnly
+	}
 	if ev.Input, err = readInput(o[p.Members.Input], ev.Phase); err != nil {
 		return Event{}, err
 	}
-	ev.Interrupt = readInterrupt(o[p.Members.Interrupt])
+	interrupt, _ := flagOf(o, p.Members.Interrupt)
+	ev.Interrupt = readInterrupt(interrupt)
 	return ev, nil
+}
+
+// flagOf is the event's member name and whether the event holds it. A profile
+// that names no member reads none, not the one an event may call "".
+func flagOf(o strictjson.Object, name string) (json.RawMessage, bool) {
+	if name == "" {
+		return nil, false
+	}
+	raw, present := o[name]
+	return raw, present
 }
 
 // readInput reads the tool input as written: absent is nil, which an admit

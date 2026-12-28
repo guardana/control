@@ -94,6 +94,39 @@ func TestANameOutsideTheRuleIsCaught(t *testing.T) {
 	}
 }
 
+// TestARuntimeMayStandInTheClientTable: the table of agent clients and its
+// page may name a runtime, and nothing beside them may.
+func TestARuntimeMayStandInTheClientTable(t *testing.T) {
+	fsys, files := acmeTree(map[string]string{
+		clientsDir + "clients.go":   "package clients\n\nconst name = `Acme Code`",
+		clientsDir + "acme_test.go": "package clients",
+		clientsPage:                 "---\ntitle: MCP clients\nsummary: Whose files are read.\n---\n\n| Acme Code |\n",
+		clientsSite:                 "<td>Acme Code</td>",
+		"docs/index.md":             "- [Acme hooks](reference/acme-cli-hooks.md): " + acmeSummary + "\n- [MCP clients](reference/mcp-clients.md): Whose files are read.",
+	})
+	if problems, err := runtimeNameProblems(fsys, files); err != nil || len(problems) != 0 {
+		t.Fatalf("problems %v, %v", problems, err)
+	}
+	for _, tc := range []struct{ name, file string }{
+		{"a package beside the table", "internal/mcpsetup/inventory/discover.go"},
+		{"a file beside the table's directory", "internal/mcpsetup/clients.go"},
+		{"a directory of the same name elsewhere", "internal/other/mcpsetup/clients/clients.go"},
+		{"another page of the feature", "docs/reference/mcp-setup.md"},
+		{"a page of the same name elsewhere", "docs/guides/mcp-clients.md"},
+		{"another page's generated copy", "site/docs/reference/mcp-setup.html"},
+		{"a format fixture", "testdata/formats/mcp-setup-plan/read.json"},
+		{"a script", "scripts/check-mcp-client.sh"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fsys, files := acmeTree(map[string]string{tc.file: "the Acme Code client"})
+			problems, err := runtimeNameProblems(fsys, files)
+			if err != nil || len(problems) != 1 || !strings.HasPrefix(problems[0], tc.file+":1:") {
+				t.Fatalf("problems %v, %v; want one at %s:1", problems, err, tc.file)
+			}
+		})
+	}
+}
+
 func TestATreeWithoutAProfileOrPageIsRefused(t *testing.T) {
 	for name, drop := range map[string]string{
 		"no profile": profilesDir + "acme-cli/profile.json",

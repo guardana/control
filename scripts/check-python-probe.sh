@@ -15,11 +15,18 @@
 #             linter, the formatter and the type checker
 #   runner    a runner that exits 0 without its verdict as the last line, and
 #             the client's own runner with a test no list names taken out
-#   harness   a file of the qualification harness the linter refuses, and a
-#             failing test of the harness behind a client runner that passes
+#   evidence  a status page naming a test the results lack, a test it names
+#             renamed in the client's own suite with its file's count kept, a
+#             page naming no test of the suite, and a runner that writes no
+#             results, one line fewer than its verdict, or results without the
+#             named test on the newer interpreter alone
+#   harness   a file of the qualification harness the linter refuses, and,
+#             behind a client runner that passes, a failing test of the harness
+#             and the harness with a test no list names taken out
 # A case that must get past the checks to the runner uses a stand-in runner
-# that passes them and a stand-in go that writes two empty commands; the one
-# case of the client's own runner builds this repository's commands. Not
+# that passes them and a stand-in go that writes two empty commands; the
+# cases of the client's own runner build this repository's commands, and every
+# case that reaches the results builds this repository's judge of them. Not
 # controlled here: that a locked tool is never built from source, that Python
 # runs isolated, and that nothing is written into the tree.
 set -euo pipefail
@@ -46,9 +53,16 @@ go_bin="$(command -v go)" || die "go is not on PATH"
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
 mkdir "${tmp}/standin" "${tmp}/realgo" "${tmp}/elsewhere"
+# The staged tree holds no Go module, so this go builds the repository's own.
+printf '#!/usr/bin/env bash\ncd %q && exec %q "$@"\n' "${root}" "${go_bin}" >"${tmp}/realgo/go"
+chmod +x "${tmp}/realgo/go"
 cat >"${tmp}/standin/go" <<'GO'
 #!/usr/bin/env bash
-# Stands in for `go build -o <dir>/ ./cmd/...`: two empty commands.
+# Stands in for `go build -o <dir>/ ./cmd/...`: two empty commands. The judge
+# of the results is built for real.
+if [[ "${*: -1}" == scripts/test-report.go ]]; then
+  exec "$(dirname "$0")/../realgo/go" "$@"
+fi
 out=""
 while [[ $# -gt 0 ]]; do
   if [[ "$1" == -o ]]; then
@@ -62,15 +76,13 @@ printf '#!/bin/sh\n' >"${out}one"
 chmod +x "${out}one-gateway" "${out}one"
 GO
 chmod +x "${tmp}/standin/go"
-# The staged tree holds no Go module, so this go builds the repository's own.
-printf '#!/usr/bin/env bash\ncd %q && exec %q "$@"\n' "${root}" "${go_bin}" >"${tmp}/realgo/go"
-chmod +x "${tmp}/realgo/go"
 
 # stage: a fresh copy of what the script reads, without the dot-names and the
 # bytecode a developer's own runs may have left in the work tree.
 stage() {
   rm -rf "${tmp}/tree"
-  mkdir -p "${tmp}/tree/scripts" "${tmp}/tree/clients"
+  mkdir -p "${tmp}/tree/scripts" "${tmp}/tree/clients" "${tmp}/tree/docs"
+  cp "${root}/docs/status.md" "${tmp}/tree/docs/"
   cp "${root}/scripts/check-python.sh" "${root}/scripts/build-python-dist.sh" \
     "${root}/scripts/tool-versions.env" "${tmp}/tree/scripts/"
   cp -R "${root}/scripts/lib" "${tmp}/tree/scripts/lib"
@@ -92,11 +104,47 @@ plant() {
 
 # runner <line>: a stand-in runner that passes the linter, the formatter and
 # the type checker and writes <line>, {v} in it being the interpreter's own
-# version. The tests of the real runner go, since they import its names.
+# version. The tests of the real runner go, since they import its names. What
+# results planted in the tree it writes as its own, the same {v} filled in.
 runner() {
   rm -f "${project}/tests/test_gate.py"
-  printf '"""Stands in for the runner."""\n\nimport platform\nimport sys\n\nLINE = "%s"\nsys.stdout.write(LINE.format(v=platform.python_version()))\n' \
-    "$1" >"${project}/run_tests.py"
+  cat >"${project}/run_tests.py" <<PY
+"""Stands in for the runner."""
+
+import platform
+import sys
+from pathlib import Path
+
+LINE = "$1"
+VERSION = platform.python_version()
+PLANTED = Path(__file__).resolve().parents[2]
+for planted in (PLANTED / f"results-{VERSION}", PLANTED / "results"):
+    if planted.is_file():
+        text = planted.read_text().replace("{v}", VERSION)
+        Path(sys.argv[sys.argv.index("--results") + 1]).write_text(text)
+        break
+sys.stdout.write(LINE.format(v=VERSION))
+PY
+}
+
+# results <file> <test>...: plants results in which each test of the stand-in
+# class passed.
+results() {
+  local file="$1" name
+  shift
+  {
+    printf '{"suite": "clients/python", "runtime": "{v}"}\n'
+    for name in "$@"; do
+      printf '{"file": "clients/python/tests/test_it.py", "test": "It.%s", "result": "pass"}\n' "${name}"
+    done
+    printf '{"ran": %d}\n' "$#"
+  } >"${tree}/${file}"
+}
+
+# page <evidence>: a status page whose one checklist names it.
+page() {
+  printf '# Status\n\n## Details\n\n### row-a\n\nPromotion checklist:\n\n- adversarial: %s\n- bounds: %s\n- fail-closed: %s\n- formats: n/a: it owns no versioned format\n- docs: [a](a.md)\n- qualification: n/a: no qualification run applies here\n- limits: none known\n' \
+    "$1" "$1" "$1" >"${tree}/docs/status.md"
 }
 
 cases=0
@@ -221,6 +269,49 @@ perl -0pi -e 's/\n    def test_an_answer_with_no_decision_is_left_to_its_outcome
 stops "run_tests: python ${CLIENT_PYTHON_FLOOR_VERSION}: tests/test_versions.py: want ${want}, ran $((want - 1))"$'\n' \
   "a test no list names taken out" "${tmp}/realgo"
 
+# The evidence. Each stand-in's verdict is a pass, so that only the judge of
+# its results can refuse the run; the harness's case below is the control in
+# which the same page and results are taken.
+five=(test_a test_b test_c test_d test_e)
+held="\`clients/python/tests/test_it.py\` \`It.test_a\`"
+unproved="EVIDENCE NOT PASSED clients/python/tests/test_it.py It.test_a: it did not run"
+stage
+runner "run_tests: python {v}: ${pass}\\n"
+page "${held}"
+stops "python ${CLIENT_PYTHON_FLOOR_VERSION}: the runner wrote no results" "a runner that writes no results"
+stage
+runner "run_tests: python {v}: ${pass}\\n"
+page "${held/test_a/test_gone}"
+results results "${five[@]}"
+stops "EVIDENCE NOT PASSED clients/python/tests/test_it.py It.test_gone: it did not run" "a page naming a test the suite lacks"
+stage
+runner "run_tests: python {v}: ${pass}\\n"
+page "\`internal/a\` \`TestA\`"
+results results "${five[@]}"
+stops "the evidence names no test of clients/python" "a page naming no test of the suite"
+stage
+runner "run_tests: python {v}: ${pass}\\n"
+page "${held}"
+results results "${five[@]:0:4}"
+stops "the results do not hold the 5 tests of the runner's verdict" "results one line short of the verdict"
+stage
+runner "run_tests: python {v}: ${pass}\\n"
+page "${held}"
+results results "${five[@]}"
+results "results-${CLIENT_PYTHON_VERSION}" test_z "${five[@]:1}"
+stops "clients/python on ${CLIENT_PYTHON_VERSION}: ${unproved}" "a named test the newer interpreter alone did not run"
+
+# The client's own suite, with a named test renamed and its file's count kept:
+# no list of the runner names this test, so its verdict is a pass.
+stage
+ln -s "${root}/testdata" "${tree}/testdata"
+ln -s "${root}/api" "${tree}/api"
+page "\`clients/python/tests/test_versions.py\` \`DecisionVersions.test_an_answer_with_no_decision_is_left_to_its_outcome\`"
+perl -pi -e 's/def test_an_answer_with_no_decision_is_left_to_its_outcome\(/def test_renamed(/' "${project}/tests/test_versions.py"
+grep -q 'def test_renamed(' "${project}/tests/test_versions.py" || die "the edit renamed no test"
+stops "EVIDENCE NOT PASSED clients/python/tests/test_versions.py DecisionVersions.test_an_answer_with_no_decision_is_left_to_its_outcome: it did not run" \
+  "a named test renamed with its file's count kept" "${tmp}/realgo"
+
 # The harness: its linter refuses a file, and a failing test of it fails the
 # target although the client's runner passed.
 stage
@@ -228,9 +319,20 @@ printf '"""Planted."""\n\nimport os\n' >"${harness}/tests/planted.py"
 stops "ruff check found problems in the harness" "a harness file the linter refuses"
 stage
 runner "run_tests: python {v}: ${pass}\\n"
+page "${held}"
+results results "${five[@]}"
 printf '"""Planted."""\n\nimport unittest\n\n\nclass Planted(unittest.TestCase):\n    def test_planted(self) -> None:\n        self.fail("planted")\n' \
   >"${harness}/tests/test_planted.py"
 stops "the harness's tests failed" "a failing test of the harness"
+stage
+runner "run_tests: python {v}: ${pass}\\n"
+page "${held}"
+results results "${five[@]}"
+want="$(sed -n 's/^    "tests\/test_commands\.py": \([0-9]*\),$/\1/p' "${harness}/run_tests.py")"
+[[ "${want}" =~ ^[1-9][0-9]*$ ]] || die "the harness's runner gives test_commands.py no count"
+perl -0pi -e 's/\n\n    def test_a_file_already_there_is_not_written_over\(.*?(?=\n\n)//s' "${harness}/tests/test_commands.py"
+stops "harness_tests: python ${CLIENT_PYTHON_FLOOR_VERSION}: tests/test_commands.py: want ${want}, ran $((want - 1))"$'\n' \
+  "a harness test no list names taken out"
 
 [[ ${failed} -eq 0 ]] || die "${failed} of ${cases} cases did not go as named"
 printf 'check-python-probe: %d cases, each stopped as named\n' "${cases}"

@@ -39,10 +39,12 @@ On macOS, fetch the files with `curl -LO`: a browser marks a download as
 quarantined, and macOS then refuses to run the binaries, which are not
 notarized.
 
-The directory is laid out as the repository is. `bin/` holds three programs:
-the gateway; `guardana-control`, the approvals tool, which `dev` needs beside
-the gateway; and `vulnerable-mcp-agent`, the two servers the demo's
-configuration starts. Every command below runs from this directory.
+The directory is laid out as the repository is. `bin/` holds four programs.
+The demo uses three: the gateway; `guardana-control`, the approvals tool,
+which `dev` needs beside the gateway; and `vulnerable-mcp-agent`, the two
+servers the demo's configuration starts. You do not need the fourth,
+[`guardana-notifier`](../reference/notifiers.md), which sends chat and mail
+notices. Every command below runs from this directory.
 
 From a checkout instead, with the Go version its `go.mod` names, build the
 same three into `bin/` from the repository's root:

@@ -3,6 +3,8 @@ package approvals
 import (
 	"fmt"
 	"strings"
+
+	"github.com/guardana/control/internal/approvalid"
 )
 
 // state is how far a record has travelled: held by the plane, then answered
@@ -56,7 +58,7 @@ const (
 )
 
 // MaxApprovalIDBytes bounds an approval id, which is also a file name.
-const MaxApprovalIDBytes = 128
+const MaxApprovalIDBytes = approvalid.MaxBytes
 
 // kind is what a name under the directory is.
 type kind uint8
@@ -95,24 +97,12 @@ func classify(name string) (kind, string, state) {
 // this store can be filed under, as Answer refuses it.
 func CheckApprovalID(id string) error { return checkApprovalID(id) }
 
-// checkApprovalID holds an approval id to what may name a file here: ASCII
-// letters, digits, "_" and "-", beginning with a letter or a digit. The rule
-// is deliberately narrower than the contract's identifier rule, because this
-// value becomes a path element: no separator, no ".." and no leading dot can
-// pass it, so no record can be written outside the directory or hide from a
-// listing.
+// checkApprovalID holds an approval id to what may name a file here, the rule
+// approvalid.Check keeps for every reader of an id. The refusal wraps
+// ErrRecordName alone, so a caller that unwraps it one step finds it.
 func checkApprovalID(id string) error {
-	if id == "" || len(id) > MaxApprovalIDBytes {
-		return fmt.Errorf("%w: %d bytes, limit %d", ErrRecordName, len(id), MaxApprovalIDBytes)
-	}
-	for i := range len(id) {
-		c := id[i]
-		switch {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
-		case (c == '_' || c == '-') && i > 0:
-		default:
-			return fmt.Errorf("%w: byte %d is %q", ErrRecordName, i, c)
-		}
+	if err := approvalid.Check(id); err != nil {
+		return fmt.Errorf("%w: %s", ErrRecordName, err.Error())
 	}
 	return nil
 }

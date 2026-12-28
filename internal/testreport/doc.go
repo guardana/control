@@ -17,4 +17,8 @@
 // event into it. A test that writes its own result and then ends the process
 // with exit status 0 passes here, and the tests after it in its package never
 // start and are never named. Review of the test code is what catches that.
+//
+// SummarizeClient judges the results file of a client's suite in another
+// language instead. Its runner writes that file from the process the tests
+// report to, so the same limit holds there.
 package testreport

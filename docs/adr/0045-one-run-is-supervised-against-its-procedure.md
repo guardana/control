@@ -42,6 +42,9 @@ Amended by [ADR-0106](0106-the-observation-and-finding-contracts-move-to-v1-and-
 the finding record moves to `guardana.control.finding.v1` and is written at
 `1.0`; the `0.x` records are still read.
 
+Amended in 0.25.0 (`CONTINUED_AFTER_FAILURE` version 3): a different step
+after a step of unknown outcome gives an `INDETERMINATE` finding.
+
 ## Context
 
 A plane decides each call on its own. Whether a run as a whole kept to the
@@ -86,8 +89,9 @@ refused. The command records the document's digest, and a procedure id and
 version it has seen under another digest is refused.
 
 **The rules.** A step instance is one request of a tool call, never a prompt or
-a resource read; its outcome is its terminal event, and a held request is open,
-never failed.
+a resource read. Its outcome is its terminal event, except for
+`ACTION_FAILED`, where a missing result or a result that does not say how the
+call ended leaves the outcome unknown. A held request is open, never failed.
 
 | Rule | Fires when |
 | --- | --- |
@@ -96,7 +100,7 @@ never failed.
 | `DEADLINE_EXCEEDED` | the run's events span more than `deadline_seconds` |
 | `REQUIRED_STEP_SKIPPED` | a required step has no instance |
 | `STEP_OUT_OF_ORDER` | a step's first instance comes before the steps it must follow |
-| `CONTINUED_AFTER_FAILURE` | a different step follows a step whose instance failed |
+| `CONTINUED_AFTER_FAILURE` | a different step follows a step whose instance failed or whose outcome is unknown |
 
 A retry of the same step is never a finding, an approval is part of the step
 it held, and a step out of order is not also a continuation.
@@ -105,7 +109,9 @@ it held, and a step out of order is not also a continuation.
 an unbroken chain can confirm. Any observation caps it at `SUSPECTED`: its
 correlation is claimed and its descriptor unsigned. A cited record in doubt (a
 conflicting id, a broken chain, a source silent past its heartbeat as of the
-run's last plane event) makes it `INDETERMINATE`. The three rules that rest on
+run's last plane event) makes it `INDETERMINATE`. `CONTINUED_AFTER_FAILURE`
+is also `INDETERMINATE` when the outcome of the step the run continued from
+is unknown. The three rules that rest on
 something not seen (skipped, out of order, continued) are `SUSPECTED` at most,
 and run only when the run is closed and every export is whole; otherwise the
 report says "not checked" and why. A deadline across planes is `SUSPECTED`,
@@ -222,3 +228,28 @@ whose events came from two exports, the only line the code could draw. No
 event names its plane and one export can hold two planes' events, so
 `DEADLINE_EXCEEDED` is now version `2` and `SUSPECTED` at most however
 its events were exported, and it never stops a run.
+
+## Amendment: a step of unknown outcome
+
+Dated 2026-12-28, in 0.25. An `ACTION_FAILED` that does not say how the call
+ended leaves the step's outcome unknown, not failed. This holds for a result
+whose status is `UNKNOWN`, `UNSPECIFIED` or one this build does not know, for
+no result at all, and for `SUCCESS` under `ACTION_FAILED`. An unknown outcome
+covers a call the plane closed as abandoned and an MCP transport error
+recorded `UNKNOWN`.
+
+`FAILURE`, `TIMEOUT`, `CANCELLED`, `BLOCKED` and any result naming
+`EXECUTED_ARGS_MISMATCH` remain failures, as does a call that ended blocked
+(`ACTION_BLOCKED`). A timeout is a failure because the caller gave the call
+up, so the step gave the run no result to go on from, though the effect may
+have happened.
+
+A different step after a step of unknown outcome gives a
+`CONTINUED_AFTER_FAILURE` finding at `INDETERMINATE`. The evidence does not
+show whether the run was right or wrong to carry on. A retry of the same
+step still gives no finding, and a step out of order is still not also a
+continuation.
+
+`CONTINUED_AFTER_FAILURE` is now version `3`, which gives its findings new
+ids. After a failure its finding stays `SUSPECTED` at most, and the rule
+stops no run.

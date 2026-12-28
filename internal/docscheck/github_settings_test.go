@@ -31,6 +31,8 @@ var settingsBaseItems = []string{
 	"environment release deployment policies",
 	"environment pypi",
 	"environment pypi deployment policies",
+	"environment npm",
+	"environment npm deployment policies",
 	"environment testpypi",
 	"environment testpypi deployment policies",
 	"ruleset main: history",
@@ -124,7 +126,7 @@ func TestSettingsCheckNeverPassesWhatItCouldNotRead(t *testing.T) {
 		"the reviewing team unreadable": {settingsRun{fail: "orgs/acme/teams/security-maintainers"}, nil,
 			append([]string{"team security-maintainers"}, approvals...), "HTTP 403|id could not be read"},
 		"the approving team unreadable": {settingsRun{fail: "orgs/acme/teams/maintainers"}, nil,
-			[]string{"team maintainers", "environment release", "environment pypi"}, "HTTP 403|id could not be read"},
+			[]string{"team maintainers", "environment release", "environment pypi", "environment npm"}, "HTTP 403|id could not be read"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

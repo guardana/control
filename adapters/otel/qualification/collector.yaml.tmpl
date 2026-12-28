@@ -1,0 +1,45 @@
+{{- /* The collector reads YAML, and JSON is YAML: written this way, every value is quoted by one encoder. */ -}}
+{
+  "receivers": {
+    "otlp": {
+      "protocols": {
+        "http": {
+          "endpoint": {{json .Endpoint}},
+{{- if .MaxRequestBodySize}}
+          "max_request_body_size": {{json .MaxRequestBodySize}},
+{{- end}}
+{{- if .Token}}
+          "auth": {"authenticator": "bearertokenauth"},
+{{- end}}
+          "tls": {"cert_file": {{json .CertFile}}, "key_file": {{json .KeyFile}}}
+        }
+      }
+    }
+  },
+{{- if .MemoryLimitMiB}}
+  "processors": {
+    "memory_limiter": {"check_interval": "100ms", "limit_mib": {{json .MemoryLimitMiB}}}
+  },
+{{- end}}
+  "exporters": {
+    "file": {"path": {{json .Output}}, "format": "json", "flush_interval": "100ms"}
+  },
+{{- if .Token}}
+  "extensions": {
+    "bearertokenauth": {"scheme": "Bearer", "token": {{json .Token}}}
+  },
+{{- end}}
+  "service": {
+{{- if .Token}}
+    "extensions": ["bearertokenauth"],
+{{- end}}
+    "telemetry": {"metrics": {"level": "none"}},
+    "pipelines": {
+      "logs": {
+        "receivers": ["otlp"],
+        "processors": [{{if .MemoryLimitMiB}}"memory_limiter"{{end}}],
+        "exporters": ["file"]
+      }
+    }
+  }
+}

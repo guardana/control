@@ -8,9 +8,11 @@
 github.com/guardana/control/cmd/guardana-control TestARejectionLinkedUnderAnotherSpellingIsStillFiled/the_approval_id_in_lower_case this volume tells the spelling from the rejection's own name
 github.com/guardana/control/cmd/guardana-control TestARejectionLinkedUnderAnotherSpellingIsStillFiled/the_label_in_upper_case this volume tells the spelling from the rejection's own name
 github.com/guardana/control/cmd/guardana-control TestARejectionLinkedUnderAnotherSpellingIsStillFiled/the_suffix_with_a_long_s this volume tells the spelling from the rejection's own name
+github.com/guardana/control/cmd/guardana-gateway TestACredentialAnAccessListOpensIsWarnedOf chmod +a cannot make an access control list here
 github.com/guardana/control/cmd/guardana-gateway TestHelperReportsItsEnvironment it runs in that child process alone
 github.com/guardana/control/cmd/guardana-gateway TestHelperServesAPlane it runs in that child process alone
 github.com/guardana/control/cmd/guardana-gateway TestHelperServesAStdioUpstream it runs in that child process alone
+github.com/guardana/control/internal/approvals/inbox TestThePruneRemovesALeftoverAnotherAccountOwns needs root
 github.com/guardana/control/internal/docscheck TestTheGateRefusesAMakefileMakeReadsFirst/makefile makefile and Makefile are one file on this file system
 github.com/guardana/control/internal/docscheck/sitedoc/mermaid TestHelperDrawsTheGoldens runs only as the fresh process of TestTheSameSourceDrawsTheSameBytes
 github.com/guardana/control/internal/evidence TestNoPayloadContentReachesTopLevelFields/Started this constructor takes no payload
@@ -19,10 +21,15 @@ github.com/guardana/control/internal/files TestReadOwnedRefusesAFileOfAnotherAcc
 github.com/guardana/control/internal/files TestReplaceJudgedRefusesAFileThatReusedTheJudgedInode no inode number was reused here
 github.com/guardana/control/internal/gatewayconfig TestAConfigurationGivenAwayIsRefused needs root
 github.com/guardana/control/internal/gatewayconfig TestAFileWithASecondNameIsRefused/a_second_name_for_root's_file_in_a_sticky_directory this system refuses a second name for root's file
+github.com/guardana/control/internal/gatewayconfig TestAListThatOpensACredentialIsSeen chmod +a cannot make an access control list here
 github.com/guardana/control/internal/gatewayconfig TestAnotherSpellingOfALockedDirectoryIsRefused/a_spelling_that_differs_in_case this volume tells SPOOL from spool
 github.com/guardana/control/internal/gatewayconfig TestAReadOnlyMountIsSeen no read-only mount to open
 github.com/guardana/control/internal/gatewayconfig TestAnACLIsSeen chmod +a cannot make an access control list here
 github.com/guardana/control/internal/holdjournal TestAnEntryAnotherAccountOwnsIsNotRead needs root
+github.com/guardana/control/internal/mcpsetup/change TestACrashedChild run by TestACrashLeavesOldOrNew
+github.com/guardana/control/internal/mcpsetup/change TestADirectoryIsTheProjectByAnotherSpelling the file system tells the case of a name
+github.com/guardana/control/internal/mcpsetup/change TestAProjectIsKnownByAnySpellingOfItsDirectory/the_letter_in_two_forms this file system keeps the two forms of a name as two directories
+github.com/guardana/control/internal/mcpsetup/change TestAProjectIsKnownByAnySpellingOfItsDirectory/the_volume_it_is_on only macOS has a second path to every directory of its data volume
 github.com/guardana/control/internal/observelog TestAnotherSpellingOfTheSingleFileIsJudgedByItsDirectory the volume is case-sensitive, so Observations.jsonl is not another spelling of observations.jsonl
 github.com/guardana/control/internal/policykey TestReadPrivateRefusesAKeyOfAnotherAccount needs root
 github.com/guardana/control/internal/policystate TestHelperRaisesFromAnotherProcess run only as the other process of TestTwoProcessesAndTwoHandlesRaisingOneFloorNeverLowerIt

@@ -156,7 +156,9 @@ func collect(ctx context.Context, listen string, cfg collectorConfig, stdout, st
 // the trail and the checkpoint log it appends to, the URL a plane sends to, its path escaped as
 // a plane's export.endpoint reads it, and what Serve returned once it stops.
 type collector struct {
-	srv   *http.Server
+	srv *http.Server
+	// ln is the socket the server serves, nil where it serves none.
+	ln    net.Listener
 	trail io.Closer
 	url   string
 	// planeSetting is the key beside export.endpoint a plane needs to send
@@ -197,6 +199,7 @@ func startCollector(ln net.Listener, cfg collectorConfig, stderr io.Writer) (*co
 			IdleTimeout:       collectIdleTimeout,
 			ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 		},
+		ln:           ln,
 		trail:        closers{w, cps},
 		url:          (&url.URL{Scheme: "unix", Path: ln.Addr().String()}).String(),
 		planeSetting: "export.collector_uid: " + strconv.Itoa(os.Geteuid()),
@@ -218,6 +221,14 @@ func (c *collector) stopWithin(wait time.Duration) error {
 	err := c.srv.Shutdown(ctx)
 	if err != nil {
 		err = fmt.Errorf("stopping: %w", err)
+	}
+	// Shutdown closes only a listener Serve has taken. A stop that comes
+	// before would leave the socket to a Serve the process may not live to
+	// run, and no later collect binds where a socket is.
+	if c.ln != nil {
+		if cerr := c.ln.Close(); cerr != nil && !errors.Is(cerr, net.ErrClosed) {
+			err = errors.Join(err, fmt.Errorf("stopping: closing the socket: %w", cerr))
+		}
 	}
 	return errors.Join(err, c.closeTrail(ctx, wait))
 }

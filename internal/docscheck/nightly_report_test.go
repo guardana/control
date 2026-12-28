@@ -64,6 +64,12 @@ func nightlyJob(name, status, conclusion string) string {
 	return `{"name":` + strconv.Quote(name) + `,"status":"` + status + `","conclusion":` + c + `}`
 }
 
+// nightlyMacJob is a completed macOS leg in the shape of GitHub's answer, with
+// members, raw JSON, in the place of its runner and its steps.
+func nightlyMacJob(conclusion, members string) string {
+	return `{"name":"Race tests under load (macos-15)","status":"completed","conclusion":` + strconv.Quote(conclusion) + members + `}`
+}
+
 func nightlyPage(total int, jobs ...string) string {
 	return `{"total_count":` + strconv.Itoa(total) + `,"jobs":[` + strings.Join(jobs, ",") + `]}`
 }
@@ -191,6 +197,68 @@ func TestNightlyReportNamesEachJobThatDidNotSucceed(t *testing.T) {
 	}
 }
 
+// TestNightlyReportTellsAJobWithoutARunnerFromACancelledOne: a cancelled job
+// is told apart only by members GitHub answered, no other conclusion is
+// reworded, and the closing sentence calls neither night a measured one.
+func TestNightlyReportTellsAJobWithoutARunnerFromACancelledOne(t *testing.T) {
+	const oneStep = `[{"name":"Set up job","status":"completed","conclusion":"success","number":1}]`
+	for name, c := range map[string]struct {
+		conclusion, members, want string
+	}{
+		"no runner and no steps":            {"cancelled", `,"steps":[],"labels":["macos-15"],"runner_id":0,"runner_name":"","runner_group_id":0,"runner_group_name":""`, "never got a runner: not measured"},
+		"no runner named but a step":        {"cancelled", `,"steps":` + oneStep + `,"runner_id":0,"runner_name":""`, "cancelled after it started"},
+		"a runner and a step":               {"cancelled", `,"steps":` + oneStep + `,"runner_id":1000024946,"runner_name":"GitHub Actions 1000024946"`, "cancelled after it started"},
+		"a runner and no steps":             {"cancelled", `,"steps":[],"runner_id":1000024946,"runner_name":"GitHub Actions 1000024946"`, "cancelled after it started"},
+		"neither member":                    {"cancelled", ``, "cancelled"},
+		"no runner id":                      {"cancelled", `,"steps":[]`, "cancelled"},
+		"no steps member":                   {"cancelled", `,"runner_id":0`, "cancelled"},
+		"null members":                      {"cancelled", `,"steps":null,"runner_id":null`, "cancelled"},
+		"members of another type":           {"cancelled", `,"steps":"","runner_id":"0"`, "cancelled"},
+		"a failure with no runner or steps": {"failure", `,"steps":[],"runner_id":0`, "failure"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := runNightlyReport(t, nightlyRun{pages: []string{nightlyPage(4, nightlyLinux, nightlyMacJob(c.conclusion, c.members), nightlyFuzz, nightlySelf)}, issues: noOpenIssue})
+			line := "- Race tests under load (macos-15): " + c.want + "\n"
+			if got.code != 0 || !slices.Equal(got.calls, []string{readsJobs, listsOpen, creates}) || !strings.HasSuffix(got.out, "reported run 42:\n"+line) {
+				t.Errorf("exit %d after %q, want 0, an issue and %q:\n%s", got.code, got.calls, line, got.out)
+			}
+			want := "On " + nightlySHA + " these jobs of the nightly run did not succeed: " + nightlyRunURL + "\n\n" + line +
+				"\nA failure here is reproduced and fixed like any defect; it is not rerun until it passes." +
+				" A cancelled job did not finish, and a job that never got a runner tested nothing: neither makes this a measured night."
+			if got.body != want {
+				t.Errorf("the issue's text is\n%s\nwant\n%s", got.body, want)
+			}
+		})
+	}
+}
+
+// TestNightlyReportPrintsAHostileJobOnOneLine: a character that ends a line or
+// drives a terminal is shown as a question mark, so no name or conclusion adds
+// a job to the list or becomes a success.
+func TestNightlyReportPrintsAHostileJobOnOneLine(t *testing.T) {
+	for name, c := range map[string]struct{ job, want string }{
+		"a newline in the name":         {`{"name":"Race\n- Fuzz every target: success","status":"completed","conclusion":"failure"}`, "Race?- Fuzz every target: success: failure"},
+		"a tab and a pipe in the name":  {`{"name":"Race\tsuccess | success","status":"completed","conclusion":"failure"}`, "Race?success | success: failure"},
+		"an escape sequence":            {`{"name":"Race\u001b[2K\u009b2K","status":"completed","conclusion":"failure"}`, "Race?[2K?2K: failure"},
+		"line and direction characters": {`{"name":"Race\u2028a\u2029b\u0085c\u202ed","status":"completed","conclusion":"failure"}`, "Race?a?b?c?d: failure"},
+		"a newline in the conclusion":   {`{"name":"Race","status":"completed","conclusion":"failure\r\n- Fuzz: success"}`, "Race: failure??- Fuzz: success"},
+		"a success and a newline":       {`{"name":"Race","status":"completed","conclusion":"success\n"}`, "Race: success?"},
+		"a success and a zero byte":     {`{"name":"Race","status":"completed","conclusion":"success\u0000"}`, "Race: success?"},
+		"this job's name and a zero":    {`{"name":"Report a red night\u0000","status":"completed","conclusion":"failure"}`, "Report a red night?: failure"},
+		"an escape in the status":       {`{"name":"Race","status":"queued\u001b[2K\n","conclusion":null}`, "Race: no conclusion (status queued?[2K?)"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := runNightlyReport(t, nightlyRun{pages: []string{nightlyPage(3, c.job, nightlyFuzz, nightlySelf)}, issues: noOpenIssue})
+			if got.code != 0 || !strings.HasSuffix(got.out, "reported run 42:\n- "+c.want+"\n") {
+				t.Errorf("exit %d, want 0 and the one job %q:\n%q", got.code, c.want, got.out)
+			}
+			if !strings.Contains(got.body, nightlyRunURL+"\n\n- "+c.want+"\n\nA failure here") {
+				t.Errorf("the issue's text is %q, want its one job to be %q", got.body, c.want)
+			}
+		})
+	}
+}
+
 // TestNightlyReportFailsOnANightItCannotSee: none of these answers shows
 // every job, so the script fails and says why, and writes nothing.
 func TestNightlyReportFailsOnANightItCannotSee(t *testing.T) {
@@ -202,6 +270,8 @@ func TestNightlyReportFailsOnANightItCannotSee(t *testing.T) {
 		"GitHub refuses":                  {nightlyRun{pages: []string{full}, failPage: 1}, "could not read the jobs of run 42"},
 		"GitHub refuses the second page":  {nightlyRun{pages: []string{nightlyPage(4, nightlyLinux, nightlyMac, nightlyFuzz, nightlySelf), full}, failPage: 2}, "could not read the jobs of run 42"},
 		"an answer cut short":             {nightlyRun{pages: []string{`{"total_count":4,"jobs":[`}}, "could not read the jobs of run 42"},
+		"an answer that is not JSON":      {nightlyRun{pages: []string{"<html>502 Bad Gateway</html>"}}, "could not read the jobs of run 42"},
+		"an answer cut after its jobs":    {nightlyRun{pages: []string{strings.TrimSuffix(full, "]}")}}, "could not read the jobs of run 42"},
 		"no jobs array":                   {nightlyRun{pages: []string{`{"message":"Not Found"}`}}, "could not read the jobs of run 42"},
 		"no total":                        {nightlyRun{pages: []string{`{"jobs":[` + nightlyFuzz + `,` + nightlySelf + `]}`}}, "could not read the jobs of run 42"},
 		"a job without a name":            {nightlyRun{pages: []string{nightlyPage(2, `{"conclusion":"success"}`, nightlySelf)}}, "could not read the jobs of run 42"},

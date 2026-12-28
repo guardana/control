@@ -219,18 +219,18 @@ func reasonHolds(rq *request, code string) (holding, *ref) {
 	return notMet, nil
 }
 
-// stepFailed is met by an ACTION_FAILED of the step in a coherent trail,
-// the least request id cited; an instance in doubt or not yet ended may
-// still be one.
+// stepFailed is met by an ACTION_FAILED of the step in a coherent trail
+// whose result says the call failed, the least request id cited; an instance
+// in doubt, not yet ended or of unknown end may be one.
 func (e *evaluation) stepFailed(step string) (holding, *ref) {
 	out := notMet
 	var failed *request
 	for _, in := range e.ofStep[e.stepIndex[step]] {
 		rq := e.byRequest[in.request]
 		switch {
-		case rq.doubt || rq.terminal == nil:
+		case rq.doubt || rq.terminal == nil || rq.endUnknown():
 			out = unknown
-		case rq.terminal.GetKind() == controlv1.EventKind_EVENT_KIND_ACTION_FAILED && (failed == nil || rq.id < failed.id):
+		case rq.terminal.GetKind() == actionFailed && (failed == nil || rq.id < failed.id):
 			failed = rq
 		}
 	}

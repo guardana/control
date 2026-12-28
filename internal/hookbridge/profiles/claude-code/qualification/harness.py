@@ -12,6 +12,7 @@ cannot be read, is unknown, never passed.
     harness.py held <events dir>
     harness.py field <json file> <dotted path>
     harness.py free-port
+    harness.py digest <qualification dir>
     harness.py judge <cases> <events> [--work <dir>]
     harness.py stream --out <file>
     harness.py scrub --cases <dir> --events <dir> --work <dir> --out <dir>
@@ -25,6 +26,8 @@ of the observations that may be kept; all sit beside this file.
 """
 
 import argparse
+import glob
+import hashlib
 import io
 import json
 import os
@@ -43,6 +46,17 @@ from harness_scrub import SCRUBBED, copy_scrubbed, judged_line
 from harness_verdicts import FAIL, PASS, UNKNOWN
 
 KEEP = 2048
+
+# The files that decide what a case is, how it is run and how it is judged.
+DECIDING = (
+    "qualify.sh",
+    "invocations.sh",
+    "plane.sh",
+    "settings.json",
+    "record-hook",
+    "controls/*",
+    "harness*.py",
+)
 
 
 # settings
@@ -93,6 +107,24 @@ def page_check(args: argparse.Namespace) -> None:
 
     if blank(found[0]) != template:
         sys.exit("harness: the page's settings differ from " + args.template)
+
+
+def cases_digest(directory: str) -> str:
+    """The SHA-256 of one line "<path> <its SHA-256>" for each file that
+    decides a case, the lines sorted. A pattern no file answers gives none."""
+    lines = []
+    for pattern in DECIDING:
+        names = glob.glob(pattern, root_dir=directory)
+        if not names:
+            sys.exit(f"harness: {directory} holds no {pattern}")
+        for name in names:
+            with open(os.path.join(directory, name), "rb") as f:
+                lines.append(f"{name} {hashlib.sha256(f.read()).hexdigest()}\n")
+    return hashlib.sha256("".join(sorted(lines)).encode()).hexdigest()
+
+
+def digest(args: argparse.Namespace) -> None:
+    print(cases_digest(args.dir))
 
 
 # observations
@@ -275,6 +307,9 @@ def parser() -> argparse.ArgumentParser:
     p.set_defaults(fn=field)
     p = sub.add_parser("free-port")
     p.set_defaults(fn=free_port)
+    p = sub.add_parser("digest")
+    p.add_argument("dir")
+    p.set_defaults(fn=digest)
     p = sub.add_parser("judge")
     p.add_argument("cases")
     p.add_argument("events")

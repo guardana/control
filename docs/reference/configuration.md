@@ -58,7 +58,8 @@ positive and below `approvals.max_open`, and a tool's resource has the plane's
 to be positive, so nothing waits on an upstream's call, the decision point or the
 collector without a bound; `upstream.list_timeout` may be zero, which is the adapter's
 own bound of `30s`, longer than the key's `10s` default, and no duration
-may be negative. `runs.dir` may not be, hold or sit inside the spool, the
+may be negative. `upstream.list_refresh` takes 10s to 24h, and zero is refused.
+`runs.dir` may not be, hold or sit inside the spool, the
 approvals directory, the hold journal or the pause file's directory, needs a
 `listener.principal.type`, and refuses `flow.max_runs`, which bounds only the runs a
 plane keeps in memory. `reaction.route`, `reaction.public_key`, `reaction.floor_dir` and
@@ -79,6 +80,33 @@ Every `pdp.` key is refused while `pdp.identifier` is empty,
 since it would apply to no decision point, and the identifier is written into every
 decision that consulted the decision point, so a credential goes in `pdp.headers`,
 never in it. `pdp.proxy` is refused beside `pdp.allow_missing_request_id: true`.
+`run`, `dev`, `doctor` and `attempts run` warn of a credential in the configuration
+file when its mode lets its group or others read it and, on macOS, when it carries an
+access control list, even one that only denies. Linux is not asked for a list, since
+a POSIX list opens to no account it names what the mode closes to group and others.
+A credential here is a key under `export.headers.` or `pdp.headers.`, a `pdp.proxy`
+with userinfo, an `export.endpoint` or an upstream's `endpoint` with userinfo, a
+nonempty query value or a query part with no "=", since that part may be a token.
+`run` and `doctor` give a separate warning when an `http` `pdp.proxy` carries a
+user or password and its host is neither `localhost` nor a loopback address. The
+credential crosses to the proxy in the clear and the warning never prints it.
+On macOS `run` and `doctor` also warn of the file itself, whatever its mode or
+contents, when it carries a list or the system cannot say whether it does. An account
+the list names may change the file and with it the plane's mode, policy key and
+upstreams. `dev` and `attempts run` omit this warning. `run` and `doctor` warn of a
+`listener.address` off loopback. Under `runs.dir` the warning says that each call's
+run token crosses in the clear, since a call without one is refused. No command warns
+of `health.address` off loopback, though that listener too serves plain HTTP and asks
+no credential. `run` and `doctor` also warn of an `http` upstream off loopback and an
+export with no credential. `dev` and `attempts run` refuse a listener, proxy or
+upstream off loopback, and do not warn of what they set themselves: the export's
+credential and a silent decision point. All four commands warn of
+`pdp.allow_plaintext: true` and `pdp.allow_missing_request_id: true`. `dev` and
+`attempts run` warn of `policy.fail_open_read: true`, which `run` and `doctor` name in
+their start line and `policy` line instead. Warnings go to
+standard error before the plane starts; `doctor` prints them under the settings, before
+its first check, and its checks may name more. A warning changes no decision and no exit
+status.
 Without `evidence.checkpoint_key`, the gateway refuses
 `evidence.checkpoint_interval` (one second to one hour) and
 `evidence.checkpoint_floor_dir`, and setting the key requires `plane_id` and a floor
@@ -189,6 +217,7 @@ Rendered from the field table in `internal/gatewayconfig`. Rebuild it with
 | `list.ttl` | `GUARDANA_CONTROL_LIST_TTL` | duration | `1m` | no |  |
 | `upstream.call_timeout` | `GUARDANA_CONTROL_UPSTREAM_CALL_TIMEOUT` | duration | `30s` | no |  |
 | `upstream.list_timeout` | `GUARDANA_CONTROL_UPSTREAM_LIST_TIMEOUT` | duration | `10s` | no | bounds reading one upstream's list, and connecting to each upstream at start; `0` is the adapter's own `30s` |
+| `upstream.list_refresh` | `GUARDANA_CONTROL_UPSTREAM_LIST_REFRESH` | duration | `5m` | no |  |
 | `upstreams.N.name` | `GUARDANA_CONTROL_UPSTREAMS_N_NAME` | string |  | yes |  |
 | `upstreams.N.endpoint` | `GUARDANA_CONTROL_UPSTREAMS_N_ENDPOINT` | string |  | no |  |
 | `upstreams.N.command` | `GUARDANA_CONTROL_UPSTREAMS_N_COMMAND` | string |  | no |  |

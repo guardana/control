@@ -78,3 +78,36 @@ func TestReadsAreOrderedPerUpstream(t *testing.T) {
 		t.Errorf("held %+v, want of-a and of-b", entries)
 	}
 }
+
+// TestReadTimesCountsReadsAtLeast: the wait other tests start from is over once
+// the lists were read as often as they ask or more, and not while the last read
+// runs or before the lists shaped from an older one are dropped.
+func TestReadTimesCountsReadsAtLeast(t *testing.T) {
+	for name, tc := range map[string]struct {
+		ended   int
+		running bool
+		kept    bool
+		want    bool
+	}{
+		"as often":              {2, false, false, true},
+		"once more":             {3, false, false, true},
+		"once less":             {1, false, false, false},
+		"the second still runs": {1, true, false, false},
+		"a third still runs":    {2, true, false, false},
+		"an older list is kept": {2, false, true, false},
+	} {
+		a := &Adapter{manifest: newManifest(nil, emptySecrets(t)), lists: newListCache(0)}
+		for range tc.ended {
+			a.manifest.replace("up", a.manifest.begin(), nil)
+		}
+		if !tc.kept {
+			a.lists.reset(a.manifest.currentGeneration())
+		}
+		if tc.running {
+			a.manifest.begin()
+		}
+		if got := ReadTimes(a, 2); got != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}

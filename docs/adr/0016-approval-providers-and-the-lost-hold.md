@@ -50,6 +50,11 @@ Amended on 2026-12-24, at the end: a journal entry of another tenant or
 project is left and counted, each kind of entry has a bound of its own, and
 a give-up the ledger did not confirm is counted.
 
+Amended on 2026-12-28, at the end: a ledger mark carries the time to forget
+it, a hold-journal record or mark whose own `link` answers that the name
+exists may stand, and a mark that may stand refuses its approval and any
+lookup of its binding.
+
 Amended in 0.20: a refused close and the expiry sweep now give the approval up
 in the ledger (`not resumed`) before they close, as one compare-and-swap with
 the spend. The sweep closes a hold whose approval is already spent
@@ -394,8 +399,9 @@ Limits:
   stops it.
 - Entries of another plane still fill `approvals.max_records` for new holds,
   which fails closed.
-- A plane that opens the journal removes spent-approval marks older than its
-  own approval lifetime, another plane's included: a mark names no project.
+- A `1.0` mark carries no `forget_after`: a plane that sweeps the journal
+  judges it by its own `approvals.ttl` after it was written, so a sweep can
+  remove another plane's `1.0` mark older than that lifetime.
 - An entry left mid-close that decodes is never removed, so it counts toward
   the plane's own bound for good.
 
@@ -404,3 +410,42 @@ it bites and one past it, and the three kinds mixed; `internal/gateway` tests
 the sweep's counter against a ledger that errors and one that answers
 outside its contract; `cmd/guardana-gateway` tests the start line, `doctor`
 and two planes on one journal.
+
+## Amendment: a ledger mark carries the time to forget it
+
+Dated 2026-12-28, in 0.25.
+
+In `0.25.0` the ledger writes a mark as `1.1`. It carries `forget_after`,
+the approval's own expiry or the time it was given up, if that came later.
+A sweep keeps the mark until then, and removes it on the first pass after
+that time when no journal entry names its approval and every entry can be
+read. A plane with a short `approvals.ttl` no longer forgets such a mark of
+another plane's longer-lived approval early, and a short approval's mark
+goes before a long lifetime is over.
+
+As before, a mark whose approval a journal entry still names stays whatever
+its time, and one entry that cannot be read stops the pass before any mark
+is removed.
+
+In the hold journal, when a record's or a mark's own `link` answers that
+the name exists, the record or mark may stand and is treated as filed: the
+one writer had just found the name free, so the link that exists is its
+own.
+
+A mark that may stand refuses its approval and any lookup of its binding,
+whether or not its name can be read, until the ledger is opened again or a
+sweep finds the mark and forgets it.
+
+The ledger still reads a `1.0` mark. `0.24` refuses a `1.1` mark, so planes
+that share a journal are upgraded together.
+
+Limits:
+
+- For one lifetime after the upgrade, a plane with a short `approvals.ttl`
+  can still forget a `1.0` mark of another plane's live approval.
+- A clock that jumps ahead can still forget the marks of live approvals.
+- A `forget_after` far in the future is accepted and takes room under the
+  bound. Of times in the future, only a `forget_after` whose year is past
+  the format's last year is refused.
+- A mark that never landed blocks its approval until the ledger is opened
+  again.

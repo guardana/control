@@ -35,11 +35,17 @@ type Plane struct {
 	records string
 	counts  *signedCounts
 	// uncarried holds the closes a carry failed to write, which notReplayed
-	// counts as carried until writeHeld writes them, and the closes in doubt,
-	// which nothing writes.
+	// counts as carried until writeHeld writes them, the closed records in
+	// doubt, which nothing writes until the judge takes one, and those a call
+	// has under judgement.
 	uncarried closeSet
+	// pass is the one settling of the doubts that may be under way.
+	pass settlingPass
+	// budget is how long one pass may take.
+	budget time.Duration
 	// admitting holds a signed child's call from the read of its .seen to the
-	// end of its admission. It is taken before uncarried's locks, never after.
+	// end of its admission. It is taken before a closed record's place and
+	// before uncarried's locks, never after.
 	admitting sync.Mutex
 }
 
@@ -70,9 +76,12 @@ func OpenPlane(dir string) (*Plane, error) {
 // Signed reports whether the handle reads a signed layout.
 func (p *Plane) Signed() bool { return p != nil && p.signed }
 
-// Close releases the handle, writing first, on a signed layout, every close
-// it holds that state/ did not take; one still refused is in the error. A
-// later call answers ErrClosed.
+// Close releases the handle and waits for the calls under way. On a signed
+// layout it first ends a settling of the closes in doubt under way and runs
+// the last one, within its budget, and it writes every close it holds that
+// state/ did not take, one a call it waited for left among them. A close still
+// refused is in the error, and so, with ErrDoubtsForgotten, are the runs whose
+// close is still in doubt. A later call answers ErrClosed.
 func (p *Plane) Close() error {
 	if p == nil || p.d == nil {
 		return ErrClosed
@@ -80,11 +89,16 @@ func (p *Plane) Close() error {
 	if p.st == p.d || p.st == nil {
 		return p.d.close()
 	}
-	var held error
-	if p.uncarried.size() > 0 {
-		held = p.writeHeld()
+	ctx, end, first := p.pass.last(p.budget)
+	if !first {
+		return ErrClosed
 	}
-	return errors.Join(held, p.d.close(), p.st.close())
+	// A close either fails to write stays held and is written again below,
+	// where what fails then is reported.
+	_ = errors.Join(p.settle(ctx, p.uncarried.doubtList("")), p.writeHeld())
+	end()
+	closed := p.d.close()
+	return errors.Join(p.writeHeld(), p.uncarried.atStop(), closed, p.st.close())
 }
 
 // begin holds both directories open for one call.
@@ -125,18 +139,28 @@ type Run struct {
 //
 // On a signed layout a record the judge does not take, or one that is not
 // signed, is CauseUnreadable after the secret is shown right; a closed record
-// taken is carried into state/ before CauseClosed is answered, and an open
-// record of a run whose close was carried is CauseClosed with ErrReplayed. A
-// closed record the judge could not answer for is CauseUnreadable, and from
-// then on the run's open record is CauseClosed with ErrCloseInDoubt, until
-// the handle takes a closed one or is closed itself. The end of ctx does not
-// end the judging of a record that says closed.
-// A child the plane never admitted whose parent's close it carried or holds
-// is CauseClosed with ErrParentClosed. Every close the handle holds unwritten
-// is written first, and while it holds maxUncarried of them, those in doubt
-// among them, every token is CauseUnreadable with ErrUncarried. A run admitted
-// there has its root's state and lock, and a child its <id>.seen, in state/
-// before Resolve answers, made at the first admission of each.
+// taken is carried into state/ before CauseClosed is answered, or
+// CauseIdentity where the run is not who's, and an open record of a run whose
+// close was carried is CauseClosed with ErrReplayed. A closed record the judge
+// could not answer for is CauseUnreadable, and from then on the run's open
+// record is CauseClosed with ErrCloseInDoubt, until the handle takes a closed
+// one or that one is proven forged. A call that meets a run in doubt first has
+// the records kept of it judged, unless another call is at it. Where the judge
+// then finds that the roster does not name the signer, the run's open record
+// stays refused so for as long as the handle is open. Calls that meet one
+// closed record at once share one judging, which the end of ctx does not end;
+// a call that waits for another's is CauseUnreadable with ctx's error once its
+// own ctx ends. While the record is judged, the run's open record is
+// CauseClosed with ErrCloseInDoubt. A child the plane never admitted whose
+// parent's close it carried or holds is CauseClosed with ErrParentClosed.
+// Every close the handle holds unwritten is written first, and while it holds
+// maxUncarried of them, those in doubt among them, every token is
+// CauseUnreadable with ErrUncarried; the call that meets that bound first has
+// the ones in doubt judged, which the end of ctx does not end either and its
+// budget does. A further closed record is refused so already where those held
+// and those being judged reach maxUncarried together. A run admitted there has
+// its root's state and lock, and a child its <id>.seen, in state/ before
+// Resolve answers, made at the first admission of each.
 func (p *Plane) Resolve(ctx context.Context, token string, who Identity, now time.Time) (Run, error) {
 	if token == "" {
 		return Run{}, refuse(CauseMissing, nil)
@@ -174,32 +198,33 @@ func (p *Plane) Resolve(ctx context.Context, token string, who Identity, now tim
 }
 
 // beginResolve is begin for Resolve, which on a signed layout writes the
-// held closes first and refuses while the handle holds too many, counting
-// the resolves under way.
+// held closes first and refuses while the handle holds too many.
 func (p *Plane) beginResolve(ctx context.Context) (func(), error) {
 	end, err := p.begin(ctx)
 	if err != nil || !p.signed {
 		return end, err
 	}
-	done, err := p.ready(ctx)
-	if err != nil {
+	if err := p.ready(ctx); err != nil {
 		end()
 		return nil, err
 	}
-	return func() { done(); end() }, nil
+	return end, nil
 }
 
 // admitAt refuses a child the plane never admitted below a carried close,
 // then a run expired at now, and admits the rest. On a signed layout a
 // child's call holds admitting throughout, so no call of it relies on, or
-// removes, a .seen another call has not finished.
+// removes, a .seen another call has not finished. The closes in doubt above it
+// are judged before, so no other child waits for the operator ports to do so.
 func (p *Plane) admitAt(ctx context.Context, rec Record, now time.Time) *Refusal {
+	var unwritten error
 	if p.signed && rec.Parent != "" {
+		unwritten = p.settleAbove(ctx, rec)
 		p.admitting.Lock()
 		defer p.admitting.Unlock()
 	}
 	if err := p.parentStands(ctx, rec, p.carry); err != nil {
-		return closedOrUnreadable(err)
+		return closedOrUnreadable(errors.Join(err, unwritten))
 	}
 	if now.IsZero() || !now.Before(rec.ExpiresAt) {
 		return refuse(CauseExpired, nil)
@@ -237,26 +262,21 @@ func (p *Plane) admit(rec Record) error {
 
 // standing judges a record whose secret was shown right: taken by the judge
 // on a signed layout, for who, not closed, and not put back after a close the
-// plane carried. A closed record taken is carried first, and one the judge
-// could not answer for is held in doubt.
+// plane carried. What a closed record says of its run's close is kept first,
+// since a close counts whoever presents it.
 func (p *Plane) standing(ctx context.Context, stored SignedRecord, who Identity) *Refusal {
 	rec := stored.Record
-	if p.signed {
-		if err := p.take(ctx, stored); err != nil {
-			return refuse(CauseUnreadable, p.keepClose(rec, err, p.carry))
-		}
-	}
+	refused, unwritten := p.meet(ctx, stored, p.carry)
 	switch {
+	case refused != nil:
+		return refuse(CauseUnreadable, refused)
 	case rec.Who != who:
 		return refuse(CauseIdentity, nil)
 	case rec.Closed():
-		var err error
-		if p.signed {
-			err = p.carry(rec.ID)
-		}
-		return refuse(CauseClosed, err)
+		return refuse(CauseClosed, unwritten)
 	}
-	if err := p.notReplayed(rec); err != nil {
+	settle := func(id string) error { return p.settleDoubts(ctx, id) }
+	if err := p.notReplayed(rec, settle); err != nil {
 		return closedOrUnreadable(err)
 	}
 	return nil
@@ -276,7 +296,8 @@ func closedOrUnreadable(err error) *Refusal {
 // shares state with. It refuses a run no record names with ErrNoRun, and it
 // locks, creates and rewrites nothing. On a signed layout it refuses a record
 // as Resolve does, and an open record of a run whose close was carried with
-// ErrReplayed, or is in doubt with ErrCloseInDoubt.
+// ErrReplayed, or is in doubt with ErrCloseInDoubt. It has no doubt settled
+// and raises none, so the end of ctx ends the judging of any record.
 func (p *Plane) Lookup(ctx context.Context, id string) (Record, error) {
 	if p == nil {
 		return Record{}, ErrClosed
@@ -300,10 +321,10 @@ func (p *Plane) Lookup(ctx context.Context, id string) (Record, error) {
 		p.counts.refused(err)
 		return Record{}, err
 	}
-	if err := p.take(ctx, stored); err != nil {
+	if err := p.judged(ctx, stored); err != nil {
 		return Record{}, err
 	}
-	if err := p.notReplayed(stored.Record); err != nil {
+	if err := p.notReplayed(stored.Record, nil); err != nil {
 		return Record{}, err
 	}
 	rec := stored.Record

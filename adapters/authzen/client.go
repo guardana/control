@@ -6,9 +6,13 @@ import (
 	"crypto/tls"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"slices"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -32,6 +36,9 @@ const (
 	// refused.
 	maxAnswerBytes = 64 << 10
 	maxHeaderBytes = 64 << 10
+	// maxNamedEncodingBytes bounds what a refusal quotes of an answer's
+	// Content-Encoding.
+	maxNamedEncodingBytes = 32
 )
 
 // Client asks one decision point. New is the only way to make a usable one;
@@ -42,7 +49,8 @@ type Client struct {
 	timeout   time.Duration
 	slots     chan struct{}
 	transport *http.Transport
-	http      *http.Client
+	// http carries a question; it is transport, but for a test's stand-in.
+	http http.RoundTripper
 	// missingID is Options.AllowMissingRequestID, and withoutID counts the
 	// answers read under it.
 	missingID bool
@@ -71,12 +79,17 @@ func New(opts Options) (*Client, error) {
 		return nil, err
 	}
 	transport := &http.Transport{
-		DialContext:            (&net.Dialer{Timeout: opts.Timeout, KeepAlive: 30 * time.Second}).DialContext,
+		DialContext:            dialledBy(limited(opts.Timeout+connectMargin, (&net.Dialer{KeepAlive: 30 * time.Second}).DialContext)),
 		TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: opts.RootCAs},
 		ForceAttemptHTTP2:      true,
 		MaxIdleConnsPerHost:    opts.InFlight,
 		IdleConnTimeout:        90 * time.Second,
 		MaxResponseHeaderBytes: maxHeaderBytes,
+		// A connection still being made outlasts its question, so the slots
+		// alone would not bound how many there are.
+		MaxConnsPerHost: opts.InFlight,
+		// A decoder in the transport would read past maxAnswerBytes unseen.
+		DisableCompression: true,
 	}
 	if opts.AllowMissingRequestID {
 		// With no identifier returned, the connection is all that ties an
@@ -99,10 +112,7 @@ func New(opts Options) (*Client, error) {
 		slots:     make(chan struct{}, opts.InFlight),
 		transport: transport,
 		missingID: opts.AllowMissingRequestID,
-		http: &http.Client{
-			Transport:     transport,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
+		http:      transport,
 	}, nil
 }
 
@@ -148,13 +158,13 @@ func (c *Client) post(ctx context.Context, body []byte, requestID string) core.E
 	if err != nil {
 		return core.ExternalUnavailable()
 	}
-	resp, err := c.http.Do(req)
+	resp, release, err := c.send(req)
 	if err == nil {
-		defer resp.Body.Close() //nolint:errcheck // the answer is read; nothing to lose on close
+		defer release()
 	}
 	switch {
 	case early.named.Load():
-		// Do can still return an answer: a trace the caller's context carries
+		// send can still return an answer: a trace the caller's context carries
 		// is asked after early, and its error is the one the transport sees.
 		return core.ExternalAnswerRefused()
 	case err != nil:
@@ -178,8 +188,27 @@ func (c *Client) request(ctx context.Context, body []byte, requestID string, ear
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept-Encoding", "identity")
 	req.Header.Set(requestIDHeader, requestID)
 	return req, nil
+}
+
+// namedEncoding reports whether h names a content encoding, whatever it says,
+// and quotes the start of it, by the names it is spelled under in order.
+func namedEncoding(h http.Header) (string, bool) {
+	var values []string
+	named := false
+	for _, name := range slices.Sorted(maps.Keys(h)) {
+		if spells(name, "Content-Encoding") {
+			named = true
+			values = append(values, h[name]...)
+		}
+	}
+	text := strings.Join(values, ", ")
+	if len(text) > maxNamedEncodingBytes {
+		return strconv.QuoteToASCII(text[:maxNamedEncodingBytes]) + "...", named
+	}
+	return strconv.QuoteToASCII(text), named
 }
 
 // answer reads the response to one question.
@@ -192,6 +221,9 @@ func (c *Client) answer(ctx context.Context, resp *http.Response, requestID stri
 	}
 	if resp.StatusCode != http.StatusOK {
 		return core.ExternalUnavailable()
+	}
+	if _, encoded := namedEncoding(resp.Header); encoded {
+		return core.ExternalAnswerRefused()
 	}
 	returned := identify(resp.Header, requestID)
 	if !isJSON(resp.Header.Values("Content-Type")) || !c.binds(returned) {

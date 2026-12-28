@@ -13,6 +13,9 @@ func TestBrandConstantsAreConsistent(t *testing.T) {
 	if Slug != "guardana-control" || Name != "Guardana Control" {
 		t.Fatalf("brand defaults changed without the rename script: %q %q", Name, Slug)
 	}
+	if CLI != "guardana-control" || Gateway != "guardana-gateway" || Notifier != "guardana-notifier" {
+		t.Fatalf("binary names changed without the rename script: %q %q %q", CLI, Gateway, Notifier)
+	}
 	if EnvPrefix != "GUARDANA_CONTROL_" {
 		t.Fatalf("env prefix must derive from the slug: %q", EnvPrefix)
 	}

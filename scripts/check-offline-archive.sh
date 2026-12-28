@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # shellcheck source-path=SCRIPTDIR
 # Runs what a user runs from the archives with no network but the loopback:
-# the demo's workflows, a plane's own, and then one failure for each of four
-# services, the decision point, the collector, an HTTP upstream and the
-# webhook, which has to be seen and not passed over. The steps that pass have
-# to be exactly the ones listed_steps names.
+# the demo's workflows, a plane's own, and then one failure for each of six
+# services, the decision point, the proxy to one, the collector, an HTTP
+# upstream, the webhook and a chat service, which has to be seen and not
+# passed over. The steps that pass have to be exactly the ones listed_steps
+# names.
 #
 # On Linux the workflows run in an empty network namespace, which takes root
 # or a passwordless sudo to make; they run as the caller's own account. Before
@@ -21,7 +22,7 @@
 #   scripts/check-offline-archive.sh --control <directory>
 #
 # The directory is the dist/ goreleaser wrote, whose two archives for this
-# machine are extracted, or one holding the three binaries, itself or in bin/,
+# machine are extracted, or one holding the four binaries, itself or in bin/,
 # as go build wrote them. The demo's files come from the demo archive; what no
 # archive carries, the starter pack and the supervised plane's example, from
 # the checkout.
@@ -44,6 +45,7 @@ root="$(cd "${_OFFLINE_DIR}/.." >/dev/null 2>&1 && pwd)"
 # The product's names, as scripts/rename-product.sh rewrites them.
 control=guardana-control
 gateway=guardana-gateway
+notifier=guardana-notifier
 server=vulnerable-mcp-agent
 ns=guardana.control/
 metric=guardana_control_
@@ -90,7 +92,7 @@ binary_of() {
 }
 
 # lay_out <directory> fills work: demo/ as the demo archive lays it out,
-# product/ with the product's two binaries, and path/, the commands of the
+# product/ with the product's three binaries, and path/, the commands of the
 # system but go's, which is the PATH everything below gets.
 lay_out() {
   local given="$1" from_demo from_product files archive at cmd name
@@ -112,7 +114,7 @@ lay_out() {
     at="$(binary_of "${from_demo}" "${name}")"
     cp "${at}" "${work}/demo/bin/${name}"
   done
-  for name in "${control}" "${gateway}"; do
+  for name in "${control}" "${gateway}" "${notifier}"; do
     at="$(binary_of "${from_product}" "${name}")"
     cp "${at}" "${work}/product/${name}"
   done
@@ -248,9 +250,11 @@ product: trail export and verify
 product: supervise
 product: state backup and restore
 failure: an unreachable https decision point blocks the call with PDP_UNAVAILABLE
+failure: an unreachable pdp.proxy blocks the call with PDP_UNAVAILABLE and nothing dials the decision point past it; a working proxy is not tried
 failure: an unreachable https collector leaves calls running and its retries counted
 failure: an unreachable HTTP upstream refuses the start, and doctor names it
 failure: an unreachable webhook fails notify, and the finding stays undelivered
+failure: an unreachable chat service ends the notifier with status 1, and the finding stays undelivered
 STEPS
 }
 
@@ -324,6 +328,7 @@ inside() {
   trap stop_all EXIT
   gateway_bin="${work}/product/${gateway}"
   control_bin="${work}/product/${control}"
+  notifier_bin="${work}/product/${notifier}"
   if command -v go >/dev/null 2>&1; then die "go is on the PATH, so nothing here would show that a user needs none"; fi
   while IFS= read -r name; do
     case "${name}" in *_proxy | *_PROXY) die "${name} is set" ;; esac

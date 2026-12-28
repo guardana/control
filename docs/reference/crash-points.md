@@ -12,7 +12,8 @@ what was not forced to disk. Each row names where a write was cut, what stays,
 and what the next start, or the command run again, does. A row's test cuts the
 write there or places its leftover. `approvals.dir`, the pause file, the stop
 list and the roster have no row. The tests' disk keeps or drops whole
-operations; a sync that answers success and forces nothing is not modelled.
+operations; a sync that answers success and forces nothing is not modelled,
+and can lose records the spool reported durable, undetected by it.
 [Failure modes](failure-modes.md) covers a plane that keeps running. Nothing
 here is a security boundary ([status](../status.md)).
 
@@ -34,9 +35,9 @@ The trail of an interrupted entry stays open: the start cannot tell what
 landed on it. `APPROVAL_ALREADY_USED` answers while the approval lives; after
 that its record is forgotten and the call is held under a new approval.
 
-A spent mark decides the close however old it is. A mark is forgotten only
-when it is older than one approval lifetime and no entry the journal holds, of
-any tenant or project, names its approval.
+A spent mark decides the close at any age. Past `forget_after` (approval
+expiry or later give-up), it is forgotten once no journal entry of any tenant
+or project names its approval.
 
 | Cut | What stays | Afterwards | Test |
 | --- | --- | --- | --- |
@@ -44,27 +45,29 @@ any tenant or project, names its approval.
 | a kill with a mark linked and its directory not synced | the mark | the retry is refused as spent and files no second mark | `TestASpendCutBeforeItIsDurableAndRetriedIsRefused` |
 | a sync fails after the mark is linked, or the link is made and its call reports an error | a mark that may stand | that plane blocks the call and every retry with `EVIDENCE_UNAVAILABLE` and runs nothing; a ledger opened again answers from the file | `TestAMarkThatMayStandAnswersOnlyFromALedgerOpenedAgain`, `TestASpendThatMayStandRunsNothing` |
 | a spent approval's plane killed with its entry still held | the entry and the mark | the start closes the hold `APPROVAL_NOT_RESUMED`, inside the lifetime or after it, also when the records cannot be read | `TestAStartClosesALostHoldFromItsSpentMark`, `TestAStartOverUnreadableRecordsClosesByTheMark` |
-| a start over a ledger at `approvals.max_records` | the marks of the current lifetime | older marks no entry names go first, so the close has room for its mark; with no room the hold is closed without one, which is counted | `TestAStartOverAFullLedger` |
+| a start over a ledger at `approvals.max_records` | live approvals' marks | unreferenced marks of expired approvals go first; with no room the hold closes unmarked, which is counted | `TestAStartOverAFullLedger` |
 | a mark that cannot be removed, or an entry that cannot be read | every mark | the start counts and logs one failed pass and serves | `TestAStartThatCannotForgetMarksServesAndSaysSo` |
 | the ledger's directory cannot be forced to disk at a start | no ledger | no plane is built; the next start syncs again | `TestALedgerThatIsNotDurableIsNotOpened` |
 | a disk kept a mark and lost `ledger.meta` | a directory that is no ledger | no plane starts over it, and nothing writes the marker back | `TestAPlaneDoesNotStartOverMarksWithNoLedgerMarker` |
-| `approvals approve` killed before it links its answer | a temporary file | no answer is read from it; the same answer can be filed again | `TestAnAnswerKilledBeforeItsLinkIsNoAnswer` |
-| killed after the link | one answer under two names | one answer is read; no prune removes the leftover name | `TestAnAnswerKilledAfterItsLinkIsOneAnswer` |
+| `approvals approve` killed before it links its answer | a temporary file | no answer is read; file it again; the sweep removes it one `approvals.ttl` after last write | `TestAnAnswerKilledBeforeItsLinkIsNoAnswer` |
+| killed after the link | one answer under two names | one answer is read; a sweep one `approvals.ttl` later removes the leftover name | `TestAnAnswerKilledAfterItsLinkIsOneAnswer` |
 
 An entry this plane cannot read may name any approval. While the journal holds
-one, no start forgets a mark. Such an entry is torn, of a schema this build
-does not read or past `approvals.max_record_bytes`, and another project's
+one, no start forgets a mark. Such an entry is torn, of a wrong owner or mode,
+of a schema this build does not read or past `approvals.max_record_bytes`, and
+another project's
 counts as well. The plane logs `the sweep of ledger marks stopped early` with
 the cause and counts `marks_failed` in `/healthz`. Once the ledger reaches
 `approvals.max_records` every spend is refused and an approved call blocks
 `EVIDENCE_UNAVAILABLE`; a hold lost meanwhile closes without its mark, and its
-record stays offered to approvers until it expires. It ends when an operator
-stops the plane and removes that entry from `approvals.hold_journal_dir`.
+record stays offered until expiry. Stop the plane and move that entry
+out of `approvals.hold_journal_dir` only where `doctor` calls it `damaged`;
+for any other cause follow
+[the remedy](../guides/troubleshoot-a-plane.md#doctor-answers-unknown-for-approvals).
 
-Planes share a journal one at a time, since a running plane holds its lock, and
-need one `approvals.ttl`. A mark's age is judged by the plane that sweeps, so a
-plane with a shorter lifetime forgets another's mark early, and the identical
-call is then held under a new approval instead of refused. A lifetime shortened
+Planes share a journal one at a time; only marks written before 0.25 use the
+sweeping plane's `approvals.ttl`, so a shorter one can forget them early.
+A lifetime shortened
 in place leaves the records minted under the longer one unreadable: calls that
 need approval block `EVIDENCE_UNAVAILABLE` until the old value returns. When a
 directory sync fails after a mark is linked, a plane that keeps running closes
@@ -88,11 +91,12 @@ start and what still refuses it.
 
 | Cut | Afterwards | Test |
 | --- | --- | --- |
-| a kill at any step of an open, an append or a roll, up to twice, then a power loss at any step of what runs next | the start forces the directory, the last segment and the quarantine to disk before it writes, and opens; no durable record is lost | `TestNoKillAndPowerLossRefusesTheOpen`, `TestARollCutAnywhereLosesNoDurableRecord` |
+| a kill at any step of an open, an append or a roll, up to twice, then a power loss at any step of what runs next | the start forces the directory, every segment and the quarantine to disk before it writes, and opens; no durable record is lost | `TestNoKillAndPowerLossRefusesTheOpen`, `TestARollCutAnywhereLosesNoDurableRecord` |
 | a kill after an acknowledgement | every record of the segment the acknowledged position is in is sent again: the position is kept in memory | `TestARestartSendsAgainFromTheFirstSegmentLeft` |
 | a release of segments cut midway | the log opens on the segments left and sends them again | `TestAReleaseCutMidwayKeepsAWholeSuffix` |
 | a removal whose directory sync fails | the caller gets the error, an open is refused and an open spool takes nothing more; a later start syncs first | `TestARemovalThatCannotBeForcedToDiskIsReported` |
-| a sync of the last segment or the quarantine fails at a start | the start is refused, and the next keeps every record | `TestAStartThatCannotForceAFileToDiskIsRefused` |
+| an unsynced earlier segment, a start, then a power loss | the start forced it; no record is lost | `TestAnEarlierSegmentLeftUnsyncedIsForcedAtOpen` |
+| a sync of a segment or the quarantine fails at a start | the start is refused, and the next keeps every record | `TestAStartThatCannotForceAFileToDiskIsRefused`, `TestAStartThatCannotForceAnEarlierSegmentIsRefused` |
 
 ## A segmented log
 

@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -158,6 +165,8 @@ Date: 2026-10-10</p>
 of at most 1024 bytes.</p>
 <p>Amended on 2026-12-24, at the end: a client starts nothing once an
 execution's expiry is reached.</p>
+<p>Amended on 2026-12-28, at the end: a client reads a tool's result once and
+takes only its own error to mean nothing was sent.</p>
 <p>Builds on <a href="/docs/adr/0013-mcp-interception-approvals-and-modes">ADR-0013</a>,
 <a href="/docs/adr/0016-approval-providers-and-the-lost-hold">ADR-0016</a>,
 <a href="/docs/adr/0021-a-run-carries-what-it-took-in">ADR-0021</a>,
@@ -309,9 +318,9 @@ before the spool drains. Only a crash leaves a trail at <code>ACTION_STARTED</co
 which today's readers show as open; journalling open executions across a
 restart is left to B14, as a lost hold is closed, never resumed, under
 ADR-0016. The evidence report shows a timeout or unknown closing as
-uncertain, not failed. supervise reads every <code>ACTION_FAILED</code> as failed;
-changing that changes the output of its rules, so it waits for its own record
-and version.</p>
+uncertain, not failed. supervise reads any <code>ACTION_FAILED</code> whose result does
+not say how the call ended, including an abandoned execution, as an unknown
+end. ADR-0045's amendment in <code>0.25.0</code> gives the rule and its version.</p>
 <p><strong>Duplicate requests get no second authorization.</strong> There is no idempotent
 replay of an <code>EXECUTE</code> answer: two callers holding one handle could both act on
 it. The receiver mints every request id, so the pipeline's refusal of a request
@@ -480,20 +489,61 @@ stopped. The hook bridge returns before the runtime starts the tool
 (<a href="/docs/adr/0056-a-coding-runtimes-hooks-reach-the-plane-through-one-bridge">ADR-0056</a>),
 so there the check refuses only an execution already expired when its
 answer is read.</p>
-<p>Open in 0.24, each ending with the receiver's sweep recording the run
-abandoned and no tool run twice: an interrupt that lands inside the Python
-client after the tool returned can lose the closing request; so can a result
-or error object whose own accessors raise or change between two reads, which
-takes a hostile tool; and the Go client waits past its timeout on a peer that
-answers <code>101</code> and holds the connection, so its caller never hears that the
-tool ran. The Python client sees a clock set back only on a UTC clock, its
-default. TypeScript's <code>complete</code> reads the object it is given more than
-once, and wants a plain one.</p>
+<p>Still open in <code>0.25.0</code>: an interrupt that lands inside the Python client
+after the tool returns, before or while the client sends the closing request,
+can lose that request. The receiver's sweep then records the run abandoned
+and no tool runs twice. An interrupt raised by the tool, or while the client
+reads what the tool returns, is completed.</p>
 <p>The shared case <code>client/execution-expired</code> under <code>testdata/enforce/</code> and the
 answer vectors at the expiry, past it, without one and with <code>null</code> run in
 the Go, TypeScript and Python suites on a pinned clock, each with a control
 client that ignores the expiry and has to fail; one Go test runs against the
 real receiver and ends with the trail abandoned.</p>
+<h2 id="amendment-a-client-reads-a-tools-result-once">Amendment: a client reads a tool's result once</h2>
+<p>Dated 2026-12-28, in 0.25. Each client reads a tool's result once, judges
+what it reads and takes only its own error to mean nothing was sent. Once a
+tool is entered, anything else it returns or raises cannot turn the call
+into an abort: the call owes the plane exactly one <code>complete</code>.</p>
+<ul>
+<li>The Go client ends the wait at once on an answer of <code>101</code> and reports a
+transport error.</li>
+<li>The Go client looks for <code>ErrNotSent</code> by the value itself, through <code>Unwrap</code>
+alone, in at most 1024 errors and for at most <code>Timeout</code>. It aborts on
+<code>ErrNotSent</code> itself, wrapped, or joined with nothing else. An error that
+panics, loops, claims <code>ErrNotSent</code> through its own <code>Is</code> or <code>As</code> or exceeds
+either bound is completed <code>UNKNOWN</code> once.</li>
+<li>The Go client hands back the tool's error inside an error of its own, so an
+outer call does not take it to mean nothing was sent; <code>errors.Is</code> and
+<code>errors.As</code> still find the tool's error. The caller gets the tool's result
+with the times the client reports.</li>
+<li>The Python client reads each member of a <code>Result</code> once before it judges
+any of them. <code>answer.result</code> is that reading as a plain <code>Result</code>. A member
+that raises or cannot be reported completes the run <code>UNKNOWN</code> once.</li>
+<li>The Python client takes times as UTC instants, so it sees a clock set back
+in any time zone. A time that names no instant is never sent.</li>
+<li>In Python, an exception from the tool that is, may hold or may become one
+of the client's own exceptions leaves as the cause of a <code>ToolRaised</code>. Among
+these are a group nested more than 64 levels deep and an exception whose
+metaclass answers <code>__subclasscheck__</code> itself.</li>
+<li>In TypeScript, <code>complete</code> and <code>call</code> read each member of a result once,
+inherited ones too, into a copy they judge and send; TypeScript hands back
+that copy with the result's other members. A member that throws as it is
+read completes the run <code>UNKNOWN</code> once with <code>badResult</code>. A string, an array
+or bytes in place of a result is completed <code>UNKNOWN</code> without a copy. Only
+an error built by <code>NotSentError</code> or a subclass aborts.</li>
+</ul>
+<p>Limits. In Go, the client reads the error before it sends <code>complete</code>, so an
+<code>Unwrap</code> that does not return delays <code>complete</code> by up to <code>Timeout</code>, can leave
+the run abandoned near the expiry and holds one goroutine for as long as it
+runs. A stack overflow in <code>Unwrap</code> still ends the Go process, and an outer
+tool that unwraps the client's wrapper error by hand is taken at its word. In
+Python, a result member or a time zone that never returns holds the caller's
+thread. If a Python tool wrongly returns a generator or coroutine, an
+exception group or <code>SystemExit</code> raised as the client closes it leaves as
+itself and carries no answer, and that close has no time bound of its own. In
+TypeScript, a returned object whose <code>then</code> accessor throws a <code>NotSentError</code>
+still aborts, an accessor that never returns holds the caller and a <code>Proxy</code>
+around bytes is still copied.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0051-a-tool-outside-mcp-is-admitted-completed-and-aborted-through-an-enforcement-api.md">docs/adr/0051-a-tool-outside-mcp-is-admitted-completed-and-aborted-through-an-enforcement-api.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -516,6 +566,7 @@ real receiver and ends with the trail abandoned.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -528,6 +579,7 @@ real receiver and ends with the trail abandoned.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -554,6 +606,7 @@ real receiver and ends with the trail abandoned.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -566,9 +619,12 @@ real receiver and ends with the trail abandoned.</p>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -577,6 +633,7 @@ real receiver and ends with the trail abandoned.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

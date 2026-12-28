@@ -85,7 +85,7 @@ const table = (src: Sources): Record<string, Reader> => ({
   "source-descriptor": {
     read: bytes(src.readDescriptor),
     standIn: (e) => (e instanceof DescriptorRefusal ? e.member : undefined),
-    want: { major: "schema_version", version: "schema_version" },
+    want: {},
     reads: ["0.1"],
   },
   "detector-descriptor": {

@@ -60,9 +60,9 @@ type cutLedger struct {
 	cut cutPoint
 }
 
-func (l cutLedger) Spend(ctx context.Context, b approval.Binding, req, appr, proof string, now time.Time) (gateway.Resolution, error) {
+func (l cutLedger) Spend(ctx context.Context, b approval.Binding, req, appr, proof string, expires, now time.Time) (gateway.Resolution, error) {
 	l.cut.reach(cutBeforeSpend)
-	res, err := l.spentLedger.Spend(ctx, b, req, appr, proof, now)
+	res, err := l.spentLedger.Spend(ctx, b, req, appr, proof, expires, now)
 	if err == nil {
 		l.cut.reach(cutSpent)
 	}

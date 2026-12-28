@@ -7,6 +7,9 @@ Amends [ADR-0052](0052-a-change-is-gated-on-its-pull-request.md): the nightly
 run also fuzzes every target, and a pull request's gate checks only that each
 target compiles.
 
+Amended on 2026-12-28, at the end: a fuzz target counts as run only while
+the count of executions keeps rising.
+
 ## Context
 
 `make quality` refuses what the environment can set before any recipe runs: a
@@ -117,3 +120,19 @@ the cold gate's `make fuzz-smoke` line;
 shell; `TestQualityRunsTheWholeGate` holds `fuzz-list` in quality.
 `scripts/check-modules-probe.sh` runs `fuzz-list` clean and refuses a target a
 build constraint leaves out.
+
+## Amendment: the gate refuses to count a stalled fuzz target as run
+
+Dated 2026-12-28, in 0.25. `make fuzz-smoke` gives each target ten seconds,
+while by default the engine can spend a minute minimizing new inputs. One
+target run for ten seconds made
+22 executions in its first six seconds, reported `0/sec` at the end and
+passed. `scripts/fuzz-smoke.sh` gives minimizing one execution
+(`-fuzzminimizetime 1x`); a failing input is written as found, not minimized,
+as the failure line states.
+
+The script refuses a target when a report's time is unreadable or falls at
+least two seconds after the execution count last rose. A slow rise counts;
+stalls under the three seconds between reports go unseen.
+`scripts/check-modules-probe.sh` checks both refusals and a slow run with
+forged reports and finds a failing input in the tree.

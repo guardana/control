@@ -275,6 +275,53 @@ class Runner(unittest.TestCase):
         problems = run_tests.judge(finished, [], {})
         self.assertTrue(any("4 test(s) whose body never runs" in p for p in problems), problems)
 
+    def test_the_results_name_what_passed_and_nothing_else(self) -> None:
+        source = (
+            "import unittest\n\n\n"
+            "class T(unittest.TestCase):\n"
+            "    def test_a_pass(self):\n        pass\n\n"
+            "    def test_b_part(self):\n"
+            "        with self.subTest('held'):\n            pass\n"
+            "        with self.subTest('not held'):\n            self.fail('no')\n\n"
+            "    async def test_c_bodiless(self):\n        self.fail('never reached')\n\n"
+            "    def test_d_skip(self):\n        self.skipTest('later')\n\n"
+            "    def test_e_fail(self):\n        self.fail('no')\n\n"
+            "    @unittest.expectedFailure\n"
+            "    def test_f_expected(self):\n        self.fail('no')\n\n"
+            "    @unittest.expectedFailure\n"
+            "    def test_g_surprise(self):\n        pass\n\n"
+            "    def test_h_part_skipped(self):\n"
+            "        with self.subTest('later'):\n            self.skipTest('later')\n"
+        )
+        with tempfile.TemporaryDirectory() as top:
+            tests = Path(top) / "came"
+            tests.mkdir()
+            (tests / "__init__.py").write_text("")
+            (tests / "test_it.py").write_text(source)
+            with contextlib.redirect_stderr(io.StringIO()), warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                finished = run_tests.run(str(tests), top)
+        if finished is None:
+            self.fail("the run came back as cut short")
+        out = io.StringIO()
+        run_tests.write_results(out, finished.results(), "9.9.9")
+        came = {
+            "a_pass": "pass",
+            "b_part": "fail",
+            "c_bodiless": "fail",
+            "d_skip": "skip",
+            "e_fail": "fail",
+            "f_expected": "fail",
+            "g_surprise": "fail",
+            "h_part_skipped": "fail",
+        }
+        lines = [
+            f'{{"file": "clients/python/came/test_it.py", "test": "T.test_{n}", "result": "{r}"}}'
+            for n, r in came.items()
+        ]
+        want = ['{"suite": "clients/python", "runtime": "9.9.9"}', *lines, '{"ran": 8}']
+        self.assertEqual(out.getvalue().splitlines(), want)
+
     def test_a_warning_a_test_raises_meets_the_runs_filters(self) -> None:
         source = (
             "import unittest\nimport warnings\n\n\n"
@@ -311,8 +358,8 @@ class Runner(unittest.TestCase):
         self.assertIn("the run was cut short", err.getvalue())
 
     def test_the_promised_tests_are_all_there(self) -> None:
-        self.assertEqual(len(run_tests.PROMISED), 69)
-        self.assertEqual(len(set(run_tests.PROMISED)), 69)
+        self.assertEqual(len(run_tests.PROMISED), 93)
+        self.assertEqual(len(set(run_tests.PROMISED)), 93)
 
     def test_the_required_tests_hold_every_case_every_vector_and_the_promised_ones(self) -> None:
         required = run_tests.required_tests()

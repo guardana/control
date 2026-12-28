@@ -31,20 +31,27 @@ func TestMain(m *testing.M) {
 }
 
 // rig is a repository of its own holding the script and what it reads, with
-// stubs for all it starts: a decision point that only waits, a go that records
-// its environment, keeps a copy of what it was to build and lays down the
-// binaries, a plane that exits as told and a harness that observes what every
-// case expects, keeps a copy of the data it was to load and leaves the report
-// to this package. committed is a clone of the one commit the script is to run.
+// stubs for all it starts: a decision point that writes its process id to pid
+// and waits, a go that records its environment in ran, verifies the module cache
+// as told, keeps a copy of what it was to build and lays down the binaries, a
+// plane that exits as told and a harness that observes what every case expects,
+// keeps a copy of the data it was to load and of the cases each of its other
+// commands was given, and leaves the report to this package.
+// committed is a clone of the one commit the script is to run.
 type rig struct {
 	t                      *testing.T
 	repo, topaz, path, out string
 	committed, source      string
-	loaded                 string
+	loaded, asked, seen    string
 	atBuild, during        string
 	built, planeEnd        string
-	// defaultOut leaves --out off, so out has to be where the script puts it.
-	defaultOut bool
+	ran, verify, cache     string
+	pid                    string
+	// script is how the script is named and dir where it is run from.
+	script, dir string
+	// noOut leaves --out off, and direct has the script's own first line name
+	// its shell.
+	noOut, direct bool
 }
 
 func newRig(t *testing.T) *rig {
@@ -52,9 +59,11 @@ func newRig(t *testing.T) *rig {
 	dir := t.TempDir()
 	r := &rig{t: t, repo: filepath.Join(dir, "repo"), topaz: filepath.Join(dir, "topaz"), path: filepath.Join(dir, "path"),
 		out: filepath.Join(dir, "result.json"), committed: filepath.Join(dir, "committed"), source: filepath.Join(dir, "source"), loaded: filepath.Join(dir, "loaded"),
-		atBuild: filepath.Join(dir, "at-build"), during: filepath.Join(dir, "during"), built: filepath.Join(dir, "built"), planeEnd: filepath.Join(dir, "plane-end")}
-	seen := filepath.Join(dir, "seen")
-	for _, d := range []string{r.topaz, r.path, seen} {
+		atBuild: filepath.Join(dir, "at-build"), during: filepath.Join(dir, "during"), built: filepath.Join(dir, "built"), planeEnd: filepath.Join(dir, "plane-end"),
+		ran: filepath.Join(dir, "ran"), verify: filepath.Join(dir, "verify"), cache: filepath.Join(dir, "module-cache"), pid: filepath.Join(dir, "pid"),
+		asked: filepath.Join(dir, "asked"), seen: filepath.Join(dir, "seen")}
+	r.script = filepath.Join(r.repo, "adapters", "authzen", "qualification", "qualify.sh")
+	for _, d := range []string{r.topaz, r.path, r.ran, r.asked, r.seen} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -63,25 +72,16 @@ func newRig(t *testing.T) *rig {
 	if err := os.CopyFS(set, os.DirFS("..")); err != nil {
 		t.Fatal(err)
 	}
-	// The script refuses to replace a result, so a tracked one may not come along.
-	results, err := fs.Glob(os.DirFS(set), "topaz-*.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range results {
-		if err := os.Remove(filepath.Join(set, name)); err != nil {
-			t.Fatal(err)
-		}
-	}
 	r.write(filepath.Join(r.repo, "internal", "brand", "brand.go"), r.read(filepath.Join("..", "..", "..", "..", "internal", "brand", "brand.go")), 0o600)
 	r.write(filepath.Join(r.repo, ".gitignore"), "go.work\n", 0o600)
 	r.write(r.atBuild, "", 0o600)
 	r.write(r.during, "", 0o600)
+	r.write(r.verify, "", 0o600)
 	r.write(r.planeEnd, "exit 0\n", 0o600)
 
-	r.pin("topazd", "#!/bin/bash\nexec sleep 60\n")
+	r.pin("topazd", "#!/bin/bash\necho $$ >'"+r.pid+"'\nexec sleep 60\n")
 	r.pin("topaz", "#!/bin/bash\n[ -r \"$4\" ]\n")
-	r.observations(seen)
+	r.observations(r.seen)
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -95,22 +95,25 @@ phase="$cmd"
 while [ $# -gt 0 ]; do
   [ "$1" = -phase ] && phase="$2"
   case "$1" in
-    -cases) [ -r "$2" ] || exit 2 ;;
+    -cases) cat "$2" >"$(mktemp '%s/XXXXXX')" || exit 2 ;;
     -data) cp -R "$2" '%s' || exit 2 ;;
   esac
   [ "$1" = -out ] && cp "%s/$phase" "$2"
   shift
 done
 exit 0
-`, asHarness, self, r.during, r.loaded, seen), 0o700)
+`, asHarness, self, r.during, r.asked, r.loaded, r.seen), 0o700)
 	r.write(filepath.Join(r.path, "plane"), "#!/bin/bash\n. '"+r.planeEnd+"'\n", 0o700)
 	r.write(filepath.Join(r.path, "go"), fmt.Sprintf(`#!/bin/bash
+[ "$*" = "env GOMODCACHE" ] && { echo '%s'; exit; }
+env >'%s/'"$1"
+[ "$*" = "mod verify" ] && { . '%s'; exit; }
 echo "GOENV=${GOENV-unset} GOFLAGS=${GOFLAGS-unset} GOWORK=${GOWORK-unset} $1" >>'%s'
 . '%s'
 cp -R . '%s'
 cp '%s/harness' "$3/harness"
-cp '%s/plane' "$3/%s"
-`, r.built, r.atBuild, r.source, r.path, r.path, brand.Gateway), 0o700)
+for b in %s %s vulnerable-mcp-agent; do cp '%s/plane' "$3/$b"; done
+`, r.cache, r.ran, r.verify, r.built, r.atBuild, r.source, r.path, brand.Gateway, brand.CLI, r.path), 0o700)
 
 	r.git("init", "-q")
 	r.git("config", "user.name", "t")
@@ -194,11 +197,15 @@ func (r *rig) shell(text string) {
 // status, its output and the result at out, nil for none.
 func (r *rig) qualify(env ...string) (int, string, *result) {
 	r.t.Helper()
-	args := []string{filepath.Join(r.repo, "adapters", "authzen", "qualification", "qualify.sh"), "--topaz-dir", r.topaz}
-	if !r.defaultOut {
+	args := []string{r.script, "--topaz-dir", r.topaz}
+	if !r.noOut {
 		args = append(args, "--out", r.out)
 	}
 	cmd := r.command("bash", args...)
+	if r.direct {
+		cmd = r.command(args[0], args[1:]...)
+	}
+	cmd.Dir = r.dir
 	cmd.Env = append(cmd.Env, env...)
 	text, err := cmd.CombinedOutput()
 	var exit *exec.ExitError
@@ -245,8 +252,28 @@ func (r *rig) expectTheCommit(status int, text string, res *result) {
 	if want := fmt.Sprintf("%x", sha256.Sum256([]byte(cases))); res.CasesDigest != want {
 		r.t.Errorf("the cases read have digest %s, the commit's %s", res.CasesDigest, want)
 	}
+	r.expectAsked(cases)
+	r.expectBesideOut(r.out)
 	if got := r.read(r.built); got != "GOENV=off GOFLAGS= GOWORK=off build\n" {
 		r.t.Errorf("go ran as %q, want one build with GOENV=off, no GOFLAGS and GOWORK=off", got)
+	}
+}
+
+// expectAsked requires that the live and the stopped cases, the scenarios and
+// the scenario report were each read from cases.
+func (r *rig) expectAsked(cases string) {
+	r.t.Helper()
+	given, err := os.ReadDir(r.asked)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if len(given) != 4 {
+		r.t.Errorf("%d commands were given cases, want 4", len(given))
+	}
+	for _, f := range given {
+		if got := r.read(filepath.Join(r.asked, f.Name())); got != cases {
+			r.t.Errorf("a command was given cases of %d bytes that are not the commit's %d", len(got), len(cases))
+		}
 	}
 }
 
@@ -278,10 +305,6 @@ func TestWhatRanIsTheCommitWhateverTheTreeHolds(t *testing.T) {
 			return []string{"GIT_DIR=" + r.elsewhere() + "/.git", "GIT_WORK_TREE=" + r.elsewhere()}
 		}},
 		"a file .git/info/exclude hides": {before: "echo '*_mine.go' >>.git/info/exclude && echo 'package brand' >internal/brand/x_mine.go"},
-		"a file the user's git hides": {
-			before: "mkdir -p .git/xdg/git && echo '*_mine.go' >.git/xdg/git/ignore && echo 'package brand' >internal/brand/x_mine.go",
-			env:    func(r *rig) []string { return []string{"XDG_CONFIG_HOME=" + r.repo + "/.git/xdg"} },
-		},
 		"changes under assume-unchanged": {before: "git update-index --assume-unchanged " + brandFile + " " + cases +
 			" && echo '// changed' >>" + brandFile + " && echo >>" + cases},
 		"directory data changed under assume-unchanged": {before: "git update-index --assume-unchanged " + data + " && echo >>" + data},
@@ -320,6 +343,35 @@ func (r *rig) elsewhere() string {
 	return dir
 }
 
+// TestAFileTheUsersGitHidesIsSeen: the user's own ignore file does not speak
+// for the tree, so a file only it hides is an uncommitted change.
+func TestAFileTheUsersGitHidesIsSeen(t *testing.T) {
+	r := newRig(t)
+	r.shell("mkdir -p .git/xdg/git && echo '*_mine.go' >.git/xdg/git/ignore && echo 'package brand' >internal/brand/x_mine.go")
+	r.refused("uncommitted changes")(r.qualify("XDG_CONFIG_HOME=" + r.repo + "/.git/xdg"))
+}
+
+// refused requires a run that ended with 2, saying says, and left no result.
+func (r *rig) refused(says string) func(int, string, *result) {
+	return func(status int, text string, res *result) {
+		r.t.Helper()
+		if status != 2 || res != nil || !strings.Contains(text, says) {
+			r.t.Errorf("exit %d, a result %v; want 2, none and %q:\n%s", status, res != nil, says, text)
+		}
+	}
+}
+
+// exists reports whether something is at path, a link that leads nowhere
+// included.
+func exists(t *testing.T, path string) bool {
+	t.Helper()
+	_, err := os.Lstat(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
 // TestAnotherRepositoryDoesNotVouchForADirtyTree: the environment names a
 // clean repository while the script's own tree holds a change.
 func TestAnotherRepositoryDoesNotVouchForADirtyTree(t *testing.T) {
@@ -350,6 +402,71 @@ func TestABinaryThatIsNotThePinnedOneLeavesNoResult(t *testing.T) {
 	}
 }
 
+// marking is a stub binary that leaves marker once it runs, and otherwise does
+// what the pinned one does.
+func (r *rig) marking(name, marker string) string {
+	r.t.Helper()
+	path := filepath.Join(filepath.Dir(r.repo), "other-"+name)
+	r.write(path, strings.Replace(r.read(filepath.Join(r.topaz, name)), "\n", "\ntouch '"+marker+"'\n", 1), 0o700)
+	return path
+}
+
+// TestABinaryReplacedAfterItWasHashedDoesNotRun: another binary takes the place
+// of the pinned one in the operator's directory once its digest was read. The
+// run goes on with the copy it hashed.
+func TestABinaryReplacedAfterItWasHashedDoesNotRun(t *testing.T) {
+	for _, name := range []string{"topazd", "topaz"} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			marker := filepath.Join(t.TempDir(), "ran")
+			r.write(r.atBuild, "cat '"+r.marking(name, marker)+"' >'"+filepath.Join(r.topaz, name)+"'\n", 0o600)
+			r.write(r.during, r.started(), 0o600)
+			r.expectTheCommit(r.qualify())
+			if exists(t, marker) {
+				t.Errorf("the %s that replaced the hashed one ran", name)
+			}
+		})
+	}
+}
+
+// TestACopyChangedAfterItWasHashedLeavesNoResult: the script's own copy is
+// another by the time it is to start, and is not started; one changed after it
+// started leaves no result, since what ran is then not known.
+func TestACopyChangedAfterItWasHashedLeavesNoResult(t *testing.T) {
+	const replace = `[ -f "$copy" ] || exit 9; rm -f "$copy"; cp '%s' "$copy"` + "\n"
+	for _, name := range []string{"topazd", "topaz"} {
+		t.Run(name+" before it starts", func(t *testing.T) {
+			r := newRig(t)
+			marker := filepath.Join(t.TempDir(), "ran")
+			r.write(r.atBuild, "copy=../topaz/"+name+"; "+fmt.Sprintf(replace, r.marking(name, marker)), 0o600)
+			r.refused("the copy of " + name + " has sha256")(r.qualify())
+			if exists(t, marker) {
+				t.Errorf("the changed copy of %s ran", name)
+			}
+		})
+		t.Run(name+" during the run", func(t *testing.T) {
+			r := newRig(t)
+			// A system that judges a new program as it starts ends one whose file
+			// is replaced under that, so the copy changes once topazd runs.
+			r.write(r.during, r.started()+`copy="$(dirname "$0")/../topaz/`+name+`"; `+fmt.Sprintf(replace, r.marking(name, "/nonexistent/ran")), 0o600)
+			r.refused(name + " that ran has sha256")(r.qualify())
+		})
+	}
+}
+
+// started is shell that waits, thirty seconds at most, for a topazd to run.
+func (r *rig) started() string {
+	return "for _ in $(seq 1 300); do [ -s '" + r.pid + "' ] && break; sleep 0.1; done\n"
+}
+
+// TestADecisionPointThatDiedLeavesNoResult: the pinned topazd is gone before
+// the script stops it, so something else may have answered at its address.
+func TestADecisionPointThatDiedLeavesNoResult(t *testing.T) {
+	r := newRig(t)
+	r.write(r.during, r.started()+"kill -KILL \"$(cat '"+r.pid+"')\"; sleep 1\n", 0o600)
+	r.refused("topazd exited during the run")(r.qualify())
+}
+
 // TestAnEarlierResultIsNeverTakenForThisRuns: a file already at --out ends the
 // run before anything else is looked at, and stays as it was: a later run that
 // is refused would otherwise leave an earlier pass standing for it.
@@ -372,21 +489,14 @@ func TestAnEarlierResultIsNeverTakenForThisRuns(t *testing.T) {
 	}
 }
 
-// TestAnEarlierResultBesideTheScriptIsNotReplaced: with no --out the result
-// goes beside the script, and one already committed there ends the run.
-func TestAnEarlierResultBesideTheScriptIsNotReplaced(t *testing.T) {
+// TestARunWithoutOutIsAUsageError: no name stands in for the one the operator
+// did not give, and nothing is built.
+func TestARunWithoutOutIsAUsageError(t *testing.T) {
 	r := newRig(t)
-	u, err := readUpstream(filepath.Join("..", "upstream.txt"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.defaultOut = true
-	r.out = filepath.Join(r.repo, "adapters", "authzen", "qualification", "topaz-"+u.Version+".json")
-	r.expectTheCommit(r.qualify())
-	r.shell("git add adapters && git commit -q -m b")
-	status, text, _ := r.qualify()
-	if status != 2 || !strings.Contains(text, filepath.Base(r.out)+" already exists") {
-		t.Errorf("exit %d; want 2 and the earlier file named:\n%s", status, text)
+	r.noOut = true
+	r.refused("usage: qualify.sh --topaz-dir <dir> --out <result.json>\n")(r.qualify())
+	if exists(t, r.built) {
+		t.Error("the binaries were built")
 	}
 }
 

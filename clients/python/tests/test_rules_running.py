@@ -9,7 +9,10 @@ import inspect
 import threading
 import warnings
 from collections.abc import AsyncIterator, Callable, Iterator
-from datetime import UTC, datetime, timedelta
+from dataclasses import fields
+from datetime import UTC, datetime
+from enum import StrEnum
+from unittest.mock import MagicMock
 
 from guardana_control.enforce import (
     BadResult,
@@ -47,6 +50,29 @@ from tests.rules import (
 
 HASH = "sha256:2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae"
 HEX64 = "0123456789abcdef" * 4
+MEMBERS = tuple(field.name for field in fields(Result))
+Told = StrEnum("Told", {"SUCCESS": Status.SUCCESS, "TIMEOUT": Status.TIMEOUT})
+
+
+def telling(**members: Callable[[], object]) -> Result:
+    """A successful result that calls what each member is given anew on every read of it."""
+
+    def reading(read: Callable[[], object]) -> property:
+        return property(lambda _self: read(), lambda _self, _value: None)
+
+    body: dict[str, object] = {name: reading(read) for name, read in members.items()}
+    return type("Telling", (Result,), body)(Status.SUCCESS)  # type: ignore[no-any-return]
+
+
+def fail(error: Exception) -> object:
+    raise error
+
+
+class Silent(Exception):  # noqa: N818
+    """An exception that raises when it is asked for its text."""
+
+    def __repr__(self) -> str:
+        raise RuntimeError("asked for its text")
 
 
 class Running(Rules):
@@ -87,6 +113,8 @@ class Running(Rules):
             (Result(Status.TIMEOUT), "COMPLETION_STATUS_TIMEOUT"),
             (Result(Status.CANCELLED), "COMPLETION_STATUS_CANCELLED"),
             (Result(Status.UNKNOWN), "COMPLETION_STATUS_UNKNOWN"),
+            (Result(Told.SUCCESS), "COMPLETION_STATUS_SUCCESS"),
+            (Result(Told.TIMEOUT), "COMPLETION_STATUS_TIMEOUT"),
             (Result(), "COMPLETION_STATUS_UNKNOWN"),
             (Result("COMPLETION_STATUS_UNSPECIFIED"), "COMPLETION_STATUS_UNKNOWN"),
             (Result("SUCCESS"), "COMPLETION_STATUS_UNKNOWN"),
@@ -153,27 +181,6 @@ class Running(Rules):
                 self.assertEqual(aborted.answer.ending, "ENDING_RECORDED")
                 self.assertIs(aborted.__cause__, said)
                 self.assertEqual(self.sent(), [self.admitted, (ABORT, ABORT_NOT_SENT)])
-
-    def test_not_sent_aborts_without_reading_the_clock_again(self) -> None:
-        self.receiver = harness.Receiver([admit(EXECUTE), abort(), complete()])
-        self.addCleanup(self.receiver.close)
-        readings: list[datetime] = []
-        said = NotSent("dialling")
-
-        def clock() -> datetime:
-            readings.append(harness.BEFORE)
-            return harness.BEFORE
-
-        def tool(_authorized: bytes) -> Result:
-            raise said
-
-        client = Client(self.receiver.socket, "tok", 5.0, clock=clock)
-        with self.assertRaises(CallAborted) as raised:
-            client.call("t", ARGUMENTS, tool)
-        self.assertIs(raised.exception.__cause__, said)
-        # With the answer and before the tool; none after it.
-        self.assertEqual(readings, [harness.BEFORE] * 2)
-        self.assertEqual(self.sent(), [self.admitted, (ABORT, ABORT_NOT_SENT)])
 
     def test_not_sent_met_only_in_a_chain_completes(self) -> None:
         def from_cause(_authorized: bytes) -> Result:
@@ -398,54 +405,81 @@ class Running(Rules):
                     self.sent(), [self.admitted, self.completed("COMPLETION_STATUS_UNKNOWN")]
                 )
 
-    def test_a_time_whose_zone_cannot_say_its_offset_is_completed_unknown(self) -> None:
-        for says in (NotImplementedError("no offset"), 7200, "+02:00", timedelta(hours=30)):
-            for member in ("started_at", "ended_at"):
-                with self.subTest(says=says, member=member):
+    def test_a_result_no_copy_can_be_made_of_is_completed_unknown(self) -> None:
+        for name in MEMBERS:
+            for error in (ValueError("lost"), NotSent("reading the result"), Silent()):
+                kind = type(error).__name__
+                with self.subTest(member=name, error=kind):
                     client = self.serve(admit(EXECUTE), complete(), abort())
-                    at = datetime(2026, 10, 11, 12, 0, 1, tzinfo=Zone(says))
-                    tool = self.entering(returning(misreporting(**{member: at})))
-                    with self.assertRaisesRegex(BadResult, f"Result.{member}") as raised:
+                    tool = self.entering(
+                        returning(telling(**{name: functools.partial(fail, error)}))
+                    )
+                    with self.assertRaisesRegex(BadResult, f"reading it raised {kind}$") as raised:
                         client.call("t", ARGUMENTS, tool)
+                    self.assertIs(raised.exception.__cause__, error)
                     self.assertEqual(raised.exception.answer, self.ran_unreported)
                     self.assertEqual(
                         self.sent(), [self.admitted, self.completed("COMPLETION_STATUS_UNKNOWN")]
                     )
 
-    def test_a_zone_that_stops_saying_its_offset_still_gets_the_one_complete(self) -> None:
-        reported: list[str] = []
-        for times in range(8):
-            with self.subTest(times=times):
-                client = self.serve(admit(EXECUTE), complete(), complete())
-                zone = Zone(RuntimeError("no offset any more"), times)
-                result = Result(
-                    Status.SUCCESS, started_at=datetime(2026, 10, 11, 12, 0, 1, 0, zone)
+    def test_a_confirmation_that_changes_is_held_to_its_bound_as_it_is_sent(self) -> None:
+        for honest in (1, 2, 3):
+            with self.subTest(honest=honest):
+                client = self.serve(admit(EXECUTE), complete(), abort())
+                said = iter(["r-1"] * honest + ["x" * 5000] * 9)
+                reported = telling(side_effect_confirmation=functools.partial(next, said))
+                answer = client.call("t", ARGUMENTS, self.entering(returning(reported)))
+                self.assertEqual(
+                    self.sent()[1],
+                    self.completed("COMPLETION_STATUS_SUCCESS", sideEffectConfirmation="r-1"),
                 )
-                try:
-                    answer = client.call("t", ARGUMENTS, self.entering(returning(result)))
-                    want = self.completed(
-                        "COMPLETION_STATUS_SUCCESS", startedAt="2026-10-11T12:00:01Z"
-                    )
-                    reported.append("its own")
-                except BadResult as bad:
-                    answer = bad.answer
-                    want = self.completed("COMPLETION_STATUS_UNKNOWN")
-                    reported.append("unknown")
-                self.assertEqual(self.sent(), [self.admitted, want])
-                self.assertEqual((answer.ran, answer.ending), (True, "ENDING_RECORDED"))
-        self.assertEqual((reported[0], reported[-1]), ("unknown", "its own"))
+                self.assertEqual(result_of(answer).side_effect_confirmation, "r-1")
 
-    def test_a_result_no_copy_can_be_made_of_is_completed_unknown(self) -> None:
-        for reported, cause in ((Receipt("r-1"), TypeError), (Unsendable(), NotSent)):
+    def test_each_member_of_a_result_is_read_once_and_sent_as_recorded(self) -> None:
+        reads: list[str] = []
+
+        def in_turn(name: str, *values: object) -> Callable[[], object]:
+            left = iter(values)
+
+            def read() -> object:
+                reads.append(name)
+                return next(left)
+
+            return read
+
+        ledger = MagicMock()
+        first, later = (datetime(2026, 10, 11, 12, 0, s, tzinfo=UTC) for s in (1, 4))
+        confirm = in_turn("side_effect_confirmation", "r-1", "r-2")
+        reported = telling(
+            status=in_turn("status", Status.FAILURE, Status.SUCCESS),
+            value=in_turn("value", ledger, None),
+            started_at=in_turn("started_at", first, later),
+            ended_at=in_turn("ended_at", later, None),
+            result_hash=in_turn("result_hash", HASH, ""),
+            side_effect_confirmation=functools.partial(fail, AttributeError("no such member")),
+        )
+        # A member that has no value of its own is what __getattr__ makes of it.
+        type(reported).__getattr__ = lambda _self, _name: confirm()  # type: ignore[attr-defined]
+        client = self.serve(admit(EXECUTE), complete(), abort())
+        answer = client.call("t", ARGUMENTS, self.entering(returning(reported)))
+        self.assertEqual((sorted(reads), ledger.mock_calls), (sorted(MEMBERS), []))
+        self.assertEqual(answer.result, Result(Status.FAILURE, ledger, first, later, HASH, "r-1"))
+        self.assertIs(result_of(answer).value, ledger)
+        times = {"startedAt": "2026-10-11T12:00:01Z", "endedAt": "2026-10-11T12:00:04Z"}
+        words = {"resultHash": HASH, "sideEffectConfirmation": "r-1"}
+        self.assertEqual(
+            self.sent()[1], self.completed("COMPLETION_STATUS_FAILURE", **times, **words)
+        )
+
+    def test_a_result_of_a_subclass_is_reported_and_handed_back_as_a_plain_one(self) -> None:
+        for reported, value in ((Receipt("r-1"), "r-1"), (Unsendable(), None)):
             with self.subTest(reported=type(reported).__name__):
                 client = self.serve(admit(EXECUTE), complete(), abort())
-                with self.assertRaisesRegex(BadResult, "cannot be reported") as raised:
-                    client.call("t", ARGUMENTS, self.entering(returning(reported)))
-                self.assertIsInstance(raised.exception.__cause__, cause)
-                self.assertEqual(raised.exception.answer, self.ran_unreported)
+                answer = client.call("t", ARGUMENTS, self.entering(returning(reported)))
                 self.assertEqual(
-                    self.sent(), [self.admitted, self.completed("COMPLETION_STATUS_UNKNOWN")]
+                    answer.result, Result(Status.SUCCESS, value, harness.BEFORE, harness.AFTER)
                 )
+                self.assertEqual(self.sent()[1], self.completed("COMPLETION_STATUS_SUCCESS"))
 
     def test_an_interrupt_after_the_tool_is_completed_unknown_and_raised_again(self) -> None:
         def lose(_authorized: bytes) -> Result:
@@ -483,7 +517,7 @@ class Running(Rules):
             ),
             (complete(b"not json"), MalformedAnswer, ""),
         ):
-            for returned in ({"a": 1}, Receipt("r-1")):
+            for returned in ({"a": 1}, telling(value=functools.partial(fail, KeyError("receipt")))):
                 with self.subTest(replaced=replaced.__name__, returned=type(returned).__name__):
                     client = self.serve(admit(EXECUTE), answer, complete())
                     with self.assertRaises(replaced) as raised:
@@ -498,33 +532,6 @@ class Running(Rules):
                     self.assertEqual(
                         self.sent(), [self.admitted, self.completed("COMPLETION_STATUS_UNKNOWN")]
                     )
-
-    def test_the_end_of_a_run_is_its_start_when_the_clock_fails_after_the_tool(self) -> None:
-        self.receiver = harness.Receiver([admit(EXECUTE), complete()])
-        self.addCleanup(self.receiver.close)
-        readings = iter((harness.BEFORE, harness.BEFORE))
-        client = Client(self.receiver.socket, "tok", 5.0, clock=lambda: next(readings))
-        answer = client.call("t", ARGUMENTS, succeed)
-        self.assertEqual(
-            answer.result, Result(Status.SUCCESS, None, harness.BEFORE, harness.BEFORE)
-        )
-        sent = harness.as_object(self.sent()[1][1], "the complete")
-        self.assertEqual(
-            (sent["startedAt"], sent["endedAt"]), (harness.BEFORE_TEXT, harness.BEFORE_TEXT)
-        )
-
-    def test_the_default_clock_reads_now_in_utc(self) -> None:
-        far = EXECUTE.replace(b"2026-10-11T12:05:00Z", b"9999-12-31T23:59:59Z")
-        self.receiver = harness.Receiver([admit(far), complete()])
-        self.addCleanup(self.receiver.close)
-        before = datetime.now(UTC)
-        answer = Client(self.receiver.socket, "tok", 5.0).call("t", ARGUMENTS, succeed)
-        after = datetime.now(UTC)
-        started, ended = result_of(answer).started_at, result_of(answer).ended_at
-        if started is None or ended is None:
-            self.fail("the answer's result carries no times")
-        self.assertEqual(started.utcoffset(), timedelta(0))
-        self.assertTrue(before <= started <= ended <= after)
 
     def test_one_client_serves_concurrent_calls_from_threads(self) -> None:
         receiver = harness.EchoReceiver()

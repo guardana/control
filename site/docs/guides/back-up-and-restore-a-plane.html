@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -154,8 +161,7 @@
 <p>A plane keeps authority state on disk: floors, runs and their taint, a
 pause file and a stop list. <code>state backup</code> copies it; after a loss,
 <code>state restore</code> raises what survived to the backup and never lowers anything
-(<a href="/docs/adr/0078-a-restore-only-raises">ADR-0078</a>). Both are <code>experimental</code>;
-<a href="/docs/status">status.md</a> is the inventory.</p>
+(<a href="/docs/adr/0078-a-restore-only-raises">ADR-0078</a>). Both are <code>experimental</code>.</p>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
 <li>The plane stopped. Both commands hold the spool and hold journal locks
@@ -175,7 +181,7 @@ refuse: there is nothing to restore.</li>
 </code></pre>
 <p>It prints <code>backed up &lt;n&gt; files into /backups/plane-1</code> and each missing
 configured path. The directory is <code>0700</code> and each copy is <code>0600</code>.
-<code>backup.json</code> is written last. A backup requires this file.</p>
+<code>backup.json</code> is written last.</p>
 </li>
 <li>
 <p>After a loss, recreate empty spool and hold journal directories owned by
@@ -184,7 +190,10 @@ the plane's account, then restore.</p>
 </code></pre>
 <p>It reports each key's result, the residual below and which signed files
 to put back. It checks every class before writing, so a refusal writes no
-files. A failure after writing starts reports completed work. Under
+files. Before writing, it refuses any backup file or, under <code>directory</code>,
+live stop list the account cannot read, naming the file and the system's
+reason; give read access and rerun. A failure after writing starts reports
+completed work. Under
 <code>signed</code>, recreate <code>records/</code> and <code>state/</code> in the runs directory before
 restoring. Restore refuses without both.</p>
 </li>
@@ -195,13 +204,12 @@ restoring. Restore refuses without both.</p>
 </li>
 </ol>
 <h2 id="what-a-backup-holds">What a backup holds</h2>
-<p><code>backup.json</code>, schema <code>0.2</code>, names the authority, tenant, project, under
-<code>signed</code> the <code>plane_id</code>, the backup's time, and per file its class, key,
-absolute source, path in the backup, SHA-256 and size. A restore refuses a
-backup of another tenant, project, authority or plane, a source not where
-the configuration puts it today, a size or hash that differs, an unlisted
-file, and a major other than <code>0</code>.
-A <code>0.1</code> manifest names no plane, so a signed restore says <code>plane not checked</code>.</p>
+<p><code>backup.json</code> names authority, tenant, project, time and each file's class,
+key, absolute source, backup path, SHA-256 and size: schema <code>0.2</code> with
+<code>plane_id</code> under <code>signed</code>, <code>0.1</code> without it under <code>directory</code>. A restore
+refuses mismatched tenant, project, authority, plane, configured source, size
+or hash, unlisted files or majors not <code>0</code>. Without <code>plane_id</code>, only restores
+under <code>signed</code> print <code>plane not checked</code> on standard error.</p>
 <p>The backup copies <code>policy.state_dir</code>, <code>reaction.floor_dir</code>, <code>runs.dir</code>,
 <code>pause.file</code> and <code>reaction.stops</code> by class. It copies
 <code>evidence.checkpoint_floor_dir</code> to <code>floor/checkpoint</code>. Under <code>signed</code>, it also
@@ -321,6 +329,7 @@ plane floor, recording why; a new run is opened with <code>runs open</code>.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -333,6 +342,7 @@ plane floor, recording why; a new run is opened with <code>runs open</code>.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -359,6 +369,7 @@ plane floor, recording why; a new run is opened with <code>runs open</code>.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -371,9 +382,12 @@ plane floor, recording why; a new run is opened with <code>runs open</code>.</p>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -382,6 +396,7 @@ plane floor, recording why; a new run is opened with <code>runs open</code>.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

@@ -60,15 +60,17 @@ type EvidenceTest struct {
 }
 
 // ChecklistItem is one item of a block. NA holds the reason of an item given as n/a;
-// otherwise Tests holds a test item's tests and Values the other items'
-// evidence: format names, link targets, the qualification path, or the
-// limits anchor, which is empty for none known.
+// otherwise Tests holds a test item's Go tests, ClientTests its tests of the
+// clients' suites, and Values the other items' evidence: format names, link
+// targets, the qualification path, or the limits anchor, which is empty for
+// none known.
 type ChecklistItem struct {
-	Name   string
-	Line   int
-	NA     string
-	Tests  []EvidenceTest
-	Values []string
+	Name        string
+	Line        int
+	NA          string
+	Tests       []EvidenceTest
+	ClientTests []ClientTest
+	Values      []string
 }
 
 // Checklist is one block, under the details heading Row.
@@ -199,10 +201,14 @@ func checklistItem(name, text string) (ChecklistItem, string) {
 // add reads one piece of evidence into the item.
 func (it *ChecklistItem) add(ev string) string {
 	if slices.Contains(TestItems, it.Name) {
+		if t, ok := clientTest(ev); ok {
+			it.ClientTests = append(it.ClientTests, t)
+			return ""
+		}
 		m := testRef.FindStringSubmatch(ev)
 		switch {
 		case m == nil:
-			return fmt.Sprintf("%q is not `<dir>` `TestName`", ev)
+			return fmt.Sprintf("%q is not `<dir>` `TestName`, nor `<file>` `<test>` of a client's suite", ev)
 		case !cleanPath(m[1]):
 			return fmt.Sprintf("%q is not a directory relative to the root", m[1])
 		}
@@ -258,14 +264,20 @@ func cleanPath(p string) bool {
 	return p != "." && path.Clean(p) == p && !path.IsAbs(p) && p != ".." && !strings.HasPrefix(p, "../")
 }
 
-// EvidenceTests is every test the blocks' test items name, each once, in the order
+// EvidenceTests is every Go test the blocks' test items name, each once, in the order
 // the blocks name them.
 func EvidenceTests(blocks []Checklist) []EvidenceTest {
-	var out []EvidenceTest
-	seen := map[EvidenceTest]bool{}
+	return namedOnce(blocks, func(it ChecklistItem) []EvidenceTest { return it.Tests })
+}
+
+// namedOnce is every test of one kind the blocks' test items name, each once,
+// in the order the blocks name them.
+func namedOnce[T comparable](blocks []Checklist, tests func(ChecklistItem) []T) []T {
+	var out []T
+	seen := map[T]bool{}
 	for _, b := range blocks {
 		for _, name := range TestItems {
-			for _, t := range b.Item(name).Tests {
+			for _, t := range tests(b.Item(name)) {
 				if !seen[t] {
 					seen[t] = true
 					out = append(out, t)
@@ -276,14 +288,24 @@ func EvidenceTests(blocks []Checklist) []EvidenceTest {
 	return out
 }
 
-// EvidenceRuns reads the tests the promotion checklists of the status page
-// given name, as tests of the module whose path is given. A page whose
+// readChecklists reads every block of the status page given; one whose
 // checklists do not read is refused with ErrChecklist.
-func EvidenceRuns(module string, page []byte) (ExpectedRuns, error) {
+func readChecklists(page []byte) ([]Checklist, error) {
 	text := strings.TrimSuffix(strings.ReplaceAll(string(page), "\r\n", "\n"), "\n")
 	blocks, problems := ParseChecklists(strings.Split(text, "\n"))
 	if len(problems) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrChecklist, strings.Join(problems, "; "))
+	}
+	return blocks, nil
+}
+
+// EvidenceRuns reads the Go tests the promotion checklists of the status page
+// given name, as tests of the module whose path is given. A page whose
+// checklists do not read is refused with ErrChecklist.
+func EvidenceRuns(module string, page []byte) (ExpectedRuns, error) {
+	blocks, err := readChecklists(page)
+	if err != nil {
+		return nil, err
 	}
 	var runs ExpectedRuns
 	for _, t := range EvidenceTests(blocks) {

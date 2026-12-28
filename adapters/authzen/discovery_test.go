@@ -100,7 +100,7 @@ func TestADocumentThatEndsPastTheDeadlineIsUnread(t *testing.T) {
 	opts := options(p)
 	opts.Timeout = 50 * time.Millisecond
 	c := client(t, opts)
-	c.http.Transport = endsPastTheDeadline(`{"policy_decision_point":"` + p.URL + `","access_evaluation_endpoint":"` + p.URL + askedPath + `"}`)
+	c.http = endsPastTheDeadline(`{"policy_decision_point":"` + p.URL + `","access_evaluation_endpoint":"` + p.URL + askedPath + `"}`)
 	r := c.CheckDiscovery(within(t, 30*time.Second))
 	if r.Verdict != DiscoveryUnknown || !strings.Contains(r.Detail, "within the bound") {
 		t.Errorf("a document read past the deadline = %v (%s), want unknown, unread", r.Verdict, r.Detail)

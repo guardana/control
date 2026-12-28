@@ -209,7 +209,7 @@ func (p *Pipeline) expiredHolds(now time.Time) []*heldRequest {
 // spender that then loses the take runs nothing; one that took the hold first
 // is judged by the lapse at its own clock.
 func (p *Pipeline) sweptCode(ctx context.Context, h *heldRequest, now time.Time) (string, bool) {
-	res, err := p.cfg.Ledger.Settle(ctx, h.binding, h.approval.GetRequestId(), h.approval.GetApprovalId(), now)
+	res, err := p.cfg.Ledger.Settle(ctx, h.binding, h.approval.GetRequestId(), h.approval.GetApprovalId(), h.expires, now)
 	if errors.Is(err, ErrApprovalConsumed) && res == ResolutionConsumed {
 		return codeApprovalNotResumed, true
 	}

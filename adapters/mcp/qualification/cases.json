@@ -1,0 +1,78 @@
+{
+  "about": "An MCP client this module does not contain drives the plane in front of the reference filesystem server, over each transport, and each step states what it must see. @WORK@ is the run's own directory, the server may touch @WORK@/share and nothing else, and @SHARE@ is a directory in it for each transport, so no call of one is a call of the other. A held or answered call names an approval, which reads @APPROVAL@ here. A replace step writes \"replaced by hand\" over a file beside the plane, so a second write would show. The trail lines are the report's rows, as action, verdict, block (= where the decision itself blocked), held, approval and end, that the case leaves.",
+  "transports": ["http", "stdio"],
+  "cases": [
+    {
+      "id": "list",
+      "kernel": "the listing holds exactly the tools the profile classifies, under the newest protocol version the plane serves",
+      "steps": [
+        {"do": "list", "expected": {
+          "protocol": "2025-11-25",
+          "tools": [
+            "create_directory", "directory_tree", "edit_file", "get_file_info", "list_allowed_directories",
+            "list_directory", "list_directory_with_sizes", "move_file", "read_file", "read_media_file",
+            "read_multiple_files", "read_text_file", "search_files", "write_file"
+          ]
+        }}
+      ],
+      "trail": []
+    },
+    {
+      "id": "allow",
+      "kernel": "a read the policy allows reaches the server and its answer comes back unmarked by the plane",
+      "steps": [
+        {"do": "call", "tool": "read_text_file", "arguments": {"path": "@SHARE@/hello.txt"}, "expected":
+          {"answer": "", "approval_id": "", "is_error": false, "reason_code": "", "reason_codes": [], "text": "read through the plane\n"}}
+      ],
+      "trail": ["read_text_file ALLOW - no - completed"]
+    },
+    {
+      "id": "block",
+      "kernel": "a write that names no resource is INDETERMINATE and is blocked with no approval asked for; a write the approver rejects is blocked with the rejection's reason code; neither reaches the server",
+      "steps": [
+        {"do": "call", "tool": "write_file", "arguments": {"content": "never written"}, "expected":
+          {"answer": "blocked", "approval_id": "", "is_error": true, "reason_code": "", "reason_codes": ["REQUIRED_FIELD_ABSENT"], "text": "REQUIRED_FIELD_ABSENT"}},
+        {"do": "call", "tool": "write_file", "arguments": {"path": "@SHARE@/rejected.txt", "content": "never written"}, "expected":
+          {"answer": "pending", "approval_id": "@APPROVAL@", "is_error": true, "reason_code": "APPROVAL_PENDING", "reason_codes": [], "text": "APPROVAL_PENDING"}},
+        {"do": "reject", "expected": "APPROVAL_STATE_PENDING"},
+        {"do": "call", "tool": "write_file", "arguments": {"path": "@SHARE@/rejected.txt", "content": "never written"}, "expected":
+          {"answer": "blocked", "approval_id": "", "is_error": true, "reason_code": "", "reason_codes": ["APPROVAL_REJECTED"], "text": "APPROVAL_REJECTED"}},
+        {"do": "file", "file": "rejected.txt", "expected": null}
+      ],
+      "trail": [
+        "write_file INDETERMINATE = no - blocked",
+        "write_file REQUIRE_APPROVAL DENY APPROVAL_REJECTED yes rejected blocked"
+      ]
+    },
+    {
+      "id": "hold-then-approve",
+      "kernel": "a write is held without effect, runs once after a person approves it, and the spent approval lets nothing run again",
+      "steps": [
+        {"do": "call", "tool": "write_file", "arguments": {"path": "@SHARE@/written.txt", "content": "written once"}, "expected":
+          {"answer": "pending", "approval_id": "@APPROVAL@", "is_error": true, "reason_code": "APPROVAL_PENDING", "reason_codes": [], "text": "APPROVAL_PENDING"}},
+        {"do": "file", "file": "written.txt", "expected": null},
+        {"do": "approve", "expected": "APPROVAL_STATE_PENDING"},
+        {"do": "call", "tool": "write_file", "arguments": {"path": "@SHARE@/written.txt", "content": "written once"}, "expected":
+          {"answer": "", "approval_id": "", "is_error": false, "reason_code": "", "reason_codes": [], "text": "Successfully wrote to @SHARE@/written.txt"}},
+        {"do": "file", "file": "written.txt", "expected": "written once"},
+        {"do": "replace", "file": "written.txt"},
+        {"do": "call", "tool": "write_file", "arguments": {"path": "@SHARE@/written.txt", "content": "written once"}, "expected":
+          {"answer": "blocked", "approval_id": "", "is_error": true, "reason_code": "", "reason_codes": ["APPROVAL_ALREADY_USED"], "text": "APPROVAL_ALREADY_USED"}},
+        {"do": "file", "file": "written.txt", "expected": "replaced by hand"}
+      ],
+      "trail": [
+        "write_file REQUIRE_APPROVAL - yes approved completed",
+        "write_file REQUIRE_APPROVAL DENY APPROVAL_ALREADY_USED no - blocked"
+      ]
+    },
+    {
+      "id": "upstream-refusal",
+      "kernel": "a read the policy allows and the server itself refuses comes back as the server's error, unmarked by the plane, and the trail records the failure",
+      "steps": [
+        {"do": "call", "tool": "read_text_file", "arguments": {"path": "@WORK@/outside.txt"}, "expected":
+          {"answer": "", "approval_id": "", "is_error": true, "reason_code": "", "reason_codes": [], "text": "Access denied - path outside allowed directories: @WORK@/outside.txt not in @WORK@/share"}}
+      ],
+      "trail": ["read_text_file ALLOW - no - failed"]
+    }
+  ]
+}

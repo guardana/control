@@ -1,0 +1,57 @@
+{
+  "name": "@guardana/control",
+  "version": "0.24.0",
+  "description": "Client of the plane's enforcement API for Node.js, with its action digest and readers of the plane's signed and versioned formats. No dependencies.",
+  "license": "Apache-2.0",
+  "homepage": "https://control.guardana.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/guardana/control.git",
+    "directory": "clients/typescript"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24.19.0"
+  },
+  "sideEffects": false,
+  "files": [
+    "dist/"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    },
+    "./digest": {
+      "types": "./dist/digest.d.ts",
+      "default": "./dist/digest.js"
+    },
+    "./notice": {
+      "types": "./dist/notice.d.ts",
+      "default": "./dist/notice.js"
+    },
+    "./webhook": {
+      "types": "./dist/webhook.d.ts",
+      "default": "./dist/webhook.js"
+    },
+    "./sensor": {
+      "types": "./dist/sensor.d.ts",
+      "default": "./dist/sensor.js"
+    },
+    "./detector": {
+      "types": "./dist/detector.d.ts",
+      "default": "./dist/detector.js"
+    },
+    "./stoplist": {
+      "types": "./dist/stoplist.d.ts",
+      "default": "./dist/stoplist.js"
+    },
+    "./incident": {
+      "types": "./dist/incident.d.ts",
+      "default": "./dist/incident.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

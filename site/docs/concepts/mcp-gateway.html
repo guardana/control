@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -286,26 +293,55 @@ agent's <code>_meta</code>.</p>
 <p>The manifest is what the upstream lists plus the operator's classification of
 each definition. Nothing else classifies: a tool's own annotations are hints
 (invariant 2). One upstream's list is at most 100 pages, 10,000 entries and
-16 MiB of JSON. Past any of them the plane does not start, and a refresh drops
-all of that upstream's tools rather than keep the old ones. When two reads of
-one upstream's list overlap, the manifest ends with the one that began last.</p>
-<p>The 16 MiB counts the encoded items of all pages together, without HTML
-escapes. Each upstream has its own, so a resource or prompt list merged from
-every upstream can reach 16 MiB for each. It is not a bound on memory: decoded,
-a list can take tens of times its encoded size, depending on its schemas, and
-the manifest holds every upstream's.</p>
-<p>Three limits of a refresh are open (B47 in the <a href="/docs/backlog">backlog</a>):</p>
+16 MiB of JSON. Past any of them, or if the single tool-list read tried at
+start fails, the plane does not start. When two reads of one upstream's list
+overlap, the manifest ends with the one that began last.</p>
+<p>A refresh reads the list again. The plane refreshes on each announced change
+and every <code>upstream.list_refresh</code> (<code>5m</code> by default, <code>10s</code> to <code>24h</code>), even
+without a stream or announcements. It also refreshes whenever the change
+stream opens (so twice at start with a stream), and at once if a stream that
+ended cannot be reopened. A stream counts as open on acknowledgement or after
+10 seconds; one that keeps ending is reopened after 1 second, doubling up to
+1 minute.</p>
+<p>Each refresh drops the lists shaped for principals, so a <code>list.ttl</code> above
+<code>upstream.list_refresh</code> has no effect.</p>
+<p>The 16 MiB counts the encoded items and cursors of all pages together, without
+HTML escapes. The plane keeps no cursors after the read. Each upstream has its
+own 16 MiB, so a resource or prompt list merged from every upstream can reach
+16 MiB for each. It is not a bound on memory: decoded, a list can take tens of
+times its encoded size, depending on its schemas, and the manifest holds every
+upstream's.</p>
+<p>On a timeout, a broken connection or an answer that is no JSON-RPC message,
+a refresh tries up to three times at once. If all three fail, the plane drops
+that upstream's tools, counts the failure, logs <code>manifest refresh failed</code>, and
+asks again after 1 second, doubling the wait up to 1 minute or
+<code>upstream.list_refresh</code>, whichever is shorter. An error the upstream returns
+drops the tools without immediate retries, then uses the same growing wait.</p>
+<p>A malformed list or one past a bound drops the tools at once until the next
+announced change, stream or period. The plane fails closed, so a long period
+can lengthen that outage.</p>
+<p>The adapter composes <code>Mcp-Param-*</code> headers from the definition the call was
+judged by. If a refresh changes that definition after admission, the call is
+not sent, unless the call was already composed before its bytes left. Under
+<code>OBSERVE</code>, which holds no call to its classification, the call runs, and a
+call to a tool no upstream lists is sent without <code>Mcp-Param-*</code> headers.</p>
 <ul>
-<li>While a list is read again, a call is classified by the definition the
-manifest holds, and its <code>Mcp-Param-*</code> headers are composed from the one
-being read. The body stays the authorized bytes, so an upstream that
-compares the two refuses the call; one that trusts the header alone, or an
-intermediary that routes by it, acts on a definition nobody classified.</li>
-<li>A list's cursors do not count toward the 16 MiB and stay in memory as keys
-of the library's cache.</li>
-<li>A list is read again only when the upstream announces a change. A change
-made while its stream was down, or by an upstream that never announces one,
-stays unseen until the plane restarts.</li>
+<li>An unannounced change can leave the old definition in force for one
+<code>upstream.list_refresh</code> plus three tries of up to <code>upstream.list_timeout</code>
+each; that timeout has no ceiling.</li>
+<li>Over stdio, <code>upstream.list_timeout</code> does not bound a list read whose request
+the child never takes: held tools stay in force and no failure is counted
+while waiting. A start can wait the same way.</li>
+<li>Reads have no minimum gap: an upstream announcing a change on every read
+keeps the plane reading.</li>
+<li>On protocol <code>2025-11-25</code> the library opens and reopens the stream without
+telling the gateway; on <code>2026-07-28</code> it resumes a stream carrying event ids
+with a <code>GET</code>. Either way, a change during the gap waits for the period, and a
+<code>405</code> to that <code>GET</code> ends the session.</li>
+<li>On protocol <code>2025-11-25</code> a list answer cut short, still arriving at the list
+timeout or a plain <code>404</code> ends the session, dropping that upstream's tools
+and refusing calls to them as unclassified. An ended session is not reopened
+until the gateway restarts.</li>
 </ul>
 <div class="tbl">
 <table>
@@ -596,6 +632,8 @@ blocks whatever the answer is never sent to it (ADR-0019).</li>
 <p>Per revision and per transport, what is enforced and what is not, is
 <a href="/docs/reference/mcp-coverage">reference/mcp-coverage</a>. How to run one is
 <a href="/docs/guides/run-the-gateway">guides/run-the-gateway</a>.</p>
+<p>The <a href="/docs/concepts/threat-model#another-local-account">threat model</a> covers what the
+plane checks on its own files, access control lists included.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/concepts/mcp-gateway.md">docs/concepts/mcp-gateway.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -618,6 +656,7 @@ blocks whatever the answer is never sent to it (ADR-0019).</li>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -630,6 +669,7 @@ blocks whatever the answer is never sent to it (ADR-0019).</li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -656,6 +696,7 @@ blocks whatever the answer is never sent to it (ADR-0019).</li>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -668,9 +709,12 @@ blocks whatever the answer is never sent to it (ADR-0019).</li>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -679,6 +723,7 @@ blocks whatever the answer is never sent to it (ADR-0019).</li>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

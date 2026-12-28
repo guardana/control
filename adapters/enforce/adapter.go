@@ -49,9 +49,8 @@ type Stats struct {
 	// Open is how many handles are open now.
 	Open int
 	// RecordsFailed counts the closings whose record the pipeline did not
-	// confirm and does not count after the effect: those the adapter made on
-	// its own, an abandon or the abort of a call whose resource moved, which
-	// no client is told of, and a client's abort.
+	// confirm and does not count after the effect: an abandon, which the
+	// adapter makes on its own and no client is told of, and a client's abort.
 	RecordsFailed uint64
 	// RunsRefused counts refused run tokens by cause; every cause of
 	// gateway.RunCauses is a key.

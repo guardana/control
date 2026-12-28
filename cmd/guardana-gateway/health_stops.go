@@ -158,6 +158,11 @@ func heldActive(held reaction.List, now time.Time) ([]reaction.Entry, int) {
 	return out, total
 }
 
+// runsReadBudget is how long the runs of one stop list, or of one pause file,
+// may take to be looked up: over the default timeout of an operator port, so
+// an answer just in time counts. It is a variable so that a test can reach it.
+var runsReadBudget = 3 * time.Second
+
 // unheldStops names, in order, the entries that match no call of the plane
 // cfg configures, and those it cannot tell: a stop of a run the runs
 // directory holds no record of under the plane's project is unheld, and one
@@ -165,8 +170,12 @@ func heldActive(held reaction.List, now time.Time) ([]reaction.Entry, int) {
 // its tenant and subject are the listener's, which every opened run of the
 // plane carries, and a stop of a principal unless its tenant is the
 // listener's and principalReach finds at now, by a, calls it matches, and
-// unread where it cannot tell.
+// unread where it cannot tell. The runs are looked up within runsReadBudget,
+// and not past the first the operator ports gave no answer for: every one
+// after is unread.
 func unheldStops(dir *runs.Plane, cfg *gatewayconfig.Config, a listenerauth.Authenticator, entries []reaction.Entry, now time.Time) (unheld, unread []reaction.Entry) {
+	ctx, stopReading := context.WithTimeout(context.Background(), runsReadBudget)
+	defer stopReading()
 	for _, e := range entries {
 		switch t := e.Target(); t.Scope {
 		case reaction.ScopeAgent:
@@ -184,9 +193,13 @@ func unheldStops(dir *runs.Plane, cfg *gatewayconfig.Config, a listenerauth.Auth
 				unheld = append(unheld, e)
 			}
 		default:
-			if held, known := runHeld(dir, cfg.ProjectID, e.RunID); !known {
+			switch held, err := runHeld(ctx, dir, cfg.ProjectID, e.RunID); {
+			case err != nil:
 				unread = append(unread, e)
-			} else if !held {
+				if runs.Unanswered(err) {
+					stopReading()
+				}
+			case !held:
 				unheld = append(unheld, e)
 			}
 		}
@@ -195,22 +208,25 @@ func unheldStops(dir *runs.Plane, cfg *gatewayconfig.Config, a listenerauth.Auth
 }
 
 // runHeld reports whether the runs directory holds a record of id under
-// project, and known is false when it cannot say: no directory, or a record
-// that does not read. A signed record that names another tenant or project
-// is held by none of this plane's; that is the record's own word, which
-// nobody authenticated.
-func runHeld(dir *runs.Plane, project, id string) (held, known bool) {
+// project, and is an error when it cannot say: no directory, an ended ctx, or
+// a record that does not read, among them a signed record the judge does not
+// take. One an operator signed for another tenant or project is held by none
+// of this plane's; one that only names another, its signature forged or
+// unjudged, is an error.
+func runHeld(ctx context.Context, dir *runs.Plane, project, id string) (bool, error) {
 	if dir == nil {
-		return false, false
+		return false, runs.ErrClosed
 	}
-	rec, err := dir.Lookup(context.Background(), id)
+	rec, err := dir.Lookup(ctx, id)
 	switch {
+	case errors.Is(err, runs.ErrScopeUnproven):
+		return false, err
 	case errors.Is(err, runs.ErrNoRun), errors.Is(err, runs.ErrOtherScope):
-		return false, true
+		return false, nil
 	case err != nil:
-		return false, false
+		return false, err
 	}
-	return rec.Who.ProjectID == project, true
+	return rec.Who.ProjectID == project, nil
 }
 
 // countedHealth is the health answer as GET /healthz gives it: the stops'

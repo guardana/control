@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -162,7 +169,9 @@ only <code>health.socket</code> lists their runs (<a href="/docs/status">docs/st
 answer carries <code>&quot;schema&quot;: &quot;2&quot;</code>, so a reader tells it from the earlier shape,
 which had no schema member (<a href="/docs/reference/versions">versions</a>).</p>
 <p>Amended on 2026-12-24, at the end: on a signed layout the project a stop's
-run is judged by is the record's own word.</p>
+run was judged by was the record's own word.</p>
+<p>Amended on 2026-12-28, at the end: a report takes a signed record's project
+only once its signature is judged.</p>
 <h2 id="context">Context</h2>
 <p>A run's record named a tenant, a principal and an agent, and a plane resolved
 a token for the identity its listener gives. Two planes of different projects
@@ -254,20 +263,41 @@ export and writes no finding.</li>
 another project; <code>Eligible</code> refuses either, and a finding with no project.</li>
 <li><code>doctor</code> and <code>/healthz</code> list a stop of another project's run as unheld.</li>
 </ul>
-<h2 id="amendment-a-report-takes-a-signed-records-project-before-it-is-authenticated">Amendment: a report takes a signed record's project before it is authenticated</h2>
-<p>Dated 2026-12-24, in 0.24. On a signed layout a record that names another
-tenant or project is refused before the operator ports are asked
+<h2 id="amendment-a-report-took-a-signed-records-project-before-it-was-authenticated">Amendment: a report took a signed record's project before it was authenticated</h2>
+<p>Dated 2026-12-24, in 0.24. On a signed layout a record that named another
+tenant or project was refused before the operator ports were asked
 (<a href="/docs/adr/0076-a-signed-plane-takes-a-run-only-from-an-operators-signature">ADR-0076</a>,
-amended the same day). <code>doctor</code> and <code>/healthz</code> judge whether a stop's run is
-one of the plane's by that same answer, so they take the project from the
-record before anything authenticates it.</p>
-<p>Limit: whoever may write <code>records/</code> can replace a stopped run's record with
-a forged one that names another project, and the stop is then listed as
+amended the same day). <code>doctor</code> and <code>/healthz</code> judged whether a stop's run
+was one of the plane's by that same answer, so they took the project from
+the record before anything authenticated it.</p>
+<p>Limit: whoever may write <code>records/</code> could replace a stopped run's record with
+a forged one that named another project, and the stop was then listed as
 unheld, a stop that matches no call of the plane, where a forged record that
-names the plane's own project is listed as unread. Only the report is wrong:
-the plane refuses the forged record's calls either way. The repair is
-planned with the judge: it authenticates a record before a report takes its
-scope. <code>cmd/guardana-gateway</code> pins the four cases, the limit among them.</p>
+named the plane's own project was listed as unread. Only the report was
+wrong: the plane refuses the forged record's calls either way.</p>
+<h2 id="amendment-a-report-takes-a-signed-records-project-only-once-its-signature-is-judged">Amendment: a report takes a signed record's project only once its signature is judged</h2>
+<p>Dated 2026-12-28, in 0.25. On a signed layout <code>doctor</code> and <code>/healthz</code> take a
+record's project only once its signature is judged. The judge authenticates
+the record before it compares its tenant and project
+(<a href="/docs/adr/0076-a-signed-plane-takes-a-run-only-from-an-operators-signature">ADR-0076</a>,
+amended the same day).</p>
+<p>This replaces the amendment of 2026-12-24 and closes its limit. A stop whose
+run's record was replaced with a forged one is listed as unread whether it
+names another project or the plane's own. A stop of a genuine record of
+another project, signed by an operator the roster names, is still unheld once
+its signature is judged.</p>
+<p>While the operator ports give no answer, a record that names another project
+is refused with its scope unproven, and its stop is unread. <code>doctor</code> and
+<code>/healthz</code> look up the runs of a stop list and of a pause file for at most
+three seconds each. <code>/healthz</code> reports every run after the first unanswered
+one as unread.</p>
+<p>Limit: a genuine record of another project signed by an operator this plane's
+roster lacks reads as unauthenticated, and its stop as unread.</p>
+<p><code>cmd/guardana-gateway</code> pins the eight stop cases: a genuine record of this
+project (neither unheld nor unread) or of another (unheld); a forged record
+naming either (unread); no record (unheld); and, when the operator ports give
+no answer, a genuine record of either project or a forged one naming another
+(all unread).</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0068-a-run-belongs-to-one-project.md">docs/adr/0068-a-run-belongs-to-one-project.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -290,6 +320,7 @@ scope. <code>cmd/guardana-gateway</code> pins the four cases, the limit among th
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -302,6 +333,7 @@ scope. <code>cmd/guardana-gateway</code> pins the four cases, the limit among th
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -328,6 +360,7 @@ scope. <code>cmd/guardana-gateway</code> pins the four cases, the limit among th
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -340,9 +373,12 @@ scope. <code>cmd/guardana-gateway</code> pins the four cases, the limit among th
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -351,6 +387,7 @@ scope. <code>cmd/guardana-gateway</code> pins the four cases, the limit among th
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

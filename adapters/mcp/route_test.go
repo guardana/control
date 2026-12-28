@@ -32,13 +32,25 @@ func twoUpstreams(t *testing.T, shared bool) (*mcp.Adapter, *fakePipeline, *vict
 	other := &sdk.Tool{Name: "other", InputSchema: objectSchema(map[string]any{"path": map[string]any{"type": "string"}})}
 	second.tools["other"] = other
 	second.server.AddTool(other, second.handler("other"))
+	var streams []*gate
 	connect := func(v *victim) sdk.Transport {
+		opens := newGate()
+		streams = append(streams, opens)
+		v.server.AddReceivingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
+			return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
+				if method == "subscriptions/listen" {
+					<-opens.opened
+				}
+				return next(ctx, method, req)
+			}
+		})
 		ct, st := sdk.NewInMemoryTransports()
 		ss, err := v.server.Connect(ctxT(t), st, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = ss.Close() })
+		t.Cleanup(opens.open)
 		return ct
 	}
 	cfg := newConfig(t, first, mcp.KindStatelessHTTP, connect(first), rigOptions{listTimeout: ctxBound})
@@ -56,6 +68,14 @@ func twoUpstreams(t *testing.T, shared bool) (*mcp.Adapter, *fakePipeline, *vict
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = a.Close() })
+	// One change stream opens at a time, after Start's two reads, so each read
+	// is the last to begin as it is waited for, and none runs after the fourth.
+	reads := uint64(2)
+	for _, opens := range streams {
+		opens.open()
+		reads++
+		awaitReads(t, a, reads)
+	}
 	h, err := a.Handler()
 	if err != nil {
 		t.Fatal(err)

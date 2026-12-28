@@ -46,15 +46,21 @@ type cover struct {
 // carries the listener's; a principal entry what principalReach says of a; a
 // provider or action entry none when stray names it. An entry that covers
 // none is the unsafe failure of an emergency control, so it is never left
-// unsaid.
+// unsaid. The runs are looked up within runsReadBudget, and not past the first
+// the operator ports gave no answer for: every one after is unread.
 func coverage(entries []pause.Entry, cfg *gatewayconfig.Config, a listenerauth.Authenticator, stray []strayEntry, dir *runs.Plane, now time.Time) map[string]cover {
+	ctx, stopReading := context.WithTimeout(context.Background(), runsReadBudget)
+	defer stopReading()
 	out := make(map[string]cover, len(entries))
 	for _, e := range entries {
 		c := cover{share: coverAll}
 		switch s := e.Scope; s.Kind {
 		case pause.ScopeRun:
 			if cfg.Runs.Dir != "" {
-				c = runCover(dir, cfg.ProjectID, s.ID, now)
+				var err error
+				if c, err = runCover(ctx, dir, cfg.ProjectID, s.ID, now); runs.Unanswered(err) {
+					stopReading()
+				}
 			}
 		case pause.ScopeAgent:
 			c.share = allOrNone(s.ID == cfg.Listener.AgentID)
@@ -102,25 +108,26 @@ func (d *examination) printCover(e pause.Entry, c cover) {
 // serves the opened runs of dir, as the stop list judges a stop's run: none
 // for a run dir holds no record of, another project's, expired, or closed
 // unless it is a root, whose runs stay open after it closes; none with its
-// cause where the record cannot be read; and some otherwise.
-func runCover(dir *runs.Plane, project, id string, now time.Time) cover {
+// cause where the record cannot be read, with the error of that read; and some
+// otherwise.
+func runCover(ctx context.Context, dir *runs.Plane, project, id string, now time.Time) (cover, error) {
 	if dir == nil {
-		return cover{coverNone, runsUnread}
+		return cover{coverNone, runsUnread}, nil
 	}
-	rec, err := dir.Lookup(context.Background(), id)
+	rec, err := dir.Lookup(ctx, id)
 	switch {
 	case errors.Is(err, runs.ErrNoRun):
-		return cover{coverNone, runAbsent}
+		return cover{coverNone, runAbsent}, nil
 	case err != nil:
-		return cover{coverNone, runUnreadable}
+		return cover{coverNone, runUnreadable}, err
 	case rec.Who.ProjectID != project:
-		return cover{coverNone, runElsewhere}
+		return cover{coverNone, runElsewhere}, nil
 	case !now.Before(rec.ExpiresAt):
-		return cover{coverNone, runExpired}
+		return cover{coverNone, runExpired}, nil
 	case rec.Closed() && rec.Root != rec.ID:
-		return cover{coverNone, runClosed}
+		return cover{coverNone, runClosed}, nil
 	}
-	return cover{share: coverSome}
+	return cover{share: coverSome}, nil
 }
 
 func allOrNone(all bool) string {

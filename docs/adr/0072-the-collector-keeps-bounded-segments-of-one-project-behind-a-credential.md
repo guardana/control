@@ -30,6 +30,9 @@ Amended by [ADR-0092](0092-the-observation-and-finding-logs-are-segment-logs-of-
 the observation and finding logs are segment logs too, under manifest `0.2`,
 which adds `log_id`. The evidence trail keeps manifest `0.1`.
 
+Amended on 2026-12-28, at the end: a reader trusts whoever may write its
+log.
+
 ## Context
 
 `collect` appended everything it received to one file that never rotated, and
@@ -70,8 +73,9 @@ or pruned segment by number, with its lines, bytes, the SHA-256 of its first
 and last line and when it was sealed and pruned. It is read only in the one
 spelling its writer gives it; any other version is refused. One writer holds
 the directory under a lock file, and waits up to a quarter of a second for it,
-so a reader's probe of the lock does not stop a writer starting. The directory
-is refused with any group or other access. An open reads every segment not
+so a reader's probe of the lock does not stop a writer starting. The writer
+refuses a directory of another account or one with any group or other access,
+and a manifest of another account. An open reads every segment not
 pruned whole, and refuses one that does not hold what the manifest names it
 with, a segment the manifest does not name, and any name no writer leaves. The
 live segment is opened by name through the directory the writer judged and
@@ -206,3 +210,29 @@ port's counts are what `trail segments` prints.
   without a prune leaves it blocked, and after a prune under the same bound
   the spool drains and the call runs; a plane with another credential writes
   nothing; another project's evidence is quarantined by the plane.
+
+## Amendment: a reader trusts whoever may write its log
+
+Dated 2026-12-28, in 0.25. A reader opens the directory without asking its
+owner or mode. It refuses a segment that is no regular file and judges a
+regular file by its content alone. Refusing another account's log would stop
+root reading a service account's log and anyone reading a log handed over or
+archived. The owner can rewrite its own segment, so checking the owner would
+prove little.
+
+The manifest is unsigned. For each sealed segment it holds the line and byte
+counts and the SHA-256 of the first and the last line. A reader reads the
+segment whole and refuses it unless both counts and both digests agree.
+
+A change inside a middle line that leaves its length the same goes unseen in
+an observation or finding log. Both are segment logs under the same rule
+([ADR-0092](0092-the-observation-and-finding-logs-are-segment-logs-of-one-project.md)).
+
+In a trail, `trail` sees such a change only where it breaks the shape of a
+chain. A changed `prevEventId` fails the trail. A changed `occurredAt` passes,
+though the next event still links to the digest of the line as it was. Only
+a signed checkpoint shows that change, and only for a trail. `trail verify`
+checks the hash links against the checkpoint.
+
+The isolation tests run as root beside other accounts in the job of
+[ADR-0081](0081-tests-that-need-a-second-account-run-in-a-required-job.md).

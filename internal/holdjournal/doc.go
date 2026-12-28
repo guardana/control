@@ -21,7 +21,8 @@
 // written under the same lock: the plane's mark that it spent an approval or
 // gave it up. The approvals directory an approver writes holds no such mark,
 // so nothing an approver can write makes the plane read either. A mark is
-// forgotten only once no entry names its approval.
+// forgotten only once its approval's life is over and no entry names that
+// approval.
 //
 // An entry carries no envelope and no decision. A lost hold is closed, never
 // resumed, and keeping what a retry would be compared against would widen what
@@ -40,10 +41,11 @@
 //
 // The adapter that satisfies the gateway's Ledger translates:
 //
-//	ErrSpent       -> ErrApprovalConsumed
-//	ErrSettled     -> ErrNoApproval
-//	ErrLedgerEntry -> ErrLedgerEntry
-//	ErrZeroTime    -> ErrZeroTime
+//	ErrSpent         -> ErrApprovalConsumed
+//	ErrSettled       -> ErrNoApproval
+//	ErrLedgerEntry   -> ErrLedgerEntry
+//	ErrZeroTime      -> ErrZeroTime
+//	ErrPruneLifetime -> ErrPruneLifetime
 //
 // Every other refusal travels as itself: the directory, the lock, a bound or a
 // file that will not decode are not the entry's fault, and an operator acts on

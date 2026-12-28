@@ -1,4 +1,6 @@
 * text=auto eol=lf
 *.png binary
 site/**/*.woff2 binary
+*.seg binary
+testdata/formats/evidence-spool-frames/** binary
 api/gen/** linguist-generated=true

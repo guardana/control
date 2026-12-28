@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guardana/control/internal/brand"
 	"github.com/guardana/control/internal/operators"
 	"github.com/guardana/control/internal/policykey"
 	"github.com/guardana/control/internal/policystate"
@@ -357,4 +358,51 @@ func TestCheckTokenTakesNoRosterThePlaneRefuses(t *testing.T) {
 	requireFloor(t, floor, 0)
 	requireHelper(t, "a roster the plane refuses", signedHelperArgs(s, floor), helperLine(t, tok), "BH\n",
 		"the floor holds no serial (floor_no_serial)")
+}
+
+// heldAndRead is one roster as its file reads and as a port over the file
+// holds it, and the line a note of check-token says of it.
+func heldAndRead(t *testing.T) (trust.Document, trust.Status, string) {
+	t.Helper()
+	s := newSignedRuns(t)
+	judged := resignRoster(t, s.roster, seeded(0x72))
+	doc := readRosterFile(t, s.roster)
+	a := signedHelperArgs(s, newFloor(t, "roster-a", doc))
+	port, err := a.openRoster(t.Context(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := port.Status(t.Context())
+	if held.Health != trust.HealthUsable {
+		t.Fatalf("the port holds no usable roster: %s", held.Last)
+	}
+	return doc, held, brand.CLI + ": runs check-token: " + judged + "\n"
+}
+
+// TestARosterReadAndARosterHeldSayOneLine: a note says one roster once, in
+// the same words whether it was read from its file or is held by a port, and
+// whichever came first.
+func TestARosterReadAndARosterHeldSayOneLine(t *testing.T) {
+	doc, held, want := heldAndRead(t)
+	for name, say := range map[string]func(*rosterNote){
+		"read":            func(n *rosterNote) { n.judged(doc) },
+		"held":            func(n *rosterNote) { n.taken(held) },
+		"read, then held": func(n *rosterNote) { n.judged(doc); n.taken(held) },
+		"held, then read": func(n *rosterNote) { n.taken(held); n.judged(doc) },
+	} {
+		var out strings.Builder
+		say(&rosterNote{w: &out, command: runsCheckTokenName})
+		if out.String() != want {
+			t.Errorf("%s: %q, want %q", name, out.String(), want)
+		}
+	}
+}
+
+// TestANoteNobodyGaveSaysNothing: a command that gives no note judges with a
+// roster all the same, read or held.
+func TestANoteNobodyGaveSaysNothing(t *testing.T) {
+	doc, held, _ := heldAndRead(t)
+	var none *rosterNote
+	none.judged(doc)
+	none.taken(held)
 }

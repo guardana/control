@@ -139,6 +139,9 @@ type planeOptions struct {
 	obligation bool
 	// tools replaces the plane's one tool, refund, when set.
 	tools []enforce.Tool
+	// maxOpen replaces the 16 executions the whole plane may hold open, when
+	// set.
+	maxOpen int
 }
 
 func newPlane(t *testing.T, o planeOptions) *plane {
@@ -153,6 +156,9 @@ func newPlane(t *testing.T, o planeOptions) *plane {
 	r := &runs{state: gateway.RunState{Trusted: true, MaxRead: controlv1.Sensitivity_SENSITIVITY_PUBLIC}}
 	if o.tools == nil {
 		o.tools = []enforce.Tool{{Name: "refund", Provider: "payments", Classification: classify.Classification{Effect: controlv1.EffectClass_EFFECT_CLASS_TRANSACT, ResourceType: "account", ResourceFrom: "/account"}}}
+	}
+	if o.maxOpen == 0 {
+		o.maxOpen = 16
 	}
 	a, err := enforce.New(enforce.Config{
 		Socket: pl.socket, ExecutionLifetime: executionLifetime,
@@ -174,7 +180,7 @@ func newPlane(t *testing.T, o planeOptions) *plane {
 		Mode: o.mode, Adapter: a, KernelOptions: core.Options{MaxStale: time.Hour},
 		Policy: fixedPolicy{snapshot(t, o.rules...)}, Pause: gateway.PauseDisabled(), Stops: gateway.StopsDisabled(),
 		Sink: pl.sink, Approvals: pl.store, Authority: pl.store, AuthorityKind: gateway.AuthorityDirectory, Ledger: &gateway.MemoryLedger{}, Runs: r, Clock: clock, NewID: newID,
-		ApprovalTTL: 10 * time.Minute, RetryAfter: 5 * time.Second, MaxHeld: 16, MaxOpen: 16, MaxRuns: 16,
+		ApprovalTTL: 10 * time.Minute, RetryAfter: 5 * time.Second, MaxHeld: 16, MaxOpen: o.maxOpen, MaxRuns: 16,
 	})
 	if err != nil {
 		t.Fatalf("gateway.New: %v", err)

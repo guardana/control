@@ -7,6 +7,9 @@ Amends [ADR-0052](0052-a-change-is-gated-on-its-pull-request.md): besides
 `make quality`, a pull request is gated on the job this record adds, run
 outside it, once the bootstrap applies the required checks.
 
+Amended on 2026-12-28, at the end: the check runs every case over HTTP and
+stdio and, with `--out`, leaves a qualification result.
+
 ## Context
 
 The gateway is tested against clients and servers built from the Go SDK the
@@ -33,18 +36,31 @@ end to end with an MCP client this module does not contain:
   so moving to it is a classification of the profile anew;
 - Node.js 24.19.0, pinned with the digest of the asset CI downloads in
   `scripts/tool-versions.env`;
-- a plane, a collector and the report program built from the tree, the
-  guide's keys, bundle, statement and floors made as the guide makes them,
-  on loopback ports picked free.
+- a plane, a collector and the report program built from the tree or, with
+  `--out`, from an export of the commit, the guide's keys, bundle, statement
+  and floors made as the guide makes them, on loopback ports picked free
+  where a port is needed. Over stdio the client starts the plane as its own
+  child.
 
-It holds the plane to the guide's verify list: `doctor` classifies all 14
-tools; the client negotiates 2025-11-25 and lists exactly the tools the
-profile classifies; a read returns the file; a write is held pending, shown
-pending by `approvals list`, and writes nothing; approved, the same write runs
-once; retried, it is refused as used; a write the approver rejects is refused;
-and the report holds exactly one row per request, each with the verdict,
-block, approval and end the steps made, every request ended, with the trail
-one unbroken chain per request. A test holds the script to the guide's text:
+It runs every case of `adapters/mcp/qualification/cases.json` twice, once over
+HTTP and once over stdio. Over HTTP the client connects to what a project's
+configuration file says. The setup commands change that file from the server to
+the plane before the cases and put it back byte for byte after them. The cases
+are `list`, `allow`, `block`, `hold-then-approve` and `upstream-refusal`. Each
+step the client observes is judged against the case file. A case that does not
+run to its end is "not run" and fails the check as a failed case does.
+
+`doctor` classifies all 14 tools. The client negotiates `2025-11-25` and
+lists exactly the tools the profile classifies. A read returns the file.
+`block` takes both a write that names no resource (`INDETERMINATE`,
+`REQUIRED_FIELD_ABSENT`) and a write the approver rejects. A write held
+for approval shows pending in `approvals list` and writes nothing. Approved,
+the same write runs once. Retried, it is refused as used. The client also
+sees the upstream refuse a request.
+
+The report holds exactly one row per request, each with the verdict, block,
+approval and end the steps made, every request ended, with the trail one
+unbroken chain per request. A test holds the script to the guide's text:
 the script names each command a code block of the guide runs, with the token
 after it and every flag the guide passes.
 
@@ -92,5 +108,38 @@ check reads the report while the plane runs, as the guide does.
 
 ## Validation
 
-The job itself, on every pull request. `internal/docscheck/mcp_client_test.go`
+The job itself, on every pull request, runs the cases of
+`adapters/mcp/qualification/cases.json` over HTTP and stdio. It passes no
+`--out` and leaves no qualification result. A run with `--out` leaves the
+result described below. `internal/docscheck/mcp_client_test.go`
 fails when the guide gains a command the script does not run.
+
+## Amendment: the check runs every case over HTTP and stdio and can leave a result
+
+Dated 2026-12-28, in 0.25. The check takes every case of
+`adapters/mcp/qualification/cases.json` over HTTP and over stdio, where it ran
+over HTTP alone before. In `0.25.0` a run with `--out` is a qualification. It
+leaves one result recording what `upstream.txt` pins, the SHA-256 of
+`cases.json`, the commit that ran and each case's expectation, observation and
+verdict over each transport.
+
+The run refuses an output path where anything stands and a tree with
+uncommitted changes, untracked files among them. It requires the script
+it runs to be the commit's. The shell reads the whole script before its
+first step. The run builds and reads an export of the commit and compares
+the export with the commit file by file at both ends of the run.
+
+It hashes the three programs after the build and again before the verdicts.
+If a program is no longer the one it built, the script names it and ends
+`1`. A program replaced and put back between the two digests goes unseen.
+The check needs `sha256sum` on `PATH`. Without it a plain
+`make check-mcp-client` fails too.
+
+A failed case still leaves a result, so read the verdicts before citing it.
+`docscheck` checks the shape of a cited result only. If the trail is wrong
+or a program does not stop as it should, the run leaves no result.
+
+The run still trusts the shell that starts it, the tools on `PATH`, the Go
+toolchain, the caches of `uv` and `npm` and its own work directory between the
+two checks. It does not check the installed client and server, the state or the
+trail for a change made during the run.

@@ -1,5 +1,6 @@
-# Weekly updates for Go modules, the actions the workflows use, and the
-# Python lockfile of the external MCP client check.
+# Weekly updates for Go modules, the actions the workflows use, the Python
+# lockfile of the external MCP client check, and the lockfile of the compiler
+# that builds the TypeScript client's npm package.
 #
 # Minor and patch updates are grouped, because a batch of routine version
 # bumps is one review rather than five.
@@ -56,6 +57,21 @@ updates:
       prefix: "chore(deps)"
     groups:
       python:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: npm
+    directory: "/scripts/typescript"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      typescript:
         patterns:
           - "*"
         update-types:

@@ -149,12 +149,7 @@ func TestAnAnswerAndAStreamOutliveTheBodyBound(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cs.Close() })
-	for deadline := time.Now().Add(2 * time.Second); watch.opened.Load() == 0; {
-		if time.Now().After(deadline) {
-			t.Fatal("the client opened no GET stream, so its survival proves nothing")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitFor(t, "the client to open a GET stream, whose survival is checked", func() bool { return watch.opened.Load() > 0 })
 	if _, err := callTool(t, cs, "slow", map[string]any{"path": "/x"}); err != nil {
 		t.Errorf("stateful: a call answered after the body bound: %v", err)
 	}
@@ -359,8 +354,8 @@ func readAnswer(conn net.Conn) ([]byte, error) {
 }
 
 // steadyBound is the body bound the steady reader runs under: a slice takes
-// it some 32ms at pacedRate, so a stall of a busy machine is not a cut.
-const steadyBound = time.Second
+// it some 83ms at pacedRate, so a stall of a busy machine is not a cut.
+const steadyBound = 5 * time.Second
 
 // steadyBuffer is the steady reader's receive buffer: small beside the
 // answer, so the plane's write has to wait on the reader, and above the
@@ -376,10 +371,10 @@ const steadyBuffer = 256 << 10
 func TestASlowSteadyReaderGetsTheWholeAnswer(t *testing.T) {
 	r, watch := bigAnswerRig(t, steadyBound, smallSendBuffer)
 	conn := sendCall(t, r.url, "slow", steadyBuffer)
-	if err := conn.SetReadDeadline(time.Now().Add(120 * time.Second)); err != nil {
+	if err := conn.SetReadDeadline(time.Now().Add(2 * ctxBound)); err != nil {
 		t.Fatal(err)
 	}
-	resp, err := http.ReadResponse(bufio.NewReader(&paced{r: conn}), nil)
+	resp, err := http.ReadResponse(bufio.NewReaderSize(&paced{r: conn}, pacedRead), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -398,9 +393,13 @@ func TestASlowSteadyReaderGetsTheWholeAnswer(t *testing.T) {
 	}
 }
 
-// pacedRate is how fast paced reads: the whole answer takes some six
-// seconds, six times the steady bound, and one 64 KiB slice some 32ms.
-const pacedRate = 2 << 20
+// pacedRate is how fast paced reads: the whole answer takes at least 16
+// seconds, over three times the steady bound, and one 64 KiB slice some 83ms.
+const pacedRate = 768 << 10
+
+// pacedRead is the most one paced read takes. The reader above asks for as
+// much at a time, so the oversleep of each read stays small beside its wait.
+const pacedRead = 32 << 10
 
 // paced reads no faster than pacedRate bytes a second, however the reads
 // above it are sized and however late the answer starts: each read waits as
@@ -409,7 +408,7 @@ const pacedRate = 2 << 20
 type paced struct{ r io.Reader }
 
 func (p *paced) Read(b []byte) (int, error) {
-	n, err := p.r.Read(b[:min(len(b), 32<<10)])
+	n, err := p.r.Read(b[:min(len(b), pacedRead)])
 	time.Sleep(time.Duration(n) * time.Second / pacedRate)
 	return n, err
 }

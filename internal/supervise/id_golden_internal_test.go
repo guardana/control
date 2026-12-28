@@ -18,14 +18,14 @@ var idGoldens = map[string][2]string{
 	RuleRepeatedDenial:               {"fnd-13c0d3bcf4147b4508268f12a01888ef", "fnd-6a0413800b2cddd6c1ce51f73d135892"},
 	RuleStepOutsideProcedure:         {"fnd-3084dd9a543d6023392a0515eb3c48b0", "fnd-f24999e28cfc5b62e127a1f063967a83"},
 	RuleDeadlineExceeded:             {"fnd-a30fcfa2be33e99afdf26d0ab831c0b0", "fnd-e72745d466cb15381de9a77feefb86f0"},
-	RuleRequiredStepSkipped:          {"fnd-cc58ae1aa65bc1bbdfca9070f44219c6", "fnd-61ae2f93f44cb811a967ecdfb4729950"},
-	RuleStepOutOfOrder:               {"fnd-12dc6cb159c43d4463c8ed07ca461299", "fnd-fe536d3878fec6f664894d0c242c5794"},
-	RuleContinuedAfterFailure:        {"fnd-d0b92ad7d352d7914f6cfb68c9ac7a84", "fnd-c68458b0b8e0d3bbad989daa756b281d"},
+	RuleRequiredStepSkipped:          {"fnd-5c07cebe3dabbfe079d75eb63a33a1ee", "fnd-33bdb7e376714e0bd88242b3d19d813a"},
+	RuleStepOutOfOrder:               {"fnd-67fc2d5a24b220182ad5c107f25c8dd6", "fnd-a49c372f8578a44c55ab8519d7d66b29"},
+	RuleContinuedAfterFailure:        {"fnd-76305489e6412a09c27575c08096065f", "fnd-747c88488e9d63592c1312903b12664f"},
 	RuleResourceOutsideRun:           {"fnd-d81d424b3bf519443c26299561a440a6", "fnd-ed61c264fa32222de1d39b0d2a033c3d"},
 	RuleDeniedActionRetriedArguments: {"fnd-2b0d4f6045d2f769e98b050865c805f0", "fnd-5f2a02ba66e17856450b7ea1e6aa00c5"},
 	RuleDeniedActionRetriedResource:  {"fnd-bf3ea5583dd1d2d690f436db6417e7b3", "fnd-bfe512150330cc36b042900409b6507a"},
 	RuleDeniedActionRetriedAround:    {"fnd-a33d2dff618b4ff022e049d47756a184", "fnd-e75df693571d2f67633704ba4e518a83"},
-	RuleExceptionTaken:               {"fnd-3515c70ab91beb3ae510189f507f2188", "fnd-cde51d915ca022c7b102828f169b207f"},
+	RuleExceptionTaken:               {"fnd-ad4ea7a2e975b71e3e4f4de73f9584f0", "fnd-9985a02c0897ec8dfba70235363ed06d"},
 }
 
 // goldenAnchor is an anchor of the shape rule's drafts carry.

@@ -8,6 +8,9 @@ whose gate runs no test as root. Builds on
 [ADR-0052](0052-a-change-is-gated-on-its-pull-request.md) and
 [ADR-0073](0073-an-approval-counts-only-as-the-plane-judges-it.md).
 
+Amended on 2026-12-28, at the end: the job holds the list to the tests and
+subtests that ran, and builds the notifier for the held-call test.
+
 ## Context
 
 Several controls decide by the account on the other side: the health socket
@@ -81,3 +84,36 @@ and refuse an empty or malformed list. `internal/docscheck` refuses a list that
 leaves out a planted tagged test or needs-root skip, and a list line naming a
 test no file declares or an ordinary test. The job's own transcript names each
 listed test `PASSED`.
+
+## Amendment: the job holds the list to the tests and subtests that ran
+
+Dated 2026-12-28, in 0.25. A line of `scripts/expected-runs.txt` may name a
+subtest, `<import path> <test name>/<subtest name>`, as `go test` prints it.
+The checker refuses a line given twice or a name with an empty part beside
+a slash. A subtest with an empty name part cannot be listed.
+
+`scripts/two-accounts.sh` runs each top-level test once, however many lines
+name it. It hands no subtest name to `-test.run` since the name may hold a
+regular expression's metacharacters. The script also builds the notifier
+of [ADR-0112](0112-chat-and-mail-notifiers-are-one-program-apart-from-the-binaries-that-answer-approvals.md)
+and names it in `GUARDANA_TEST_NOTIFIER` for the held-call test, since root
+has no `go` on `sudo`'s path to build it with.
+
+`TestANoticeOfAHeldCallApprovesNothing` is listed with its three subtests.
+It fails if handed no notifier. It runs `notify --held` with each of the
+notifier's programs as the plane's account, which is refused, and as the
+operator's. It checks that the approvals directory is unchanged and the
+call still pending.
+
+`scripts/check-runs.go` requires each listed test and subtest to start once
+and pass. A test or subtest the list omits also fails the job. The transcript
+gives each listed name one line, `PASSED`, `NOT PASSED` or `RAN AGAIN`, and
+each other name one `NOT LISTED` line.
+
+The main gate's `internal/docscheck` refuses a listed test that calls `t.Run`
+and has no subtest line, and a subtest line without its top-level test's
+line. It reads `t.Run` in the test's own body, including function literals.
+Only the job catches an unlisted subtest a helper starts.
+
+`internal/testreport`'s tests refuse a planted stream with an unlisted run
+or a second start. `internal/docscheck`'s tests cover both missing lines.

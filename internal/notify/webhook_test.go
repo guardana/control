@@ -14,7 +14,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -474,43 +473,5 @@ func TestAWebhookIsRefusedBeforeAnyPost(t *testing.T) {
 	}
 	if rc.hits() != 0 {
 		t.Errorf("a refused webhook was posted to %d time(s)", rc.hits())
-	}
-}
-
-// TestACredentialFileIsJudgedBeforeItIsRead: an owner-only file is read
-// with one line ending off; a link to it, a file the group may read, an
-// empty one and one past the bound are refused without their content.
-func TestACredentialFileIsJudgedBeforeItIsRead(t *testing.T) {
-	dir := ownerDir(t)
-	write := func(name, body string, mode os.FileMode) string {
-		path := filepath.Join(dir, name)
-		mustDo(t, os.WriteFile(path, []byte(body), 0o600))
-		mustDo(t, os.Chmod(path, mode))
-		return path
-	}
-	good := write("good", testCredential+"\r\n", 0o600)
-	if got, err := ReadCredential(good); err != nil || string(got) != testCredential {
-		t.Fatalf("ReadCredential(owner-only) = %q, %v", got, err)
-	}
-	link := filepath.Join(dir, "link")
-	mustDo(t, os.Symlink(good, link))
-	if _, err := ReadCredential(link); !errors.Is(err, ErrCredential) || !strings.Contains(err.Error(), "is a link") {
-		t.Errorf("a link to the credential: %v, want it refused as a link", err)
-	}
-	atBound := write("at-bound", strings.Repeat("c", MaxCredentialBytes), 0o600)
-	if _, err := ReadCredential(atBound); err != nil {
-		t.Errorf("a credential of %d bytes: %v", MaxCredentialBytes, err)
-	}
-	for name, path := range map[string]string{
-		"a link":                  link,
-		"group-readable":          write("group", testCredential, 0o640),
-		"empty":                   write("empty", "\n", 0o600),
-		"one byte past the bound": write("past", strings.Repeat("c", MaxCredentialBytes+1), 0o600),
-		"missing":                 filepath.Join(dir, "none"),
-	} {
-		_, err := ReadCredential(path)
-		if !errors.Is(err, ErrCredential) || strings.Contains(err.Error(), "test-credential") {
-			t.Errorf("%s: ReadCredential = %v, want ErrCredential without the content", name, err)
-		}
 	}
 }

@@ -45,18 +45,36 @@ blocked, except on a plane in `OBSERVE`.
 
 ## The profile
 
-A profile is one JSON object of kind `hook-profile/v1alpha1`, read strictly:
-an unknown member or another version is refused.
+A profile is one JSON object of kind `hook-profile/v1alpha1` or
+`hook-profile/v1alpha2`, read strictly. The bridge refuses an unknown member,
+another version or a `hook-profile/v1alpha1` profile that uses anything
+`hook-profile/v1alpha2` adds. Both kinds have the same other members.
+
+Use `hook-profile/v1alpha2` only for a runtime `hook-profile/v1alpha1` cannot
+describe; a bridge of release 0.24 or older does not read it.
 
 | Member | What it says |
 | --- | --- |
 | `id` | the profile's name, as `--profile` takes it |
-| `events` | each event name the runtime sends, and its phase: `admit`, `complete` or `complete-failure` |
-| `members` | the top-level members of an event that hold the event name, the tool, its input, the call id, the session id and the interrupt flag |
+| `events` | each event name the runtime sends, and its phase: `admit`, `complete` or `complete-failure`; `hook-profile/v1alpha2` adds `complete-unknown` for a runtime whose completion events do not say how the call ended |
+| `members` | the top-level members of an event that hold the event name, the tool, its input, the call id, the session id and the interrupt flag; `hook-profile/v1alpha1` requires `interrupt`; `hook-profile/v1alpha2` makes `interrupt` optional for a runtime without such a flag and adds optional `review` for a flag marking a review event, which runs no action |
 | `reply` | the strategy, `exit-code` today, with the status that blocks a call and the one that reports a problem |
 | `hook_timeout_seconds` | the timeout the runtime is configured to give the hook; the bridge's own deadlines fit inside it |
 | `max_event_bytes` | the largest event the bridge reads; a completion's tool response counts |
 | `claims` | the runtime and versions tested, the setting that blocks a call on a failed hook, how a pending approval is answered, the tools seen and the known bypasses, each with the ids of the cases that back it |
+
+The bridge reports `complete` as a success unless the interrupt flag is `true`,
+and `complete-failure` as a failure only when the flag is `false`; otherwise
+it reports the outcome as unknown, as it always does for `complete-unknown`,
+whatever the flag says. When `interrupt` is omitted from the profile or missing
+on the event, `complete` is reported as a success and `complete-failure` as
+unknown.
+
+When `review` is set, an admit is refused unless that flag is absent or
+boolean `false` (values such as `"false"`, `0` and `null` refuse it). The
+runtime gets the block status, as for any refused admit, and nothing is sent to
+the plane, so no execution is opened and no approval is spent; a completion is
+recorded whatever the review flag says.
 
 A profile holds no script. When a runtime needs something data cannot say,
 the bridge gets a new strategy, under review, and every profile can use it.

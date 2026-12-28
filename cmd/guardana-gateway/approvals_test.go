@@ -692,22 +692,26 @@ func TestALedgerRefusalIsTheGatewaysOwnVocabulary(t *testing.T) {
 	}
 	seam := &spentLedger{ledger: ledger}
 	ctx, now, b := context.Background(), time.Now(), approval.Binding("sha256:ledger")
-	if res, err := seam.Spend(ctx, b, "req-1", "apr-1", "duty-officer", now); res != gateway.ResolutionConsumed || err != nil {
+	expires := now.Add(time.Minute)
+	if res, err := seam.Spend(ctx, b, "req-1", "apr-1", "duty-officer", expires, now); res != gateway.ResolutionConsumed || err != nil {
 		t.Fatalf("the first spend answered %v, %v", res, err)
 	}
-	res, err := seam.Spend(ctx, b, "req-1", "apr-1", "duty-officer", now)
+	res, err := seam.Spend(ctx, b, "req-1", "apr-1", "duty-officer", expires, now)
 	expectLedgerAnswer(t, "a second spend", res, err, gateway.ResolutionConsumed, gateway.ErrApprovalConsumed, holdjournal.ErrSpent)
-	res, err = seam.Settle(ctx, b, "req-1", "apr-1", now)
+	res, err = seam.Settle(ctx, b, "req-1", "apr-1", expires, now)
 	expectLedgerAnswer(t, "a settle of a spent approval", res, err, gateway.ResolutionConsumed, gateway.ErrApprovalConsumed, holdjournal.ErrSpent)
-	if res, err := seam.Settle(ctx, b, "req-2", "apr-2", now); res != gateway.ResolutionNotResumed || err != nil {
+	if res, err := seam.Settle(ctx, b, "req-2", "apr-2", expires, now); res != gateway.ResolutionNotResumed || err != nil {
 		t.Fatalf("a settle answered %v, %v", res, err)
 	}
-	res, err = seam.Spend(ctx, b, "req-2", "apr-2", "duty-officer", now)
+	res, err = seam.Spend(ctx, b, "req-2", "apr-2", "duty-officer", expires, now)
 	expectLedgerAnswer(t, "a spend of a settled approval", res, err, gateway.ResolutionNotResumed, gateway.ErrNoApproval, holdjournal.ErrSettled)
-	res, err = seam.Spend(ctx, b, "", "apr-3", "duty-officer", now)
+	res, err = seam.Spend(ctx, b, "", "apr-3", "duty-officer", expires, now)
 	expectLedgerAnswer(t, "a spend naming no request", res, err, gateway.ResolutionUnspecified, gateway.ErrLedgerEntry, holdjournal.ErrLedgerEntry)
-	res, err = seam.Settle(ctx, b, "req-3", "apr-3", time.Time{})
+	res, err = seam.Settle(ctx, b, "req-3", "apr-3", expires, time.Time{})
 	expectLedgerAnswer(t, "a settle at the zero time", res, err, gateway.ResolutionUnspecified, gateway.ErrZeroTime, holdjournal.ErrZeroTime)
+	if n, err := seam.Prune(ctx, now, 0); n != 0 || !isGateway(err, gateway.ErrPruneLifetime) || !errors.Is(err, holdjournal.ErrPruneLifetime) {
+		t.Errorf("a prune of no lifetime answered %d, %v", n, err)
+	}
 	expectLedgerMarks(t, seam, b, now)
 }
 
@@ -721,7 +725,7 @@ func expectLedgerAnswer(t *testing.T, what string, res gateway.Resolution, err e
 }
 
 // expectLedgerMarks holds the seam's lookup to the two marks the vocabulary
-// test made, and the translation to the four refusals it made.
+// test made, and the translation to the five refusals it made.
 func expectLedgerMarks(t *testing.T, seam *spentLedger, b approval.Binding, now time.Time) {
 	t.Helper()
 	marks, err := seam.Lookup(context.Background(), b, now)
@@ -729,7 +733,7 @@ func expectLedgerMarks(t *testing.T, seam *spentLedger, b approval.Binding, now 
 		t.Errorf("Lookup answered %v, %v", marks, err)
 	}
 	for from := range ledgerErrors {
-		if !slices.Contains([]holdjournal.Error{holdjournal.ErrSpent, holdjournal.ErrSettled, holdjournal.ErrLedgerEntry, holdjournal.ErrZeroTime}, from) {
+		if !slices.Contains([]holdjournal.Error{holdjournal.ErrSpent, holdjournal.ErrSettled, holdjournal.ErrLedgerEntry, holdjournal.ErrZeroTime, holdjournal.ErrPruneLifetime}, from) {
 			t.Errorf("no case makes the ledger refuse with %v", from)
 		}
 	}

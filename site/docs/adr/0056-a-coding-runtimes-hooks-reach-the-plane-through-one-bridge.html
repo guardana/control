@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -160,6 +167,10 @@ Amends ADR-0051 on the client that cannot carry a rewrite.</p>
 <p>Amended by ADR-0051's amendment of 2026-12-24: the bridge holds an
 execution's expiry when it reads the admit answer and not again, since the
 runtime starts the tool after the hook returns.</p>
+<p>Amended on 2026-12-28, at the end: the bridge reports an unknown outcome
+as unknown and refuses a review at admit.</p>
+<p>Amended on 2026-12-28, at the end: a runtime's name may also appear where
+agent clients are listed.</p>
 <h2 id="context">Context</h2>
 <p>A coding runtime runs a tool on the agent's machine and, before and after,
 starts a hook command per event: the event as JSON on standard input, the
@@ -172,11 +183,12 @@ the authorized bytes and reports them, which a hook can do only for a JSON
 value.</p>
 <h2 id="decision">Decision</h2>
 <p><strong>One bridge, many profiles.</strong> <code>guardana-control hook</code> answers one event. A
-runtime surface is described by a profile, data of kind
-<code>hook-profile/v1alpha1</code> read strictly: which event is an admit, a completion
-or a failed completion; where the event name, tool, input, call id, session id
-and interrupt flag sit; how a reply is written; the hook timeout and the bound
-on an event. Its claims (the runtime and versions tested, the fail-closed
+runtime surface is described by a profile, data of kind <code>hook-profile/v1alpha1</code>
+or <code>hook-profile/v1alpha2</code> read strictly: which event is an admit, a completion,
+a failed completion or a completion whose outcome is unknown; where the event
+name, tool, input, call id, session id and any interrupt and review flags sit;
+how a reply is written; the hook timeout and the bound on an event. Its claims
+(the runtime and versions tested, the fail-closed
 setting, how pending is answered, the tools seen, the bypasses) each name the
 cases that back them. A profile holds no script; behaviour data cannot express
 is a reviewed change to the bridge. The bridge and its package
@@ -207,7 +219,8 @@ spelling do not distinguish them, and anything else does. A difference is
 recorded as <code>EXECUTED_ARGS_MISMATCH</code> and halts the run. A completion that
 carries no input sends nothing; the receiver's sweep closes the call as
 abandoned, its outcome unknown. An absent interrupt flag reads as unknown,
-never as a clean failure.</p>
+never as a clean failure. A completion that cannot say how the call ended
+is reported as unknown, never as a success, whatever its interrupt flag says.</p>
 <p><strong>The run token is the operator's</strong>, read from the hook's environment, never
 from a flag or the event. The session and call ids from the event name the
 handle and the request key and grant nothing; the plane's evidence does not
@@ -270,13 +283,58 @@ front of a plane: an allow publishes its entry and stays silent; a block, a
 pending answer, a wanted rewrite, an obligation, an unreachable receiver and
 a store others may enter each deny, with the abort owed; a matching
 completion is recorded, a mismatching one recorded as a mismatch; two
-concurrent completions send one; an absent flag is unknown. Five mutant
-bridges (a dropped deny, a carried rewrite, the authorized bytes reported as
-sent, an abort in a completion, lenient decoding) each fail the suite.
+concurrent completions send one; an absent interrupt flag is unknown. Six
+mutant bridges (a dropped deny, a carried rewrite, the authorized bytes
+reported as sent, an abort in a completion, lenient decoding, an unknown
+completion reported as a success) each fail the suite.
 <code>cmd/guardana-control</code> holds every refusal of the command to the block status
 and an empty standard output, an allowed admit and a recorded completion to
 exit 0, and a receiver that never answers to a block inside the hook timeout.
 Each built-in profile's cases state its statuses and timeout apart from it.</p>
+<h2 id="amendment-the-bridge-reports-an-unknown-outcome-as-unknown-and-refuses-a-review-at-admit">Amendment: the bridge reports an unknown outcome as unknown and refuses a review at admit</h2>
+<p>Dated 2026-12-28, in 0.25. A runtime may send a completion that does not
+say how the call ended, carry no interrupt flag in its events or announce
+a review that runs no action. The bridge in <code>0.25.0</code> reads a second kind of
+profile, <code>hook-profile/v1alpha2</code>, beside <code>hook-profile/v1alpha1</code>. The second
+kind adds the phase <code>complete-unknown</code> and the optional member <code>review</code> and
+makes <code>interrupt</code> optional.</p>
+<p><code>0.25.0</code> adds a second built-in profile, of kind <code>hook-profile/v1alpha2</code>, for a
+second coding runtime. It claims &quot;decided, with failure gaps&quot;. It has not been
+run on that runtime: its fixtures are built by hand from the runtime's
+published input schemas, and it has no qualification. That runtime's patch tool
+carries patch text and no file path, so its call is classed <code>EXECUTE</code> and not
+<code>WRITE</code>, since the plane refuses a <code>WRITE</code> that names no resource. A rule on
+<code>WRITE</code> never sees a patch.</p>
+<p>Each kind states its phases and members in full. The bridge refuses a
+<code>v1alpha1</code> profile that uses the new phase or member or leaves <code>interrupt</code> out.
+It refuses any other version of the format as one this build does not read. A
+<code>0.24</code> bridge refuses a <code>hook-profile/v1alpha2</code> profile and exits <code>2</code>, as for
+any profile it cannot read.</p>
+<p>For <code>complete-unknown</code> the bridge reports the outcome as unknown, never as
+a success, whatever the interrupt flag says.</p>
+<p>At admit, a review flag present with any value but <code>false</code> makes the bridge
+refuse the event before it sends a request and deny the call with the
+profile's block status. With the flag absent or <code>false</code> the admit proceeds
+as any other. No action follows a review, so an execution opened for it
+would stay open and could spend an approval on nothing. The bridge does
+not judge the flag on a completion, which is of a call already admitted.</p>
+<h2 id="amendment-a-runtimes-name-may-also-appear-where-agent-clients-are-listed">Amendment: a runtime's name may also appear where agent clients are listed</h2>
+<p>Dated 2026-12-28, in 0.25. A runtime's name may also appear in any file
+under <code>internal/mcpsetup/clients/</code>, on <code>docs/reference/mcp-clients.md</code> and
+on that page's generated copy under <code>site/docs/</code>. <code>setup</code> reads the
+configuration files of agent clients, one of which is also a coding runtime
+with a hook profile. A table of files and bypasses that did not name the
+client could not be used.</p>
+<p>Elsewhere the rule in <strong>One bridge, many profiles</strong> stands. The other packages
+and the formats name a client's file by a kind that names no client. The
+commands' text output prints the client's name beside the kind and takes it
+from the table. The test knows only the names of runtimes with a built-in hook
+profile. It takes the part of the profile's id before the first hyphen and
+ignores letter case. It refuses the name in another package of <code>setup</code>, in a
+file beside <code>internal/mcpsetup/clients/</code>, in a directory or on a page of the
+same name elsewhere, in a format fixture or in a script. The bridge does not
+use the client table. Nothing changes in the bridge or in what a profile may
+say.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0056-a-coding-runtimes-hooks-reach-the-plane-through-one-bridge.md">docs/adr/0056-a-coding-runtimes-hooks-reach-the-plane-through-one-bridge.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -299,6 +357,7 @@ Each built-in profile's cases state its statuses and timeout apart from it.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -311,6 +370,7 @@ Each built-in profile's cases state its statuses and timeout apart from it.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -337,6 +397,7 @@ Each built-in profile's cases state its statuses and timeout apart from it.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -349,9 +410,12 @@ Each built-in profile's cases state its statuses and timeout apart from it.</p>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -360,6 +424,7 @@ Each built-in profile's cases state its statuses and timeout apart from it.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

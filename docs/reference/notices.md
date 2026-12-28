@@ -2,7 +2,7 @@
 title: Notices and webhooks
 summary: How guardana-control notify formats notices for findings and held calls and posts them to a webhook.
 type: reference
-covers: [internal/notify/**, cmd/guardana-control/notify.go, testdata/ports/notifier/**]
+covers: [internal/notify/**, internal/notice/**, internal/noticepost/**, cmd/guardana-control/notify.go, testdata/ports/notifier/**]
 ---
 
 # Notices and webhooks
@@ -43,6 +43,36 @@ preceded by its byte length as eight big-endian bytes.
 line instead of the finding record line. The default, `--format record`, keeps
 the finding record line. See [cli.md](cli.md#guardana-control) and
 [findings.md](findings.md#notify).
+
+If `notify` tries a delivery, judges held calls or is interrupted, it prints
+`failed <key>: <why>` on standard output per failed delivery. Lines about
+an unclosed or pruned log follow. Before the count line, `notify` prints
+`waiting: <n> alert(s) of the log not delivered` when alerts wait, and no
+`waiting:` line when none wait. With `--held`, one line follows the counts.
+
+Each alert counts once across retries, including those that failed, those
+an early stop missed and those whose marks never reached disk.
+
+`notify` prints `waiting: unknown, the alerts of the log were not counted`
+if interrupted before reading the log, if the log was refused while held
+calls were judged or if a log line changed after a delivery attempt.
+
+On exit `2`, `notify` leaves standard output empty and gives the reason on
+one line on standard error. In one exit-`2` case—the list of delivered keys
+already had no room for another mark before any delivery or failure—every run
+adds `guardana-control: notify: waiting: <n> alert(s) of the log not delivered`
+on standard error. If that list fills after a delivery or failure, or beside
+held calls judged, `notify` prints its lines on standard output, gives the
+reason on standard error and exits `1`.
+
+`guardana-notifier` holds three `experimental` programs, for Slack, Microsoft
+Teams and mail, described in [notifiers.md](notifiers.md).
+
+`N delivered` counts notices marked after a webhook answers `2xx` or a
+program reads the whole line, exits `0` within the timeout and leaves no
+process holding its output open. It does not say a person or channel got the
+message. Program exits `1` and `2` are both failed deliveries that the next
+run tries again.
 
 ## The webhook
 
@@ -108,10 +138,48 @@ and signed posts with the receiver's verdict. `go test ./internal/notify/`
 runs the suite in Go and `make check-typescript` runs it in TypeScript, so
 `scripts/process-ports.txt` lists the notifier port as published.
 
+## Checking a notifier program
+
+`testdata/ports/notifier/program.json` holds cases for how a program handles
+its service's behaviour. From the repository root, either command runs the
+program once per case with a stand-in service on `127.0.0.1`.
+
+```sh
+go run scripts/check-notifier.go --service http --answer 200:ok -- \
+  ./my-notifier --url-file {url_file} --ca-file {ca_file}
+go run scripts/check-notifier.go --service smtp -- \
+  ./my-notifier --server {server} --password-file {password_file} \
+  --ca-file {ca_file}
+```
+
+The check replaces each placeholder in braces. `http` requires
+`--answer <status>:<body>`, the service's reply to a message it took.
+See [testdata/ports/notifier](../../testdata/ports/notifier/README.md).
+
+The check exits `0` if every case ran and passed, `1` if the program failed
+a case and `2` if the check could not run. Exit `2` says nothing about the
+program. `go run` prints either nonzero status and exits `1`.
+
+A program killed at `--limit` (default 30 s) counts as not having delivered.
+`--must-end` fails it.
+
+The check fails a program that resends a notice the service took.
+`--must-send-once`, which `guardana-notifier`'s three programs are held to,
+also fails any second message in a case, even after a failure or without the
+notice id.
+
 ## Limits
 
 A hold answered between the re-read and the post, or expiring during a
 webhook's retries, is still announced; receivers have `expires_at`.
+
+The waiting count covers findings log records read, excluding held calls,
+alerts in pruned segments and what an unclosed write holds.
+
+A program that takes no address or trusted root as an argument cannot be
+checked with `scripts/check-notifier.go`, and `signature` cases are counted
+as not a program's. A pass does not show that the real service takes the
+message.
 
 Under the `signed` authority, an answer waiting in the plane's inbox leaves
 the record pending, so the call may still be announced while the plane runs.
@@ -120,3 +188,13 @@ A held notice still goes out if the plane stops between the last probe and the
 post. Each probe briefly takes the directory lock, with at most two more
 probes than held calls per run, so a plane that tries to start while a probe
 holds the lock fails with a lock error and can be started again.
+
+`notify` delivers one at a time. `--timeout` bounds each attempt, not the
+run. Per alert, a hung program takes one timeout and a webhook can take three
+plus pauses. Another run started meanwhile finds the state held and exits `2`.
+The findings log is the only
+queue; `supervise` limits unpruned segments to 1 GiB
+and sealed segments to 10,000. At its bound the log refuses writes and
+`supervise` exits `2`. No plane reads a finding, so no call waits for it.
+Each source's list of delivered keys holds at most 64 MiB; `notify` makes no
+delivery whose mark would not fit.

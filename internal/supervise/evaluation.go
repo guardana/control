@@ -15,14 +15,15 @@ import (
 // it was proposed and endAt when its terminal event happened. Two proposals
 // of one instant are untold against each other wherever they were read: a
 // plane ships several batches at a time, so a place in an export is not the
-// plane's order.
+// plane's order. endUnknown is true when it ended and its result does not
+// say how, which is not failed.
 type instance struct {
-	step            int
-	at, endAt       time.Time
-	timed, endTimed bool
-	failed          bool
-	start, end      ref
-	request         string
+	step               int
+	at, endAt          time.Time
+	timed, endTimed    bool
+	failed, endUnknown bool
+	start, end         ref
+	request            string
 }
 
 // byProposal orders instances by proposal time, then by request id, so a
@@ -234,7 +235,7 @@ func (e *evaluation) instances() {
 		}
 		at := rq.proposal.GetOccurredAt()
 		in := &instance{step: en.step, at: at.AsTime(), timed: at.IsValid(), failed: rq.failed(),
-			start: rq.ref(rq.proposal), request: rq.id}
+			endUnknown: rq.endUnknown(), start: rq.ref(rq.proposal), request: rq.id}
 		if rq.terminal != nil {
 			end := rq.terminal.GetOccurredAt()
 			in.end, in.endAt, in.endTimed = rq.ref(rq.terminal), end.AsTime(), end.IsValid()

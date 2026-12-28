@@ -1,0 +1,11 @@
+{
+  "nickname": "first",
+  "kind": "mcp-setup-backup/v1alpha1",
+  "plan_sha256": "9c4297dead8f3e668b898c5fc364d1e5dcdf9e4a484e2e15f8df1de4514c31a8",
+  "path": "/srv/orders/.mcp.json",
+  "before_sha256": "f0db5d259e0f805ea63daa28f7f0ed852c6d20f4506ee41f9bf1dcd8b5ff585c",
+  "after_sha256": "7501c83a38a6b44cf542c5f6f59eddeccba39df13e4b878bf05ba50c725fa4b2",
+  "mode": "0600",
+  "created_at": "2026-12-01T10:00:00Z",
+  "file_base64": "ewogICJpbnB1dHMiOiBbXSwKICAibWNwU2VydmVycyI6IHsKICAgICJmaWxlcyI6IHsKICAgICAgImNvbW1hbmQiOiAiL3Vzci9sb2NhbC9iaW4vZmlsZXMtc2VydmVyIiwKICAgICAgImFyZ3MiOiBbIi0tcm9vdCIsICIvc3J2L2ZpbGVzIl0sCiAgICAgICJlbnYiOiB7IkZJTEVTX0xPR19MRVZFTCI6ICJpbmZvIn0KICAgIH0sCiAgICAidGlja2V0cyI6IHsKICAgICAgInR5cGUiOiAiaHR0cCIsCiAgICAgICJ1cmwiOiAiaHR0cHM6Ly90aWNrZXRzLmV4YW1wbGUvbWNwIiwKICAgICAgImhlYWRlcnMiOiB7IlgtVGVhbSI6ICJvcmRlcnMifQogICAgfQogIH0KfQo="
+}

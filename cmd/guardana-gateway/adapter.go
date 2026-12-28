@@ -83,6 +83,7 @@ func adapterConfig(cfg *gatewayconfig.Config, logger *slog.Logger) (adaptermcp.C
 		ListTTL:     cfg.List.TTL,
 		CallTimeout: cfg.Upstream.CallTimeout,
 		ListTimeout: cfg.Upstream.ListTimeout,
+		ListRefresh: cfg.Upstream.ListRefresh,
 		ProjectID:   cfg.ProjectID,
 		TenantID:    cfg.TenantID,
 		Environment: cfg.Environment,

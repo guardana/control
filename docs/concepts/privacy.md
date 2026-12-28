@@ -2,7 +2,7 @@
 title: Privacy
 summary: What the plane records about a call, where each record goes and who can read it, how long it stays, and that nothing goes to the project.
 type: explanation
-covers: [internal/evidence/**, adapters/mcp/translate.go, adapters/mcp/answer.go, adapters/mcp/trace.go, internal/adapterkit/envelope.go, adapters/mcp/adapter.go, internal/gateway/authorize.go, internal/gateway/flow.go, internal/spool/**, adapters/otel/**, internal/trailfile/**, internal/metrics/**, internal/approvals/**, internal/holdjournal/**, internal/pause/**, internal/console/**, adapters/authzen/mapping.go, cmd/guardana-gateway/**, internal/observelog/**, internal/findinglog/**, internal/notify/**, internal/reaction/**]
+covers: [internal/evidence/**, adapters/mcp/translate.go, adapters/mcp/answer.go, adapters/mcp/trace.go, internal/adapterkit/envelope.go, adapters/mcp/adapter.go, internal/gateway/authorize.go, internal/gateway/flow.go, internal/spool/**, adapters/otel/**, internal/trailfile/**, internal/metrics/**, internal/approvals/**, internal/holdjournal/**, internal/pause/**, internal/console/**, adapters/authzen/mapping.go, cmd/guardana-gateway/**, internal/observelog/**, internal/findinglog/**, internal/notify/**, internal/reaction/**, cmd/guardana-notifier/**, adapters/notifier/**]
 ---
 
 # Privacy
@@ -96,7 +96,7 @@ setting for it: the MCP adapter builds the arguments message with the hash
 alone, the authorized envelope clears any preview
 (`internal/gateway/authorize.go`), and the plane clears both previews and
 their profiles from every event it hands the sink, whatever an adapter set
-(`uncapture` in `internal/gateway/trails.go`). Capture is off, and nothing turns it on.
+(`uncapture` in `internal/gateway/trails.go`).
 The collector that `collect` runs returns 400 for a log record with an
 argument preview, a result preview or a redaction profile. Clearing those
 fields would change the bytes the link covers. The refusal quotes no content
@@ -129,9 +129,12 @@ to the plane, no field of the contract holds it, and no adapter reads it.
 | `/metrics` and `/healthz` | counts and states; `/healthz` also the mode, the bundle's id, version, digest and serial, its confirmation and expiry times, the id of every pause entry with the share of calls it covers, the ids of those that match no listed tool, and a signed pause's serial and floor; with a route, also the route's id, serial and digest, its floor's serial and digest, the stop list's `list_id`, state, age and stop list header's serial, and how many stops are active, how many match no call of the plane (a run the runs directory does not hold for the plane's project, or an agent, principal or tenant other than the listener's) and how many have a run whose record cannot be read, as counts, never ids; `health.socket` adds, under `approvals.authority: signed`, the plane's `plane_id`, and the subject and key id that signed the pause and, for each active stop up to 64, its entry id, scope, subject (a run, agent or principal id), run id, finding id, rule id and expiry, and the entry ids of those that match no call or whose run's record cannot be read (`unheld_entries`, `unread_entries`), and under `approvals.authority: signed` the subject and key id of the operators who signed the stop list's header and the route. No metric label carries an identifier, a digest or free text; `pipeline_blocks_total` is labelled with a reason code ([reference/metrics](../reference/metrics.md)) | anyone who reaches `health.address`, which takes no credential; `health.socket`, the plane's account and `health.socket_uid` |
 | the observation log, `observe import --log` | per observation, its source and trust, times, the tool name and server address it names, and its correlation ids. Per connection from a proxy's log, the host, port, method, status, byte counts and the caller as logged. The caller may be an address or user name. Never a prompt, an output, reasoning, or a member of the proxy's line the descriptor does not map, such as a path, query, header or body | the operator's account, with an owner-only directory and `0600` files |
 | the findings log, `supervise --findings` | per finding, the tenant, project, procedure, rule, verdict and the ids of the events and observations it cites | the operator's account, with an owner-only directory and `0600` files |
-| notify's state, `notify --state` | The state stores the delivered keys, held calls' included, and the digest of the segmented log's `log_id` or the single file's first line. For a log of segments, `notify` records the number of the last sealed segment it read through in `log-read-through` only after a run with no errors or failed deliveries. `notify` refuses state from another log, so a new log needs a new, empty `--state` directory and `notify --init`. | the operator's account, with an owner-only directory and `0600` files |
+| notify's state, `notify --state` | delivered keys (held calls' included), the digest of the segmented log's `log_id` or the single file's first line, and the number of the last sealed segment read through (`log-read-through`) | the operator's account, with an owner-only directory and `0600` files |
 | the program `notify` runs | each alert finding's record, one JSON line on standard input, or with `--format notice` a `notifier/v1alpha1` notice; with `--held`, a notice per held call (tenant, project, approval id, action digest, tool name, principal, expiry); never arguments, prompts or tool content | that program, and wherever it sends it |
 | the webhook `notify --webhook` posts to | the same notices, with the `--auth-file` value and an `--hmac-file` signature | whoever runs the receiver and anyone it forwards to |
+| `guardana-notifier slack` | one [message](../reference/notifiers.md#what-each-sends) per notice (`notice_id`, and values cut at 256 bytes; no arguments, prompts or tool content) | Slack and webhook channel readers |
+| `guardana-notifier teams` | same message | Microsoft, the workflow and its channel's readers |
+| `guardana-notifier mail` | same message; tool or rule in subject | the server and 1 to 10 recipients, all in `To` (each sees the others); under `--tls none` (`--tls` has no default), anyone on the path to the server |
 | the plane's log, on stderr | messages with ids such as `request_id`, `execution_id` and an upstream's name, and error text, never an upstream's or a collector's URL past its scheme and host, an upstream's error message, which is logged by its code, nor a transport error's text, which is logged by its type; header values are never printed | wherever the operator sends stderr |
 
 The upstream server receives the authorized arguments, as it would without
@@ -145,14 +148,14 @@ the plane. A plane in `OBSERVE` sends the proposed ones.
 | `quarantine.log` in the spool | when an operator drains it; the plane never removes it, and its bytes count against the budget until then | stop the plane, then `guardana-gateway spool drain <dir> <out>`, which writes every record to a new file before it empties the quarantine |
 | the trail segments | when an operator runs `prune` on sealed segments; at `--max-bytes` the collector takes nothing more and the plane blocks material calls | stop `collect`, then `guardana-gateway prune --through <n> <dir>`, which keeps each segment's tombstone: its lines, bytes and the digests of its first and last line |
 | an approval record and its projection | once its approval has expired, consumed or not, by a sweep at a plane's start and every quarter of `approvals.ttl` while it runs, and when the plane settles a hold it lost | nothing; a sweep that fails is logged and counted under `approvals.sweep` in `/healthz`, and a directory left to grow refuses holds at `approvals.max_records` |
-| a ledger mark | once older than `approvals.ttl` with no journal entry naming its approval, by the same sweeps | nothing; the ledger refuses a mark past `approvals.max_records` |
+| a ledger mark | after its approval's expiry or later give-up, with no journal entry naming it, by the same sweeps | nothing; the ledger refuses a mark past `approvals.max_records` |
 | a run record and its root's state | when an operator prunes a tree whose every run expired | `guardana-control runs prune --tenant <t> --project <p> --expired-before <time> --archive <dir> <runs-dir>`, which copies the tree into a new archive first |
 | a hold journal entry | when its trail can take nothing more | nothing |
 | a pause entry | when an operator removes it; the file keeps no history | nothing |
 | a stop list's line | never: lines are appended, and a lift ends a stop without removing it; a list is refused past 4 MiB or 20 000 lines | start a new list with `stops init --carry`, which keeps every unlifted stop, and restart the plane |
 | the collector's copy, the log | as the operator's systems keep them | the operator's retention |
-| the observation log and the findings log | when an operator prunes sealed segments, writing tombstones first. Every reader then says segments were pruned: `coverage` and `supervise` call the source's log not whole, and `react` and `notify` exit `1` for findings they did not read | run `guardana-gateway prune --through <n> <dir>` with no writer (`collect`, `observe import` or `supervise`) holding the log, or move the directory aside, with no writer running, to start a new log |
-| notify's state | never | delete it; `notify --init` on a new state delivers every alert again |
+| the observation log and the findings log | when an operator prunes sealed segments, writing tombstones first | run `guardana-gateway prune --through <n> <dir>` with no writer (`collect`, `observe import` or `supervise`) holding the log, or move the directory aside, with no writer running, to start a new log |
+| notify's state | never | delete it |
 | a `dev` state directory | never: it is left behind when `dev` stops | delete it |
 
 No command finds or deletes the records about one person. A plane without an
@@ -164,7 +167,9 @@ a tool or prompt name, the client's reported name.
 
 ## Nothing goes to the project
 
-The binaries connect only to addresses the operator configures: the upstreams,
-the collector, the decision point and its proxy, and, for `scenario run`, the
-plane it tests. No address of the project or its authors is built into them,
+The binaries connect only to operator-configured addresses: upstreams,
+collector, decision point and proxy, `notify --webhook`, `guardana-notifier`
+chat URLs (from named files) and mail `--server`, `guardana-control hook
+--socket`, and the plane `scenario run` tests. No address of the project or its
+authors is built into them,
 and they send no usage data, crash report or update check.

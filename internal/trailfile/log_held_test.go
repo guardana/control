@@ -220,3 +220,34 @@ func TestReadingALogRefusesAnotherProjectsEvent(t *testing.T) {
 		})
 	}
 }
+
+// TestARefusedReadCutsWhatTheOtherProjectsEventNames: a request, a tenant
+// and a project of 128 bytes are each printed whole, and a longer one is cut
+// to 128 with the count left out.
+func TestARefusedReadCutsWhatTheOtherProjectsEventNames(t *testing.T) {
+	a := strings.Repeat("n", 128)
+	for id, cut := range map[string]string{
+		a:                          `"` + a + `"`,
+		a + "n":                    `"` + a + `" (truncated, 1 more byte(s))`,
+		strings.Repeat("n", 60000): `"` + a + `" (truncated, 59872 more byte(s))`,
+	} {
+		dir := filepath.Join(t.TempDir(), "log")
+		l := openTestLog(t, logConfig(dir))
+		appendTo(t, l, event(1))
+		if err := l.Close(); err != nil {
+			t.Fatal(err)
+		}
+		other := event(2)
+		other.RequestId, other.TenantId, other.ProjectId = id, id, id
+		appendLive(t, dir, lines(t, other))
+		_, err := ReadPath(dir, DefaultMaxLines)
+		if !errors.Is(err, ErrBinding) || !errors.Is(err, ErrDamaged) {
+			t.Errorf("identifiers of %d bytes: %.300v, want ErrDamaged and ErrBinding", len(id), err)
+			continue
+		}
+		says := "request " + cut + " of tenant " + cut + ", project " + cut
+		if text := err.Error(); !strings.HasSuffix(text, says) || len(text) >= 1<<10 {
+			t.Errorf("identifiers of %d bytes: %d bytes: %.700s; want it to end in %s", len(id), len(text), text, says)
+		}
+	}
+}

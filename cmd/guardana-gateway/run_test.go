@@ -41,6 +41,35 @@ func TestTheCommandSurface(t *testing.T) {
 	}
 }
 
+// TestTheVersionFlagAnswersAsNoArgumentDoes: --version alone prints the same
+// bytes a call with no argument does, a stream that cannot be written fails
+// both alike, and the help names the flag on a line that is no command's form.
+// Beside anything else it is a usage error that prints nothing on stdout.
+func TestTheVersionFlagAnswersAsNoArgumentDoes(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	status := run(context.Background(), []string{"--version"}, &stdout, &stderr)
+	if want := brand.Gateway + " dev (" + brand.Name + ")\n" + statusLine + "\n"; status != 0 || stdout.String() != want || stderr.Len() != 0 {
+		t.Errorf("--version answered %d with %q and %q, want 0 with %q and nothing", status, stdout.String(), stderr.String(), want)
+	}
+	if _, bare := command(t); stdout.String() != bare {
+		t.Errorf("--version printed %q, no argument %q", stdout.String(), bare)
+	}
+	for _, args := range [][]string{nil, {"--version"}} {
+		var stderr bytes.Buffer
+		if status := run(context.Background(), args, failingWriter{}, &stderr); status != 1 || !strings.Contains(stderr.String(), "writing to standard output") {
+			t.Errorf("%q over a broken stdout answered %d with %q, want 1 and the write error", args, status, stderr.String())
+		}
+	}
+	for _, args := range [][]string{{"--version", "x"}, {"--version", "--version"}, {"run", "--version"}, {"doctor", "--version"}} {
+		if status, stdout := command(t, args...); status != 2 || stdout != "" {
+			t.Errorf("%q answered %d with %q on stdout, want 2 and nothing", args, status, stdout)
+		}
+	}
+	if !strings.Contains(helpText(), "\n--version ") {
+		t.Errorf("the help does not name --version on a line of its own: %q", helpText())
+	}
+}
+
 // TestRunRefusesEveryConfigurationASeamRefuses: the plane builds every seam or
 // none, so each of these prints what was wrong and starts nothing. The
 // refusals belong to the pipeline, the kernel and the spool, and this command's

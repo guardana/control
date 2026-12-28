@@ -2,7 +2,7 @@
 title: Dependencies
 summary: Every direct dependency and pinned tool of the module, why the standard library will not do, its licence and whether it sits in the request path.
 type: project
-covers: [go.mod, go.sum, scripts/tool-versions.env, clients/python/pyproject.toml, clients/python/uv.lock, clients/python/build-constraints.txt, examples/connect-a-filesystem-server/package.json, examples/connect-a-filesystem-server/package-lock.json, examples/connect-a-filesystem-server/client/pyproject.toml, examples/connect-a-filesystem-server/client/uv.lock]
+covers: [go.mod, go.sum, scripts/tool-versions.env, scripts/typescript/package.json, scripts/typescript/package-lock.json, clients/python/pyproject.toml, clients/python/uv.lock, clients/python/build-constraints.txt, examples/connect-a-filesystem-server/package.json, examples/connect-a-filesystem-server/package-lock.json, examples/connect-a-filesystem-server/client/pyproject.toml, examples/connect-a-filesystem-server/client/uv.lock]
 ---
 
 # Dependencies
@@ -190,18 +190,22 @@ gateway with it. No code in this repository imports them.
 ## Tools that are not Go modules
 
 `golangci-lint`, `buf`, `actionlint`, `zizmor`, `gitleaks`, `osv-scanner`,
-`shellcheck`, `syft`, `goreleaser`, `cosign` and `uv` are pinned in
+`shellcheck`, `syft`, `goreleaser`, `cosign`, `uv` and `node` are pinned in
 `scripts/tool-versions.env` and checked by `make bootstrap`, which fails on a
 version mismatch rather than continuing. The Go compiler is pinned separately,
 by the `go` directive in `go.mod`, see
 [ADR-0001](adr/0001-language-and-toolchain.md).
 
-All but `goreleaser`, `syft` and `cosign` run targets of the gate. Those three
-build a release, in `.github/workflows/release.yml` and in
-`make release-snapshot`, and CI checks each download against the digest pinned
-beside its version:
+All but `goreleaser`, `syft` and `cosign` run targets of the gate. The release
+workflow in `.github/workflows/release.yml` uses those three, `uv`, and
+Node.js with its bundled `npm` (`make release-snapshot` uses only `goreleaser`
+and `syft`, skips signing and builds neither client). Before unpacking or
+running a download, the workflow checks `goreleaser`, `syft`, `cosign`, `uv`
+and Node.js against the SHA-256 pinned beside its version in
+`scripts/tool-versions.env`, and the two CPython builds against digests the
+pinned `uv` carries:
 
-- `goreleaser` (MIT) builds the two binaries and the demo's servers for Linux
+- `goreleaser` (MIT) builds the three binaries and the demo's servers for Linux
   and macOS, packs a product archive and a demo archive per platform, writes `checksums.txt`, builds and pushes the
   gateway's image with the `ko` library it links (Apache-2.0), and uploads
   into the draft release the workflow made, from `.goreleaser.yaml`. `ko` adds no download of its own;
@@ -212,6 +216,15 @@ beside its version:
 - `cosign` (Apache-2.0) signs `checksums.txt` and the image's digest without a
   key, with a certificate for the release workflow's identity, and verifies
   both signatures before the release is published.
+- Node.js `24.19.0` (MIT) and `npm` `11.17.0` (Artistic-2.0) build the
+  TypeScript client's package in the dry run and the release job. `npm`
+  installs the compiler by the hashes in `scripts/typescript/package-lock.json`
+  and packs the archive in the registry's format. The `npm` job publishes it
+  with the job's identity and provenance only if `NPM_TRUSTED_PUBLISHER` is
+  `ready`. Go's standard library does none of these. The pinned `linux-x64`
+  archive of Node.js contains `npm`, so one digest covers both. `npm` has no
+  pin of its own. The build and publish scripts refuse a `node` of another
+  version or an `npm` that is not beside it.
 
 None of these is a dependency of the product, and nothing in the tree imports
 any of them.
@@ -238,18 +251,43 @@ Its checks and its build use these, none of them in a request path:
 - CPython (PSF licence), the two versions named in
   `scripts/tool-versions.env`, as uv installs them.
 
+## The TypeScript client
+
+`scripts/build-typescript-dist.sh` builds the client's npm package with a
+compiler this module does not contain. None of the three packages below is
+in a request path and none is shipped. `scripts/typescript/package.json`
+names the two direct dependencies; `scripts/typescript/package-lock.json`
+pins all three with integrity hashes, and `npm ci --ignore-scripts` installs
+them into a scratch directory.
+
+- `typescript` 6.0.3 (Apache-2.0) compiles the package and writes its type
+  declarations. The standard library has no compiler or declaration writer.
+  Published by Microsoft, with 7.1.2 the newer stable line.
+- `@types/node` 24.19.2 (MIT) holds the types of the Node modules the client
+  imports; the compiler's own library declares ECMAScript and browser
+  interfaces but none of Node's modules, so without `@types/node` the client
+  does not compile. It comes from DefinitelyTyped, and its version follows
+  Node's.
+- `undici-types` 7.24.6 (MIT), from `nodejs/undici`, is a dependency of
+  `@types/node`, in the lock only because `@types/node` 24.19.2 depends on it;
+  neither the client nor its build imports it by name.
+
 ## The external MCP client check
 
 `make check-mcp-client` runs the guide for an existing MCP setup end to end
 with a client this module does not contain. Nothing here is in a request path,
 and none of it is in the release archives.
 
-- Node.js 24.19.0 (MIT), the long-term-support line, runs the reference
-  filesystem server and, in `make quality`, the TypeScript client's check. CI
-  downloads it by version and digest from `scripts/tool-versions.env`. A
+- Node.js `24.19.0` (MIT), the long-term-support line, runs the reference
+  filesystem server and, in `make quality`, `make check-typescript` and (with
+  `npm`) `make check-typescript-package`. The release workflow also uses it
+  with `npm` to build the TypeScript client's package and, when
+  `NPM_TRUSTED_PUBLISHER` is `ready`, publish it. CI downloads Node.js by
+  version and digest from `scripts/tool-versions.env`. A
   developer machine needs the pinned `node` first on `PATH` for `make
-  check-mcp-client`, `make quality` and the release's cold gate; `make
-  bootstrap` checks it and never installs it. Not in any request path or
+  check-mcp-client`, `make quality` and the release's cold gate, and the
+  `npm` of the same archive beside `node` for `make quality`; `make
+  bootstrap` checks `node`, not `npm`, and never installs it. Not in any request path or
   release archive. Bumped by hand.
 - `@modelcontextprotocol/server-filesystem` 2026.8.31 (MIT and Apache-2.0: the
   upstream repository is moving from the first to the second, and the package
@@ -289,13 +327,33 @@ own Go tests run with the module's.
   by Aserto; 0.33.32 followed nine days later. Moved by hand, and a move is a
   new qualification run, since a result names the version it measured.
 
+## The collector qualification
+
+`adapters/otel/qualification/qualify.sh` exercises the OTLP exporter against
+a collector this module does not contain. The collector is in no request
+path, in no `make quality` or CI run and in no release archive.
+
+- OpenTelemetry Collector Contrib 0.167.0 (Apache-2.0), from
+  `github.com/open-telemetry/opentelemetry-collector-releases`.
+  `adapters/otel/qualification/upstream.txt` pins the version, the commit,
+  the macOS arm64 release asset and the sha256 of the asset and of the
+  binary in it. The script downloads nothing and refuses a file whose
+  digest is not the pinned one. Maintained by the OpenTelemetry project;
+  0.167.0 was released on 2026-12-11, sixteen days after 0.166.0
+  (2026-11-24), and was the newest release on 2026-12-28. Moved by hand,
+  and a move is a new run.
+
+A run covers one collector version on macOS arm64, over TLS on the loopback
+with a certificate authority made for the run. It exercises the adapter
+over a real spool, not the plane.
+
 ## The website
 
 `site/` holds the website's static files ([ADR-0030](adr/0030-a-static-website-drawn-from-the-repository.md)),
 and one Go module renders its documentation pages. No binary or image of the
 product contains what this section lists.
 
-### `github.com/yuin/goldmark` v1.8.7
+### `github.com/yuin/goldmark` v1.8.8
 
 - Problem it solves: rendering the documentation's Markdown into the site's
   pages under `site/docs/`, with the tables, strikethrough and bare links the
@@ -308,9 +366,9 @@ product contains what this section lists.
   pages they would have to agree with.
 - Licence: MIT, copyright Yusuke Inuzuka, read from the module's `LICENSE`.
   The module has no dependency of its own.
-- Maintenance signal: v1.8.7 was published on 2026-10-30, read from the module
-  proxy in the session that added this entry. Nothing else about the project's
-  activity was checked.
+- Maintenance signal: v1.8.8 was published on 2026-12-16, read from the module
+  proxy when this entry moved to it. Nothing else about the project's activity
+  was checked.
 - Request path: no. Only `internal/docscheck` imports it, and `go list -deps`
   over `cmd/`, `pkg/`, `adapters/` and `examples/` does not reach it, so no
   binary or image of the product contains it.

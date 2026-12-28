@@ -218,9 +218,8 @@ func (a *Adapter) run(ctx context.Context, c call, send sender) (outcome, error)
 
 // dispatch sends an execution the pipeline handed out over cs, or aborts it
 // when nothing serves it, its bytes are not the authorized ones, an
-// obligation does not hold, a refresh withdrew the classification it was
-// admitted under in a mode that blocks an unclassified call, or the method
-// cannot carry its bytes.
+// obligation does not hold or the method cannot carry its bytes, and where
+// sendOnce does.
 func (a *Adapter) dispatch(ctx context.Context, p Pipeline, cs *mcp.ClientSession, d gateway.Disposition, c *call, send sender) outcome {
 	if cs == nil {
 		return a.abort(ctx, p, d, gateway.AbortUnroutable, nil, ErrUnroutable)
@@ -232,9 +231,6 @@ func (a *Adapter) dispatch(ctx context.Context, p Pipeline, cs *mcp.ClientSessio
 	obl, err := applyObligations(d.Obligations)
 	if err != nil {
 		return a.abort(ctx, p, d, gateway.AbortObligation, d.Decision.GetReasonCodes(), err)
-	}
-	if c.entry != nil && c.entry.Classified && !d.RunsUnclassified && !a.manifest.holds(c.entry) {
-		return a.abort(ctx, p, d, gateway.AbortUnroutable, nil, ErrReclassified)
 	}
 	do, sent, err := send(d.AuthorizedArgs)
 	if err != nil {
@@ -253,17 +249,32 @@ type upstreamCall struct {
 	timeout time.Duration
 }
 
-// sendOnce sends u and closes the execution with what came back. An agent
-// that gave up first gets nothing sent: a send under its context never
-// leaves, so the execution is aborted and the record says nothing was sent
-// rather than that the result is unknown.
+// sendOnce sends u and closes the execution with what came back. A tools/call
+// leaves under the definition it was judged by, and is aborted when a refresh
+// withdrew its classification, in a mode that blocks an unclassified call, or
+// when the library does not keep the definition. An agent that gave up first
+// gets nothing sent: a send under its context never leaves, so the execution
+// is aborted and the record says nothing was sent rather than that the result
+// is unknown.
 func (a *Adapter) sendOnce(ctx context.Context, p Pipeline, d gateway.Disposition, c *call, u upstreamCall) outcome {
+	composed := func() {}
+	if c.tool {
+		held := c.entry != nil && c.entry.Classified && !d.RunsUnclassified
+		release, err := a.manifest.lend(ctx, c.upstream, u.session, c.entry, held)
+		if err != nil {
+			return a.abort(ctx, p, d, gateway.AbortUnroutable, nil, err)
+		}
+		defer release()
+		composed = release
+	}
 	if ctx.Err() != nil {
+		composed()
 		return a.abort(ctx, p, d, gateway.AbortCancelled, nil, nil)
 	}
 	sendCtx, cancel := a.deadline(ctx, u.timeout)
 	defer cancel()
 	sendCtx, send := withSend(sendCtx)
+	send.composed = composed
 	started := a.cfg.Clock()
 	a.sent.Add(1)
 	res, callErr := complete(send.answer(u.do(sendCtx, u.session)))
@@ -335,4 +346,12 @@ func (a *Adapter) listTimeout() time.Duration {
 		return a.cfg.ListTimeout
 	}
 	return DefaultListTimeout
+}
+
+// listRefresh is the period between reads of one upstream's list.
+func (a *Adapter) listRefresh() time.Duration {
+	if a.cfg.ListRefresh > 0 {
+		return a.cfg.ListRefresh
+	}
+	return DefaultListRefresh
 }

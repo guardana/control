@@ -1,0 +1,179 @@
+{
+  "kind": "mcp-setup-report/v1alpha1",
+  "plan_sha256": "9c4297dead8f3e668b898c5fc364d1e5dcdf9e4a484e2e15f8df1de4514c31a8",
+  "export": {
+    "sha256": "d1daab31e63c8dc600e2a451bda1b43a4845dd48f5596e5c6129b75cd92703b5",
+    "events": 21
+  },
+  "path": "/srv/orders/.mcp.json",
+  "server": "files",
+  "applied_at": "2026-12-01T10:00:00Z",
+  "counted_from": "2026-12-01T10:01:00Z",
+  "counted_from_time_of": "plane-config",
+  "plane": {
+    "config": "/srv/plane/plane.yaml",
+    "config_sha256": "7b0b3370894a613748110cf20b672d6e8c1a272752d70954db63f4709ce07ef8",
+    "planned_config_sha256": "4880a81ff934fb2674280d598dcba636f2b32bd14731e05ac1a4c246f058bfb7",
+    "tenant_id": "acme",
+    "project_id": "orders",
+    "upstream": "files"
+  },
+  "file": "as-applied",
+  "shadow": {
+    "state": "unknown",
+    "because": [
+      "home-file-not-looked-for"
+    ]
+  },
+  "result": "not-shown",
+  "because": [
+    "shadow-unknown",
+    "plane-config-changed"
+  ],
+  "caller": "Evidence cannot show which program made a call: it records the principal of the plane's listener, or of the token the caller sent.",
+  "chains": [
+    {
+      "request_id": "req-1",
+      "proposed_at": "2026-12-01T10:02:00Z",
+      "state": "ran",
+      "shows": "allowed",
+      "tool": "read_file",
+      "effect": "READ",
+      "mode": "ENFORCE",
+      "events": {
+        "count": 4,
+        "proposed": "evt-1",
+        "decided": "evt-2",
+        "started": "evt-3",
+        "ended": "evt-4"
+      },
+      "decision": {
+        "id": "dec-1",
+        "verdict": "ALLOW",
+        "codes": [
+          "RULE_ALLOW"
+        ],
+        "rule_ids": [
+          "reads"
+        ]
+      },
+      "policy": {
+        "digest": "sha256:cd98c950d629c66548537b4ecd68dab3e8cf59974ba6e40df5a1a7354b39db5f",
+        "version": "7"
+      },
+      "result_status": "SUCCESS"
+    },
+    {
+      "request_id": "req-2",
+      "proposed_at": "2026-12-01T10:03:00Z",
+      "state": "refused",
+      "shows": "refused-or-held",
+      "tool": "write_file",
+      "effect": "WRITE",
+      "mode": "LOCKDOWN",
+      "events": {
+        "count": 3,
+        "proposed": "evt-5",
+        "decided": "evt-6",
+        "ended": "evt-7"
+      },
+      "decision": {
+        "id": "dec-2",
+        "verdict": "ALLOW",
+        "codes": [
+          "RULE_ALLOW"
+        ],
+        "rule_ids": [
+          "writes"
+        ]
+      },
+      "block": {
+        "id": "dec-3",
+        "verdict": "DENY",
+        "codes": [
+          "MODE_LOCKDOWN"
+        ]
+      },
+      "policy": {
+        "digest": "sha256:cd98c950d629c66548537b4ecd68dab3e8cf59974ba6e40df5a1a7354b39db5f",
+        "version": "7"
+      },
+      "next_step": "read-rule-ids"
+    },
+    {
+      "request_id": "req-3",
+      "proposed_at": "2026-12-01T10:04:00Z",
+      "state": "waiting",
+      "shows": "refused-or-held",
+      "tool": "write_file",
+      "effect": "WRITE",
+      "mode": "APPROVE",
+      "events": {
+        "count": 3,
+        "proposed": "evt-8",
+        "decided": "evt-9",
+        "held": "evt-10"
+      },
+      "decision": {
+        "id": "dec-4",
+        "verdict": "ALLOW"
+      },
+      "policy": {
+        "digest": "sha256:cd98c950d629c66548537b4ecd68dab3e8cf59974ba6e40df5a1a7354b39db5f",
+        "version": "7"
+      },
+      "next_step": "list-approvals"
+    },
+    {
+      "request_id": "req-4",
+      "proposed_at": "2026-12-01T10:05:00Z",
+      "state": "uncertain",
+      "because": "uncertain",
+      "tool_withheld": true,
+      "effect": "WRITE",
+      "mode": "ENFORCE",
+      "events": {
+        "count": 3,
+        "proposed": "evt-11",
+        "decided": "evt-12",
+        "started": "evt-13"
+      },
+      "decision": {
+        "id": "dec-5",
+        "verdict": "ALLOW"
+      },
+      "policy": {
+        "digest": "sha256:cd98c950d629c66548537b4ecd68dab3e8cf59974ba6e40df5a1a7354b39db5f",
+        "version": "7"
+      },
+      "next_step": "check-the-server"
+    },
+    {
+      "request_id": "req-5",
+      "state": "broken",
+      "because": "chain-broken",
+      "tool_withheld": true,
+      "effect": "UNSPECIFIED",
+      "mode": "ENFORCE",
+      "events": {
+        "count": 1,
+        "proposed": "evt-14"
+      }
+    }
+  ],
+  "chains_not_listed": 1,
+  "passed_over": {
+    "before_applied": 1,
+    "of_another_plane": 2,
+    "without_proposal": 3
+  },
+  "gaps": [
+    {
+      "code": "export-not-verified"
+    },
+    {
+      "code": "export-not-whole",
+      "detail": "the export has no trailer"
+    }
+  ]
+}

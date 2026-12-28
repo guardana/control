@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -156,6 +163,8 @@ Date: 2026-12-08</p>
 <p>Amends
 <a href="/docs/adr/0053-a-python-client-of-the-enforcement-api-in-this-repository">ADR-0053</a>
 on where a second client goes and what gates it.</p>
+<p>Amended on 2026-12-28, at the end: the release builds an npm package and
+has a separate job to publish it.</p>
 <h2 id="context">Context</h2>
 <p>An approval binds to one exact digest, so every implementation must compute
 the same digest from the same action. A second implementation in another
@@ -165,8 +174,8 @@ implementation; this record delivers it.</p>
 <h2 id="decision">Decision</h2>
 <ul>
 <li>Put the client in <code>clients/typescript/</code>, outside the Go module and beside
-<code>clients/python/</code>. Its <code>package.json</code> holds only <code>{&quot;private&quot;: true, &quot;type&quot;: &quot;module&quot;}</code>: no dependency, no lockfile, no build step and no compiler. It is
-used from the repository and not published to npm in this release.</li>
+<code>clients/python/</code>. Its <code>package.json</code> holds only <code>{&quot;private&quot;: true, &quot;type&quot;: &quot;module&quot;}</code>. Use it from the repository with no dependency, lockfile,
+build step or compiler. Build the npm package separately.</li>
 <li>Run on Node.js 24.19.0, pinned in <code>scripts/tool-versions.env</code> with the
 <code>linux-x64</code> archive's SHA-256; CI downloads it by version and digest. Node
 24 strips TypeScript types itself (<code>process.features.typescript</code> reads
@@ -205,11 +214,12 @@ a second artefact to keep in step.</li>
 left for later.</li>
 </ul>
 <h2 id="consequences">Consequences</h2>
-<p>A second implementation is now checked against the shared
-vectors. Developer machines need the pinned <code>node</code> first on <code>PATH</code> for <code>make quality</code> and the release's cold gate; <code>make bootstrap</code> checks it and never
-installs it. Release archives still omit Node.js. There is no framework SDK
-and no npm package, and the client does not verify evidence trails (the Python
-client does).</p>
+<p>A second implementation is now checked against the shared vectors. Developer
+machines need the pinned <code>node</code> first on <code>PATH</code> and the <code>npm</code> of the same
+archive beside it for <code>make quality</code> and the release's cold gate.
+<code>make bootstrap</code> checks <code>node</code> and never installs it. Release archives still
+omit Node.js. There is no framework SDK, and the client does not verify
+evidence trails (the Python client does).</p>
 <h2 id="validation">Validation</h2>
 <ul>
 <li><code>make check-typescript</code> runs every golden, number literal and
@@ -224,6 +234,49 @@ be stripped.</li>
 <li><code>make check-typescript-probe</code> plants each of those failure conditions and
 requires <code>make check-typescript</code> to fail on each.</li>
 </ul>
+<h2 id="amendment-the-release-builds-an-npm-package-and-a-separate-job-publishes-it">Amendment: the release builds an npm package and a separate job publishes it</h2>
+<p>Dated 2026-12-28, in 0.25. This replaces the two decisions above against
+a compiler as a build step and publishing to npm.</p>
+<ul>
+<li>Build <code>@guardana/control</code> with <code>scripts/build-typescript-dist.sh</code> from the
+sources the client's suite runs. Lock the compiler and its types by hash
+in <code>scripts/typescript/package-lock.json</code>. Install them in a scratch
+directory with install scripts off. Ship neither. Pack one <code>.js</code> and one
+<code>.d.ts</code> per source, the README and the licence, with no run-time dependency.</li>
+<li>Keep the client's own <code>package.json</code> private. Use
+<code>scripts/typescript/manifest.json</code> for the package. Refuse any member
+outside a fixed list, including a dependency.</li>
+<li>Run <code>make check-typescript-package</code> in <code>make quality</code>. It builds and packs
+the package, installs it without network access and runs the client's suite
+against the packed files. It publishes nothing. Unless cached, <code>npm</code> fetches
+the locked compiler from the public registry.</li>
+</ul>
+<p>Before building, refuse a tag other than <code>v</code> followed by the manifest's
+version. Build the package, record the archive's name and SHA-256 and SHA-512
+digests and attest it in the next step, before drafting the release.</p>
+<p>The maintainer sets up <a href="https://github.com/guardana/control/blob/main/RELEASING.md#npm">npm</a>. The repository variable
+<code>NPM_TRUSTED_PUBLISHER</code> grants nothing. Set to <code>ready</code>, it lets the <code>npm</code> job
+run after the release is published. Unset, that job is skipped, the package is
+still built and attested, and the run's summary says it is not published;
+building and attesting still need <code>nodejs.org</code> and the npm registry. Any other
+value stops the release before a build. A dry run builds this package and
+sends it nowhere: npm has no test registry.</p>
+<p>Declare the <code>npm</code> environment to admit only <code>v*</code> tags and require a
+maintainer's approval. Use trusted publishing with the separate job's
+identity, so nothing the release job runs can obtain an identity npm accepts.
+The workflow names no stored secret.</p>
+<p>In the <code>npm</code> job, verify the archive's attestation against the workflow, tag
+and commit, recheck the released commit's gate runs, and pass the archive,
+version and recorded digests to <code>scripts/publish-typescript-dist.sh</code>. Refuse
+another archive or a manifest other than the committed one.</p>
+<p>Send with <code>--provenance</code>, and a pre-release under the dist-tag <code>next</code>. If the
+registry already holds the version, accept the same digest without sending
+again and refuse another, so the job can run again alone. Read back until the
+registry lists the version with the built digest and a provenance
+attestation. This checks only that the attestation is listed, not which
+workflow or tag it names.</p>
+<p>npm refuses a lower version after a higher one unless given a dist-tag.
+Only the job's 20-minute limit bounds a connection that never opens.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency.md">docs/adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -246,6 +299,7 @@ requires <code>make check-typescript</code> to fail on each.</li>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -258,6 +312,7 @@ requires <code>make check-typescript</code> to fail on each.</li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -284,6 +339,7 @@ requires <code>make check-typescript</code> to fail on each.</li>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -296,9 +352,12 @@ requires <code>make check-typescript</code> to fail on each.</li>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -307,6 +366,7 @@ requires <code>make check-typescript</code> to fail on each.</li>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

@@ -11,6 +11,324 @@ verify one.
 
 ## [Unreleased]
 
+The wire contract is unchanged, so a plane and its clients upgrade in any
+order. Upgrade planes that share a hold journal together. Read [upgrade a
+plane from 0.24](docs/guides/upgrade-a-plane-from-0-24.md) first for the
+changes to a plane marked **Breaking** below. The client entries say what
+a caller needs to change.
+
+### Added
+
+- `upstream.list_refresh` sets how often a plane reads each upstream's tool
+  list again, `5m` by default. A value outside `10s` to `24h`, zero included,
+  is refused. An upstream that logs or meters `tools/list` sees more of them.
+- `doctor` names up to three hold journal entries it cannot read, each with
+  its cause and remedy, counts the rest and says that no ledger mark is
+  forgotten while one stands. It prints no value of an entry except its
+  schema version. For an entry a later release wrote, the remedy is to start
+  that release.
+- `/healthz` gains `closes_signer_unknown_now` under `runs.signed`, the count
+  of runs refused at that moment because a close in doubt has a signer the
+  roster does not name. These do not count toward the bound of 64. `schema`
+  stays `3`; a strict reader of 0.24's members refuses the new one by name.
+  `judged`, the `refused_` counters and `closes_carried` count judgings of a
+  record, not the calls that shared one.
+- `guardana-notifier` (`experimental`) sends one notice to Slack, a Microsoft
+  Teams workflow or a mail server. `notify --format notice` starts it once
+  per notice. It exits `0` when the service took the message, `1` when it
+  tried and cannot tell, and `2` when it sent nothing. `notify` marks a
+  notice delivered on `0` alone, so a message that arrived may be repeated.
+  A URL or password comes from an owner-only file, never the command line.
+  No message holds a link. A held call's message says where to review it and
+  approves nothing, and the binary links no code that answers an approval.
+  It was tested against local stand-ins only, never against Slack, Microsoft
+  Teams or a mail provider. See [notifiers](docs/reference/notifiers.md) and
+  [send notices to chat or mail](docs/guides/send-notices-to-chat-or-mail.md).
+- `go run scripts/check-notifier.go` runs the notifier port's cases against
+  a program of your own with a local stand-in for the service. A repeat of
+  a notice the service took fails the check. `--must-send-once` also fails
+  any other second message. A pass says nothing about whether the real
+  service takes the message.
+- **Breaking:** `notify` prints
+  `waiting: <n> alert(s) of the log not delivered` for alerts it leaves
+  undelivered in the findings log, also when it stops early. It says when it
+  could not count them and prints no such line when none wait. The line goes
+  to standard output with the report's other lines, or to standard error when
+  a run is refused before a delivery; a script that compares `notify`'s output
+  sees the new line. Exit statuses are unchanged.
+- A built-in hook profile for a second coding runtime,
+  [Codex CLI hooks](docs/reference/codex-cli-hooks.md), is "decided, with
+  failure gaps". It uses `hook-profile/v1alpha2`, which the bridge reads
+  beside `hook-profile/v1alpha1` for runtimes that give no completion
+  outcome, lack an interrupt flag or mark review events. Such a completion
+  is recorded with an unknown outcome; an admit whose review flag holds
+  anything but `false` is refused before the plane is asked. A patch is an
+  `EXECUTE` call: `WRITE` rules never see one, and allowing `EXECUTE` allows
+  every patch unless a rule on the tool's name denies or holds it. A 0.24
+  bridge refuses `hook-profile/v1alpha2` and denies the call. Its fixtures
+  were built by hand from the published input schemas; it was run on no
+  release of that runtime.
+- `guardana-control setup` (`experimental`) puts a plane in front of an MCP
+  server an agent client already uses. `discover` lists the known MCP files of
+  three agent clients ([MCP clients](docs/reference/mcp-clients.md)) and their
+  servers, printing no argument, value or credential. `plan` names what changes
+  and what stays outside the plane, writing nothing. `apply` makes an
+  owner-only backup, changes one server's entry and keeps the rest byte for
+  byte. `undo` puts the old file back and refuses one edited since. `verify`
+  sends no call: it checks an evidence export for one allowed call and one
+  refused or held call to a tool classified as changing something, after the
+  latest of the backup's time, the client file's and the plane configuration
+  file's, and names what is missing. It checks no digest, link or signature and
+  cannot tell which program called. A flag refused as `setup` parses it is
+  refused without its value. When `--project` cannot be opened, the system's
+  error holds the path. A known `--client` that no plan changes is named.
+  `plan` and `apply` take only one client's project file (`project-mcp-json`)
+  and require a plane listening over loopback HTTP with exactly one upstream.
+  `plan`, `apply` and `verify` refuse a plane with `runs.dir` set. The refusal
+  says that each call needs a run's token, which the entry `setup` writes does
+  not hold, and that `setup undo` takes back an entry applied before `runs.dir`
+  was set. `apply` and `undo` refuse outside macOS and Linux. The backup keeps
+  any old credential until deleted by hand. No real agent client or new user
+  tried the commands.
+- The release builds and attests the TypeScript client's npm package,
+  `@guardana/control`, and publishes it to npm only once the registry side is
+  set up; until then it leaves that job out and says so in its summary. When
+  published, it goes from the release workflow's own identity with provenance
+  and no stored token, with pre-releases under the dist-tag `next`. `make
+  quality` builds and packs the package, installs the packed archive offline
+  and runs the client's tests against its files. For the build, npm fetches
+  the locked compiler from the public registry unless its cache holds it, and
+  `make quality` now needs the `npm` that Node.js's archive carries beside the
+  pinned `node` at `lib/node_modules/npm` (with `node` alone the build stops
+  with `npm is not beside node`). Nothing has been published; until a publish,
+  use the client from a checkout.
+- `make check-mcp-client` runs the setup commands and takes every case twice,
+  over HTTP and with the plane started as the client's own child on stdio.
+  `scripts/check-mcp-client.sh --out` writes a result naming the commit, the
+  pins and each case's verdict. No result is tracked. Both
+  `make check-mcp-client` and `scripts/check-mcp-client.sh` now need
+  `sha256sum` on `PATH`; without it the check fails.
+- `adapters/otel/qualification/qualify.sh` drives the OTLP exporter into
+  OpenTelemetry Collector Contrib 0.167.0 over loopback TLS and compares what
+  the collector wrote with the spool byte for byte. It is run by hand, and a
+  case that did not run is `unknown`, never a pass. It covers the exporter
+  alone, with no plane running, and no result is tracked.
+- `testdata/formats/` gains fixtures for the health answer, the evidence
+  spool, the OTLP logs request, the four setup documents and the client file
+  they read. The last six gain `experimental` rows on
+  [format versions](docs/reference/versions.md). See
+  [reading files an older release wrote](docs/reference/reading-older-files.md)
+  for how each format is read across versions.
+
+### Changed
+
+- **Breaking:** With `pdp.identifier` set, the plane sends `Accept-Encoding: identity`
+  with every question and the metadata request. It decodes nothing and
+  refuses a `200` answer with a `Content-Encoding` header, even `identity`
+  or an empty value; 0.24 let its transport ask for gzip and inflate the
+  answer. The 64 KiB bound now counts body bytes as they arrive. On a plane
+  whose decision point or relay still encodes its answers, every covered call
+  is blocked with `PDP_ANSWER_REFUSED` and `doctor` reports the metadata as
+  unknown. Turn compression off there for the decision point's paths before
+  upgrading. The client does not check `Content-Encoding` in a trailer or
+  interim answer.
+- **Breaking:** A plane with `approvals.hold_journal_dir` set writes spent
+  ledger marks as `1.1`. A sweep used to forget marks older than its own
+  `approvals.ttl`, so a plane with a shorter lifetime could forget a mark
+  while another plane's approval was still live. Each new mark carries its
+  approval's expiry or the time it was given up, whichever came later, and
+  stays until then. 0.25 reads 0.24's marks, which keep the old rule for one
+  approval lifetime; 0.24 does not start over a journal with a `1.1` mark.
+  Upgrade planes sharing a journal together. To roll back, run 0.25 with no
+  agent connected for the time the upgrade guide gives, stop it, and run
+  `doctor`; start 0.24 once `doctor` says the spent ledger holds 0 marks.
+- **Breaking:** `run`, `doctor`, `dev` and `attempts run` take their warnings
+  from one list. `run`, `dev` and `attempts run` print new lines on standard
+  error. `doctor` prints them on standard output, under the settings and before
+  its first check. `run` and `doctor` warn of a listener off loopback (which
+  has no TLS), an `http` upstream off loopback, `pdp.allow_plaintext` and
+  credentials in files others may read, now also under `pdp.headers.`, in
+  `pdp.proxy`, in `export.endpoint` and in an upstream's `endpoint`. With
+  `runs.dir` set, the warning of a listener off loopback says that each call's
+  run token crosses in the clear. A call with no run token is refused. `run`
+  and `doctor` also warn when an `http` URL in `pdp.proxy` holds a user or
+  password and its host is neither `localhost` nor a loopback address. The
+  credential crosses to the proxy in the clear. The warning never prints it. An
+  `https` proxy URL clears the warning. On macOS `run` and `doctor` also warn
+  of a configuration file with an access control list, whatever it holds. `run`
+  joins `doctor` in warning of an export with no credential. `dev` and
+  `attempts run` warn of `pdp.allow_plaintext`, `policy.fail_open_read` and
+  credentials in a demo's file, and `attempts run` names each plane's warnings
+  on standard error. No decision, refusal or exit status changes. Update
+  scripts that treat any line on standard error from `run`, `dev` or
+  `attempts run` as a failure. Scripts that compare `doctor`'s standard output
+  see new lines there.
+- **Breaking:** `scenario run` refuses a plane's `/healthz` answer over 1 MiB,
+  one with no `schema` or a `schema` other than `3`, or one carrying a member
+  schema `3` does not have; 0.24 did not check the schema. Running scenarios
+  against a later plane that adds a member fails; point `scenario run` at a
+  plane whose `/healthz` answers within 1 MiB at schema `3` with no unknown
+  members.
+- **Breaking:** Python callers whose tool returns a subclass of `Result` now
+  get a plain `Result` back with its times in UTC and without the subclass's
+  own fields; carry extra fields outside `Result`. A subclass with its own
+  constructor is now reported where it ended as a bad result. A tool
+  exception whose metaclass defines `__subclasscheck__`, such as one built on
+  `abc.ABCMeta`, now arrives as the cause of `ToolRaised` rather than as
+  itself; catch `ToolRaised` and read its cause.
+- `supervise` no longer counts an unknown outcome as a failed step: a
+  different step after it is `INDETERMINATE`, and no `step_failed` exception
+  is taken for it. Timeouts and cancelled calls still count as failed.
+  `REQUIRED_STEP_SKIPPED`, `STEP_OUT_OF_ORDER`, `CONTINUED_AFTER_FAILURE` and
+  `EXCEPTION_TAKEN` each rise by one version, and the rule pack rises to `2`.
+  Older records are read as they are. Supervising an earlier run again writes
+  those rules' findings with new ids and `notify` sends their alerts again.
+- A stop list line that does not decode now has the cause
+  `a line that does not decode`, where it had `malformed`. A line of a
+  version this build does not read has `another format version`. The state
+  stays unknown and calls stay blocked.
+- Under `approvals.authority: directory`, `state backup` writes `backup.json`
+  at schema `0.1`, the lowest version that defines its members. Under `signed`
+  it stays `0.2`. A restore still takes a `0.2` backup.
+- `guardana-gateway --version` and `guardana-control --version`, alone, print
+  the version and status line and exit `0`, as with no arguments; 0.24 gave a
+  usage error. `guardana-notifier --version` prints help and exits `2`, since
+  `notify` reads `0` as a delivery.
+- Both release archives, the demo's among them, hold `guardana-notifier`
+  beside `guardana-control` and `guardana-gateway`. A plane does not need it.
+- The release refuses an archive whose binaries were not built from its
+  commit and a clean tree, or whose commands print another version on the
+  runner's platform. "Two accounts" requires exactly the listed tests and
+  subtests to run once and pass, and hands another account the collector's
+  logs, signed `state/`, TCP listeners and console page. "Offline archive"
+  checks that an unreachable `pdp.proxy` blocks with `PDP_UNAVAILABLE` and no
+  direct dial, and that an unreachable chat service leaves the finding
+  undelivered; it tries no working proxy. Each required check is pinned to
+  its steps. `make check-python` and `make check-typescript` require the
+  client tests a promotion checklist names to run and pass, and the second
+  now needs Go on `PATH`.
+- The Topaz qualification runs copies of the binaries it hashed in an
+  environment it names, builds from an export of the commit, records its
+  Go version and leaves no result when the run could not be made. The
+  tracked result is still the older script's.
+- The qualification script for
+  [Claude Code hooks](docs/reference/claude-code-hooks.md), which is run by
+  hand, now refuses before the first start a tree with uncommitted changes, a
+  commit not on `origin/main` or a runtime other than the version
+  `runtime.txt` pins (`2.1.310`). It reads the runtime's version again after
+  the last start and leaves no results when the two differ, since no one
+  version ran every case. A result gains `tree`, `cases_digest` and
+  `runtime_version_after`. Held-call cases and obligation cases are now judged
+  by what the product prints; they failed on correct product output before.
+  The four tracked results (of `2.1.303` and `2.1.310`) are still the older
+  script's, and none holds `runtime_version_after`.
+- The 1.0 release bar names six more tasks, B47 to B51 and B53: the repairs
+  that the reviews of 0.24 wrote down. A component one of them names is not
+  called `stable` before it closes, and the release candidate is not cut while
+  one is open
+  ([ADR-0085](docs/adr/0085-the-1-0-bar-is-met-by-own-evidence-and-what-needs-outside-people-stays-not-met.md),
+  amended).
+- The site's Markdown renderer, `github.com/yuin/goldmark`, moves from 1.8.7
+  to 1.8.8. No binary or image contains it.
+
+### Fixed
+
+- A signed plane refused every signed run until restart after 64 forged
+  closed records or closes whose records `runs prune` then removed. A close
+  in doubt now keeps its record: once the operator ports answer, a genuine
+  close is carried into `state/` even with its file gone, and a proven
+  forgery is dropped. A close in doubt whose signer the roster does not name
+  keeps that run refused until the plane takes a closed record of the run or
+  restarts. The plane asks again at the next call that meets the run, at the
+  bound and at stop, when it says how many closes it forgets and names their
+  runs, up to 64 of each kind. `/healthz` lists a stop on another project's
+  forged record as unread where it said unheld. A restart forgets every close
+  in doubt. See [Closes a signed plane holds](docs/reference/runs-closes.md).
+- Calls with closed runs' tokens could fill a signed plane's bound of 64 and
+  have every other run refused. The bound now counts distinct closed records
+  under judgement, not calls, and calls that meet one record share its
+  judging. A busy operator port left genuine closes in doubt; a closed record
+  now waits for a free place within the port's timeout, and waiting calls
+  hold at most half the port's places. A genuine close presented under
+  another identity is carried too, though its caller is refused. Enough calls
+  at once on open runs can still keep the operator ports busy for other
+  callers.
+- An upstream's tool list was read again only when the upstream announced a
+  change, so a change made while that stream was down went unseen. The gateway
+  now reads the list every `upstream.list_refresh` and, on protocol
+  `2026-07-28`, each time the stream opens and at once when a stream that ended
+  cannot be reopened. A tool call is sent under the definition it was judged
+  by, even during a refresh; when that cannot be done, it is not sent. An
+  unanswered read is tried twice more before the upstream's tools are dropped,
+  and cursors count toward the list's 16 MiB bound. An unannounced change can
+  stay in force for one period plus those tries, and an upstream session that
+  ended is not reopened until the gateway restarts.
+- A stdio upstream that stopped reading its input could hang the gateway's
+  stop. Upstreams now end side by side, each given three seconds before its
+  connection is ended, and an upstream whose call or list was cut is named as
+  an error.
+- Temporary files a killed `approvals approve` or `reject` left in the
+  approvals inbox stayed for good, and 4096 of them left every held call
+  `INDETERMINATE`. The plane now removes each once it is one `approvals.ttl`
+  old.
+- `approvals approve` and `reject` could report an answer filed when another
+  file had taken the temporary name. They now report the outcome unknown
+  and take the name back.
+- A hold journal write counted as failed when linking the entry reported
+  that the name existed. The entry may be the plane's own, so the plane now
+  treats it as possibly filed and counts it toward the bound.
+- On a question to a decision point, an unanswered TLS handshake, an
+  unanswered proxy `CONNECT`, an unreadable redirect or an answer refused
+  before its end left a connection behind. Over HTTP/1.1 the client now holds
+  at most `pdp.max_in_flight` connections and closes one still unready after
+  `pdp.timeout` plus one second, so allow that time for a new connection,
+  handshake included. The connection bound does not hold over HTTP/2.
+- Starting the evidence spool forced only the last segment to disk, so a
+  power loss afterwards could lose a record from an earlier segment. Start
+  now forces every segment it read to disk and fails if a sync fails. A
+  segment of unknown form is refused by the name of that form.
+- `state restore` called a backup file it could not read "not the one the
+  manifest names". It now says when a file or directory of the backup
+  cannot be read.
+- Stopping `collect` just after it started could leave its socket behind,
+  so the next start on that path was refused. The stop now removes it.
+- Refusing a segmented log's manifest, a log of another tenant, project or
+  kind, a trail's line of another tenant or project, or a line of `coverage`
+  lines could print a value of any length. Each now prints about 512 bytes of
+  the text, or at most 128 bytes of each request id, tenant, project or kind
+  with the count of what is left out. `incident export --preset` also repeated
+  a refused preset's values whatever their length. It now quotes at most 64
+  bytes of a kind, a record kind or a member name the format does not spell,
+  and at most 512 bytes of the JSON decoder's text.
+- `examples/evidence-report` read an export header version such as `1.09` as
+  `1.9`. It now refuses a version with a leading zero or a part over 9
+  digits.
+- The Python client compared times by the wall clock, so an hour repeated in
+  autumn could hide a clock set back or an expired authorization. It now
+  detects both across a change of zone. It reads each member of a tool's
+  `Result` once, so what it judges is what it sends, and sends a good time as
+  given beside a bad member. A tool exception cannot pose as `NotSent` or a
+  refusal, and the closing request goes out whatever the exception says of
+  its own class.
+- The TypeScript client sent no completion when a result threw as `complete`
+  read it. It now reads each member once and completes `UNKNOWN` once on a
+  throw. **Breaking** for a TypeScript caller: it tells a `NotSentError`
+  without running code of what was thrown: a Proxy for one, or an object that
+  only inherits from one, now completes `UNKNOWN` instead of aborting; to
+  abort, throw a `NotSentError` or an instance of a subclass. Bytes, a string
+  or an array returned as a result
+  complete `UNKNOWN` without copying their elements. A refusal of a source
+  descriptor of another `schema_version` names the version found, cut to 16
+  bytes.
+- The nightly report grouped a job cancelled before it got a runner with
+  one cancelled after it started. It now names the first as not measured.
+  Both keep the night red.
+- `make fuzz-smoke` could spend a target's ten seconds minimizing new inputs
+  and passed one after 22 executions. It now gives minimizing one execution
+  (`-fuzzminimizetime 1x`), writes failing inputs as found, and refuses a
+  target whose execution count stands still for at least two seconds between
+  reports.
+
 ## [0.24.0] - 2026-12-26
 
 The wire contract is unchanged, so a plane and its clients upgrade in any

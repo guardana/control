@@ -10,6 +10,9 @@ of at most 1024 bytes.
 Amended on 2026-12-24, at the end: a client starts nothing once an
 execution's expiry is reached.
 
+Amended on 2026-12-28, at the end: a client reads a tool's result once and
+takes only its own error to mean nothing was sent.
+
 Builds on [ADR-0013](0013-mcp-interception-approvals-and-modes.md),
 [ADR-0016](0016-approval-providers-and-the-lost-hold.md),
 [ADR-0021](0021-a-run-carries-what-it-took-in.md),
@@ -176,9 +179,9 @@ before the spool drains. Only a crash leaves a trail at `ACTION_STARTED`,
 which today's readers show as open; journalling open executions across a
 restart is left to B14, as a lost hold is closed, never resumed, under
 ADR-0016. The evidence report shows a timeout or unknown closing as
-uncertain, not failed. supervise reads every `ACTION_FAILED` as failed;
-changing that changes the output of its rules, so it waits for its own record
-and version.
+uncertain, not failed. supervise reads any `ACTION_FAILED` whose result does
+not say how the call ended, including an abandoned execution, as an unknown
+end. ADR-0045's amendment in `0.25.0` gives the rule and its version.
 
 **Duplicate requests get no second authorization.** There is no idempotent
 replay of an `EXECUTE` answer: two callers holding one handle could both act on
@@ -361,18 +364,61 @@ stopped. The hook bridge returns before the runtime starts the tool
 so there the check refuses only an execution already expired when its
 answer is read.
 
-Open in 0.24, each ending with the receiver's sweep recording the run
-abandoned and no tool run twice: an interrupt that lands inside the Python
-client after the tool returned can lose the closing request; so can a result
-or error object whose own accessors raise or change between two reads, which
-takes a hostile tool; and the Go client waits past its timeout on a peer that
-answers `101` and holds the connection, so its caller never hears that the
-tool ran. The Python client sees a clock set back only on a UTC clock, its
-default. TypeScript's `complete` reads the object it is given more than
-once, and wants a plain one.
+Still open in `0.25.0`: an interrupt that lands inside the Python client
+after the tool returns, before or while the client sends the closing request,
+can lose that request. The receiver's sweep then records the run abandoned
+and no tool runs twice. An interrupt raised by the tool, or while the client
+reads what the tool returns, is completed.
 
 The shared case `client/execution-expired` under `testdata/enforce/` and the
 answer vectors at the expiry, past it, without one and with `null` run in
 the Go, TypeScript and Python suites on a pinned clock, each with a control
 client that ignores the expiry and has to fail; one Go test runs against the
 real receiver and ends with the trail abandoned.
+
+## Amendment: a client reads a tool's result once
+
+Dated 2026-12-28, in 0.25. Each client reads a tool's result once, judges
+what it reads and takes only its own error to mean nothing was sent. Once a
+tool is entered, anything else it returns or raises cannot turn the call
+into an abort: the call owes the plane exactly one `complete`.
+
+- The Go client ends the wait at once on an answer of `101` and reports a
+  transport error.
+- The Go client looks for `ErrNotSent` by the value itself, through `Unwrap`
+  alone, in at most 1024 errors and for at most `Timeout`. It aborts on
+  `ErrNotSent` itself, wrapped, or joined with nothing else. An error that
+  panics, loops, claims `ErrNotSent` through its own `Is` or `As` or exceeds
+  either bound is completed `UNKNOWN` once.
+- The Go client hands back the tool's error inside an error of its own, so an
+  outer call does not take it to mean nothing was sent; `errors.Is` and
+  `errors.As` still find the tool's error. The caller gets the tool's result
+  with the times the client reports.
+- The Python client reads each member of a `Result` once before it judges
+  any of them. `answer.result` is that reading as a plain `Result`. A member
+  that raises or cannot be reported completes the run `UNKNOWN` once.
+- The Python client takes times as UTC instants, so it sees a clock set back
+  in any time zone. A time that names no instant is never sent.
+- In Python, an exception from the tool that is, may hold or may become one
+  of the client's own exceptions leaves as the cause of a `ToolRaised`. Among
+  these are a group nested more than 64 levels deep and an exception whose
+  metaclass answers `__subclasscheck__` itself.
+- In TypeScript, `complete` and `call` read each member of a result once,
+  inherited ones too, into a copy they judge and send; TypeScript hands back
+  that copy with the result's other members. A member that throws as it is
+  read completes the run `UNKNOWN` once with `badResult`. A string, an array
+  or bytes in place of a result is completed `UNKNOWN` without a copy. Only
+  an error built by `NotSentError` or a subclass aborts.
+
+Limits. In Go, the client reads the error before it sends `complete`, so an
+`Unwrap` that does not return delays `complete` by up to `Timeout`, can leave
+the run abandoned near the expiry and holds one goroutine for as long as it
+runs. A stack overflow in `Unwrap` still ends the Go process, and an outer
+tool that unwraps the client's wrapper error by hand is taken at its word. In
+Python, a result member or a time zone that never returns holds the caller's
+thread. If a Python tool wrongly returns a generator or coroutine, an
+exception group or `SystemExit` raised as the client closes it leaves as
+itself and carries no answer, and that close has no time bound of its own. In
+TypeScript, a returned object whose `then` accessor throws a `NotSentError`
+still aborts, an accessor that never returns holds the caller and a `Proxy`
+around bytes is still copied.

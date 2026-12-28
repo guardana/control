@@ -2,6 +2,7 @@ package docscheck
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,14 +22,20 @@ var requiredJobKeys = []string{"name", "runs-on", "timeout-minutes", "permission
 // requiredStepKeys are the keys a required job's step may carry, written
 // plainly: the ones those steps use. Another, if, continue-on-error or shell
 // among them, can skip the step, ignore its failure or change what it runs,
-// and a quoted, escaped, anchored or tagged spelling is not recognised. What
-// a step's env or a workflow's defaults do to its command is not judged here.
+// and a quoted, escaped, anchored or tagged spelling is not recognised. The
+// env and the with of the step that does the job's work are its pin's to judge.
 var requiredStepKeys = []string{"name", "run", "uses", "with", "env"}
+
+// requiredWorkflowKeys are the keys a workflow that holds a required job may
+// carry, written plainly. workflowLevelProblems then refuses any env and any
+// default but the shell: both reach every step.
+var requiredWorkflowKeys = []string{"name", "on", "permissions", "concurrency", "env", "defaults", "jobs"}
 
 // workflowJob is one job of a workflow, keyed elsewhere by the check-run
 // context it reports: its name, or its id when it has none.
 type workflowJob struct {
 	file    string
+	doc     *yamlNode
 	node    *yamlNode
 	everyPR bool
 }
@@ -51,7 +58,7 @@ func jobsOf(file string, lines []string, into map[string][]workflowJob) error {
 			if strings.Contains(context, "${{") {
 				return fmt.Errorf("%s:%d: the job's name is an expression", file, job.line)
 			}
-			into[context] = append(into[context], workflowJob{file: file, node: job, everyPR: everyPR})
+			into[context] = append(into[context], workflowJob{file: file, doc: doc, node: job, everyPR: everyPR})
 		}
 	}
 	return nil
@@ -92,12 +99,14 @@ func hasAlias(n *yamlNode) bool {
 
 // requiredCheckProblems names a check listed twice, and each required check
 // no job reports, or more than one does, or whose job a pull request can
-// leave unreported, skip or turn green without its work.
+// leave unreported, skip or turn green without its work, and each workflow
+// holding one that hands its steps an environment or another shell.
 func requiredCheckProblems(checks []string, jobs map[string][]workflowJob) []string {
 	var problems []string
 	if len(slices.Compact(slices.Sorted(slices.Values(checks)))) != len(checks) {
 		problems = append(problems, fmt.Sprintf("a required check is listed twice: %q", checks))
 	}
+	var judged []*yamlNode
 	for _, check := range checks {
 		found := jobs[check]
 		if len(found) != 1 {
@@ -105,6 +114,23 @@ func requiredCheckProblems(checks []string, jobs map[string][]workflowJob) []str
 			continue
 		}
 		problems = append(problems, requiredJobProblems(check, found[0])...)
+		if !slices.Contains(judged, found[0].doc) {
+			judged = append(judged, found[0].doc)
+			problems = append(problems, requiredWorkflowProblems(found[0].file, found[0].doc)...)
+		}
+	}
+	return problems
+}
+
+func requiredWorkflowProblems(file string, doc *yamlNode) []string {
+	problems := append(keyProblems(doc, requiredWorkflowKeys, "the workflow"), workflowLevelProblems(doc)...)
+	for _, defaults := range doc.children("defaults") {
+		if defaults.value != "" {
+			problems = append(problems, fmt.Sprintf("line %d: the workflow's defaults are not a block mapping, which this check cannot read", defaults.line))
+		}
+	}
+	for i, problem := range problems {
+		problems[i] = file + ": " + problem
 	}
 	return problems
 }
@@ -175,6 +201,24 @@ func requiredChecks(t *testing.T) []string {
 // repositoryJobs reads the jobs of every workflow of this repository.
 func repositoryJobs(t *testing.T) map[string][]workflowJob {
 	t.Helper()
+	return jobsIn(t, repositoryWorkflows(t))
+}
+
+// jobsIn reads the jobs of workflows, which holds each one's text by its
+// file's name.
+func jobsIn(t *testing.T, workflows map[string]string) map[string][]workflowJob {
+	t.Helper()
+	jobs := map[string][]workflowJob{}
+	for _, file := range slices.Sorted(maps.Keys(workflows)) {
+		if err := jobsOf(file, strings.Split(workflows[file], "\n"), jobs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return jobs
+}
+
+func repositoryWorkflows(t *testing.T) map[string]string {
+	t.Helper()
 	root := repoRoot(t)
 	var paths []string
 	for _, pattern := range []string{"*.yml", "*.yaml"} {
@@ -187,17 +231,15 @@ func repositoryJobs(t *testing.T) map[string][]workflowJob {
 	if len(paths) == 0 {
 		t.Fatal("no workflow")
 	}
-	jobs := map[string][]workflowJob{}
+	workflows := map[string]string{}
 	for _, path := range paths {
 		raw, err := os.ReadFile(path) //nolint:gosec // G304: a workflow this repository keeps
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := jobsOf(filepath.Base(path), strings.Split(string(raw), "\n"), jobs); err != nil {
-			t.Fatal(err)
-		}
+		workflows[filepath.Base(path)] = string(raw)
 	}
-	return jobs
+	return workflows
 }
 
 const plantedWorkflow = "on:\n  pull_request:\njobs:\n  gate:\n    name: Gate\n    runs-on: ubuntu-latest\n" +
@@ -239,6 +281,13 @@ func TestARequiredCheckAPullRequestCanMissIsCaught(t *testing.T) {
 		"a shell that runs nothing": strings.Replace(good, step, step+"        shell: true {0}\n", 1),
 		"steps in flow style":       strings.Replace(good, "    steps:\n"+step, "    steps: [{run: make check, if: false}]\n", 1),
 		"two jobs of the name":      good + "  again:\n    name: Gate\n",
+		"a workflow env":            "env:\n  PATH: /tmp\n" + good,
+		"a quoted workflow env":     "\"env\":\n  PATH: /tmp\n" + good,
+		"a flow-style workflow env": "env: {PATH: /tmp}\n" + good,
+		"a workflow default shell":  "defaults:\n  run:\n    shell: true {0}\n" + good,
+		"a default directory":       "defaults:\n  run:\n    working-directory: docs\n" + good,
+		"flow-style defaults":       "defaults: {run: {shell: 'true {0}'}}\n" + good,
+		"a merge key":               "<<: *shared\n" + good,
 	} {
 		if got := requiredCheckProblems([]string{"Gate"}, plantedJobs(t, doc)); len(got) != 1 {
 			t.Errorf("%s: %q, want one problem", name, got)
@@ -256,6 +305,7 @@ func TestARequiredCheckAPullRequestCanMissIsCaught(t *testing.T) {
 	}
 	for name, doc := range map[string]string{
 		"a bare trigger":             good,
+		"the clean default shell":    "defaults:\n  run:\n    shell: " + ciShell + "\n" + good,
 		"a flow list":                strings.Replace(good, "on:\n  pull_request:\n", "on: [push, pull_request]\n", 1),
 		"every activity it needs":    strings.Replace(good, "  pull_request:\n", "  pull_request:\n    types: [opened, edited, reopened, synchronize]\n", 1),
 		"the pull request condition": good + "    if: ${{ " + requiredCheckIf + " }}\n",

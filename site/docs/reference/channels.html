@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels" aria-current="page">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -160,7 +167,7 @@ first column. Each detail is on its own page: what a record holds on
 <ul class="stack">
 <li><p class="rt"><a href="/docs/status#mcp-gateway">MCP gateway</a></p><dl><dt>Sees</dt><dd>the <code>tools/<wbr/>call</code>, <code>resources/<wbr/>read</code> and <code>prompts/<wbr/>get</code> a client sends through it, and each upstream's tool list</dd><dt>Keeps</dt><dd>per call, evidence events: the arguments' and the result's hashes, the resource id an override points to, a resource's URI or a prompt's name, and the decision; never the arguments or the result</dd><dt>Decides</dt><dd>each call, from the signed policy, before the server sees it</dd><dt>Enforces</dt><dd>yes, inline: outside <code>OBSERVE</code> a blocked call or a held request never reaches the server, and an allowed one carries only the authorized bytes</dd><dt>Bypasses that remain</dt><dd>a client that reaches a server directly; calls use <code>listener.principal.id</code> with no authenticator, or the principal ID of the matched bearer token on MCP HTTP with <code>listener.authenticator.kind: token_file</code> and <code>listener.authenticator.token_file</code> set; the methods on <a href="/docs/reference/mcp-coverage#what-the-gateway-cannot-do">what the gateway cannot do</a></dd></dl></li>
 <li><p class="rt"><a href="/docs/status#enforce-receiver">Enforcement API</a></p><dl><dt>Sees</dt><dd>the calls a tool outside MCP admits, completes and aborts on the plane's Unix socket, built from its run token and the operator's <code>tools</code> table</dd><dt>Keeps</dt><dd>the same evidence events, and a side effect's confirmation the tool reports, at most 1024 bytes</dd><dt>Decides</dt><dd>each admitted call, from the same policy</dd><dt>Enforces</dt><dd>no: the client enforces the answer, and nothing proves it obeyed</dd><dt>Bypasses that remain</dt><dd>a tool that never asks, or ignores the answer; <a href="/docs/reference/coverage">coverage</a> counts its tools decided, not enforced</dd></dl></li>
-<li><p class="rt"><a href="/docs/status#hook-bridge">Hook bridge</a></p><dl><dt>Sees</dt><dd>the tool calls a coding runtime's hooks report, through <code>guardana-control hook</code> and the enforcement API</dd><dt>Keeps</dt><dd>as the enforcement API; between admit and completion the bridge keeps the execution's handle in its state directory</dd><dt>Decides</dt><dd>each call the hooks admit</dd><dt>Enforces</dt><dd>through the runtime: the bridge answers silence or a block status, so it can only take a call away</dd><dt>Bypasses that remain</dt><dd>what starts no hook, a process a shell command starts, and an agent that reaches the plane's directories from its own account: the <a href="/docs/reference/claude-code-hooks#gaps-and-bypasses">profile's gaps</a></dd></dl></li>
+<li><p class="rt"><a href="/docs/status#hook-bridge">Hook bridge</a></p><dl><dt>Sees</dt><dd>the tool calls a coding runtime's hooks report, through <code>guardana-control hook</code> and the enforcement API</dd><dt>Keeps</dt><dd>as the enforcement API; between admit and completion the bridge keeps the execution's handle in its state directory</dd><dt>Decides</dt><dd>each call the hooks admit</dd><dt>Enforces</dt><dd>through the runtime: the bridge answers silence or a block status, so it can only take a call away</dd><dt>Bypasses that remain</dt><dd>what starts no hook, a process a shell command starts, and an agent that reaches the plane's directories from its own account: the gaps of the <a href="/docs/reference/claude-code-hooks#gaps-and-bypasses">first</a> and the <a href="/docs/reference/codex-cli-hooks#gaps-and-bypasses">second</a> built-in profile, the second not yet run on its runtime</dd></dl></li>
 <li><p class="rt"><a href="/docs/status#observations">Egress access log</a></p><dl><dt>Sees</dt><dd>the connections an egress proxy logged: time, host, port, method, status, byte counts, and the caller as the proxy wrote it</dd><dt>Keeps</dt><dd>those, in the observation log; nothing else of the line, such as a path, query, header or body</dd><dt>Decides</dt><dd>nothing</dd><dt>Enforces</dt><dd>nothing: no plane decides egress</dd><dt>Bypasses that remain</dt><dd>traffic that does not cross the proxy; a connection stores no run, and <code>supervise</code> joins it to the run its authenticated caller names (<a href="/docs/reference/supervision#egress-connections">supervision</a>); <code>TRUST_INDEPENDENT</code> is the operator's word on an unsigned descriptor</dd></dl></li>
 <li><p class="rt"><a href="/docs/status#host-process-events">Host process events</a></p><dl><dt>Sees</dt><dd>process starts on the agent's host, from a log an independent process writes and <code>observe import</code> reads</dd><dt>Keeps</dt><dd>the time, process id, parent process id, executable and user the mapping names, in the observation log; never the arguments, environment or working directory, except for arguments in a command line mapped as the executable (<a href="/docs/reference/host-process-events">host process events</a>)</dd><dt>Decides</dt><dd>nothing</dd><dt>Enforces</dt><dd>nothing: no plane decides a process start</dd><dt>Bypasses that remain</dt><dd>a process the host's log does not record; no process names a run, and <code>supervise</code> refuses such a source; <code>TRUST_INDEPENDENT</code> is the operator's word on an unsigned descriptor</dd></dl></li>
 <li><p class="rt"><a href="/docs/status#observations">Observation records</a></p><dl><dt>Sees</dt><dd>one JSON line per ended span (stage <code>completed</code> or <code>failed</code>), in record schema 0.5, from an outside sensor the operator runs</dd><dt>Keeps</dt><dd><code>observe import</code> keeps the subject kind and name, operation, outcome status, event time, trace id and span id in the observation log, derives the record id, takes the source from the unsigned descriptor and sets the received time (<a href="/docs/reference/observation-records">observation records</a>)</dd><dt>Decides</dt><dd>nothing</dd><dt>Enforces</dt><dd>nothing: the sensor observes ended spans</dd><dt>Bypasses that remain</dt><dd>spans the sensor does not report; the importer rejects content, reasoning, a run id and a stated count of dropped content; the source may not declare <code>TRUST_INDEPENDENT</code>; <code>experimental</code></dd></dl></li>
@@ -202,6 +209,7 @@ such a call.</li>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -214,6 +222,7 @@ such a call.</li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -240,6 +249,7 @@ such a call.</li>
 <li><a href="/docs/reference/channels" aria-current="page">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -252,9 +262,12 @@ such a call.</li>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -263,6 +276,7 @@ such a call.</li>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

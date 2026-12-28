@@ -1,6 +1,7 @@
 package reaction_test
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,8 +21,8 @@ func TestSnapshotStates(t *testing.T) {
 	}
 	r := listRoute(t)
 	refused := reaction.Snapshot{}.Next(r, []byte("{}\n"), clock0, poll)
-	if refused.State() != reaction.Unknown || refused.Cause() != reaction.CauseMalformed || refused.Detail() == "" {
-		t.Fatalf("a malformed list: %s %s %q", refused.State(), refused.Cause(), refused.Detail())
+	if refused.State() != reaction.Unknown || refused.Cause() != "a line that does not decode" || refused.Detail() == "" {
+		t.Fatalf("a list of an empty object: %s %s %q", refused.State(), refused.Cause(), refused.Detail())
 	}
 	if reaction.Matches(refused, reaction.Subject{Tenant: "acme", Run: "run-a"}, clock0, time.Time{}).Has(reaction.StopRun) || len(refused.Entries()) != 0 {
 		t.Fatal("an unknown snapshot names an entry")
@@ -192,10 +193,78 @@ func TestCausesAreNamedOnce(t *testing.T) {
 		{reaction.ErrLiftMismatch, reaction.CauseLift},
 		{reaction.ErrJudgeClock, reaction.CauseClock},
 		{reaction.ErrLiftOrder, reaction.CauseMalformed},
-		{reaction.ErrEntryID, reaction.CauseMalformed},
+		{reaction.ErrHeaderPlace, reaction.CauseMalformed},
+		{reaction.ErrLineMember, "a line that does not decode"},
+		{reaction.ErrEntryID, "a line that does not decode"},
 	} {
 		if got := reaction.CauseOf(tc.err); got != tc.want || !seen[got] {
 			t.Errorf("CauseOf(%q) = %q, want %q", tc.err, got, tc.want)
+		}
+	}
+}
+
+// TestALineThatDoesNotDecodeHasItsOwnCause: each refusal of the line decoder
+// is told apart from a list whose lines decode and are refused by their
+// place or content, and a line of a version not read is another format's. Under either cause no call of the list's tenant reads
+// anything but an unknown state, the run its first stop names included.
+func TestALineThatDoesNotDecodeHasItsOwnCause(t *testing.T) {
+	const undecodable reaction.Cause = "a line that does not decode"
+	r := listRoute(t)
+	good := newList(t, r)
+	good.stop("fnd-a1", "run-a", clock0, time.Hour)
+	good.stop("fnd-b1", "run-b", clock0, time.Hour)
+	header, first, next := string(good.lines[0]), string(good.lines[1]), string(good.lines[2])
+	edit := func(line, old, replacement string) string {
+		if strings.Count(line, old) != 1 {
+			t.Fatalf("%q is not once in %s", old, line)
+		}
+		return strings.Replace(line, old, replacement, 1)
+	}
+	with := func(old, replacement string) string { return edit(next, old, replacement) }
+	decodes := map[error]bool{}
+	for _, tc := range []struct {
+		name    string
+		lines   []string
+		refused error
+		want    reaction.Cause
+	}{
+		{"an unknown member", []string{header, first, with(`"version":"4.0"}`, `"version":"4.0","zone":"eu"}`)}, reaction.ErrLineMember, undecodable},
+		{"a member missing", []string{header, first, with(`"rule_version":"1",`, ``)}, reaction.ErrLineMember, undecodable},
+		{"a member twice", []string{header, first, with(`"kind":"stop"`, `"kind":"stop","kind":"stop"`)}, reaction.ErrLineRepeat, undecodable},
+		{"not JSON", []string{header, first, `{"kind":"stop"`}, reaction.ErrLineJSON, undecodable},
+		{"an unknown kind", []string{header, first, with(`"kind":"stop"`, `"kind":"halt"`)}, reaction.ErrLineKind, undecodable},
+		{"a stop of a version not read", []string{header, first, with(`"version":"4.0"`, `"version":"5.0"`)}, reaction.ErrLineVersion, reaction.CauseVersion},
+		{"a header of a version not read", []string{edit(header, `"version":"4.0"`, `"version":"5.0"`), first}, reaction.ErrLineVersion, reaction.CauseVersion},
+		{"a value of the wrong form", []string{header, first, with(`"rule_id":"STEP_OUTSIDE_PROCEDURE"`, `"rule_id":7`)}, reaction.ErrLineValue, undecodable},
+		{"a time with an offset", []string{header, first, with(`"expires_at":"2026-10-06T13:00:00Z"`, `"expires_at":"2026-10-06T13:00:00+00:00"`)}, reaction.ErrLineTime, undecodable},
+		{"another finding's entry id", []string{header, first, with(reaction.EntryID("fnd-b1"), reaction.EntryID("fnd-b2"))}, reaction.ErrEntryID, undecodable},
+		{"a space after a colon", []string{header, first, with(`"kind":"stop"`, `"kind": "stop"`)}, reaction.ErrLineCanonical, undecodable},
+		{"a line over its bound", []string{header, first, strings.Repeat("x", 64<<10+1)}, reaction.ErrLineTooLong, undecodable},
+		{"an unknown member of the header", []string{edit(header, `"version":"4.0"}`, `"version":"4.0","zone":"eu"}`), first}, reaction.ErrLineMember, undecodable},
+		{"a stop of a retired version", []string{header, first, with(`"version":"4.0"`, `"version":"1.0"`)}, reaction.ErrListRetired, reaction.CauseVersion},
+		{"no header", []string{first, next}, reaction.ErrHeaderPlace, reaction.CauseMalformed},
+		{"a second header", []string{header, first, header}, reaction.ErrHeaderPlace, reaction.CauseMalformed},
+		{"one finding named twice", []string{header, first, first}, reaction.ErrFindingAgain, reaction.CauseMalformed},
+	} {
+		content := []byte(strings.Join(tc.lines, "\n") + "\n")
+		if _, err := reaction.Judge(r, reaction.Prefix{}, content, clock0, poll); !errors.Is(err, tc.refused) {
+			t.Errorf("%s: Judge = %v, want %v", tc.name, err, tc.refused)
+			continue
+		}
+		decodes[tc.refused] = true
+		s := reaction.Snapshot{}.Next(r, content, clock0, poll)
+		if s.State() != reaction.Unknown || s.Cause() != tc.want {
+			t.Errorf("%s: %s, %q; want unknown, %q", tc.name, s.State(), s.Cause(), tc.want)
+		}
+		for _, run := range []string{"run-a", "run-c"} {
+			if state, cause, _ := s.ForSubject(reaction.Subject{Tenant: "acme", Run: run}, clock0, time.Time{}); state != reaction.Unknown || cause != tc.want {
+				t.Errorf("%s: a call of %s reads %s, %q; want unknown, %q", tc.name, run, state, cause, tc.want)
+			}
+		}
+	}
+	for _, refusal := range lineRefusals() {
+		if !decodes[refusal] {
+			t.Errorf("no list here is refused with %q", refusal)
 		}
 	}
 }

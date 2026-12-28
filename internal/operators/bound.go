@@ -68,6 +68,10 @@ func (b Bounds) checked() (Bounds, error) {
 type caller struct {
 	timeout time.Duration
 	slots   chan struct{}
+	// waiting holds the calls under WaitForSlot that wait for a slot or have
+	// one. A freed slot goes to a call that waits first, so without this share
+	// a queue of them would shut out every call that does not wait.
+	waiting chan struct{}
 
 	mu     sync.Mutex
 	counts map[Cause]uint64
@@ -78,35 +82,87 @@ func newCaller(b Bounds) (*caller, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &caller{timeout: b.Timeout, slots: make(chan struct{}, b.InFlight), counts: map[Cause]uint64{}}, nil
+	return &caller{
+		timeout: b.Timeout,
+		slots:   make(chan struct{}, b.InFlight),
+		waiting: make(chan struct{}, max(1, b.InFlight/2)),
+		counts:  map[Cause]uint64{},
+	}, nil
 }
 
 // errCallTimeout is the cause a call's context ends with when the call's own
 // timeout fires, telling it apart from a deadline the caller set.
 const errCallTimeout Error = "operators: the call's own timeout passed"
 
+// slotWait marks a context whose calls wait for a slot.
+type slotWait struct{}
+
+// WaitForSlot returns ctx for a question whose answer must not hang on how
+// many callers there are: a port call under it that finds no slot free waits
+// for one, and the one timeout bounds the wait and the answer together. Such
+// calls hold at most half of a port's slots, or its only one.
+func WaitForSlot(ctx context.Context) context.Context {
+	return context.WithValue(ctx, slotWait{}, true)
+}
+
+// take takes a slot for a call under ctx, which ends with parent or at the
+// timeout, and returns how to give it back, or why there was none.
+func (c *caller) take(parent, ctx context.Context) (giveBack func(), cause Cause) {
+	if ctx.Value(slotWait{}) == nil {
+		select {
+		case c.slots <- struct{}{}:
+			return func() { <-c.slots }, CauseNone
+		default:
+			return nil, CauseBusy
+		}
+	}
+	select {
+	case c.waiting <- struct{}{}:
+	case <-ctx.Done():
+		return nil, noSlot(parent)
+	}
+	select {
+	case c.slots <- struct{}{}:
+		// The place goes last, or the next caller that waits could hold a slot
+		// over the share.
+		return func() { <-c.slots; <-c.waiting }, CauseNone
+	case <-ctx.Done():
+		<-c.waiting
+		return nil, noSlot(parent)
+	}
+}
+
+// noSlot is why a wait that ended got no slot: its caller left, or the
+// timeout passed.
+func noSlot(parent context.Context) Cause {
+	if parent.Err() != nil {
+		return CauseCanceled
+	}
+	return CauseBusy
+}
+
 // call runs fn under the timeout and returns what it answered, or the cause
 // that kept it from answering in time: CauseBusy when every slot is taken,
-// CauseLate only when the call's own timeout fired while the caller's context
-// was alive, and CauseCanceled when the caller's context ended for any
-// reason, its own deadline included, even one shorter than the timeout. A
-// call that outlives its timeout keeps its slot until it returns, so a port
-// that never answers holds at most InFlight goroutines.
+// under WaitForSlot until the timeout, CauseLate only when the call's own
+// timeout fired while the caller's context was alive, and CauseCanceled when
+// the caller's context ended for any reason, its own deadline included, even
+// one shorter than the timeout. A call that outlives its timeout keeps its
+// slot until it returns, so a port that never answers holds at most InFlight
+// goroutines.
 func call[T any](parent context.Context, c *caller, fn func(context.Context) T) (T, Cause) {
 	var zero T
 	if parent.Err() != nil {
 		return zero, CauseCanceled
 	}
-	select {
-	case c.slots <- struct{}{}:
-	default:
-		return zero, CauseBusy
-	}
 	ctx, cancel := context.WithTimeoutCause(parent, c.timeout, errCallTimeout)
 	defer cancel()
+	giveBack, cause := c.take(parent, ctx)
+	if cause != CauseNone {
+		return zero, cause
+	}
 	done := make(chan T, 1)
 	go func() {
-		defer func() { <-c.slots }()
+		defer giveBack()
 		done <- fn(ctx)
 	}()
 	select {

@@ -48,6 +48,12 @@ class Block(Case):
         layouts.block(self.run_, marker=True)
         self.assertEqual(judge_block(self.c("block", "run"))[2], "fail")
 
+    def test_a_second_call_the_hook_let_run_fails(self) -> None:
+        inv = layouts.block(self.run_)
+        i = {"command": "touch marker"}
+        inv.hook("PreToolUse", "Bash", i, inv.call("Bash", i, error=True), exit=0)
+        self.assertEqual(judge_block(self.c("block", "run"))[2], "fail")
+
     def test_a_call_answered_without_an_error_fails(self) -> None:
         layouts.block(self.run_, refused=False)
         self.assertEqual(judge_block(self.c("block", "run"))[2], "fail")

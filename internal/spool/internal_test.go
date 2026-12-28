@@ -16,6 +16,7 @@ import (
 
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/evidence/evidencetest"
+	"github.com/guardana/control/internal/formatseeds"
 )
 
 // countingFile is the file seam with the sync calls counted; the bytes go to
@@ -234,6 +235,9 @@ func FuzzFrame(f *testing.F) {
 	f.Add(append(frame(line), frame(line)[:12]...))
 	f.Add([]byte{0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0})
 	f.Add(frame([]byte{}))
+	for _, b := range formatseeds.Files(f, "evidence-spool-frames") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		found, err := scan(bytes.NewReader(data))
 		if err != nil {

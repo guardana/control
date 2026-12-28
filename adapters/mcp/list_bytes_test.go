@@ -22,20 +22,28 @@ var halfOver = strings.Repeat("d", 9<<20)
 // twoLargePages answers method on v with two pages that pass the byte budget
 // only separately, once oversized is set.
 func twoLargePages(v *victim, method string, oversized *atomic.Bool, page func(n int64, next string) sdk.Result) {
-	var asked atomic.Int64
 	v.server.AddReceivingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
 		return func(ctx context.Context, m string, req sdk.Request) (sdk.Result, error) {
 			if m != method || !oversized.Load() {
 				return next(ctx, m, req)
 			}
-			n := asked.Add(1)
-			cursor := ""
-			if n%2 == 1 {
-				cursor = "more"
+			if cursorOf(req) == "" {
+				return page(1, "more"), nil
 			}
-			return page(n, cursor), nil
+			return page(2, ""), nil
 		}
 	})
+}
+
+// cursorOf is the page a request for a list of tools or resources asks for.
+func cursorOf(req sdk.Request) string {
+	switch p := req.GetParams().(type) {
+	case *sdk.ListToolsParams:
+		return p.Cursor
+	case *sdk.ListResourcesParams:
+		return p.Cursor
+	}
+	return ""
 }
 
 func largeTools(n int64, next string) sdk.Result {

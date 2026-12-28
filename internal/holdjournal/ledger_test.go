@@ -2,7 +2,9 @@ package holdjournal_test
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"maps"
 	"os"
 	"path/filepath"
@@ -54,7 +56,7 @@ func TestSixteenSpendsOfOneApprovalSpendItOnce(t *testing.T) {
 	results := make([]error, 16)
 	for i := range results {
 		wg.Go(func() {
-			results[i] = l.Spend(context.Background(), ledgerBinding, "req-1", "appr-1", "duty-officer", base())
+			results[i] = l.Spend(context.Background(), ledgerBinding, "req-1", "appr-1", "duty-officer", expiry(), base())
 		})
 	}
 	wg.Wait()
@@ -88,11 +90,11 @@ func expectSpentAfterRestart(t *testing.T, dir string, j *holdjournal.Journal, l
 	if err := j.Close(); err != nil {
 		t.Fatalf("closing: %v", err)
 	}
-	if err := l.Spend(context.Background(), ledgerBinding, "req-1", "appr-1", "duty-officer", base()); !errors.Is(err, holdjournal.ErrClosed) {
+	if err := l.Spend(context.Background(), ledgerBinding, "req-1", "appr-1", "duty-officer", expiry(), base()); !errors.Is(err, holdjournal.ErrClosed) {
 		t.Errorf("a spend on a closed journal's ledger: %v, want ErrClosed", err)
 	}
 	_, back := openLedger(t, dir)
-	if err := back.Spend(context.Background(), ledgerBinding, "req-1", "appr-1", "duty-officer", base().Add(time.Second)); !errors.Is(err, holdjournal.ErrSpent) {
+	if err := back.Spend(context.Background(), ledgerBinding, "req-1", "appr-1", "duty-officer", expiry(), base().Add(time.Second)); !errors.Is(err, holdjournal.ErrSpent) {
 		t.Errorf("the same spend after a restart: %v, want ErrSpent", err)
 	}
 	marks, err := back.Lookup(context.Background(), ledgerBinding, base())
@@ -108,23 +110,23 @@ func TestASpendAndASettleRefuseEachOther(t *testing.T) {
 	dir := newDir(t)
 	_, l := openLedger(t, dir)
 	ctx := context.Background()
-	if err := l.Settle(ctx, ledgerBinding, "req-1", "appr-1", base()); err != nil {
+	if err := l.Settle(ctx, ledgerBinding, "req-1", "appr-1", expiry(), base()); err != nil {
 		t.Fatalf("Settle: %v", err)
 	}
-	if err := l.Settle(ctx, ledgerBinding, "req-1", "appr-1", base()); err != nil {
+	if err := l.Settle(ctx, ledgerBinding, "req-1", "appr-1", expiry(), base()); err != nil {
 		t.Errorf("a second Settle: %v, want nil, since the mark asked for is the mark on disk", err)
 	}
-	if err := l.Spend(ctx, ledgerBinding, "req-1", "appr-1", "duty-officer", base()); !errors.Is(err, holdjournal.ErrSettled) {
+	if err := l.Spend(ctx, ledgerBinding, "req-1", "appr-1", "duty-officer", expiry(), base()); !errors.Is(err, holdjournal.ErrSettled) {
 		t.Errorf("Spend after Settle: %v, want ErrSettled", err)
 	}
-	if err := l.Spend(ctx, ledgerBinding, "req-2", "appr-2", "duty-officer", base()); err != nil {
+	if err := l.Spend(ctx, ledgerBinding, "req-2", "appr-2", "duty-officer", expiry(), base()); err != nil {
 		t.Fatalf("Spend: %v", err)
 	}
-	if err := l.Settle(ctx, ledgerBinding, "req-2", "appr-2", base()); !errors.Is(err, holdjournal.ErrSpent) {
+	if err := l.Settle(ctx, ledgerBinding, "req-2", "appr-2", expiry(), base()); !errors.Is(err, holdjournal.ErrSpent) {
 		t.Errorf("Settle after Spend: %v, want ErrSpent", err)
 	}
 	// The same request under another approval id is another mark.
-	if err := l.Spend(ctx, ledgerBinding, "req-1", "appr-3", "duty-officer", base()); err != nil {
+	if err := l.Spend(ctx, ledgerBinding, "req-1", "appr-3", "duty-officer", expiry(), base()); err != nil {
 		t.Errorf("a spend of another approval of a settled request: %v, want nil", err)
 	}
 	if got := len(ledgerFiles(t, dir)); got != 4 {
@@ -140,7 +142,7 @@ func TestAMarkThatWillNotDecodeRefusesOnlyTheLookup(t *testing.T) {
 	dir := newDir(t)
 	_, l := openLedger(t, dir)
 	ctx := context.Background()
-	if err := l.Spend(ctx, ledgerBinding, "req-other", "appr-other", "p", base()); err != nil {
+	if err := l.Spend(ctx, ledgerBinding, "req-other", "appr-other", "p", expiry(), base()); err != nil {
 		t.Fatalf("Spend: %v", err)
 	}
 	var mark string
@@ -155,10 +157,10 @@ func TestAMarkThatWillNotDecodeRefusesOnlyTheLookup(t *testing.T) {
 	if _, err := l.Lookup(ctx, ledgerBinding, base()); !errors.Is(err, holdjournal.ErrCorrupt) {
 		t.Fatalf("a lookup beside a mark whose checksum fails: %v, want ErrCorrupt", err)
 	}
-	if err := l.Settle(ctx, ledgerBinding, "req-1", "appr-1", base()); err != nil {
+	if err := l.Settle(ctx, ledgerBinding, "req-1", "appr-1", expiry(), base()); err != nil {
 		t.Errorf("a settle beside that mark: %v, want nil", err)
 	}
-	if err := l.Spend(ctx, ledgerBinding, "req-1", "appr-1", "p", base()); !errors.Is(err, holdjournal.ErrSettled) {
+	if err := l.Spend(ctx, ledgerBinding, "req-1", "appr-1", "p", expiry(), base()); !errors.Is(err, holdjournal.ErrSettled) {
 		t.Errorf("a spend of the settled approval beside that mark: %v, want ErrSettled", err)
 	}
 }
@@ -171,19 +173,19 @@ func TestLookupAnswersItsBindingAndASpendWins(t *testing.T) {
 	ctx := context.Background()
 	want := map[string]holdjournal.Mark{}
 	for _, req := range []string{"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7"} {
-		if err := l.Settle(ctx, ledgerBinding, req, "settled-"+req, base()); err != nil {
+		if err := l.Settle(ctx, ledgerBinding, req, "settled-"+req, expiry(), base()); err != nil {
 			t.Fatalf("Settle %s: %v", req, err)
 		}
-		if err := l.Spend(ctx, ledgerBinding, req, "spent-"+req, "duty-officer", base()); err != nil {
+		if err := l.Spend(ctx, ledgerBinding, req, "spent-"+req, "duty-officer", expiry(), base()); err != nil {
 			t.Fatalf("Spend %s: %v", req, err)
 		}
 		want[req] = holdjournal.MarkConsumed
 	}
-	if err := l.Settle(ctx, ledgerBinding, "only-settled", "appr-x", base()); err != nil {
+	if err := l.Settle(ctx, ledgerBinding, "only-settled", "appr-x", expiry(), base()); err != nil {
 		t.Fatalf("Settle: %v", err)
 	}
 	want["only-settled"] = holdjournal.MarkNotResumed
-	if err := l.Spend(ctx, "bind-other", "elsewhere", "appr-y", "duty-officer", base()); err != nil {
+	if err := l.Spend(ctx, "bind-other", "elsewhere", "appr-y", "duty-officer", expiry(), base()); err != nil {
 		t.Fatalf("Spend under another binding: %v", err)
 	}
 	marks, err := l.Lookup(ctx, ledgerBinding, base())
@@ -207,58 +209,169 @@ func TestTheLedgerRefusesWhatNamesNoApproval(t *testing.T) {
 		call func() error
 		want error
 	}{
-		"a zero now":             {func() error { return l.Spend(ctx, ledgerBinding, "r", "a", "p", time.Time{}) }, holdjournal.ErrZeroTime},
-		"a zero settle":          {func() error { return l.Settle(ctx, ledgerBinding, "r", "a", time.Time{}) }, holdjournal.ErrZeroTime},
-		"no binding":             {func() error { return l.Spend(ctx, "", "r", "a", "p", base()) }, holdjournal.ErrLedgerEntry},
-		"no request":             {func() error { return l.Spend(ctx, ledgerBinding, "", "a", "p", base()) }, holdjournal.ErrLedgerEntry},
-		"no approval":            {func() error { return l.Settle(ctx, ledgerBinding, "r", "", base()) }, holdjournal.ErrLedgerEntry},
-		"no proof":               {func() error { return l.Spend(ctx, ledgerBinding, "r", "a", "", base()) }, holdjournal.ErrLedgerEntry},
-		"a proof over 512":       {func() error { return l.Spend(ctx, ledgerBinding, "r", "a", strings.Repeat("p", 513), base()) }, holdjournal.ErrLedgerEntry},
-		"a request over 128":     {func() error { return l.Spend(ctx, ledgerBinding, at129, "a", "p", base()) }, holdjournal.ErrLedgerEntry},
+		"a zero now":             {func() error { return l.Spend(ctx, ledgerBinding, "r", "a", "p", expiry(), time.Time{}) }, holdjournal.ErrZeroTime},
+		"a zero settle":          {func() error { return l.Settle(ctx, ledgerBinding, "r", "a", expiry(), time.Time{}) }, holdjournal.ErrZeroTime},
+		"no binding":             {func() error { return l.Spend(ctx, "", "r", "a", "p", expiry(), base()) }, holdjournal.ErrLedgerEntry},
+		"no request":             {func() error { return l.Spend(ctx, ledgerBinding, "", "a", "p", expiry(), base()) }, holdjournal.ErrLedgerEntry},
+		"no approval":            {func() error { return l.Settle(ctx, ledgerBinding, "r", "", expiry(), base()) }, holdjournal.ErrLedgerEntry},
+		"no proof":               {func() error { return l.Spend(ctx, ledgerBinding, "r", "a", "", expiry(), base()) }, holdjournal.ErrLedgerEntry},
+		"a proof over 512":       {func() error { return l.Spend(ctx, ledgerBinding, "r", "a", strings.Repeat("p", 513), expiry(), base()) }, holdjournal.ErrLedgerEntry},
+		"a request over 128":     {func() error { return l.Spend(ctx, ledgerBinding, at129, "a", "p", expiry(), base()) }, holdjournal.ErrLedgerEntry},
 		"a lookup of no binding": {func() error { _, err := l.Lookup(ctx, "", base()); return err }, holdjournal.ErrLedgerEntry},
 		"a lookup at zero":       {func() error { _, err := l.Lookup(ctx, ledgerBinding, time.Time{}); return err }, holdjournal.ErrZeroTime},
-		"a prune before zero":    {func() error { _, err := l.Prune(ctx, time.Time{}); return err }, holdjournal.ErrZeroTime},
+		"a prune at zero":        {func() error { _, err := l.Prune(ctx, time.Time{}, time.Hour); return err }, holdjournal.ErrZeroTime},
+		"a prune of no lifetime": {func() error { _, err := l.Prune(ctx, base(), 0); return err }, holdjournal.ErrPruneLifetime},
+		"a prune of less":        {func() error { _, err := l.Prune(ctx, base(), -time.Nanosecond); return err }, holdjournal.ErrPruneLifetime},
+		"a spend of no expiry":   {func() error { return l.Spend(ctx, ledgerBinding, "r", "a", "p", time.Time{}, base()) }, holdjournal.ErrLedgerEntry},
+		"a settle of no expiry":  {func() error { return l.Settle(ctx, ledgerBinding, "r", "a", time.Time{}, base()) }, holdjournal.ErrLedgerEntry},
+		"a spend at the expiry":  {func() error { return l.Spend(ctx, ledgerBinding, "r", "a", "p", expiry(), expiry()) }, holdjournal.ErrLedgerEntry},
+		"an expiry no year spells": {func() error {
+			return l.Spend(ctx, ledgerBinding, "r", "a", "p", time.Date(10000, time.January, 1, 0, 0, 0, 0, time.UTC), base())
+		}, holdjournal.ErrLedgerEntry},
 	}
 	for name, c := range cases {
 		if err := c.call(); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
-	if err := l.Spend(ctx, ledgerBinding, at128, "a", strings.Repeat("p", 512), base()); err != nil {
-		t.Errorf("a request id and a proof at their bounds: %v", err)
+	if err := l.Spend(ctx, ledgerBinding, at128, "a", strings.Repeat("p", 512), base().Add(time.Nanosecond), base()); err != nil {
+		t.Errorf("a request id, a proof and an expiry at their bounds: %v", err)
 	}
 	if got := len(ledgerFiles(t, dir)); got != 2 {
 		t.Errorf("the ledger holds %d names after the refusals, want one mark and the marker", got)
 	}
 }
 
-// TestPruneRemovesOnlyWhatWasWrittenBefore: a mark written at the bound
-// stays, one a nanosecond older goes, and the room it took is given back.
-func TestPruneRemovesOnlyWhatWasWrittenBefore(t *testing.T) {
-	_, l := openLedger(t, newDir(t), holdjournal.WithMaxEntries(2))
+// spentMark is the path of the one spend's mark in the ledger under dir.
+func spentMark(t *testing.T, dir string) string {
+	t.Helper()
+	var found []string
+	for _, name := range ledgerFiles(t, dir) {
+		if strings.HasSuffix(name, ".consumed") {
+			found = append(found, filepath.Join(dir, "ledger", name))
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("the ledger holds the spends %v, want one", found)
+	}
+	return found[0]
+}
+
+// framedMark frames body as a mark is on disk, computed here from the format
+// and not by the package.
+func framedMark(body string) []byte {
+	out := append([]byte("SPENTLGR"), make([]byte, 8)...)
+	binary.BigEndian.PutUint32(out[8:], uint32(len(body))) //nolint:gosec // G115: a test's body is small
+	binary.BigEndian.PutUint32(out[12:], crc32.Checksum([]byte(body), crc32.MakeTable(crc32.Castagnoli)))
+	return append(out, body...)
+}
+
+const (
+	spentHead = `"mark":"consumed","binding":"bind-ledger","request_id":"req-1","approval_id":"appr-1","proof":"duty-officer","written":"2026-03-01T12:00:00Z"`
+	// spentV10 and spentV11 are one spend at base as an earlier release
+	// writes it, and as this one does for an approval that expires at expiry.
+	spentV10 = `{"schema_version":"1.0",` + spentHead + `}`
+	spentV11 = `{"schema_version":"1.1",` + spentHead + `,"forget_after":"2026-03-01T12:15:00Z"}`
+)
+
+// TestEveryMarkSaysHowLongItIsKept: the bytes of a spend, of a give-up before
+// the approval's expiry and of one after it. Each is a 1.1 mark; the directory's
+// marker is the 1.0 one every release writes.
+func TestEveryMarkSaysHowLongItIsKept(t *testing.T) {
+	dir := newDir(t)
+	_, l := openLedger(t, dir)
 	ctx := context.Background()
-	cut := base().Add(time.Minute)
-	if err := l.Spend(ctx, ledgerBinding, "old", "a-old", "p", cut.Add(-time.Nanosecond)); err != nil {
-		t.Fatalf("Spend: %v", err)
+	if err := errors.Join(
+		l.Spend(ctx, ledgerBinding, "req-1", "appr-1", "duty-officer", expiry(), base()),
+		l.Settle(ctx, ledgerBinding, "req-2", "appr-2", expiry(), base()),
+		l.Settle(ctx, ledgerBinding, "req-3", "appr-3", expiry(), expiry().Add(time.Second)),
+	); err != nil {
+		t.Fatal(err)
 	}
-	if err := l.Settle(ctx, ledgerBinding, "edge", "a-edge", cut); err != nil {
-		t.Fatalf("Settle: %v", err)
+	settled := func(n, written, forget string) string {
+		return `{"schema_version":"1.1","mark":"not_resumed","binding":"bind-ledger","request_id":"req-` + n + `","approval_id":"appr-` + n +
+			`","proof":"","written":"` + written + `","forget_after":"` + forget + `"}`
 	}
-	if err := l.Spend(ctx, ledgerBinding, "third", "a-third", "p", cut); !errors.Is(err, holdjournal.ErrTooManyEntries) {
-		t.Fatalf("a third mark under a bound of two: %v, want ErrTooManyEntries", err)
+	want := map[string]bool{
+		string(framedMark(spentV11)): true,
+		string(framedMark(settled("2", "2026-03-01T12:00:00Z", "2026-03-01T12:15:00Z"))): true,
+		string(framedMark(settled("3", "2026-03-01T12:15:01Z", "2026-03-01T12:15:01Z"))): true,
+		`{"schema_version":"1.0","kind":"spent_ledger"}` + "\n":                          true,
 	}
-	if n, err := l.Prune(ctx, cut); n != 1 || err != nil {
-		t.Fatalf("Prune = %d, %v; want 1, nil", n, err)
+	got := map[string]bool{}
+	for _, name := range ledgerFiles(t, dir) {
+		got[string(readFile(t, filepath.Join(dir, "ledger", name)))] = true
 	}
-	marks, err := l.Lookup(ctx, ledgerBinding, cut)
-	if err != nil || !maps.Equal(marks, map[string]holdjournal.Mark{"edge": holdjournal.MarkNotResumed}) {
-		t.Errorf("Lookup after the prune = %v, %v; want the mark at the bound alone", marks, err)
+	if !maps.Equal(got, want) {
+		t.Errorf("the ledger holds %v, want %v", got, want)
 	}
-	if err := l.Spend(ctx, ledgerBinding, "third", "a-third", "p", cut); err != nil {
-		t.Errorf("a mark in the room the prune gave back: %v", err)
+}
+
+// TestAMarkIsReadByItsVersionAndItsMembersTogether: each body stands under the
+// name of the spend it was, its frame whole. One that disagrees with itself on
+// how long it is kept is refused by a lookup, an inspection and a prune, and
+// stays: the approval still reads spent, since a spend is refused by the name.
+func TestAMarkIsReadByItsVersionAndItsMembersTogether(t *testing.T) {
+	forget := func(value string) string {
+		return `{"schema_version":"1.1",` + spentHead + `,"forget_after":` + value + `}`
 	}
-	if n, err := l.Prune(ctx, cut); n != 0 || err != nil {
-		t.Errorf("a second Prune = %d, %v; want 0, nil", n, err)
+	for name, c := range map[string]struct {
+		body string
+		want error
+	}{
+		"1.0":                             {spentV10, nil},
+		"1.1":                             {spentV11, nil},
+		"1.1 kept a nanosecond":           {forget(`"2026-03-01T12:00:00.000000001Z"`), nil},
+		"1.1 kept to the last year":       {forget(`"9999-12-31T23:59:59.999999999Z"`), nil},
+		"1.0 with the member":             {`{"schema_version":"1.0",` + spentHead + `,"forget_after":"2026-03-01T12:15:00Z"}`, holdjournal.ErrMalformed},
+		"1.0 with the member zero":        {`{"schema_version":"1.0",` + spentHead + `,"forget_after":"0001-01-01T00:00:00Z"}`, holdjournal.ErrMalformed},
+		"1.0 with the member null":        {`{"schema_version":"1.0",` + spentHead + `,"forget_after":null}`, holdjournal.ErrMalformed},
+		"1.1 without it":                  {`{"schema_version":"1.1",` + spentHead + `}`, holdjournal.ErrMalformed},
+		"1.2 without it":                  {`{"schema_version":"1.2",` + spentHead + `}`, holdjournal.ErrMalformed},
+		"1.2 with another member":         {`{"schema_version":"1.2",` + spentHead + `,"forget_after":"2026-03-01T12:15:00Z","later":1}`, holdjournal.ErrUnknownField},
+		"2.0":                             {`{"schema_version":"2.0",` + spentHead + `,"forget_after":"2026-03-01T12:15:00Z"}`, holdjournal.ErrSchemaVersion},
+		"the member null":                 {forget(`null`), holdjournal.ErrMalformed},
+		"the member twice":                {forget(`"2026-03-01T12:15:00Z","forget_after":"2026-03-01T13:15:00Z"`), holdjournal.ErrMalformed},
+		"the member in another case":      {`{"schema_version":"1.1",` + spentHead + `,"Forget_After":"2026-03-01T12:15:00Z"}`, holdjournal.ErrUnknownField},
+		"a negative number":               {forget(`-1`), holdjournal.ErrFieldType},
+		"a negative number in a string":   {forget(`"-1"`), holdjournal.ErrMalformed},
+		"a negative year":                 {forget(`"-2026-03-01T12:15:00Z"`), holdjournal.ErrMalformed},
+		"not a time":                      {forget(`"in an hour"`), holdjournal.ErrMalformed},
+		"empty":                           {forget(`""`), holdjournal.ErrMalformed},
+		"another zone":                    {forget(`"2026-03-01T13:15:00+01:00"`), holdjournal.ErrMalformed},
+		"the zero time":                   {forget(`"0001-01-01T00:00:00Z"`), holdjournal.ErrLedgerEntry},
+		"past the last year":              {forget(`"10000-01-01T00:00:00Z"`), holdjournal.ErrMalformed},
+		"when it was written":             {forget(`"2026-03-01T12:00:00Z"`), holdjournal.ErrLedgerEntry},
+		"a nanosecond before it was made": {forget(`"2026-03-01T11:59:59.999999999Z"`), holdjournal.ErrLedgerEntry},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			dir := newDir(t)
+			j, l := openLedger(t, dir)
+			if err := l.Spend(ctx, ledgerBinding, "req-1", "appr-1", "duty-officer", expiry(), base()); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, spentMark(t, dir), framedMark(c.body))
+			_, looked := l.Lookup(ctx, ledgerBinding, base())
+			_, inspected := j.InspectLedger()
+			n, pruned := l.Prune(ctx, base(), time.Hour)
+			for call, err := range map[string]error{"a lookup": looked, "an inspection": inspected, "a prune": pruned} {
+				if !errors.Is(err, c.want) {
+					t.Errorf("%s: %v, want %v", call, err, c.want)
+				}
+			}
+			if n != 0 {
+				t.Errorf("a prune as the mark was written forgot %d", n)
+			}
+			if c.want != nil {
+				if n, err := l.Prune(ctx, base().AddDate(100, 0, 0), time.Hour); n != 0 || !errors.Is(err, c.want) {
+					t.Errorf("a prune a century on = %d, %v; want the mark kept and %v", n, err, c.want)
+				}
+			}
+			if err := l.Spend(ctx, ledgerBinding, "req-1", "appr-1", "duty-officer", expiry(), base()); !errors.Is(err, holdjournal.ErrSpent) {
+				t.Errorf("the spend again: %v, want ErrSpent", err)
+			}
+		})
 	}
 }
 
@@ -270,7 +383,7 @@ func TestTheLedgerDirectoryIsTheJournals(t *testing.T) {
 	dir := newDir(t)
 	j, l := openLedger(t, dir)
 	record(t, j, "req-held")
-	if err := l.Spend(context.Background(), ledgerBinding, "req-1", "appr-1", "p", base()); err != nil {
+	if err := l.Spend(context.Background(), ledgerBinding, "req-1", "appr-1", "p", expiry(), base()); err != nil {
 		t.Fatalf("Spend: %v", err)
 	}
 	listing, err := j.List(context.Background(), 10)
@@ -392,7 +505,7 @@ func twoMarksReadOnly(t *testing.T) (string, *holdjournal.Journal) {
 	dir := newDir(t)
 	j, l := openLedger(t, dir)
 	for _, id := range []string{"one", "two"} {
-		if err := l.Spend(context.Background(), ledgerBinding, id, "a-"+id, "p", base()); err != nil {
+		if err := l.Spend(context.Background(), ledgerBinding, id, "a-"+id, "p", expiry(), base()); err != nil {
 			t.Fatalf("Spend: %v", err)
 		}
 	}

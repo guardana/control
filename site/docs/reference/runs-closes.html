@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -182,28 +189,42 @@ is the decision.</p>
 </tr>
 <tr>
 <td>the plane's memory, in doubt</td>
-<td>a closed record was read while the operator ports gave no answer</td>
-<td>the run's open record, and a child the plane never admitted below it, are refused as <code>closed</code> until the plane takes a closed record of that run</td>
+<td>the operator ports gave no answer for a closed record</td>
+<td>the run's open record, and a child the plane never admitted below it, are refused as <code>closed</code> (as while the record is judged) until a closed record of the run is taken or the record is proven forged</td>
 </tr>
 </tbody>
 </table>
 </div>
-<p>A close in doubt is never written. <code>state/</code> keeps only a close an operator's
-signature made; writing an unjudged one would let whoever may write
-<code>records/</code> close a run for good while the roster cannot be read. An open
-record never ends a doubt, since it may be the one put back.</p>
-<p>At a start, a closed record the ports cannot answer for refuses the start and
-names the run, unless <code>state/</code> already holds that run's close.</p>
-<p>A record that says closed is judged even when its caller hangs up, and one
-that names another tenant or project is refused before the ports are asked.</p>
+<p>A close in doubt is never written: writing an unjudged one would let whoever
+may write <code>records/</code> close a run for good while the roster cannot be read. An
+open record never ends a doubt, since it may be the one put back. A record is
+proven forged when the roster names its key and the signature is not that
+key's; if the roster lacks the key, the run stays refused until a closed
+record of it is taken or the plane restarts.</p>
+<p>At a start the plane authenticates foreign records too, and stops asking the
+ports after the first unanswered record. An unanswered closed record of its
+own project refuses the start and names the run unless <code>state/</code> holds its
+close; another tenant's or project's does not. Slow ports that answer in time
+have no total limit.</p>
+<p>A closed record of another tenant or project is judged too, never held in
+doubt. A genuine close of the plane's own project is carried whoever presents
+it; any caller other than the run gets <code>identity</code>. Calls on one closed record
+share one judging and leave at most one doubt. Callers that hang up leave at
+once, except the call judging the record (up to one timeout per port, once per
+record).</p>
 <h2 id="the-bound">The bound</h2>
 <p>A plane holds at most 64 closes in memory, unwritten and in doubt together,
-and counts each resolve in flight as one more, since it may come to hold
-one. At the bound it first asks the operator ports again for each close in
-doubt, and then refuses every signed resolve as <code>unreadable</code> until it holds
-fewer.</p>
+and counts each closed record under judgement as one more place, however many
+calls present it. Reaching 64 together with doubts present and no pass under
+way, even an open run's call runs one settling pass first (up to five
+seconds, stopping at the first unanswered record; settled doubts stay
+settled, unaffected if the caller hangs up). Still holding 64, the plane
+refuses every signed resolve as <code>unreadable</code>. At 64 together with fewer held,
+open runs resolve while any further closed record is refused as <code>unreadable</code>
+and not taken.</p>
 <h2 id="what-healthz-counts">What /healthz counts</h2>
-<p>Under <code>runs.signed</code>, since the plane started:</p>
+<p>Under <code>runs.signed</code>, <code>_now</code> keys report this moment; the others count since
+the plane started:</p>
 <div class="tbl">
 <table>
 <thead>
@@ -234,6 +255,10 @@ fewer.</p>
 <td>closes in doubt at this moment, which count toward the bound</td>
 </tr>
 <tr>
+<td><code>closes_signer_unknown_now</code></td>
+<td>runs refused now because a close once in doubt names a signer the roster lacks; excluded from the 64</td>
+</tr>
+<tr>
 <td><code>refused_replayed</code></td>
 <td>open records refused for a close carried or held unwritten</td>
 </tr>
@@ -255,28 +280,68 @@ fewer.</p>
 <p>The other <code>refused_</code> keys name why a record did not count: <code>unsigned</code>,
 <code>malformed</code>, <code>other_directory</code>, <code>unauthenticated</code>, <code>other_scope</code>,
 <code>unauthorized</code>, <code>unjudged</code>, <code>plane_owned</code> and <code>unreadable</code>.</p>
+<p><code>judged</code>, <code>closes_carried</code> and the cause's <code>refused_</code> key count judgings, not
+calls sharing one; <code>refused_replayed</code>, <code>refused_close_in_doubt</code> and
+<code>refused_parent_closed</code> count each refused call. Closes refused for want of a
+place count under <code>refused_unreadable</code>. On <code>/healthz</code>, stops and pauses each
+have three seconds; one busy or missing answer leaves the rest unread.</p>
 <h2 id="when-the-counts-rise">When the counts rise</h2>
 <ul>
 <li><code>carry_failed</code> rising: <code>state/</code> is not writable. Free the disk or put the
 permissions right; the next signed resolve writes what is held.</li>
-<li><code>closes_in_doubt_now</code> rising while <code>refused_authority</code> rises: the roster
-or its floor cannot be read. Put that right; the plane asks again for
-each doubt when it reaches the bound, and a call on the run's closed
-record settles its own.</li>
-<li><code>closes_in_doubt_now</code> standing at 64 with the roster readable: restart the
-plane. Two cases keep a doubt the plane cannot settle. Seventeen or more
-callers at once presenting forged closed records keep the ports busy, and
-each leaves a doubt. A close met in doubt whose record
-<a href="/docs/reference/runs-prune"><code>runs prune</code></a> then removed is never read again.</li>
+<li><code>closes_in_doubt_now</code> rising with <code>refused_authority</code>: check that the roster
+and floor are readable. Unless a pass is running, the plane asks again at
+the bound and when a call meets the run or an unadmitted child, judging its
+kept copy even after <a href="/docs/reference/runs-prune"><code>runs prune</code></a>; only a call or stop asks.</li>
+<li><code>closes_in_doubt_now</code> still at 64 after a signed call: the ports still give
+no answer or another pass is under way; a restart forgets doubts.</li>
+<li>The roster file answers one lookup at a time: at the two-second default
+timeout, 64 distinct closed records at once leave doubts from about 31 ms a
+lookup, though all get answered.</li>
 </ul>
 <h2 id="limits">Limits</h2>
 <ul>
-<li>A restart loses every close held in memory. A close that never reached
-<code>state/</code> then protects nothing: the open record put back is taken.</li>
-<li>While the ports give no answer, whoever may write <code>records/</code> can put a
-forged closed record over a run, and its calls are refused until a closed
-record of it is judged or the plane restarts. That account can end a run
-anyway, by removing its record.</li>
+<li>At stop, the plane tries to write unwritten closes, ends any pass under way
+and asks again for up to five seconds. A restart forgets what stays in
+memory (an unwritten close protects nothing if the open record is put
+back). Stopping with a doubt or an unknown-signer run returns an error with
+both counts and up to 64 run ids each, failing gateway shutdown: one
+unknown signer met in an outage suffices, a false signature only if the
+ports still give no answer at stop.</li>
+<li>While ports give no answer, whoever may write <code>records/</code> can place a forged
+closed record over a run, refusing its calls until the ports answer: a
+false signature ends at the run's next call, while a key in no roster keeps
+it refused until a closed record of it is taken or the plane restarts. That
+account can end a run anyway, by removing its record.</li>
+<li>A close by a key the roster lacks ends no run; if first held in doubt, it
+cannot be told from an operator who left, so the refusal stands until
+restart. A close by an operator who since left the roster, which no plane
+carried into <code>state/</code>, does not survive restart. If that operator returns,
+the refusal stands and the close is written only when the closed record is
+read again (if the plane restarts first with the open record in place, the
+run resolves).</li>
+<li>At most 65,536 unknown-signer runs are kept; past that, every open signed
+record is refused until restart, and removing files does not help.</li>
+<li>With 64 distinct closed records under judgement (64 closed runs' tokens, or
+differing files of one run), any further close gets <code>unreadable</code> and is not
+remembered: a closed run gets <code>unreadable</code>, not <code>closed</code>, and an open
+record put back in <code>records/</code> resolves during the flood. Unthrottled forged
+closes (64 or more) can get a genuine close refused for seconds, with no
+upper bound found.</li>
+<li>Uncapped callers may share one judging: up to 180 with one closed run's
+token delay other runs' calls and refuse none.</li>
+<li>About 32 concurrent calls with one open run's token can saturate the ports,
+refusing other runs as <code>unreadable</code> and starving approvals, the pause file
+and the stop list.</li>
+<li>Closed records wait within the port timeout and hold at most half a port's
+slots, reserving half for open records, approvals, the pause file and the
+stop list; if half hang, closes through that port enter doubt until one
+returns.</li>
+<li>A call on a closed record can take one timeout per port, a five-second pass
+and, for a child, other children's calls (children below closed ancestors are
+judged serially for up to both timeouts even after callers leave). During
+another call's pass, a call may be refused once as in doubt and gets its
+answer if retried afterwards.</li>
 <li>A close signed by a roster key that was never granted <code>operate</code> in the
 project is carried, as one whose signer lost the grant is.</li>
 <li><a href="/docs/guides/watch-an-egress-proxy"><code>runs check-token</code></a> keeps no memory:
@@ -304,6 +369,7 @@ it does not see a close this plane holds only in memory.</li>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -316,6 +382,7 @@ it does not see a close this plane holds only in memory.</li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -342,6 +409,7 @@ it does not see a close this plane holds only in memory.</li>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -354,9 +422,12 @@ it does not see a close this plane holds only in memory.</li>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -365,6 +436,7 @@ it does not see a close this plane holds only in memory.</li>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

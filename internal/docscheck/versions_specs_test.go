@@ -28,6 +28,7 @@ import (
 	"github.com/guardana/control/internal/detector"
 	"github.com/guardana/control/internal/evidence"
 	"github.com/guardana/control/internal/findinglog"
+	"github.com/guardana/control/internal/healthanswer"
 	"github.com/guardana/control/internal/hookbridge"
 	"github.com/guardana/control/internal/ingest"
 	"github.com/guardana/control/internal/ingest/egresslog"
@@ -108,6 +109,7 @@ func versionSpecs() map[string]versionSpec {
 				{"internal/segmentlog/manifest.go#ManifestVersion", writes | reads},
 				{"internal/segmentlog/manifest.go#ManifestVersionNamed", writes | reads},
 			},
+			refuses: segmentManifestRefuses,
 		},
 		"Policy document": {
 			owner:  "policy-matcher",
@@ -136,7 +138,7 @@ func versionSpecs() map[string]versionSpec {
 		"Notifier": {
 			owner: "run-supervision",
 			name:  func() string { return notify.NoticeKind },
-			cites: []versionCite{{"internal/notify/notice.go#NoticeKind", writes | reads}},
+			cites: []versionCite{{"internal/notice/notice.go#NoticeKind", writes | reads}},
 			refuses: func(v string) (bool, error) {
 				_, err := notify.ReadNotice([]byte(`{"kind":` + strconv.Quote(v) + `,"source":"finding"}`))
 				var r *notify.NoticeRefusal
@@ -172,7 +174,7 @@ func versionSpecs() map[string]versionSpec {
 			owner: "backup-restore",
 			cites: []versionCite{
 				{"internal/recovery/manifest.go#ManifestVersion", writes},
-				{"internal/recovery/manifest.go#unboundVersion", reads},
+				{"internal/recovery/manifest.go#unboundVersion", writes | reads},
 				{"internal/recovery/manifest.go#manifestMajor", readsMajor},
 			},
 			refuses: func(v string) (bool, error) {
@@ -249,12 +251,17 @@ func versionSpecs() map[string]versionSpec {
 			owner: "approval-authority",
 			cites: []versionCite{
 				{"internal/holdjournal/ledgercodec.go#LedgerSchemaVersion", writes},
+				{"internal/holdjournal/ledgercodec.go#LedgerSchemaVersionNoForget", reads},
+				{"internal/holdjournal/ledger.go#ledgerMarkerSchemaVersion", writes},
 				{"internal/holdjournal/codec.go#checkSchemaVersion/major", readsMajor},
 			},
 		},
 		"Hook profile": {
 			owner: "hook-bridge",
-			cites: []versionCite{{"internal/hookbridge/profile.go#Kind", reads}},
+			cites: []versionCite{
+				{"internal/hookbridge/profile.go#KindV1alpha1", reads},
+				{"internal/hookbridge/profile.go#KindV1alpha2", reads},
+			},
 			refuses: func(v string) (bool, error) {
 				_, err := hookbridge.ParseProfile([]byte(`{"kind":` + strconv.Quote(v) + `}`))
 				return errors.Is(err, hookbridge.ErrProfileVersion), nil
@@ -410,7 +417,11 @@ func versionSpecs() map[string]versionSpec {
 		},
 		"Health answer": {
 			owner: "mcp-gateway",
-			cites: []versionCite{{"cmd/" + brand.Gateway + "/health.go#healthSchema", writes}},
+			cites: []versionCite{{"internal/healthanswer/answer.go#Schema", writes | reads}},
+			refuses: func(v string) (bool, error) {
+				_, err := healthanswer.Parse([]byte(`{"schema":` + strconv.Quote(v) + `}`))
+				return errors.Is(err, healthanswer.ErrSchema), nil
+			},
 		},
 		"Findings export": {
 			owner: "run-supervision",
@@ -475,6 +486,30 @@ func versionSpecs() map[string]versionSpec {
 		cites: []versionCite{
 			{"internal/notify/state.go#markerBody", writes | reads},
 			{"internal/notify/state.go#heldMarkerBody", writes | reads},
+		},
+	}
+	specs["MCP setup inventory"] = versionSpec{
+		owner: "mcp-config-preview",
+		cites: []versionCite{{"internal/mcpsetup/inventory/format.go#Kind", writes | reads}},
+	}
+	specs["MCP setup plan"] = versionSpec{
+		owner: "mcp-config-preview",
+		cites: []versionCite{{"internal/mcpsetup/change/planformat.go#Kind", writes | reads}},
+	}
+	specs["MCP setup backup"] = versionSpec{
+		owner: "mcp-config-preview",
+		cites: []versionCite{{"internal/mcpsetup/change/backup.go#BackupKind", writes | reads}},
+	}
+	specs["MCP setup report"] = versionSpec{
+		owner: "mcp-config-preview",
+		cites: []versionCite{{"internal/mcpsetup/verify/format.go#Kind", writes | reads}},
+	}
+	specs["Agent client MCP configuration, imported"] = versionSpec{
+		owner: "mcp-config-preview",
+		code: []string{
+			"internal/mcpsetup/document.go#ParseDocument",
+			"internal/mcpsetup/document.go#Document.Servers",
+			"internal/mcpsetup/splice.go#Document.Replace",
 		},
 	}
 	maps.Copy(specs, unversionedSpecs())
@@ -559,6 +594,38 @@ func checkpointAnchorRefuses(v string) (bool, error) {
 }
 
 const versionsAnchorGolden = "testdata/trail-verify/anchor-at-the-newest/anchor.json"
+
+// segmentManifestRefuses judges the directory of a log of no segment whose
+// manifest names version v: with no log id under the version that has none,
+// with one under any other. A refusal of anything but the version is no
+// answer to the question.
+func segmentManifestRefuses(v string) (refused bool, err error) {
+	parent, err := os.MkdirTemp("", "segment-manifest-")
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(parent)) }()
+	dir := filepath.Join(parent, "log")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		return false, err
+	}
+	naming := `"log_id":"log-1","kind":"observations",`
+	if v == segmentlog.ManifestVersion {
+		naming = ""
+	}
+	manifest := `{"format":` + strconv.Quote(segmentlog.ManifestFormat) + `,"version":` + strconv.Quote(v) +
+		`,"tenant_id":"t","project_id":"p",` + naming + `"dropped":0,"segments":[]}` + "\n"
+	for name, body := range map[string]string{segmentlog.ManifestName: manifest, segmentlog.LockName: ""} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			return false, err
+		}
+	}
+	err = segmentlog.JudgeDir(dir, 1<<16)
+	if errors.Is(err, segmentlog.ErrVersion) {
+		return true, nil
+	}
+	return false, err
+}
 
 // egressFormatRefuses reads the Envoy fixture's descriptor with its format
 // set to v. The format is the only member changed, so a refusal is the

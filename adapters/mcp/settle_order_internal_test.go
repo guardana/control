@@ -70,7 +70,7 @@ func TestTheLibraryIsHandedTheLastListInstalled(t *testing.T) {
 	settle := func(name string) <-chan error {
 		read, done := m.begin(), make(chan error, 1)
 		go func() {
-			done <- m.settle(ctx, "up", read, []*Entry{{Upstream: "up", Tool: &mcp.Tool{Name: name}}}, cs, nil)
+			done <- m.settle(ctx, "up", read, []*Entry{{Upstream: "up", Tool: &mcp.Tool{Name: name}}}, cs)
 		}()
 		return done
 	}

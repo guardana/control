@@ -69,9 +69,11 @@ func newSigned(t *testing.T) (string, *runs.Admin) {
 	return dir, a
 }
 
+// signedPlane is a plane whose settling of the closes in doubt no slow disk
+// ends.
 func signedPlane(t *testing.T, dir string, j runs.Judge) *runs.Plane {
 	t.Helper()
-	p, err := runs.OpenSignedPlane(dir, runs.SignedOptions{Judge: j, PlaneOwned: true})
+	p, err := runs.OpenSignedPlane(dir, runs.SignedOptions{Judge: j, PlaneOwned: true, SettleBudget: time.Hour})
 	if err != nil {
 		t.Fatalf("OpenSignedPlane: %v", err)
 	}

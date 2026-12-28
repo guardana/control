@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/guardana/control/internal/brand"
 	"github.com/guardana/control/internal/operators"
 	"github.com/guardana/control/internal/policystate"
 	"github.com/guardana/control/internal/runs"
@@ -183,10 +182,5 @@ func untakenRoster(c trust.Cause) error {
 
 // taken is judged for the roster a port holds.
 func (n *rosterNote) taken(s trust.Status) {
-	line := fmt.Sprintf("%s: %s: judged with roster %s serial %d, expires %s", brand.CLI, n.command,
-		oneLine(s.RosterID), s.Serial, s.ExpiresAt.UTC().Format(time.RFC3339))
-	if line != n.said {
-		n.said = line
-		writeLine(n.w, line)
-	}
+	n.say(s.RosterID, s.Serial, s.ExpiresAt)
 }

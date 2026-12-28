@@ -22,6 +22,9 @@ import (
 // base is the clock every fixture is minted against.
 func base() time.Time { return time.Date(2026, time.March, 1, 12, 0, 0, 0, time.UTC) }
 
+// expiry is when an approval minted at base for fifteen minutes expires.
+func expiry() time.Time { return time.Date(2026, time.March, 1, 12, 15, 0, 0, time.UTC) }
+
 // newDir is a directory a journal may own: a fresh one, readable and writable
 // by its owner alone.
 func newDir(t *testing.T) string {

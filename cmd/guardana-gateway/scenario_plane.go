@@ -2,23 +2,19 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 
 	"github.com/guardana/control/internal/gatewayconfig"
+	"github.com/guardana/control/internal/healthanswer"
 	"github.com/guardana/control/internal/pause"
 	"github.com/guardana/control/internal/policywatch"
 )
 
-// The bounds of one /healthz read and how often a wait on the plane asks.
-const (
-	maxHealthBytes = 1 << 20
-	healthPoll     = 20 * time.Millisecond
-)
+// healthPoll is how often a wait on the plane asks.
+const healthPoll = 20 * time.Millisecond
 
 // The protocol revision each HTTP listener serves.
 var listenerProtocol = map[string]string{
@@ -87,37 +83,6 @@ type planeState struct {
 	freshness string
 }
 
-type healthBody struct {
-	Mode   string `json:"mode"`
-	Halted *bool  `json:"halted"`
-	Bundle struct {
-		ID     string `json:"id"`
-		Digest string `json:"digest"`
-	} `json:"bundle"`
-	Pipeline struct {
-		Admitted *uint64 `json:"admitted"`
-	} `json:"pipeline"`
-	Spool *struct {
-		Unacknowledged *uint64 `json:"unacknowledged"`
-		Quarantined    *uint64 `json:"quarantined_records"`
-	} `json:"spool"`
-	Exporter struct {
-		Acknowledged    *uint64 `json:"acknowledged"`
-		PartialRejected *uint64 `json:"partial_rejected"`
-	} `json:"exporter"`
-	Pause struct {
-		State   string `json:"state"`
-		Cause   string `json:"cause"`
-		Entries *int   `json:"entries"`
-		Polls   *struct {
-			Made *int64 `json:"made"`
-		} `json:"polls"`
-	} `json:"pause"`
-	Policy struct {
-		Freshness string `json:"freshness"`
-	} `json:"policy"`
-}
-
 // health reads /healthz once. A status other than 200 is returned with what
 // the body says, and it is the caller's to refuse.
 func (r *runner) health(ctx context.Context) (planeState, error) {
@@ -132,53 +97,57 @@ func (r *runner) health(ctx context.Context) (planeState, error) {
 		return planeState{}, fmt.Errorf("reading /healthz: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxHealthBytes+1))
+	a, err := healthanswer.Read(resp.Body)
 	if err != nil {
-		return planeState{}, fmt.Errorf("reading /healthz: %w", err)
+		return planeState{}, fmt.Errorf("/healthz answered %d, which is not read: %w", resp.StatusCode, err)
 	}
-	if len(raw) > maxHealthBytes {
-		return planeState{}, fmt.Errorf("/healthz answered over %d bytes", maxHealthBytes)
-	}
-	var b healthBody
-	if err := json.Unmarshal(raw, &b); err != nil {
-		return planeState{}, fmt.Errorf("/healthz answered %d with a body that is not its document: %w", resp.StatusCode, err)
-	}
-	return b.state(resp.StatusCode)
+	return stateOf(resp.StatusCode, a)
 }
 
-// missing names the first member the runner reads that the answer lacks, or
-// is empty when it carries every one.
-func (b healthBody) missing() string {
+// missing names the first member the runner reads that a lacks, or is empty
+// when it carries every one.
+func missing(a healthanswer.Answer) string {
 	switch {
-	case b.Bundle.Digest == "":
+	case textOf(a.Bundle.Digest) == "":
 		return "bundle.digest"
-	case b.Halted == nil:
+	case a.Halted == nil:
 		return "halted"
-	case b.Pipeline.Admitted == nil:
+	case a.Pipeline.Admitted == nil:
 		return "pipeline.admitted"
-	case b.Spool == nil || b.Spool.Unacknowledged == nil || b.Spool.Quarantined == nil:
+	case a.Spool.Unacknowledged == nil || a.Spool.QuarantinedRecords == nil:
 		return "the spool's counters"
-	case b.Exporter.Acknowledged == nil || b.Exporter.PartialRejected == nil:
+	case a.Exporter.Acknowledged == nil || a.Exporter.PartialRejected == nil:
 		return "the exporter's counters"
-	case b.Pause.Entries == nil:
+	case a.Pause.Entries == nil:
 		return "pause.entries"
-	case b.Policy.Freshness == "":
+	case textOf(a.Policy.Freshness) == "":
 		return "policy.freshness"
 	}
 	return ""
 }
 
-func (b healthBody) state(status int) (planeState, error) {
-	s := planeState{status: status, mode: b.Mode, bundleID: b.Bundle.ID, digest: b.Bundle.Digest, pauseState: b.Pause.State, pauseCause: b.Pause.Cause, polls: -1}
-	if name := b.missing(); name != "" {
+// textOf is s, or empty where the answer does not carry it.
+func textOf(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func stateOf(status int, a healthanswer.Answer) (planeState, error) {
+	if name := missing(a); name != "" {
 		return planeState{}, fmt.Errorf("/healthz answered %d without %s", status, name)
 	}
-	s.freshness = b.Policy.Freshness
-	s.halted, s.admitted, s.entries = *b.Halted, *b.Pipeline.Admitted, *b.Pause.Entries
-	s.unacknowledged, s.quarantined = *b.Spool.Unacknowledged, *b.Spool.Quarantined
-	s.acknowledged, s.partial = *b.Exporter.Acknowledged, *b.Exporter.PartialRejected
-	if b.Pause.Polls != nil && b.Pause.Polls.Made != nil {
-		s.polls = *b.Pause.Polls.Made
+	s := planeState{
+		status: status, mode: textOf(a.Mode), bundleID: textOf(a.Bundle.ID), digest: *a.Bundle.Digest,
+		halted: *a.Halted, admitted: *a.Pipeline.Admitted,
+		unacknowledged: *a.Spool.Unacknowledged, quarantined: *a.Spool.QuarantinedRecords,
+		acknowledged: *a.Exporter.Acknowledged, partial: *a.Exporter.PartialRejected,
+		pauseState: textOf(a.Pause.State), pauseCause: textOf(a.Pause.Cause), entries: *a.Pause.Entries, polls: -1,
+		freshness: *a.Policy.Freshness,
+	}
+	if a.Pause.Polls.Made != nil {
+		s.polls = *a.Pause.Polls.Made
 	}
 	return s, nil
 }

@@ -73,6 +73,20 @@ Amended in 0.19: the plane refuses an inbox its own account does not own, at
 the start, in doctor and at every read, and prunes no other. That owner could
 unlink any answer, a rejection among them, out of the plane's sight.
 
+Amended in 0.25.0: at the first prune once a file's last write is one
+`approvals.ttl` old, the plane also removes any regular file under the inbox
+writer's exact temporary name, `tmp.<26 characters of A-Z and 2-7>.part`,
+whoever owns it and whatever its mode. A writer killed or stalled leaves
+such a file. Nothing reads it again and enough of them would fill the 4096
+names. An answer is a second link to the file, so removing the temporary
+name removes no answer. A symbolic link, a directory, a pipe or any other
+name stays. A writer stalled for a whole lifetime is told its answer was
+not filed or that the outcome is unknown. If another file takes the freed
+temporary name before the writer makes the link, the writer compares what
+it linked with what it wrote, reports the outcome unknown and takes the
+name back. Whoever may write the inbox can still fill the 4096 names with
+other names or with future dates.
+
 Amended in 0.20: `signed` reads a name for an approval if the part before the
 first `.` matches its id ignoring ASCII letter case. It reads names with any
 byte outside ASCII for every approval, since volumes may fold case or

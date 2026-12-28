@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -191,6 +198,10 @@ beside every directory.</p>
 <p>Amended on 2026-12-24, at the end: a journal entry of another tenant or
 project is left and counted, each kind of entry has a bound of its own, and
 a give-up the ledger did not confirm is counted.</p>
+<p>Amended on 2026-12-28, at the end: a ledger mark carries the time to forget
+it, a hold-journal record or mark whose own <code>link</code> answers that the name
+exists may stand, and a mark that may stand refuses its approval and any
+lookup of its binding.</p>
 <p>Amended in 0.20: a refused close and the expiry sweep now give the approval up
 in the ledger (<code>not resumed</code>) before they close, as one compare-and-swap with
 the spend. The sweep closes a hold whose approval is already spent
@@ -511,8 +522,9 @@ starts the plane once under the old names with no agent connected, then
 stops it.</li>
 <li>Entries of another plane still fill <code>approvals.max_records</code> for new holds,
 which fails closed.</li>
-<li>A plane that opens the journal removes spent-approval marks older than its
-own approval lifetime, another plane's included: a mark names no project.</li>
+<li>A <code>1.0</code> mark carries no <code>forget_after</code>: a plane that sweeps the journal
+judges it by its own <code>approvals.ttl</code> after it was written, so a sweep can
+remove another plane's <code>1.0</code> mark older than that lifetime.</li>
 <li>An entry left mid-close that decodes is never removed, so it counts toward
 the plane's own bound for good.</li>
 </ul>
@@ -521,6 +533,38 @@ it bites and one past it, and the three kinds mixed; <code>internal/gateway</cod
 the sweep's counter against a ledger that errors and one that answers
 outside its contract; <code>cmd/guardana-gateway</code> tests the start line, <code>doctor</code>
 and two planes on one journal.</p>
+<h2 id="amendment-a-ledger-mark-carries-the-time-to-forget-it">Amendment: a ledger mark carries the time to forget it</h2>
+<p>Dated 2026-12-28, in 0.25.</p>
+<p>In <code>0.25.0</code> the ledger writes a mark as <code>1.1</code>. It carries <code>forget_after</code>,
+the approval's own expiry or the time it was given up, if that came later.
+A sweep keeps the mark until then, and removes it on the first pass after
+that time when no journal entry names its approval and every entry can be
+read. A plane with a short <code>approvals.ttl</code> no longer forgets such a mark of
+another plane's longer-lived approval early, and a short approval's mark
+goes before a long lifetime is over.</p>
+<p>As before, a mark whose approval a journal entry still names stays whatever
+its time, and one entry that cannot be read stops the pass before any mark
+is removed.</p>
+<p>In the hold journal, when a record's or a mark's own <code>link</code> answers that
+the name exists, the record or mark may stand and is treated as filed: the
+one writer had just found the name free, so the link that exists is its
+own.</p>
+<p>A mark that may stand refuses its approval and any lookup of its binding,
+whether or not its name can be read, until the ledger is opened again or a
+sweep finds the mark and forgets it.</p>
+<p>The ledger still reads a <code>1.0</code> mark. <code>0.24</code> refuses a <code>1.1</code> mark, so planes
+that share a journal are upgraded together.</p>
+<p>Limits:</p>
+<ul>
+<li>For one lifetime after the upgrade, a plane with a short <code>approvals.ttl</code>
+can still forget a <code>1.0</code> mark of another plane's live approval.</li>
+<li>A clock that jumps ahead can still forget the marks of live approvals.</li>
+<li>A <code>forget_after</code> far in the future is accepted and takes room under the
+bound. Of times in the future, only a <code>forget_after</code> whose year is past
+the format's last year is refused.</li>
+<li>A mark that never landed blocks its approval until the ledger is opened
+again.</li>
+</ul>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0016-approval-providers-and-the-lost-hold.md">docs/adr/0016-approval-providers-and-the-lost-hold.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -543,6 +587,7 @@ and two planes on one journal.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -555,6 +600,7 @@ and two planes on one journal.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -581,6 +627,7 @@ and two planes on one journal.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -593,9 +640,12 @@ and two planes on one journal.</p>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -604,6 +654,7 @@ and two planes on one journal.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

@@ -98,12 +98,13 @@ Read the risk references for [agentic applications](docs/reference/risks/owasp-a
 [LLM applications](docs/reference/risks/owasp-llm-top-10.md), and
 [recent advisories](docs/reference/risks/advisories.md).
 
-Each release has archives of both binaries for Linux and macOS on amd64 and
+Each release has archives of three binaries for Linux and macOS on amd64 and
 arm64, with a signed `checksums.txt`. With Go 1.27.5 or later:
 
 ```bash
 go install github.com/guardana/control/cmd/guardana-gateway@latest
 go install github.com/guardana/control/cmd/guardana-control@latest
+go install github.com/guardana/control/cmd/guardana-notifier@latest
 ```
 
 ## What it is not

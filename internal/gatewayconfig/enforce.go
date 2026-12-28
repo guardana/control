@@ -41,7 +41,7 @@ var enforceOnly = []string{"listener.socket", "listener.execution_lifetime", "li
 
 // mcpOnly are the scalar keys only an MCP listener reads: they bound an
 // upstream or shape a tool list, and an enforce_api listener has neither.
-var mcpOnly = []string{"listener.address", "upstream.call_timeout", "upstream.list_timeout", "list.shaping", "list.ttl"}
+var mcpOnly = []string{"listener.address", "upstream.call_timeout", "upstream.list_timeout", "upstream.list_refresh", "list.shaping", "list.ttl"}
 
 // checkKindKeys refuses a key the listener's kind does not read: a key that
 // applies to nothing is a setting the operator believes is in force.

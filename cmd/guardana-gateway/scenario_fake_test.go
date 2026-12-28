@@ -136,7 +136,7 @@ func (f *fakePlane) answer(context.Context, *sdk.CallToolRequest) (*sdk.CallTool
 func startFake(t *testing.T, f *fakePlane) *runner {
 	t.Helper()
 	health := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprintf(w, `{"mode":"APPROVE","halted":false,"bundle":{"id":"scenario-fixture","digest":%q},"pipeline":{"admitted":%d},`+
+		_, _ = fmt.Fprintf(w, `{"schema":"3","mode":"APPROVE","halted":false,"bundle":{"id":"scenario-fixture","digest":%q},"pipeline":{"admitted":%d},`+
 			`"spool":{"unacknowledged":0,"quarantined_records":0},"exporter":{"acknowledged":%d,"partial_rejected":0},`+
 			`"pause":{"state":"clear","entries":0,"polls":{"made":1}},"policy":{"freshness":"confirmed"}}`, fakeDigest, f.admitted.Load(), f.acked.Load())
 	}))

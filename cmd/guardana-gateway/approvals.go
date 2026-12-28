@@ -78,8 +78,8 @@ type spentLedger struct{ ledger *holdjournal.Ledger }
 
 var _ gateway.Ledger = (*spentLedger)(nil)
 
-func (l *spentLedger) Spend(ctx context.Context, b approval.Binding, req, appr, proof string, now time.Time) (gateway.Resolution, error) {
-	err := l.ledger.Spend(ctx, b, req, appr, proof, now)
+func (l *spentLedger) Spend(ctx context.Context, b approval.Binding, req, appr, proof string, expires, now time.Time) (gateway.Resolution, error) {
+	err := l.ledger.Spend(ctx, b, req, appr, proof, expires, now)
 	switch {
 	case err == nil:
 		return gateway.ResolutionConsumed, nil
@@ -91,8 +91,8 @@ func (l *spentLedger) Spend(ctx context.Context, b approval.Binding, req, appr, 
 	return gateway.ResolutionUnspecified, ledgerError(err)
 }
 
-func (l *spentLedger) Settle(ctx context.Context, b approval.Binding, req, appr string, now time.Time) (gateway.Resolution, error) {
-	err := l.ledger.Settle(ctx, b, req, appr, now)
+func (l *spentLedger) Settle(ctx context.Context, b approval.Binding, req, appr string, expires, now time.Time) (gateway.Resolution, error) {
+	err := l.ledger.Settle(ctx, b, req, appr, expires, now)
 	switch {
 	case err == nil:
 		return gateway.ResolutionNotResumed, nil
@@ -117,10 +117,11 @@ func (l *spentLedger) Lookup(ctx context.Context, b approval.Binding, now time.T
 // ledgerErrors is the translation the journal's package documents for its
 // ledger.
 var ledgerErrors = map[holdjournal.Error]gateway.Error{
-	holdjournal.ErrSpent:       gateway.ErrApprovalConsumed,
-	holdjournal.ErrSettled:     gateway.ErrNoApproval,
-	holdjournal.ErrLedgerEntry: gateway.ErrLedgerEntry,
-	holdjournal.ErrZeroTime:    gateway.ErrZeroTime,
+	holdjournal.ErrSpent:         gateway.ErrApprovalConsumed,
+	holdjournal.ErrSettled:       gateway.ErrNoApproval,
+	holdjournal.ErrLedgerEntry:   gateway.ErrLedgerEntry,
+	holdjournal.ErrZeroTime:      gateway.ErrZeroTime,
+	holdjournal.ErrPruneLifetime: gateway.ErrPruneLifetime,
 }
 
 func ledgerError(err error) error {

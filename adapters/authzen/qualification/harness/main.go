@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -179,11 +180,12 @@ func cmdReport(_ context.Context, args []string, stdout io.Writer) (int, error) 
 	casesName := fs.String("cases-name", "", "the case set's path as the result names it")
 	observed := fs.String("observed", "", "comma-separated observation files")
 	upstreamFile := fs.String("upstream", "", "upstream.txt")
+	ran := fs.String("binaries", "", "the directory of the topazd and topaz that ran")
 	tree := fs.String("tree", "", "the tree's commit")
 	planeExit := fs.String("plane-exit", "", "how the plane exited, or none when no case ran through one")
 	osName := fs.String("os", "", "the system")
 	out := fs.String("out", "", "the result file")
-	if err := parse(fs, args, cases, casesName, observed, upstreamFile, tree, planeExit, osName, out); err != nil {
+	if err := parse(fs, args, cases, casesName, observed, upstreamFile, ran, tree, planeExit, osName, out); err != nil {
 		return 2, err
 	}
 	exited, err := exitStatus(*planeExit)
@@ -198,6 +200,10 @@ func cmdReport(_ context.Context, args []string, stdout io.Writer) (int, error) 
 	if err != nil {
 		return 2, err
 	}
+	digests, err := hashBinaries(*ran, u)
+	if err != nil {
+		return 2, err
+	}
 	var all []observation
 	for _, path := range strings.Split(*observed, ",") {
 		o, err := readObservations(path)
@@ -206,7 +212,7 @@ func cmdReport(_ context.Context, args []string, stdout io.Writer) (int, error) 
 		}
 		all = append(all, o...)
 	}
-	meta := result{Upstream: u, Cases: *casesName, Tree: *tree, OS: *osName, PlaneExit: exited,
+	meta := result{Upstream: u, Ran: digests, Cases: *casesName, Tree: *tree, OS: *osName, Go: runtime.Version(), PlaneExit: exited,
 		Date: time.Now().UTC().Format(time.RFC3339)}
 	res, status, err := report(set, raw, all, meta)
 	if err != nil {
@@ -216,10 +222,11 @@ func cmdReport(_ context.Context, args []string, stdout io.Writer) (int, error) 
 	if err != nil {
 		return 2, err
 	}
-	if err := os.WriteFile(*out, append(text, '\n'), 0o644); err != nil { //nolint:gosec // G306: a tracked result file
+	// Printed first: after a failure here no result may be left.
+	if err := printResult(stdout, res); err != nil {
 		return 2, err
 	}
-	if err := printResult(stdout, res); err != nil {
+	if err := createResult(*out, append(text, '\n')); err != nil {
 		return 2, err
 	}
 	return status, nil

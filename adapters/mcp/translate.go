@@ -42,6 +42,7 @@ const (
 type call struct {
 	admission gateway.Admission
 	entry     *Entry // nil for a resource read, a prompt get and a tool no upstream lists
+	tool      bool   // a tools/call, whose headers come from entry's definition
 	upstream  string
 	requestID string
 }
@@ -138,7 +139,7 @@ func (a *Adapter) base(req mcp.Request, meta map[string]any, principal *controlv
 // wrapping gateway.ErrUnclassified, and the pipeline decides what happens to
 // it.
 func (a *Adapter) toolCall(req *mcp.CallToolRequest) call {
-	c := call{requestID: a.cfg.NewID()}
+	c := call{tool: true, requestID: a.cfg.NewID()}
 	args := arguments(req.Params.Arguments)
 	c.admission.Arguments = args
 	principal, agent, err := a.identity(req)

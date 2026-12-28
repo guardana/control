@@ -50,7 +50,7 @@ In short:
 - What to download: the
   [latest release](https://github.com/guardana/control/releases)'s demo
   archive runs the demo with no Go and no model key, its platform archive holds
-  `guardana-gateway` and `guardana-control`, and the image
+  `guardana-gateway`, `guardana-control` and `guardana-notifier`, and the image
   `ghcr.io/guardana/control-gateway` holds the gateway. [The
   tutorial](get-started/try-the-demo.md) starts there.
 
@@ -102,13 +102,14 @@ Nothing here is a security boundary. Do not deploy it as one.
 | python-client | Python client of the enforcement API | `experimental` | A Python package, `guardana-control`, that admits a tool call, runs the tool with the authorized bytes only and closes the call, and verifies evidence trails; it cooperates rather than enforces. [details](#python-client) |
 | typescript-client | TypeScript client of the enforcement API and the digest | `experimental` | Without dependencies: computes `digest_v1` and the approval binding; makes one enforcement call; reads notices and incident packages; checks webhook posts; builds sensor lines; signs detector batches; judges stop lists. [details](#typescript-client) |
 | enforce-receiver | Enforcement API receiver | `experimental` | Lets a tool outside MCP ask the plane over a Unix socket before it acts; the client enforces the answer, so nothing proves it obeyed. [details](#enforce-receiver) |
-| hook-bridge | Coding-agent hook integration | `experimental` | Admits a coding agent's tool calls through the enforcement API from the runtime's own hooks, with one built-in runtime profile exercised on two releases. [details](#hook-bridge) |
+| hook-bridge | Coding-agent hook integration | `experimental` | Admits a coding agent's tool calls through the enforcement API from the runtime's own hooks, with two built-in runtime profiles, one exercised on two releases and one on none. [details](#hook-bridge) |
 | connect-filesystem | Connect an existing MCP setup | `experimental` | A guide and a profile that put the reference filesystem server's tools behind the gateway under the approval-for-writes pack, which an external client runs on every pull request. [details](#connect-filesystem) |
-| mcp-config-preview | Preview, apply and undo an existing MCP configuration | `planned` | Previewing, applying and undoing a change to an existing MCP configuration; no command is built. [details](#mcp-config-preview) |
+| mcp-config-preview | Preview, apply and undo an existing MCP configuration | `experimental` | `setup` lists MCP servers in client files, plans, applies and undoes a change to one entry, and reports an allowed call and a refused or held one from exported evidence. [details](#mcp-config-preview) |
 | tool-definition-review | Tool-definition change review | `planned` | A report and review of changes to an upstream's tool definitions; classification is bound to fingerprints, but no review workflow is built. [details](#tool-definition-review) |
 | a2a-adapter | Agent-to-agent (A2A) adapter | `planned` | An adapter for the agent-to-agent protocol; it is not built. [details](#a2a-adapter) |
-| framework-clients | Framework SDKs and clients in more languages | `planned` | Clients of the enforcement API in more languages, and framework SDKs, for which no framework is chosen. [details](#framework-clients) |
-| more-channels | More notifiers and channels | `planned` | Chat and mail notifiers, and channels beyond MCP, the enforcement API, its hook bridge and the trace, egress access-log and host process sensors. [details](#more-channels) |
+| framework-clients | Framework SDKs and clients in more languages | `planned` | LangGraph is chosen for the [B11](backlog.md) framework integration, and no further language is chosen for enforcement API clients; neither is built. [details](#framework-clients) |
+| chat-mail-notifiers | Chat and mail notifiers | `experimental` | `guardana-notifier` sends one notice to Slack, a Microsoft Teams workflow or a mail server, and was tested against local stand-ins only. [details](#chat-mail-notifiers) |
+| more-channels | More channels | `planned` | Channels beyond MCP, the enforcement API, its hook bridge and the trace, egress access-log and host process sensors. [details](#more-channels) |
 
 ### Evidence
 
@@ -350,7 +351,7 @@ Promotion checklist:
 and its one parser, the derived key id, the bundle file, and the freshness
 statement's file), `internal/files/` (create without replacing,
 replace, bounded read of a regular file), `internal/keytext/` (the withholding
-and quoting both binaries and the approvals page print through, which reads no
+and quoting all three binaries and the approvals page print through, which reads no
 key), [ADR-0018](adr/0018-keys-and-bundles-on-disk.md). `policy keygen` and
 `policy sign` write them and the gateway parses `policy.public_key` through the
 same package.
@@ -488,9 +489,12 @@ decision. `cmd/guardana-gateway` configures the client from the `pdp.` keys,
 checks the decision point's published metadata in `doctor` and counts the asks
 on `/healthz`.
 
-An answer's body is read up to 64 KiB of decoded bytes, and its headers are
-bounded too. Published metadata longer than 64 KiB leaves the check in
-`doctor` unknown. An answer has to declare its content type once, as JSON. An ask
+Every question and the metadata request send `Accept-Encoding: identity`, and
+the transport decodes nothing. An answer's body is read up to 64 KiB (longer is
+refused), its headers are bounded too, and any `Content-Encoding` (`identity`
+included) is refused before the body is read. Published metadata past 64 KiB or
+naming an encoding leaves the check in `doctor` unknown, quoting at most 32
+bytes of the encoding's name. An answer has to declare its content type once, as JSON. An ask
 ends at `pdp.timeout`, and an ask past `pdp.max_in_flight` is unavailable at
 once. No redirect is followed, and a proxy named in the environment is not
 used. An answer has to return the question's `X-Request-ID` once, under that
@@ -540,12 +544,29 @@ What the transport leaves open:
   roots the test supplies.
 - With `pdp.allow_missing_request_id` off, the identifier is looked for in the
   header of the answer itself, not in its trailer or in an interim answer.
-- The 64 KiB bound counts decoded bytes, and the client accepts a gzip answer.
-  Compressed bytes that decode to nothing have no bound of their own: 64 MiB
-  of them ahead of a small allow are read, and the allow counts. Only
-  `pdp.timeout` ends such a read. The metadata `doctor` reads is read the same
-  way ([backlog B53](backlog.md)).
-- No test holds the header bound at its edge.
+- A `Content-Encoding` in a trailer or interim (`1xx`) answer, folded into
+  another header's value or under another spelling such as `Content_Encoding`
+  is not looked for: the answer is read as plain and nothing is decoded. Frames
+  and chunk headers sit outside the 64 KiB, and a body ending at connection
+  close reads as whole since a cut there cannot be told.
+- Over HTTP/1.1 the status line, headers and blank line take at most 65,536
+  bytes on the wire; over HTTP/2 the bound is on the header list, with 320
+  bytes for the transport on top. Each interim answer has a header bound of its
+  own.
+- A connection attempt has a limit of `pdp.timeout` plus one second from its
+  start; a late connection serves a later question only within that limit, and
+  never with `pdp.allow_missing_request_id` on. `pdp.timeout` has to be longer
+  than a new connection takes, TLS handshake and proxy included.
+- Over HTTP/1.1 connections never exceed `pdp.max_in_flight`, and a stalled
+  attempt holds a place for `pdp.timeout` plus one second; while every place is
+  held, questions end as `PDP_TIMEOUT` without reaching the decision point.
+  Over HTTP/2 that bound does not hold: a decision point allowing few streams
+  and stopping answers can cost one connection per question, each kept about 90
+  seconds.
+- A protocol switch (`101`) is no answer and closes the connection at once.
+- Bytes sent after an answer reach standard error quoted through the HTTP
+  library's logger, at most one read buffer (about 4 KiB) per answer, outside
+  the plane's logger and `log.level`.
 
 With `pdp.allow_missing_request_id` on, only the connection ties an answer to
 its question:
@@ -575,20 +596,35 @@ lists one as informational, Topaz returned an empty `context`. With the setting
 off, the client refused each live answer to a question, since Topaz returns no
 identifier.
 
-The harness trusts the shell it runs in. It hashes the two Topaz binaries before
-the build and runs them later by path. Another Go root, toolchain or module
-cache builds other code, and the result file names no Go version. The user's
-git configuration, `PATH`, `CDPATH` and `BASH_ENV` shape the export and the
-tools, and the export follows the repository's attributes and replacement
-references. The script that runs is the working tree's, and a file or link that
-appears at `--out` during a run is written over. This run was started as
-ADR-0110 asks while those stay open: with Go 1.27.5, from an environment
-emptied but for a named list of variables and with an empty home directory, by
-the script's absolute path, on a tree with no changed path, with
+`adapters/authzen/qualification/qualify.sh` reads itself whole at start against
+the commit, refuses uncommitted changes, and restarts with only a named list of
+variables, a new home directory and a new build cache. Code and cases come from
+a commit export whose bytes must form the commit's tree before the build and as
+the run ends. The script runs `go mod verify`, copies `topazd` and `topaz` into
+a new work directory against their pinned SHA-256 digests, hashes the four
+built binaries once built, and hashes all six before each start and as the run
+ends. `--out` is required: anything there at start is refused, anything
+appearing there later is not overwritten, and a run that cannot be made leaves
+no result.
+
+A result names the Go version, the digests of both Topaz copies started and
+each answer's content encoding; the archive digest and upstream commit are
+copied unchecked from the pin file. The script still trusts tools on `PATH`,
+preloaded libraries, the cached Go toolchain, the module cache from
+`go mod verify` through the build, the caller's working directory and open
+descriptors, and the work directory's observations, logs and configurations. A
+change undone between two comparisons goes unseen, and only the port and a live
+process id tie answers to Topaz.
+
+The tracked `adapters/authzen/qualification/topaz-0.33.31.json` is a run of the
+older script and names no Go version or digest of what ran. That run was
+started as ADR-0110 asked before its amendment, with Go 1.27.5, from an
+environment emptied but for a named list of variables and with an empty home
+directory, by the script's absolute path, on a tree with no changed path, with
 `go mod verify` passing, and on copies of the two binaries that hashed the same
-after the run as before it. The result file records none of that.
-[Backlog B49](backlog.md) and [B53](backlog.md) have to close before the
-component is called `stable`.
+after the run as before it. The result file records none of that. [Backlog
+B49](backlog.md) and [B53](backlog.md) have to close before the component is
+called `stable`.
 
 The adapter writes no file. No test below runs under a second account, so what
 [backlog B52](backlog.md) leaves open is not covered here. The `pdp.` keys are
@@ -597,8 +633,8 @@ still `experimental`.
 
 Promotion checklist:
 
-- adversarial: `adapters/authzen` `TestAnswers`; `adapters/authzen` `TestOnlyStatus200IsAnAnswer`; `adapters/authzen` `TestRequestIDIsReturned`; `adapters/authzen` `TestOnlyAnAbsentRequestIDIsReadUnderTheSetting`; `adapters/authzen` `TestEverySpellingOfARequestIDIsJudged`; `adapters/authzen` `TestNewRefuses`; `adapters/authzen` `TestContentTypeIsJSON`; `adapters/authzen` `TestContentTypeIsDeclaredOnce`; `adapters/authzen` `TestProxyFromTheEnvironmentIsNotUsed`; `internal/policy/match` `TestCompileRefusesExternalOffDeny`; `internal/core` `TestTheAnswerNeverGrants`; `internal/gateway/e2e` `TestAHeldRequestTheDecisionPointNowDeniesDoesNotRun`
-- bounds: `adapters/authzen` `TestAnswerSizeIsBounded`; `adapters/authzen` `TestResponseHeadersAreBounded`; `adapters/authzen` `TestDeadline`; `adapters/authzen` `TestInFlightBound`; `adapters/authzen` `TestQuestionsUnderTheSettingNeverShareAConnection`; `adapters/authzen` `TestSixteenInterimAnswersAreReadAndNoMore`; `adapters/authzen` `TestMetadataSizeIsBounded`; `cmd/guardana-gateway` `TestAnAskPastTheConfiguredTimeoutIsATimeout`; `cmd/guardana-gateway` `TestAnAskAnsweredWithinTheConfiguredTimeoutIsAllowed`; `cmd/guardana-gateway` `TestTheBoundOnAsksInFlightIsTheConfiguredOne`
+- adversarial: `adapters/authzen` `TestAnswers`; `adapters/authzen` `TestOnlyStatus200IsAnAnswer`; `adapters/authzen` `TestRequestIDIsReturned`; `adapters/authzen` `TestOnlyAnAbsentRequestIDIsReadUnderTheSetting`; `adapters/authzen` `TestEverySpellingOfARequestIDIsJudged`; `adapters/authzen` `TestNewRefuses`; `adapters/authzen` `TestContentTypeIsJSON`; `adapters/authzen` `TestContentTypeIsDeclaredOnce`; `adapters/authzen` `TestProxyFromTheEnvironmentIsNotUsed`; `internal/policy/match` `TestCompileRefusesExternalOffDeny`; `internal/core` `TestTheAnswerNeverGrants`; `internal/gateway/e2e` `TestAHeldRequestTheDecisionPointNowDeniesDoesNotRun`; `adapters/authzen` `TestAnAnswerThatNamesAnEncodingIsRefused`; `adapters/authzen` `TestAnEncodedBodyIsNeverRead`; `adapters/authzen` `TestEveryRequestAsksForNoEncoding`
+- bounds: `adapters/authzen` `TestAnswerSizeIsBounded`; `adapters/authzen` `TestResponseHeadersAreBounded`; `adapters/authzen` `TestDeadline`; `adapters/authzen` `TestInFlightBound`; `adapters/authzen` `TestQuestionsUnderTheSettingNeverShareAConnection`; `adapters/authzen` `TestSixteenInterimAnswersAreReadAndNoMore`; `adapters/authzen` `TestMetadataSizeIsBounded`; `cmd/guardana-gateway` `TestAnAskPastTheConfiguredTimeoutIsATimeout`; `cmd/guardana-gateway` `TestAnAskAnsweredWithinTheConfiguredTimeoutIsAllowed`; `cmd/guardana-gateway` `TestTheBoundOnAsksInFlightIsTheConfiguredOne`; `adapters/authzen` `TestTheHeaderBoundAtItsEdge`
 - fail-closed: `adapters/authzen` `TestTransportFailureIsUnavailable`; `adapters/authzen` `TestAnAnswerPastTheDeadlineIsATimeout`; `adapters/authzen` `TestNoQuestionWithoutIdentifiers`; `adapters/authzen` `TestCheckDiscoveryUnreachable`; `internal/core` `TestSilenceBlocksEveryEffectClass`; `internal/gateway` `TestSilenceBlocksEveryEffectClassUnderEnforce`; `internal/gateway` `TestAPolicyThatReadsAnAnswerNobodyGivesBlocks`; `internal/gateway/e2e` `TestTheDecisionPointsAnswerPerEffectClass`; `cmd/guardana-gateway` `TestAWrongOrAbsentDecisionPointBlocksOnARunningPlane`
 - formats: n/a: owns no versioned format; the question's mapping is fixed by ADR-0017 and the goldens under `adapters/authzen/testdata/`, and neither a question nor an answer carries a version
 - docs: [let a decision point veto calls](guides/let-a-decision-point-veto.md); [how a call is decided](concepts/how-a-call-is-decided.md); [threat model](concepts/threat-model.md); [failure modes](reference/failure-modes.md)
@@ -642,8 +678,12 @@ Promotion checklist:
   `internal/gateway/`, `approvals list`, `approve` and `reject` in
   `cmd/guardana-control/`, which sign an answer with `--key` and file it in the
   inbox under `signed` and refuse a claim for a signed hold, a sweep in
-  `cmd/guardana-gateway/` that forgets expired records, and ledger marks older
-  than `approvals.ttl` that no journal entry names, every quarter of it while
+  `cmd/guardana-gateway/` that forgets expired records, and ledger marks whose
+  approval no journal entry names once their time passes (`1.1` carries the
+  approval's expiry or later give-up time; `1.0` uses the sweeping plane's
+  `approvals.ttl` from write time, so a shorter `approvals.ttl` forgets no
+  shared live `1.1` mark), every quarter of `approvals.ttl` (at most once a
+  second) while
   the plane serves, and counts a sweep that fails in `/healthz`, and `console`, a page on `127.0.0.1` that
   lists, approves, rejects and pauses through the same directory and pause file
   (`internal/console/`, [reference/console.md](reference/console.md),
@@ -703,7 +743,13 @@ ties it to `approvals.max_held`, and at the bound every spend is blocked
 `INDETERMINATE`. While a hold journal entry cannot be read no mark is
 forgotten, so a ledger reaches that bound whatever its marks' age, until an
 operator removes the entry
-([crash points](reference/crash-points.md#an-approved-call)). Under `signed`, a restart over a hold given up live on a
+([crash points](reference/crash-points.md#an-approved-call)). `doctor` states
+that no mark is forgotten while one stands, counts unreadable entries, names up
+to three files with the cause and prints what ends each kind. A clock that
+jumps ahead forgets marks of live approvals. A mark timed far in the future is
+accepted and takes room under the bound. A mark that never landed blocks its
+approval until the ledger reopens. An unreadable mark refuses the start with no
+remedy printed. Under `signed`, a restart over a hold given up live on a
 rejection beside a valid approval records that approval and closes
 `APPROVAL_NOT_RESUMED` if the rejection's signer lost the project grant. If
 the signer is off the roster, the close records no answer and is
@@ -770,6 +816,9 @@ evidence; shadow evaluation of live traffic and rollout are not built.
   on Linux and macOS, `GET /metrics` in the Prometheus text format from
   `internal/metrics`, whose names [reference/metrics.md](reference/metrics.md)
   is rendered from, and `GET /brand`)
+- `internal/healthanswer/` (the health answer's one reader: schema `3` by
+  its own members, any other schema refused by name, at most 1 MiB), used
+  by `scenario run`
 - `internal/gatewayconfig/` (the configuration file, its `GUARDANA_CONTROL_*`
   variables and the field table
   [reference/configuration.md](reference/configuration.md) is rendered from;
@@ -817,6 +866,28 @@ plane vouches for it, says per entry in `/healthz` and `doctor` whether it
 covers all, some or none of the plane's calls, and cannot name a tenant;
 elicitation, multi-round requests (an upstream's `input_required`, which ends
 the call failed) and the Tasks extension are `planned`.
+
+Each upstream's tool list is reread every `upstream.list_refresh` (`5m` by
+default, `10s` to `24h`, zero refused), on a change notice and, on protocol
+`2026-07-28`, when the notice stream opens and at once when a closed stream
+cannot reopen. An unannounced change can stay in force for one list refresh
+period plus the tries of an unanswered read. An unanswered read is tried three
+times before removing that upstream's tools and retrying after 1 second,
+doubling each time up to 1 minute or `upstream.list_refresh`, whichever is
+shorter; a list the adapter cannot hold takes the
+tools away with no second try.
+
+An ended upstream session is not reopened until the gateway restarts. On
+protocol `2025-11-25` a list answer cut short, still arriving at the list
+timeout or returning a plain `404` ends the session: that upstream's tools are
+gone and calls to them are refused as unclassified until restart. On stdio the
+list timeout does not bound a request the child does not take, leaving held
+tools in force with no failure counted.
+
+The listener has no TLS. Off loopback the plane claims the decision and the
+record of a call, not confidentiality, integrity in transit or who called.
+`run` and `doctor` warn of this and of an upstream reached over `http` off
+loopback.
 
 ### listener-authenticator
 
@@ -907,9 +978,17 @@ receiver that answers from the files; the receiver in `adapters/enforce/`
 ([row below](#enforce-receiver)) runs the same contract.
 
 An answer is read up to 262144 bytes, and each request ends at the client's
-timeout, save one a peer answers with `101` and then holds: neither the timeout
-nor the caller's context ends that wait. Whatever the client cannot read, reach
-or act on runs no tool.
+timeout at the latest. An answer of `101` ends the wait at once as a transport
+error.
+Whatever the client cannot read, reach or act on runs no tool.
+
+A tool that failed with bytes that never left reports `ErrNotSent`, aborting
+the call instead of completing it. The client looks for that value alone,
+wrapped or joined with nothing else, across at most 1024 errors within its
+timeout, asking no error whether it is `ErrNotSent`. A panic, loop or stall
+while unwrapping leaves the call completed `UNKNOWN` once; that wait can delay
+the complete by up to the timeout and leave the run abandoned near expiry. A
+stack overflow while unwrapping ends the process.
 
 The client cooperates: it proves nothing about a tool called without it, and a
 plane reports its calls `decided, not enforced`. It is under `internal/`, so no
@@ -919,9 +998,9 @@ It speaks the receiver's `Enforcement API`, a format still `experimental`.
 
 Promotion checklist:
 
-- adversarial: `internal/enforceclient` `TestTheReferenceClientReadsTheAnswerVectors`; `internal/enforceclient` `TestAnExecuteTheClientCannotActOnSendsNothing`; `internal/enforceclient` `TestExactOnlyRefusesARewrittenExecute`
-- bounds: `internal/enforceclient` `TestAnAnswerPastItsBoundIsNotRead`; `internal/enforceclient` `TestARequestIsBoundedByTheTimeout`
-- fail-closed: `internal/enforceclient` `TestTheReferenceClientPassesEveryCase`; `internal/enforceclient` `TestAPlaneThatServesAnotherVersionFailsClosedAndIsNamed`
+- adversarial: `internal/enforceclient` `TestTheReferenceClientReadsTheAnswerVectors`; `internal/enforceclient` `TestAnExecuteTheClientCannotActOnSendsNothing`; `internal/enforceclient` `TestExactOnlyRefusesARewrittenExecute`; `internal/enforceclient` `TestOnlyAnErrorThatSaysNothingElseIsNotSent`
+- bounds: `internal/enforceclient` `TestAnAnswerPastItsBoundIsNotRead`; `internal/enforceclient` `TestARequestIsBoundedByTheTimeout`; `internal/enforceclient` `TestAnAnswerThatSwitchesProtocolsEndsTheWait`; `internal/enforceclient` `TestNotSentIsLookedForInAtMost1024Errors`
+- fail-closed: `internal/enforceclient` `TestTheReferenceClientPassesEveryCase`; `internal/enforceclient` `TestAPlaneThatServesAnotherVersionFailsClosedAndIsNamed`; `internal/enforceclient` `TestAToolErrorCannotKeepTheCallFromItsOneComplete`
 - formats: n/a: owns no versioned format; the case and vector files under `testdata/enforce/` are read by test suites alone, and nothing shipped reads or writes them
 - docs: [contracts](contracts.md#the-enforcement-api); [decide a tool of your own](guides/decide-a-tool-of-your-own.md)
 - qualification: n/a: it speaks to this repository's own receiver and has no upstream outside it to qualify against
@@ -949,16 +1028,42 @@ versions. It checks only part of the event schema. It was written from [trail
 verification](spec/trail-verification.md).
 
 It cooperates: a plane reports its calls `decided, not enforced`. No `asyncio`
-entry point. It judges a clock set back correctly only on a UTC clock, its
-default. The release workflow uploads the wheel and source archive to PyPI
+entry point. The client converts times to plain UTC before comparing or sending
+them, so it sees a clock set back across a change of zone. It never sends a
+time that names no instant.
+The client reads each `Result` member once before judging any, sends what it
+judges and returns a plain `Result`. A result it cannot report is completed
+`UNKNOWN`. It identifies what a tool raises or returns by its real type without
+asking it. A tool's own member or time zone that loops holds the caller's thread.
+The release workflow uploads the wheel and source archive to PyPI
 by trusted publishing, and its dry run to TestPyPI;
 `pip install guardana-control` installs it.
+
+Promotion checklist:
+
+- adversarial: `clients/python/tests/test_wire.py` `Refused.test_every_refusal`; `clients/python/tests/test_transport_framing.py` `Framing.test_a_framing_a_stricter_reader_refuses_is_no_answer`; `clients/python/tests/test_trail_hostile.py` `Signatures.test_only_the_pinned_keys_signature_under_its_own_id_holds`; `clients/python/tests/test_rules_nested.py` `Unasked.test_what_a_tool_raises_is_asked_nothing`; `clients/python/tests/test_rules_nested.py` `Unasked.test_an_exception_whose_class_cannot_be_asked_is_completed`; `clients/python/tests/test_rules_nested.py` `Unasked.test_what_a_tool_returns_is_asked_nothing`
+- bounds: `clients/python/tests/test_transport.py` `Transport.test_an_answer_at_the_bound_is_read_and_one_byte_past_it_is_not`; `clients/python/tests/test_transport.py` `Transport.test_the_timeout_bounds_a_whole_request_not_each_read`; `clients/python/tests/test_trail_bounds.py` `Files.test_a_file_at_the_bound_is_read_and_one_byte_more_is_not`; `clients/python/tests/test_rules_nested.py` `Nested.test_a_group_nested_past_the_bound_leaves_as_the_outer_calls_own`; `clients/python/tests/test_rules_running.py` `Running.test_a_confirmation_that_changes_is_held_to_its_bound_as_it_is_sent`
+- fail-closed: `clients/python/tests/test_rules_returning.py` `Returning.test_an_answer_the_client_cannot_act_on_sends_nothing`; `clients/python/tests/test_rules_expiring.py` `Expiring.test_the_tool_starts_only_before_the_expiry`; `clients/python/tests/test_rules_expiring.py` `Expiring.test_a_clock_set_back_is_seen_across_a_change_of_its_zone`; `clients/python/tests/test_rules_expiring.py` `Instants.test_a_time_that_names_no_instant_is_never_sent`
+- formats: Evidence export; Checkpoint export; Checkpoint anchor; Checkpoint envelope; Public key line
+- docs: [decide a tool of your own](guides/decide-a-tool-of-your-own.md); [sign a plane's trail](guides/sign-a-planes-trail.md)
+- qualification: n/a: it speaks to this repository's own receiver and has no upstream outside it to qualify against
+- limits: [Python client](#python-client)
 
 ### typescript-client
 
 `clients/typescript/` (outside the Go module, beside `clients/python/`, no dependencies; computes `digest_v1`, the arguments hash and the approval binding; over the plane's Unix socket, one call admits, runs the tool on `EXECUTE` with only authorized bytes, and closes with one `complete` or `abort`). It also reads `notifier/v1alpha1` notice lines, naming the member a refusal names and refusing an unknown kind or source. `checkPost` checks one signed webhook post without keeping state: a secret of at least 32 bytes, `X-Notice-Timestamp` within 300 s of the caller's clock, one `v1=` HMAC-SHA256 signature compared in constant time, then the notice; the receiver drops a repeat by its notice id. The sensor module reads a source descriptor, derives the observation id the importer requires and builds `observation-records` lines from ended spans, refusing a line under the importer's reason names. The detector module builds `detector-batch/v1alpha1` DSSE envelopes for authority-signed descriptors, signed over the PAE, and refuses a batch under the importer's refusal names. It neither signs nor verifies descriptors. The stop-list judge checks `4.0` lists against `reaction-route/v1alpha4` routes and `3.0` lists against operator-signed `reaction-route/v1alpha3` routes through an operators voucher, with lifts and both floors. The incident reader reads `incident-package/v1alpha1` packages and states each input. [ADR-0098](adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency.md).
 
-On Node.js 24.19.0, `make check-typescript` runs every golden, number literal and refusal vector of `testdata/digest/`, every client case and answer vector of `testdata/enforce/`, every case of the sensor (43), notifier (55), detector (86), reaction (195) and incident (49) suites through the TypeScript runners, and the fold-table pin with three Unicode 17.0.0 code point sets pinned from Go. All five process ports are published with Go and TypeScript runners ([ADR-0099](adr/0099-process-ports-are-programs-held-to-published-suites.md)). The client's `complete` reads the result object it is given more than once, so a caller gives it a plain one.
+On Node.js 24.19.0, `make check-typescript` runs every golden, number literal and refusal vector of `testdata/digest/`, every client case and answer vector of `testdata/enforce/`, every case of the sensor (43), notifier (55), detector (86), reaction (195) and incident (49) suites through the TypeScript runners, and the fold-table pin with three Unicode 17.0.0 code point sets pinned from Go. All five process ports are published with Go and TypeScript runners ([ADR-0099](adr/0099-process-ports-are-programs-held-to-published-suites.md)). `complete` reads each result member once into a copy it judges and sends; a result that throws as it is read is completed `UNKNOWN` once. A member that never returns when read holds the caller. What a tool throws is told apart without running its code. `make check-typescript-package` builds the npm package, installs the packed archive with no network and runs the client's test suite against its files; it publishes nothing, and the package is not published.
+
+Promotion checklist:
+
+- adversarial: `clients/typescript/test/digest.test.ts` `the arguments are refused for what a second reader would read otherwise`; `clients/typescript/test/webhook.test.ts` `a body changed in one byte does not verify`; `clients/typescript/test/ran.test.ts` `what a tool throws is never asked what it is`; `clients/typescript/test/ran.test.ts` `complete reads each member of a result once`
+- bounds: `clients/typescript/test/client.test.ts` `an answer is read up to 262144 bytes and not one byte past`; `clients/typescript/test/client.test.ts` `an answer past the bound is refused for its size, not waited for`; `clients/typescript/test/client.test.ts` `a request is bounded by the timeout`; `clients/typescript/test/client.test.ts` `the timeout bounds a whole answer, not each part of it`; `clients/typescript/test/ran.test.ts` `a confirmation is held to 1024 bytes of UTF-8 before anything writes it`
+- fail-closed: `clients/typescript/test/expiry.test.ts` `an EXECUTE whose expiry is absent or no time is malformed and sends nothing`; `clients/typescript/test/version.test.ts` `a plane that serves another version fails the call closed and is named`; `clients/typescript/test/ran.test.ts` `a result that throws as complete reads it is completed UNKNOWN once`
+- formats: Signed envelope
+- docs: [decide a tool of your own](guides/decide-a-tool-of-your-own.md); [notices](reference/notices.md); [detectors](reference/detectors.md); [incident packages](reference/incident.md)
+- qualification: n/a: it speaks to this repository's own receiver and has no upstream outside it to qualify against
+- limits: [TypeScript client](#typescript-client)
 
 ### enforce-receiver
 
@@ -972,7 +1077,8 @@ On Node.js 24.19.0, `make check-typescript` runs every golden, number literal an
   that expire and are abandoned by a sweep; a bound on the executions one run
   holds open; a rewrite that moves the decided resource, and in every mode a
   call whose envelope the contract refuses for anything but an unnamed tool,
-  aborted and answered `BLOCK`; a `complete` whose `resultHash` is not
+  both blocked by the pipeline before anything is handed out, `admit`
+  answered `BLOCK`; a `complete` whose `resultHash` is not
   `sha256:` and 64 lower-case hex digits, refused as malformed)
 - `internal/adapterkit/` and `internal/classify/` (shared with `adapters/mcp/`)
 - `testdata/enforce/receiver/` (the receiver cases, each with a negative
@@ -1009,11 +1115,20 @@ tool hooks admit each call through the enforcement API and report it by value;
 the admit only restricts (silence or a block status), authorized bytes other
 than the proposed ones or an obligation left for the bridge to apply are denied,
 a held call is denied with its approval named. One built-in profile,
-[for one runtime](reference/claude-code-hooks.md), decided with failure gaps:
-its fixtures are written from the runtime's documentation and run through the
-bridge against a plane in `make test`. The profile's headless results
-against a plane on two releases are in its `qualification/` directory. The disabled-hooks case on `2.1.310` is `unknown`
-because the run lacked a positive control. The profile's page lists its gaps.
+[for one runtime](reference/claude-code-hooks.md), decided with failure gaps,
+takes fixtures from the runtime's documentation and runs them through the
+bridge against a plane in `make test`. Its `qualification/` directory holds
+headless results against a plane on two releases; the disabled-hooks case on
+`2.1.310` is `unknown` because the run lacked a positive control.
+
+The second built-in profile, [Codex CLI hooks](reference/codex-cli-hooks.md),
+is `hook-profile/v1alpha2`, decided, with failure gaps, and has run on no
+release with no `qualification/` directory. Hand-built fixtures from published
+input schemas run through the bridge against a plane in `make test`, testing
+the bridge, not the runtime. That runtime's completion reports no outcome, so
+every completed call is recorded with an unknown outcome. Its patch tool is
+classed `EXECUTE` because no file path reaches policy, so a `WRITE` rule never
+sees a patch. Each profile's page lists its gaps.
 
 ### connect-filesystem
 
@@ -1027,17 +1142,46 @@ and a definition another version changes is unclassified.
 `make check-mcp-client`, the CI job "External MCP client"
 ([ADR-0057](adr/0057-an-external-mcp-client-runs-the-guide-on-every-pull-request.md)),
 runs the guide with that version from the example's lockfile and the MCP
-project's Python SDK 1.30.0 over HTTP: 14 tools classified, a read, a write
-held, approved and run once, a reuse and a rejection refused, the report read;
-over stdio it runs in no test.
+project's Python SDK 1.30.0. Every case runs twice: over HTTP, and over stdio
+with the plane started as the client's own child. The listing holds the 14
+classified tools. An allowed read returns; a read the server itself refuses
+comes back as the server's error. A write naming no resource and a rejected
+write are blocked. A held write runs once after approval and cannot reuse it.
+The trail's report is read. No policy `DENY` is exercised.
+Over HTTP the check uses `setup discover`, `plan`
+and `apply` to point the client's project file at the plane, makes its calls
+through the changed file, runs `setup verify` and restores the original file
+byte for byte with `setup undo`, while over stdio it uses no `setup`.
 
 The three-user trial `docs/backlog.md` asks of B06 has not run.
 
 ### mcp-config-preview
 
-[backlog B23](backlog.md),
-[adoption requirements](adoption-and-incident-workflows.md#b23-preview-an-existing-mcp-setup);
-no command built.
+`internal/mcpsetup/`, `cmd/guardana-control/setup*.go`,
+[reference/mcp-setup.md](reference/mcp-setup.md),
+[reference/mcp-clients.md](reference/mcp-clients.md),
+[guides/connect-an-existing-mcp-setup.md](guides/connect-an-existing-mcp-setup.md),
+[ADR-0113](adr/0113-a-clients-file-is-changed-by-a-plan-one-server-entry-at-a-time.md),
+[backlog B23](backlog.md).
+
+`setup discover` lists the MCP servers in three agent clients' files.
+`setup plan` plans a change to one server's entry. Both write nothing and
+start nothing. `setup apply` first makes a backup only the owner can read,
+then changes that entry and keeps every other byte of the file. If killed,
+`apply` leaves the old file or the new one. A second `apply` writes nothing.
+`setup undo` puts the file back but refuses a file edited after the change.
+No command prints a credential from a client's file.
+
+`setup verify` sends no call. From an evidence export it counts a call that was
+allowed and ran and one to a tool classified as changing something, refused or
+held, both under a mode that enforces.
+
+`apply` changes only one agent client's project file and routes to a plane with
+exactly one upstream and no `runs.dir`. No agent client has been run against
+it. The evidence names the principal but does not say which program made the
+call. `setup verify` names a cut-short export as a gap and can still report
+`shown`. See [mcp-setup.md, Limits](reference/mcp-setup.md#limits) for the
+other limits. No new user has tried `setup`. B23 asks for three.
 
 ### tool-definition-review
 
@@ -1054,13 +1198,40 @@ or review workflow is built.
 
 a client in another language under `clients/`, as
 [ADR-0053](adr/0053-a-python-client-of-the-enforcement-api-in-this-repository.md)
-lays out; framework SDKs: none chosen, [ROADMAP.md](../ROADMAP.md).
+lays out; for framework SDKs, the maintainer chose LangGraph as the one
+framework integration of [backlog B11](backlog.md), still `planned` with
+nothing built ([ROADMAP.md](../ROADMAP.md)).
+
+### chat-mail-notifiers
+
+`cmd/guardana-notifier/`, `adapters/notifier/`, `internal/notifiersuite/`
+with `scripts/check-notifier.go`,
+[reference/notifiers.md](reference/notifiers.md),
+[guides/send-notices-to-chat-or-mail.md](guides/send-notices-to-chat-or-mail.md),
+ADR-0112.
+
+`notify --format notice` starts `guardana-notifier` once per notice. It exits
+`0` when the service took the message, `1` when it was tried and is not known
+to be taken, `2` when nothing was sent. `notify` marks a notice on `0` alone.
+
+On every platform a release builds for, the binary links none of the packages
+that file, sign or judge an approval's answer, or that pause or stop a run, and
+the gateway links no notifier.
+
+Under two real accounts, `notify --held` for each of the three services is
+refused as the plane's account and sends nothing; as the operator's it sends
+the finding and the held call, the approvals directory keeps its bytes, modes
+and owners, and the call is still pending. The test is listed for the CI job
+"Two accounts".
+
+Its limits are in [Limits](reference/notifiers.md#limits).
+
+Blocks promotion: `qualification`: no run against Slack, Microsoft Teams or a mail provider is recorded; `formats`: it reads `notifier/v1alpha1`, an `experimental` format whose owner stays [run-supervision](#run-supervision).
 
 ### more-channels
 
-notifiers `internal/notify/`, channels `adapters/`,
-[ADR-0039](adr/0039-many-channels-into-one-core.md),
-[ADR-0045](adr/0045-one-run-is-supervised-against-its-procedure.md).
+channels `adapters/`,
+[ADR-0039](adr/0039-many-channels-into-one-core.md).
 
 ### evidence-chain
 
@@ -1160,6 +1331,10 @@ last segment at its first record that does not check), the `Sink` seam in
 `internal/evidence/` with a memory sink for tests,
 [ADR-0014](adr/0014-evidence-spool-and-sinks.md).
 
+A segment of a form this release does not read is refused by name, and nothing
+is changed. A start forces every segment it read and the directory to disk; a
+start that cannot is refused.
+
 Its own tests and a crash-safety property cover it, and `cmd/guardana-gateway`
 wires it as the plane's sink. `spool.Inspect` reads a spool without changing it,
 reporting a torn tail and a holder; `doctor` alone reads through it and writes
@@ -1182,6 +1357,13 @@ refuses a plaintext `http` endpoint, writes to a `unix:///path` endpoint only
 once the socket's peer is `export.collector_uid`, retries everything else,
 quarantines what a collector refuses, and drains one run at a time;
 `cmd/guardana-gateway` runs it.
+
+`adapters/otel/qualification/` holds `qualify.sh`, eight cases and a harness
+against OpenTelemetry Collector Contrib `0.167.0`. It drives the exporter over
+a real spool over loopback TLS, with authorities made for the run, and compares
+what the collector wrote with the spool's lines byte for byte. What it would
+qualify is the adapter, not the plane: no plane or plane configuration runs,
+and no result is tracked.
 
 ### trail-collector
 
@@ -1455,6 +1637,27 @@ runs only. A signed plane refuses to start, and `doctor` fails, while
 `records/` holds more than the 65,536 records a start reads to carry their
 closes, until `runs prune` archives the expired trees.
 
+Under `signed`, while the operator ports give no answer, a plane holds a close
+in doubt in memory without writing `state/`, refusing the open record until it
+takes a closed record of the run or proves the doubt forged; it also holds an
+unwritten close and writes it once `state/` takes it. Both share 64 places with
+closed records under judgement (one per distinct record whatever the call
+count, none for open runs): at 64 held every signed run's calls are refused,
+and when records under judgement fill the bound only a further closed record is
+refused. A close in doubt whose signer the roster does not name keeps that run
+refused until the plane takes a closed record of the run or restarts
+([Closes a signed plane holds](reference/runs-closes.md)).
+
+A restart forgets unjudged closes in doubt: at stop the plane asks the ports
+once more for up to five seconds, reports in its error how many it forgets, and
+after restart takes an open record put back. While the ports give no answer, a
+`records/` writer can block a run with a forged close until a close is taken or
+the plane restarts, and can end a run anyway by removing its record. A key off
+the roster closes nothing, and a stop by an operator who left the roster holds
+past restart only if carried into `state/` first. Forged records have no rate
+limit, and while 64 distinct closed records are under judgement a further close
+is refused and not remembered.
+
 ### run-supervision
 
 - `internal/supervise/` (a guarded tree: procedure schemas `0.1` and `0.2`, the
@@ -1466,6 +1669,8 @@ closes, until `runs prune` archives the expired trees.
 - `internal/findinglog/` (the log of segments, and its export with a cursor)
 - `internal/notify/`, `supervise`, `notify`, `findings export`, `procedure lint`
   and `procedure test` in `cmd/guardana-control/`
+- `internal/notifiersuite/` and `scripts/check-notifier.go` (a notifier program
+  held to the port's cases against a local stand-in)
 - `testdata/procedure/`, the contract `guardana.control.finding.v1`
 - `examples/refund-supervision/`
 - `internal/runview/` (one run as a static page, `supervise --view`)
@@ -1487,11 +1692,17 @@ root or a child ([row below](#run-stop)). A finding resting on what a runtime
 reported is suspected at most, and so is a deadline or a retry, which compares
 two events' times no event ties to one plane
 ([ADR-0088](adr/0088-a-verdict-that-compares-two-events-times-is-at-most-suspected.md)); a skipped step is never confirmed; the report
-names each source not read, never heard or silent. `notify` gives its program
+names each source not read, never heard or silent. A call whose recorded end
+states no outcome is not a failed step (a timeout or cancelled call still is):
+a step after it is `INDETERMINATE`, and an exception needing a failed step is
+not taken. `notify` gives its program
 only `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `USER` and each variable
 `--env` names. With `--format notice` or `--webhook` it sends
 `notifier/v1alpha1` notices instead; the port is published with conformance
 runners in Go and TypeScript ([notices.md](reference/notices.md)).
+
+`notify` prints how many alerts of the log it has not delivered, or that this
+is not known.
 
 `supervise` reads up to four egress sources declaring
 `CALLER_BASIS_AUTHENTICATED` and `TRUST_INDEPENDENT` and mapping a status. It
@@ -1726,8 +1937,9 @@ demo's manifest at one repetition starts fourteen.
 `cmd/guardana-control/`,
 [guides/back-up-and-restore-a-plane.md](guides/back-up-and-restore-a-plane.md),
 [ADR-0078](adr/0078-a-restore-only-raises.md). A backup copies the floors, the
-runs, the pause file and the stop list under a manifest `0.2`, which under
-`signed` names the plane a restore must be, never the spool, the hold journal,
+runs, the pause file and the stop list under manifest `0.1` for `directory`
+(naming no plane) or `0.2` for `signed` (naming the plane a restore must be),
+never the spool, the hold journal,
 the approvals store or a key; a restore reads only the bytes it verified, holds
 the spool's and the journal's locks, checks every class before it writes, raises
 every floor to the higher of the two, stamps a plane floor at the restore time,
@@ -1750,7 +1962,8 @@ plane's tenant and project. Outside `signed`, it refuses a `1.0` stop list or
 
 The manifest is unsigned: its hashes catch corruption, not a hostile writer of
 the backup; under `signed` both commands refuse a key the environment sets; a signed restore of a `0.1` manifest, which names no plane, says
-`plane not checked`. A raw volume restore is unsupported.
+`plane not checked`. A backup file or directory this account may not read is
+reported as unreadable, not as changed. A raw volume restore is unsupported.
 
 ### control-plane-api
 
@@ -1812,6 +2025,18 @@ names the pages a change makes suspect. `internal/formatcompat/` fails unless
 every row of `docs/reference/versions.md` has fixtures and each reader reads
 and refuses them as planted.
 
+Every check `scripts/lib/github-settings.sh` requires is pinned to the steps
+that do its work and the checkout they read by exact script or action, `env`
+and `with`; a required check without a pin or a pin without a required check
+fails. "Dependency review" asks GitHub for the difference and pins no checkout.
+A job's other steps are not judged: an earlier
+write to `$GITHUB_ENV` or a file a pinned step reads can change its result.
+
+A checklist item may name Python or TypeScript client tests beside Go tests;
+`make check-python` and `make check-typescript` fail when a named test of their
+client did not run and pass. `make test` does not judge client tests and prints
+how many it leaves to them.
+
 Promotion checklist:
 
 - adversarial: `internal/testreport` `TestSummarizeRefusesWhatDoesNotProveAPass`; `internal/docscheck` `TestEvidenceGateRefusesWhatProvesNothing`; `internal/formatcompat` `TestFixturesReadAndRefuse`
@@ -1862,15 +2087,17 @@ against the commit its version tag names in that action's repository
 and the job "Two accounts", which runs the tests `scripts/expected-runs.txt`
 names as root beside two accounts it makes, the health socket's peers, the
 export socket's collector, a signed start's placement and an operator's signed
-runs directory under real ownership among them, and fails unless each of them
-passed, a required check as `scripts/lib/github-settings.sh` declares it once
+runs directory under real ownership among them, and fails unless each listed
+test and subtest ran once and passed and no unlisted test or subtest ran, a
+required check as `scripts/lib/github-settings.sh` declares it once
 the maintainer applies those settings
 ([ADR-0081](adr/0081-tests-that-need-a-second-account-run-in-a-required-job.md)),
 and the job "Offline archive", which runs the demo's workflows and a plane's
 own from the built binaries in a network namespace with the loopback alone,
 after proving that isolation from the inside, then one visible failure for
-each of a decision point, a collector, an HTTP upstream and a webhook (a
-`pdp.proxy` is not tried), and beside it a control that must die at the proof
+each of a decision point, a proxy to one, a collector, an HTTP upstream, a
+webhook and a chat service (a working `pdp.proxy` is not tried), and beside it
+a control that must die at the proof
 where the network is up (`scripts/check-offline-archive.sh`); it fails unless
 exactly its listed steps passed, and is declared a required check the same
 way;
@@ -1882,11 +2109,23 @@ processor busy on Linux and macOS each night (`scripts/test-race-loaded.sh`) and
 fuzzes every fuzz target on Linux (`make fuzz-smoke`), opening an issue when a
 night is red.
 
-The two-account job does not hand another account the collector's trail
-directory, the checkpoint log, a sealed segment or a runs directory's `state/`,
-and asks from a second account for nothing the log readers open and for no
-listener on TCP, the console page among them. It counts top-level tests, so a
-subtest that never ran does not fail it. The offline job shows the archives' workflows on
+The issue distinguishes a job that never got a runner, called not measured,
+from one cancelled after it started; either keeps the night red.
+
+The two-account job hands another account the collector's trail and checkpoint
+directories, each file in either (live and sealed segments included) and a
+signed layout's `state/`; the command that would write or open them refuses and
+leaves them unchanged. From a second account it asks for a trail, an
+observation log and a findings log: none is read outside the owner's group, and
+once group read is granted a reader takes the log and judges neither owner nor
+mode ([threat model](concepts/threat-model.md)). From a third account it
+reaches both TCP listeners and the console page: MCP and health answer any
+local account, MCP with a runs directory asks for a run's token, and the
+console page
+answers `401` without its session.
+The job also mounts a directory read-only and holds the plane's check of its
+own files to it (not verified in CI).
+The offline job shows the archives' workflows on
 Linux alone: on macOS the same steps run with the network up and say so. What
 a kill leaves at each point of an approved call, a run, the spool, a segmented
 log and a floor, and the test that shows it, is in
@@ -1916,7 +2155,7 @@ runs in the `release` environment, and the job that uploads the Python client to
 PyPI in `pypi`, the one environment the index trusts; each admits only `v*` tags
 and waits for a maintainer's approval. The dry run's upload to TestPyPI runs in
 `testpypi`, which admits only `main`. Archives for Linux and macOS on amd64 and
-arm64 with both binaries, a demo archive per platform beside each, a CycloneDX
+arm64 with all three binaries, a demo archive per platform beside each, a CycloneDX
 bill of materials per archive, each one checked present, `checksums.txt` signed
 without a stored key, and a build provenance attestation for every archive, all
 verified by the workflow before it publishes.
@@ -1925,6 +2164,9 @@ Every binary of every archive and the image's binary for each platform are
 scanned with `govulncheck` in binary mode before anything is attested; a finding
 stops the release (`scripts/scan-binaries.sh`), and so does an archive without
 the binary of a command under `cmd/` where goreleaser puts it. The release job
+also fails in `scripts/scan-binaries.sh` on an archive binary not built from
+the commit released or built from a changed tree, or on a command run on the
+scanning machine's own platform that does not print the version built. It
 refuses a commit that is not main's head, that lacks a successful CI and
 Security push run on main, or that main's newest CodeQL analysis is not of, and
 refuses while main has an open CodeQL alert of severity high or critical
@@ -1983,7 +2225,7 @@ this:
 
 | Aim | Today |
 | --- | --- |
-| Setup for common agent stacks, a proxy for the rest | An MCP proxy; the enforcement API for a tool outside MCP, with Go, Python and TypeScript clients that cooperate; one coding runtime's hooks through `guardana-control hook`; no framework integration and no proxy for other tool APIs |
+| Setup for common agent stacks, a proxy for the rest | An MCP proxy; the enforcement API for a tool outside MCP, with Go, Python and TypeScript clients that cooperate; two coding runtimes' hooks through `guardana-control hook`; no framework integration and no proxy for other tool APIs |
 | Oversight of what agents do and the data they reach | Each tool call, resource read and prompt through one plane is decided, and none runs before its record is written unless the operator let a read run unrecorded; the plane does not see a call that bypasses it, which an imported trace records as testimony and an egress proxy's log as a connection; `guardana-control coverage` reads the planes' configurations and exports beside it and names a call around the plane, from files, with no plane contacted |
 | Procedures, and deviations from them | Policy per call and one flow rule; `guardana-control supervise` checks one opened run, or a root and its whole tree, against a procedure after the fact, and reports an exception the procedure allows when one is taken; `procedure lint` reads a procedure as `supervise` would and `procedure test` runs it against cases |
 | Attempts to gain access | Each refusal the pipeline decides is counted in `/metrics`, and recorded with its reason codes unless the call's identifiers name no trail, its request id already has an open trail, or the sink refuses one of its events; a request the listener refuses for its origin or its run token is not recorded, and only run token refusals are counted; within one run, `supervise` reports repeated denials of a tool and, under a `0.2` procedure, a denied action retried with other arguments, through another tool or upstream on the same resource, or around the plane as a source reports it, and the calls of one resource binding that reach more than one resource |

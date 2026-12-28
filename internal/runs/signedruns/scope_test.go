@@ -1,6 +1,7 @@
 package signedruns_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/guardana/control/internal/runs"
@@ -17,8 +18,8 @@ func (w *world) foreignClosed(t *testing.T) string {
 
 // TestAStartIsNotRefusedOverAnotherProjectsClose: every close of A is in
 // state/, and the one other closed record is project B's. A plane of A
-// started while the authority gives no answer counts it as another scope's
-// and goes on.
+// started while the authority gives no answer counts it as another scope's,
+// holds no close in doubt and goes on.
 func TestAStartIsNotRefusedOverAnotherProjectsClose(t *testing.T) {
 	eachOutage(t, func(t *testing.T, begin func(*testing.T, authority) func()) {
 		w, a := newWorld(t), newAuthority(t)
@@ -61,7 +62,9 @@ func TestAnotherProjectsClosesLeaveTheBoundFree(t *testing.T) {
 // TestARecordOfAnotherScopeIsNamedSoWithNoAuthority: an open and a closed
 // record of another project, and of another tenant with a project of the same
 // name, answer other scope while the authority gives no answer; the control,
-// A's own open record, answers that nothing could judge it.
+// A's own open record, answers that nothing could judge it. The answer says
+// that nobody authenticated the scope, and it is never that of a record
+// nothing could judge, which would hold the close in doubt.
 func TestARecordOfAnotherScopeIsNamedSoWithNoAuthority(t *testing.T) {
 	eachOutage(t, func(t *testing.T, begin func(*testing.T, authority) func()) {
 		w, a := newWorld(t), newAuthority(t)
@@ -79,6 +82,9 @@ func TestARecordOfAnotherScopeIsNamedSoWithNoAuthority(t *testing.T) {
 		begin(t, a)
 		for name, token := range tokens {
 			wantRefused(t, name, p, token, runs.CauseUnreadable, runs.ErrOtherScope)
+			if _, err := p.Resolve(t.Context(), token, who("A"), later); !errors.Is(err, runs.ErrScopeUnproven) || errors.Is(err, runs.ErrAuthority) {
+				t.Errorf("%s: Resolve = %v, want ErrScopeUnproven and never ErrAuthority", name, err)
+			}
 		}
 		wantRefused(t, "the control, A's open record", p, mine, runs.CauseUnreadable, runs.ErrAuthority)
 	})

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -252,7 +253,7 @@ func TestHeadersOthersMayReadAreNamed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		keys, mode := cfg.ExportHeadersOthersMayRead()
+		keys, mode := cfg.CredentialsOthersMayRead()
 		if got := strings.Join(keys, " "); got != c.want || (got != "" && mode != c.mode) {
 			t.Errorf("a file of mode %04o names %q at %04o, want %q", c.mode, got, mode, c.want)
 		}
@@ -277,7 +278,7 @@ func TestHeadersOthersMayReadComeFromTheFileAlone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if keys, _ := cfg.ExportHeadersOthersMayRead(); strings.Join(keys, " ") != c.want {
+		if keys, _ := cfg.CredentialsOthersMayRead(); strings.Join(keys, " ") != c.want {
 			t.Errorf("with Authorization from the environment the names are %v, want %s", keys, c.want)
 		}
 	}
@@ -290,8 +291,202 @@ func TestHeadersOthersMayReadComeFromTheFileAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if keys, _ := cfg.ExportHeadersOthersMayRead(); len(keys) != 0 {
+	if keys, _ := cfg.CredentialsOthersMayRead(); len(keys) != 0 {
 		t.Errorf("the credential file's header is named: %v", keys)
+	}
+}
+
+// TestDecisionPointCredentialsOthersMayReadAreNamed: a header under
+// pdp.headers and a pdp.proxy with userinfo are named as an export header is,
+// from the file alone and never by value. A proxy the environment sets over the
+// file's is named too: what the file's holds is not kept, so it is not known to
+// be free of a credential.
+func TestDecisionPointCredentialsOthersMayReadAreNamed(t *testing.T) {
+	const block = "\npdp:\n  identifier: https://127.0.0.1:1\n"
+	const inFile = "  headers:\n    Authorization: Bearer " + credentialSentinel + "\n"
+	for name, c := range map[string]struct {
+		lines   string
+		environ []string
+		want    string
+	}{
+		"a header":                       {inFile, nil, "pdp.headers.Authorization"},
+		"a header, set again":            {inFile, []string{"PDP_HEADERS_AUTHORIZATION=x"}, "pdp.headers.Authorization"},
+		"a header from the environment":  {"", []string{"PDP_HEADERS_AUTHORIZATION=x"}, ""},
+		"a proxy with a password":        {"  proxy: http://user:" + credentialSentinel + "@127.0.0.1:2\n", nil, "pdp.proxy"},
+		"a proxy with a user":            {"  proxy: http://" + credentialSentinel + "@127.0.0.1:2\n", nil, "pdp.proxy"},
+		"a proxy with empty userinfo":    {"  proxy: http://:@127.0.0.1:2\n", nil, ""},
+		"a proxy with none":              {"  proxy: http://127.0.0.1:2\n", nil, ""},
+		"a proxy with none, set again":   {"  proxy: http://127.0.0.1:2\n", []string{"PDP_PROXY=http://127.0.0.1:3"}, "pdp.proxy"},
+		"a proxy from the environment":   {"", []string{"PDP_PROXY=http://user:x@127.0.0.1:2"}, ""},
+		"no key that holds a credential": {"  timeout: 250ms\n", nil, ""},
+		"both, beside an export header":  {inFile + "  proxy: http://user:x@127.0.0.1:2\n", nil, "export.headers.X-Scope pdp.headers.Authorization pdp.proxy"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc := document
+			if strings.HasPrefix(c.want, "export.") {
+				doc = withExport(t, "  headers:\n    X-Scope: orders\n")
+			}
+			config := writeDocument(t, doc+block+c.lines)
+			environ := []string{}
+			for _, kv := range c.environ {
+				environ = append(environ, brand.EnvPrefix+kv)
+			}
+			for mode, want := range map[fs.FileMode]string{0o644: c.want, 0o600: ""} {
+				if err := os.Chmod(config, mode); err != nil {
+					t.Fatal(err)
+				}
+				cfg, err := LoadPlane(config, environ)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if keys, _ := cfg.CredentialsOthersMayRead(); strings.Join(keys, " ") != want {
+					t.Errorf("a file of mode %04o names %q, want %q", mode, keys, want)
+				}
+			}
+		})
+	}
+}
+
+// TestEndpointCredentialsOthersMayReadAreNamed: an export.endpoint and an
+// upstream's endpoint that carry userinfo, a query value or a query part with
+// no "=" are named as a header is, from the file alone and never by value. One
+// the environment sets over the file's is named whatever it carries, since the
+// file's is not kept.
+func TestEndpointCredentialsOthersMayReadAreNamed(t *testing.T) {
+	const plainExport, plainUpstream = "https://127.0.0.1:4318/v1/logs", "http://127.0.0.1:1/mcp"
+	for name, c := range map[string]struct {
+		export, upstream string
+		environ          []string
+		want             string
+	}{
+		"neither":                      {plainExport, plainUpstream, nil, ""},
+		"an export password":           {"https://plane:" + credentialSentinel + "@127.0.0.1:4318/v1/logs", plainUpstream, nil, "export.endpoint"},
+		"an export user":               {"https://" + credentialSentinel + "@127.0.0.1:4318/v1/logs", plainUpstream, nil, "export.endpoint"},
+		"an export query value":        {plainExport + "?key=" + credentialSentinel, plainUpstream, nil, "export.endpoint"},
+		"an empty query value":         {plainExport + "?key=", plainUpstream + "?key=", nil, ""},
+		"an export query part":         {plainExport + "?" + credentialSentinel, plainUpstream, nil, "export.endpoint"},
+		"an upstream query part":       {plainExport, plainUpstream + "?a=&" + credentialSentinel, nil, "upstreams.1.endpoint"},
+		"an empty query":               {plainExport + "?", plainUpstream + "?&", nil, ""},
+		"an upstream password":         {plainExport, "http://plane:" + credentialSentinel + "@127.0.0.1:1/mcp", nil, "upstreams.1.endpoint"},
+		"an upstream query value":      {plainExport, plainUpstream + "?a=&key=" + credentialSentinel, nil, "upstreams.1.endpoint"},
+		"both":                         {plainExport + "?key=" + credentialSentinel, plainUpstream + "?key=" + credentialSentinel, nil, "export.endpoint upstreams.1.endpoint"},
+		"an export set again":          {plainExport, plainUpstream, []string{"EXPORT_ENDPOINT=" + plainExport}, "export.endpoint"},
+		"an upstream set again":        {plainExport, plainUpstream, []string{"UPSTREAMS_1_ENDPOINT=" + plainUpstream}, "upstreams.1.endpoint"},
+		"another key of it, set again": {plainExport, plainUpstream, []string{"UPSTREAMS_1_NAME=billing"}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc := strings.Replace(document, "  endpoint: "+plainExport+"\n", "  endpoint: \""+c.export+"\"\n", 1)
+			config := writeDocument(t, doc+"  - name: second\n    endpoint: \""+c.upstream+"\"\n")
+			environ := []string{}
+			for _, kv := range c.environ {
+				environ = append(environ, brand.EnvPrefix+kv)
+			}
+			for mode, want := range map[fs.FileMode]string{0o640: c.want, 0o604: c.want, 0o600: ""} {
+				if err := os.Chmod(config, mode); err != nil {
+					t.Fatal(err)
+				}
+				cfg, err := LoadPlane(config, environ)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if keys, _ := cfg.CredentialsOthersMayRead(); strings.Join(keys, " ") != want {
+					t.Errorf("a file of mode %04o names %q, want %q", mode, keys, want)
+				}
+			}
+		})
+	}
+}
+
+// TestCredentialsAListMayOpenAreNamed: a file closed by its mode names its
+// credentials where it carries an access control list and where that is not
+// known, and says why it is not. It names none where it carries no list, where
+// it holds no credential, and where its mode is open, which
+// CredentialsOthersMayRead answers for.
+func TestCredentialsAListMayOpenAreNamed(t *testing.T) {
+	const header = "  headers:\n    X-Tenant: " + credentialSentinel + "\n"
+	carries := func(yes bool, err error) func(string, fs.FileInfo) (bool, error) {
+		return func(string, fs.FileInfo) (bool, error) { return yes, err }
+	}
+	for name, c := range map[string]struct {
+		lines string
+		mode  fs.FileMode
+		acl   func(string, fs.FileInfo) (bool, error)
+		want  string
+		err   error
+	}{
+		"a list":                  {header, 0o600, carries(true, nil), "export.headers.X-Tenant", nil},
+		"no list":                 {header, 0o600, carries(false, nil), "", nil},
+		"not known":               {header, 0o600, carries(false, syscall.EIO), "export.headers.X-Tenant", syscall.EIO},
+		"a list and no secret":    {"  max_batch: 64\n", 0o600, carries(true, nil), "", nil},
+		"not known and no secret": {"  max_batch: 64\n", 0o600, carries(false, syscall.EIO), "", nil},
+		"a list on an open file":  {header, 0o640, carries(true, nil), "", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			config := writeDocument(t, withExport(t, c.lines))
+			if err := os.Chmod(config, c.mode); err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := Load(config, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			withListProbe(t, c.acl)
+			keys, err := cfg.CredentialsAListMayOpen()
+			if strings.Join(keys, " ") != c.want || !errors.Is(err, c.err) {
+				t.Errorf("named %q, %v; want %q, %v", keys, err, c.want, c.err)
+			}
+		})
+	}
+}
+
+// TestTheListIsAskedOfTheFileRead: through a link the list is the target's and
+// not the link's, and once another file stands at the path the answer is not
+// known, whatever that file carries.
+func TestTheListIsAskedOfTheFileRead(t *testing.T) {
+	config := writeDocument(t, withExport(t, "  headers:\n    X-Tenant: "+credentialSentinel+"\n"))
+	link := config + ".link"
+	if err := os.Symlink(config, link); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(link, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	withListProbe(t, func(path string, _ fs.FileInfo) (bool, error) {
+		named, err := os.Lstat(path)
+		return err == nil && named.Mode().IsRegular(), err
+	})
+	if keys, err := cfg.CredentialsAListMayOpen(); len(keys) != 1 || err != nil {
+		t.Errorf("through a link the keys are %q, %v; want the target's list seen", keys, err)
+	}
+	hasACL = func(string, fs.FileInfo) (bool, error) { return false, nil }
+	if err := os.Rename(config, config+".read"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, []byte(document), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if keys, err := cfg.CredentialsAListMayOpen(); len(keys) != 1 || !errors.Is(err, errChanged) {
+		t.Errorf("over another file the keys are %q, %v; want the key and %v", keys, err, errChanged)
+	}
+}
+
+// TestAListThatOpensACredentialIsSeen gives a configuration of mode 0600 an
+// access control list that lets everyone read it and asks the platform itself.
+func TestAListThatOpensACredentialIsSeen(t *testing.T) {
+	config := writeDocument(t, withExport(t, "  headers:\n    X-Tenant: "+credentialSentinel+"\n"))
+	cfg, err := Load(config, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if keys, err := cfg.CredentialsAListMayOpen(); len(keys) != 0 || err != nil {
+		t.Fatalf("with no list the keys are %q, %v; want none", keys, err)
+	}
+	if out, err := exec.Command("chmod", "+a", "everyone allow read", config).CombinedOutput(); err != nil { //nolint:gosec // G204: the test's own file
+		t.Skipf("chmod +a cannot make an access control list here: %v: %s", err, strings.Join(strings.Fields(string(out)), " "))
+	}
+	if keys, err := cfg.CredentialsAListMayOpen(); strings.Join(keys, " ") != "export.headers.X-Tenant" || err != nil {
+		t.Errorf("with a list the keys are %q, %v; want the header", keys, err)
 	}
 }
 

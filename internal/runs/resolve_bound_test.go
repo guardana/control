@@ -4,65 +4,54 @@ package runs_test
 
 import (
 	"context"
-	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/guardana/control/internal/runs"
 )
 
-// TestTheBoundCountsResolvesUnderWay: with 63 closes held and state/ still
-// read-only, a resolve of a closed run admitted but not yet answered counts
-// against the bound, since it may hold one more; a resolve meanwhile is
-// refused, and so is one after the first ends, holding 64.
-func TestTheBoundCountsResolvesUnderWay(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("the superuser writes a directory whatever its mode")
-	}
-	const bound = 64
-	dir, a := newSigned(t)
-	_, yToken := openSignedRoot(t, a, "alice")
-	_, tokens := openClosed(t, a, bound)
-	var blocking atomic.Bool
-	entered, release := make(chan struct{}), make(chan struct{})
-	p := signedPlane(t, dir, judgeFunc(func(ctx context.Context, r runs.SignedRecord) (runs.SignedBy, error) {
-		if blocking.CompareAndSwap(true, false) {
-			close(entered)
-			<-release
+// TestTheBoundCountsRecordsUnderJudgement: with 63 closes held and state/
+// still read-only, one closed record under judgement counts against the bound,
+// since it may be one more to hold. Another closed record is refused
+// meanwhile, and an open run, which adds none, resolves. Once the first is
+// held too, its two callers told of the failed write, 64 are, and the open run
+// is refused.
+func TestTheBoundCountsRecordsUnderJudgement(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir, a := newSigned(t)
+		_, openToken := openSignedRoot(t, a, "alice")
+		_, tokens := openClosed(t, a, maxCounted+1)
+		j := holdBack(alicesJudge)
+		defer j.open()
+		held := true
+		p := signedPlane(t, dir, judgeFunc(func(ctx context.Context, r runs.SignedRecord) (runs.SignedBy, error) {
+			if held {
+				return alicesJudge.Judge(ctx, r)
+			}
+			return j.Judge(ctx, r)
+		}))
+		requireOpen(t, "the open run's call, which starts its state", p, openToken)
+		refuseWrites(t, dir)
+		resolveClosed(t, p, tokens[:maxCounted-1], presentedAt)
+		held = false
+		under := present(p, tokens[maxCounted-1], tokens[maxCounted-1])
+		synctest.Wait()
+		requireCounted(t, "with one record under judgement", p, maxCounted-1, 0, 1)
+		requireOpen(t, "an open run with 63 closes held and one record under judgement", p, openToken)
+		more := requireAnswered(t, "another closed record", present(p, tokens[maxCounted])[0])
+		requireTold(t, "another closed record", more, runs.CauseUnreadable, runs.ErrUncarried)
+		j.open()
+		for _, got := range under {
+			requireTold(t, "a caller of the record under judgement", <-got, runs.CauseClosed, fs.ErrPermission)
 		}
-		return alicesJudge.Judge(ctx, r)
-	}))
-	at := opened.Add(2 * time.Minute)
-	if _, err := p.Resolve(t.Context(), yToken, alice, at); err != nil {
-		t.Fatalf("Resolve of y: %v", err)
-	}
-	state := filepath.Join(dir, "state")
-	if err := os.Chmod(state, 0o500); err != nil { //nolint:gosec // G302: read and search only, so no close can be carried
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(state, 0o700) }) //nolint:gosec // G302: as the layout made it
-	resolveClosed(t, p, tokens[:bound-1], at)
-	blocking.Store(true)
-	answered := make(chan error, 1)
-	go func() {
-		_, err := p.Resolve(context.Background(), tokens[bound-1], alice, at)
-		answered <- err
-	}()
-	<-entered
-	_, err := p.Resolve(t.Context(), yToken, alice, at)
-	close(release)
-	if !errors.Is(err, runs.ErrUncarried) {
-		t.Fatalf("Resolve of y with %d closes held and one resolve under way = %v, want ErrUncarried", bound-1, err)
-	}
-	if err := <-answered; causeOf(t, err) != runs.CauseClosed {
-		t.Fatalf("the resolve under way = %v, want closed", err)
-	}
-	if _, err := p.Resolve(t.Context(), yToken, alice, at); !errors.Is(err, runs.ErrUncarried) {
-		t.Fatalf("Resolve of y with %d closes held = %v, want ErrUncarried", bound, err)
-	}
+		requireCounted(t, "once it is held", p, maxCounted, 0, 0)
+		_, err := p.Resolve(t.Context(), openToken, alice, presentedAt)
+		requireTold(t, "the open run with 64 closes held", err, runs.CauseUnreadable, runs.ErrUncarried)
+	})
 }
 
 // TestARetryThatFailsIsCounted: every write of a held close state/ refuses,

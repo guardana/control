@@ -26,6 +26,9 @@ const (
 	MaxLines = 100_000
 	// maxLineBytes bounds one line before its newline.
 	maxLineBytes = 1 << 20
+	// maxFaultBytes bounds what a refusal repeats of the decoder's text, which
+	// quotes a member's name or a number whole.
+	maxFaultBytes = 512
 )
 
 var rowNames = []string{RowPath, RowUndeclaredEgress, RowUndeclaredEgressCut, RowUndeclaredProcess, RowUndeclaredProcessCut,
@@ -88,7 +91,7 @@ func readLine(raw []byte) (Line, error) {
 	dec.DisallowUnknownFields()
 	var l Line
 	if err := dec.Decode(&l); err != nil {
-		return Line{}, fmt.Errorf("%w: %s", ErrLines, strings.SplitN(err.Error(), "\n", 2)[0])
+		return Line{}, fmt.Errorf("%w: %s", ErrLines, clipFault(strings.SplitN(err.Error(), "\n", 2)[0]))
 	}
 	if l.Row != RowSummary && !slices.Contains(rowNames, l.Row) {
 		return Line{}, fmt.Errorf("%w: row %s is not one this build reads", ErrLines, strconv.QuoteToASCII(clip(l.Row)))
@@ -97,6 +100,18 @@ func readLine(raw []byte) (Line, error) {
 		return Line{}, fmt.Errorf("%w: a %s row names no item", ErrLines, l.Row)
 	}
 	return l, nil
+}
+
+// clipFault is the decoder's text s in at most maxFaultBytes: a longer one
+// loses its middle, since its start says what is wrong and its end which member
+// holds it.
+func clipFault(s string) string {
+	const cut = "..."
+	if len(s) <= maxFaultBytes {
+		return s
+	}
+	end := (maxFaultBytes - len(cut)) / 2
+	return strings.ToValidUTF8(s[:end], "") + cut + strings.ToValidUTF8(s[len(s)-end:], "")
 }
 
 // needsItem reports whether a row of row names the item it is of.

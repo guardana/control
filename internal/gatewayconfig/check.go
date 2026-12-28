@@ -23,7 +23,7 @@ func (c *Config) check() error {
 	if err := checkRequired(c, configFields, ""); err != nil {
 		return err
 	}
-	for _, check := range []func() error{c.checkKindKeys, c.checkIdentifiers, c.checkOneTenant, c.checkListener, c.checkAuthenticator, c.checkSessionIdle, c.checkMaxSessions, c.checkPolicy, c.checkPDP, c.checkApprovals, c.checkPause, c.checkRuns, c.checkReaction, c.checkFlow, c.checkEvidence, c.checkCheckpoints, c.checkExport, c.checkLocalSockets, c.checkShaping, c.checkTimeouts, c.checkUpstreams, c.checkOverrides} {
+	for _, check := range []func() error{c.checkKindKeys, c.checkIdentifiers, c.checkOneTenant, c.checkListener, c.checkAuthenticator, c.checkSessionIdle, c.checkMaxSessions, c.checkPolicy, c.checkPDP, c.checkApprovals, c.checkPause, c.checkRuns, c.checkReaction, c.checkFlow, c.checkEvidence, c.checkCheckpoints, c.checkExport, c.checkLocalSockets, c.checkShaping, c.checkTimeouts, c.checkListRefresh, c.checkUpstreams, c.checkOverrides} {
 		if err := check(); err != nil {
 			return err
 		}
@@ -131,6 +131,26 @@ func loopback(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// ListenerOffLoopback reports whether an MCP HTTP listener binds an address
+// that is not known to reach this machine alone: every name but localhost is
+// one, since what a name resolves to is not known here.
+func (c *Config) ListenerOffLoopback() bool {
+	overHTTP := c.Listener.Kind == ListenerStatelessHTTP || c.Listener.Kind == ListenerStatefulHTTP
+	return overHTTP && !loopback(listenerHost(c.Listener.Address))
+}
+
+// PlaintextUpstreams names the endpoint key of each upstream asked over http
+// at a host ListenerOffLoopback would not take for loopback.
+func (c *Config) PlaintextUpstreams() []string {
+	var keys []string
+	for i, up := range c.Upstreams {
+		if u := parseURL(up.Endpoint); u != nil && u.Scheme == "http" && !loopback(u.Hostname()) {
+			keys = append(keys, upstreamEndpointKey(i))
+		}
+	}
+	return keys
 }
 
 // checkPDP refuses a decision point key set with no decision point to apply
@@ -396,6 +416,23 @@ func (c *Config) checkTimeouts() error {
 		if bound.d == 0 {
 			return fmt.Errorf("%s: %v; the bound has to be positive", bound.key, bound.d)
 		}
+	}
+	return nil
+}
+
+// The bounds of upstream.list_refresh. Below the floor the plane spends its
+// upstreams' time on lists that did not change; above the ceiling a definition
+// changed without a word stays in force for longer than a day.
+const (
+	minListRefresh = 10 * time.Second
+	maxListRefresh = 24 * time.Hour
+)
+
+// checkListRefresh bounds how often an upstream's list is read again. Zero is
+// refused with the rest: the adapter would read it as its own period.
+func (c *Config) checkListRefresh() error {
+	if c.Upstream.ListRefresh < minListRefresh || c.Upstream.ListRefresh > maxListRefresh {
+		return fmt.Errorf("upstream.list_refresh: %v is outside %v to %v", c.Upstream.ListRefresh, minListRefresh, maxListRefresh)
 	}
 	return nil
 }

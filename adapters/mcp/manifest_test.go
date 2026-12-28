@@ -223,6 +223,7 @@ func TestNewRefusesEachMisconfiguration(t *testing.T) {
 		{"nil clock", func(c *mcp.Config) { c.Clock = nil }, mcp.ErrNoClock},
 		{"nil id source", func(c *mcp.Config) { c.NewID = nil }, mcp.ErrNoIDSource},
 		{"negative list timeout", func(c *mcp.Config) { c.ListTimeout = -time.Second }, mcp.ErrListTimeout},
+		{"negative list refresh period", func(c *mcp.Config) { c.ListRefresh = -time.Nanosecond }, mcp.ErrListRefresh},
 		{"negative call timeout", func(c *mcp.Config) { c.CallTimeout = -time.Nanosecond }, mcp.ErrCallTimeout},
 		{"no upstream", func(c *mcp.Config) { c.Upstreams = nil }, mcp.ErrUpstream},
 		{"upstream without a name", func(c *mcp.Config) { c.Upstreams[0].Name = "" }, mcp.ErrUpstream},

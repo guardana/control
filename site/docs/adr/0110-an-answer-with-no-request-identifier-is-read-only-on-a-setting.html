@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -155,6 +162,8 @@
 Date: 2026-12-24</p>
 <p>Amends <a href="/docs/adr/0017-an-external-decision-point-can-veto">ADR-0017</a> on a decision
 point that does not return <code>X-Request-ID</code>.</p>
+<p>Amended on 2026-12-28, at the end: the qualification script checks what it
+builds and runs and records what ran.</p>
 <h2 id="context">Context</h2>
 <p>A plane ties a decision point's answer to its question by the request
 identifier the answer returns in <code>X-Request-ID</code>, and refuses an answer that
@@ -193,21 +202,13 @@ identifier is <code>PDP_ANSWER_REFUSED</code>, as before, and the decision is
 on, over loopback plaintext, by the harness under
 <code>adapters/authzen/qualification/</code>. Each live case also records what the
 client reads with the setting off; that control feeds no verdict. The
-harness builds what it runs, and reads its cases, from an export of the
-commit it names, with the caller's <code>GIT_*</code> variables and <code>GOENV</code>, <code>GOFLAGS</code>
-and <code>GOWORK</code> put aside. It writes no result for a tree that differs from
-that commit, and refuses a result file that is there when it starts.</li>
-<li>The harness trusts the shell it runs in, so a result is evidence only from
-a clean one. The pinned digests are read before the build and the binaries
-run afterwards by path, so a file replaced in between runs under the
-pinned digest. Another <code>GOROOT</code>, toolchain or module cache builds other
-code, and the result names no Go version. The user's git configuration,
-<code>PATH</code>, <code>CDPATH</code> and <code>BASH_ENV</code> shape the export and the tools. A file or
-link that appears at <code>--out</code> during a run is written over. Until B49 in
-<a href="/docs/backlog">the backlog</a> closes these, a qualification is run from an
-empty environment and home directory, by the script's absolute path, on
-binaries nothing else writes, hashed again after the run, with the Go
-version noted beside the result.</li>
+harness builds from an export of the commit it names. It writes no result
+if the working tree differs from that commit or if the export's own bytes
+do not make the tree the commit names.</li>
+<li>The qualification script starts itself again with only the variables it
+names, checks the binaries before each start and as the run ends, and
+records what ran. The amendment below gives the checks and what the
+script still trusts.</li>
 </ul>
 <h2 id="security--compatibility-impact">Security / compatibility impact</h2>
 <p>No change for a configuration that does not name the setting. With it on, an
@@ -229,8 +230,10 @@ point's latency carries.</li>
 <li>A caller whose context carries an HTTP trace of its own keeps the count of
 interim answers from the client: an answer after one that names a request
 is still refused, and only the timeout bounds how many are read.</li>
-<li>The harness's export follows the repository's attributes and replacement
-references, and the script that runs is the tree's own.</li>
+<li>The harness refuses an export changed by an attribute or a repository
+setting, and follows no replacement reference. The script that runs has to be
+the commit's own. A change made and put back between two comparisons can
+still pass.</li>
 </ul>
 <p>The qualification says what it measured: Topaz at the pinned version, the
 setting on, loopback, plaintext. It says nothing of TLS to a remote Topaz.</p>
@@ -255,10 +258,76 @@ that pass the bound, and one connection per question over plaintext and over
 TLS; <code>internal/gatewayconfig</code> tests the refusal of <code>pdp.proxy</code>;
 <code>cmd/guardana-gateway</code> tests the warnings, <code>doctor</code>'s line and the counter;
 <code>adapters/authzen/qualification/harness</code> runs the script with stub binaries
-on a dirty tree, a tree dirtied during the run and one moved during it, on
-trees whose changes git is told not to see, under a foreign <code>GIT_DIR</code> and
-<code>GOFLAGS</code>, over a result that exists, and with a binary that is not the
-pinned one.</p>
+on a dirty tree, a tree dirtied during the run and one moved during it, and
+on trees whose changes git is told not to see. It tests the environment at
+the first start and at the build, the export against the commit, a replaced
+object, and a script, cases or pin that differ from the commit's. It tests
+a binary replaced after hashing, a result path taken before or during the
+run, the version and digests in the result, a plane that never starts and
+a binary whose SHA-256 is not the pinned one.</p>
+<h2 id="amendment-the-qualification-script-checks-what-it-builds-and-runs">Amendment: the qualification script checks what it builds and runs</h2>
+<p>Dated 2026-12-28, in 0.25. The script takes over the checks made by hand for a
+qualification.</p>
+<ul>
+<li>The script starts itself again with only the variables it names. Of the
+caller's Go, git and shell settings, only <code>PATH</code>, <code>TMPDIR</code> and the place of
+the module cache reach what it runs. Its first line keeps <code>BASH_ENV</code> and
+exported functions out of the first start. Running <code>bash qualify.sh</code> skips
+that line.</li>
+<li>The script copies the two Topaz binaries and refuses a copy whose SHA-256
+differs from the pin. It runs the copies. It hashes the binaries it builds
+once built, and hashes both the copies and the binaries it builds again
+before each starts and as the run ends.</li>
+<li>Before the build and again as the run ends, the export has to make, from its
+own bytes, the tree the commit's identifier names. The script compares each
+file by path, mode and blob. An attribute or a repository setting that
+changes the export refuses the run. A replacement reference is not followed.</li>
+<li>The script is read whole when it starts and has to be the commit's own.
+The cases and the pin are read once, before the build, and the bytes read
+have to be the commit's.</li>
+<li><code>--out</code> is required. A file or link there at the start refuses the run.
+The script links the result into place only once the report ends as a
+judged run does. It never writes over a file or link that appears there
+during the run.</li>
+<li>The result names the Go version in <code>go</code>, the SHA-256 of each of the two Topaz
+copies that ran in <code>ran</code> and, for each exchange, the content encoding the
+answer named.</li>
+</ul>
+<p><code>go mod verify</code> checks each cached module's archive and directory against
+the hash the cache recorded at download. It does not read <code>go.sum</code>. It
+passes over a module absent from the cache and leaves out the Go toolchain.
+The build checks the recorded hashes against <code>go.sum</code>. Together the two
+checks tie the sources to <code>go.sum</code>.</p>
+<p>The script exits with:</p>
+<ul>
+<li><code>0</code> if every case passed and the plane exited <code>0</code>.</li>
+<li><code>1</code> if a case failed or the plane did not exit <code>0</code>.</li>
+<li><code>3</code> if none failed and some are unknown.</li>
+<li><code>2</code>, with no result, if the run could not be made or what ran is not
+known. A plane that cannot be started at all ends the run <code>2</code>.</li>
+</ul>
+<h3 id="what-it-still-trusts">What it still trusts</h3>
+<p>The script trusts the tools on <code>PATH</code>, what a shell started without <code>-p</code>
+did before the second start, and that the caller preloads no library. It
+trusts the caller's working directory and open descriptors, the Go toolchain
+in the module cache, and the cache from <code>go mod verify</code> to the end of the
+build.</p>
+<p>It trusts the observations, logs and configurations in its work directory
+and that nothing changes and is put back between two comparisons. It trusts
+that the answers are <code>topazd</code>'s. Only the port and a live process identifier
+tie them to it.</p>
+<h3 id="limits">Limits</h3>
+<ul>
+<li>An added empty directory or a mode change outside the owner's execute bit
+passes. A git tree records neither.</li>
+<li>The file system at <code>--out</code> has to make hard links. A script killed
+outright leaves its work directory in <code>TMPDIR</code> and can leave
+<code>&lt;out&gt;.unfinished.XXXXXX</code> beside <code>--out</code>.</li>
+<li>The asset's SHA-256 and the upstream commit are copied from <code>upstream.txt</code>.
+Nothing in the run checks either.</li>
+<li>The bare exchange recorded as <code>wire</code> is a request apart from the one
+judged.</li>
+</ul>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0110-an-answer-with-no-request-identifier-is-read-only-on-a-setting.md">docs/adr/0110-an-answer-with-no-request-identifier-is-read-only-on-a-setting.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -281,6 +350,7 @@ pinned one.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -293,6 +363,7 @@ pinned one.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -319,6 +390,7 @@ pinned one.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -331,9 +403,12 @@ pinned one.</p>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -342,6 +417,7 @@ pinned one.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

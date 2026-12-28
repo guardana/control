@@ -84,9 +84,20 @@ const (
 	// ErrUnauthenticated is a record whose signature no operator key of the
 	// roster verifies.
 	ErrUnauthenticated Error = "runs: the record's signature is not an operator's"
+	// ErrForged stands beside ErrUnauthenticated for a record that names a key
+	// the roster names, under a signature that is not that key's.
+	ErrForged Error = "runs: the record's signature is not that of the key it names"
+	// ErrSignerUnknown stands beside ErrUnauthenticated for a record whose
+	// signature nothing checked, since the roster names its key for no
+	// operator: it cannot be told from one of an operator who left.
+	ErrSignerUnknown Error = "runs: the roster names no operator with the key the record names"
 	// ErrOtherScope is a record of another tenant or project than the
 	// plane's, or than the one an operator command acts for.
 	ErrOtherScope Error = "runs: the record is for another tenant or project"
+	// ErrScopeUnproven stands beside ErrOtherScope for a record whose
+	// signature the operator ports could not judge: the scope is the record's
+	// own word.
+	ErrScopeUnproven Error = "runs: nothing could judge the signature over the scope the record names"
 	// ErrUnauthorized is a record whose signer may not operate in its
 	// tenant and project.
 	ErrUnauthorized Error = "runs: the record's signer may not open or close a run there"
@@ -100,11 +111,15 @@ const (
 	ErrReplayed Error = "runs: the run's close was taken, and its open record was put back"
 	// ErrCloseInDoubt is a run whose record said closed when the operator
 	// ports could not judge it. An open record in its place counts for nothing
-	// until the plane takes a closed one.
-	ErrCloseInDoubt Error = "runs: a close of the run was read while nothing could judge it, and none was taken since"
+	// until the plane takes a closed one or the one in doubt is proven forged.
+	ErrCloseInDoubt Error = "runs: a close of the run was read that nothing could judge, and none was taken since"
+	// ErrDoubtsForgotten is a plane closed with closes in doubt: the next one
+	// starts without them, and takes an open record put back meanwhile.
+	ErrDoubtsForgotten Error = "runs: the closes in doubt are forgotten when the plane stops"
 	// ErrUncarried is a signed resolve refused while the plane holds as many
 	// closes state/ did not take, or nothing could judge, as it may, since
-	// another it could not hold would be forgotten.
+	// another it could not hold would be forgotten, or once it forgot a run it
+	// has to refuse.
 	ErrUncarried Error = "runs: too many closes held unwritten"
 	// ErrCarryBound is a start that read fewer records than records/ holds:
 	// a close past the bound would go uncarried, and the run's open record

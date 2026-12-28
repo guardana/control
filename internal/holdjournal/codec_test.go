@@ -167,7 +167,13 @@ func TestTheDecoderTellsItsRefusalsApart(t *testing.T) {
 			withBody(bytes.Replace(body, []byte(`"expires":"2026-03-01T12:15:00Z"`), []byte(`"expires":"2026-03-01T12:15:00.000Z"`), 1)), ErrMalformed,
 		},
 		"an approval this build cannot read": {
-			withBody(bytes.Replace(body, []byte(`"approvalId"`), []byte(`"approvalIx"`), 1)), ErrMalformed,
+			withBody(bytes.Replace(body, []byte(`"approvalId":"appr-1"`), []byte(`"approvalId":7`), 1)), ErrMalformed,
+		},
+		"an approval with a member this build cannot name": {
+			withBody(bytes.Replace(body, []byte(`"approvalId"`), []byte(`"approvalIx"`), 1)), ErrUnknownField,
+		},
+		"an approval in a state this build cannot name": {
+			withBody(bytes.Replace(body, []byte(`"APPROVAL_STATE_PENDING"`), []byte(`"APPROVAL_STATE_LATER"`), 1)), ErrUnknownField,
 		},
 		"an approval of a major nobody reads": {
 			withBody(bytes.Replace(body, []byte(`"schemaVersion":"1.0"`), []byte(`"schemaVersion":"2.0"`), 1)), ErrSchemaVersion,
@@ -179,7 +185,7 @@ func TestTheDecoderTellsItsRefusalsApart(t *testing.T) {
 			withBody(bytes.Replace(body, []byte(`"requestId":"req-1"`), []byte(`"requestId":"req-2"`), 1)), ErrEntry,
 		},
 		"an approval in a state nobody knows": {
-			withBody(bytes.Replace(body, []byte(`"state":"APPROVAL_STATE_PENDING"`), []byte(`"state":99`), 1)), ErrMalformed,
+			withBody(bytes.Replace(body, []byte(`"state":"APPROVAL_STATE_PENDING"`), []byte(`"state":99`), 1)), ErrUnknownField,
 		},
 		"a request id that cannot name a file": {
 			withBody(bytes.Replace(body, []byte(`"request_id":"req-1"`), []byte(`"request_id":""`), 1)), ErrRequestName,

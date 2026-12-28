@@ -31,6 +31,9 @@
 /internal/supervise/   @guardana/security-maintainers
 /internal/gateway/     @guardana/security-maintainers
 /internal/approvals/   @guardana/security-maintainers
+/internal/approvalid/  @guardana/security-maintainers
+/internal/notice/      @guardana/security-maintainers
+/internal/noticepost/  @guardana/security-maintainers
 /internal/policykey/   @guardana/security-maintainers
 /internal/reaction/    @guardana/security-maintainers
 /internal/policystate/ @guardana/security-maintainers
@@ -39,6 +42,7 @@
 /internal/policywatch/ @guardana/security-maintainers
 /internal/runs/        @guardana/security-maintainers
 /internal/findinglog/  @guardana/security-maintainers
+/internal/mcpsetup/    @guardana/security-maintainers
 /cmd/guardana-control/route*.go @guardana/security-maintainers
 /cmd/guardana-control/react*.go @guardana/security-maintainers
 /cmd/guardana-control/stops.go @guardana/security-maintainers
@@ -72,6 +76,9 @@
 /go.sum                @guardana/security-maintainers
 /scripts/              @guardana/security-maintainers
 /internal/testreport/  @guardana/security-maintainers
+/internal/notifiersuite/ @guardana/security-maintainers
+/adapters/notifier/     @guardana/security-maintainers
+/cmd/guardana-notifier/ @guardana/security-maintainers
 /internal/docscheck/   @guardana/security-maintainers
 /.github/              @guardana/security-maintainers
 /.goreleaser.yaml      @guardana/security-maintainers
@@ -80,6 +87,7 @@
 # from. Its sources and tests below src/ and tests/ are reviewed like any
 # source.
 /clients/python/*      @guardana/security-maintainers
+/clients/typescript/src/ @guardana/security-maintainers
 
 # The normative pages. A spec change is a contract change: the wire contract
 # page and everything under docs/spec/ are reviewed as the schema is.

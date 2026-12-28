@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -263,7 +270,7 @@ setting for it: the MCP adapter builds the arguments message with the hash
 alone, the authorized envelope clears any preview
 (<code>internal/gateway/authorize.go</code>), and the plane clears both previews and
 their profiles from every event it hands the sink, whatever an adapter set
-(<code>uncapture</code> in <code>internal/gateway/trails.go</code>). Capture is off, and nothing turns it on.
+(<code>uncapture</code> in <code>internal/gateway/trails.go</code>).
 The collector that <code>collect</code> runs returns 400 for a log record with an
 argument preview, a result preview or a redaction profile. Clearing those
 fields would change the bytes the link covers. The refusal quotes no content
@@ -292,9 +299,12 @@ to the plane, no field of the contract holds it, and no adapter reads it.</p>
 <li><p class="rt"><code>/<wbr/>metrics</code> and <code>/<wbr/>healthz</code></p><dl><dt>What</dt><dd>counts and states; <code>/<wbr/>healthz</code> also the mode, the bundle's id, version, digest and serial, its confirmation and expiry times, the id of every pause entry with the share of calls it covers, the ids of those that match no listed tool, and a signed pause's serial and floor; with a route, also the route's id, serial and digest, its floor's serial and digest, the stop list's <code>list_id</code>, state, age and stop list header's serial, and how many stops are active, how many match no call of the plane (a run the runs directory does not hold for the plane's project, or an agent, principal or tenant other than the listener's) and how many have a run whose record cannot be read, as counts, never ids; <code>health.socket</code> adds, under <code>approvals.authority: signed</code>, the plane's <code>plane_id</code>, and the subject and key id that signed the pause and, for each active stop up to 64, its entry id, scope, subject (a run, agent or principal id), run id, finding id, rule id and expiry, and the entry ids of those that match no call or whose run's record cannot be read (<code>unheld_entries</code>, <code>unread_entries</code>), and under <code>approvals.authority: signed</code> the subject and key id of the operators who signed the stop list's header and the route. No metric label carries an identifier, a digest or free text; <code>pipeline_blocks_total</code> is labelled with a reason code (<a href="/docs/reference/metrics">reference/metrics</a>)</dd><dt>Who can read it</dt><dd>anyone who reaches <code>health.address</code>, which takes no credential; <code>health.socket</code>, the plane's account and <code>health.socket_uid</code></dd></dl></li>
 <li><p class="rt">the observation log, <code>observe import --log</code></p><dl><dt>What</dt><dd>per observation, its source and trust, times, the tool name and server address it names, and its correlation ids. Per connection from a proxy's log, the host, port, method, status, byte counts and the caller as logged. The caller may be an address or user name. Never a prompt, an output, reasoning, or a member of the proxy's line the descriptor does not map, such as a path, query, header or body</dd><dt>Who can read it</dt><dd>the operator's account, with an owner-only directory and <code>0600</code> files</dd></dl></li>
 <li><p class="rt">the findings log, <code>supervise --findings</code></p><dl><dt>What</dt><dd>per finding, the tenant, project, procedure, rule, verdict and the ids of the events and observations it cites</dd><dt>Who can read it</dt><dd>the operator's account, with an owner-only directory and <code>0600</code> files</dd></dl></li>
-<li><p class="rt">notify's state, <code>notify --state</code></p><dl><dt>What</dt><dd>The state stores the delivered keys, held calls' included, and the digest of the segmented log's <code>log_id</code> or the single file's first line. For a log of segments, <code>notify</code> records the number of the last sealed segment it read through in <code>log-read-through</code> only after a run with no errors or failed deliveries. <code>notify</code> refuses state from another log, so a new log needs a new, empty <code>--state</code> directory and <code>notify --init</code>.</dd><dt>Who can read it</dt><dd>the operator's account, with an owner-only directory and <code>0600</code> files</dd></dl></li>
+<li><p class="rt">notify's state, <code>notify --state</code></p><dl><dt>What</dt><dd>delivered keys (held calls' included), the digest of the segmented log's <code>log_id</code> or the single file's first line, and the number of the last sealed segment read through (<code>log-read-through</code>)</dd><dt>Who can read it</dt><dd>the operator's account, with an owner-only directory and <code>0600</code> files</dd></dl></li>
 <li><p class="rt">the program <code>notify</code> runs</p><dl><dt>What</dt><dd>each alert finding's record, one JSON line on standard input, or with <code>--format notice</code> a <code>notifier/<wbr/>v1alpha1</code> notice; with <code>--held</code>, a notice per held call (tenant, project, approval id, action digest, tool name, principal, expiry); never arguments, prompts or tool content</dd><dt>Who can read it</dt><dd>that program, and wherever it sends it</dd></dl></li>
 <li><p class="rt">the webhook <code>notify --webhook</code> posts to</p><dl><dt>What</dt><dd>the same notices, with the <code>--auth-file</code> value and an <code>--hmac-file</code> signature</dd><dt>Who can read it</dt><dd>whoever runs the receiver and anyone it forwards to</dd></dl></li>
+<li><p class="rt"><code>guardana-notifier slack</code></p><dl><dt>What</dt><dd>one <a href="/docs/reference/notifiers#what-each-sends">message</a> per notice (<code>notice_id</code>, and values cut at 256 bytes; no arguments, prompts or tool content)</dd><dt>Who can read it</dt><dd>Slack and webhook channel readers</dd></dl></li>
+<li><p class="rt"><code>guardana-notifier teams</code></p><dl><dt>What</dt><dd>same message</dd><dt>Who can read it</dt><dd>Microsoft, the workflow and its channel's readers</dd></dl></li>
+<li><p class="rt"><code>guardana-notifier mail</code></p><dl><dt>What</dt><dd>same message; tool or rule in subject</dd><dt>Who can read it</dt><dd>the server and 1 to 10 recipients, all in <code>To</code> (each sees the others); under <code>--tls none</code> (<code>--tls</code> has no default), anyone on the path to the server</dd></dl></li>
 <li><p class="rt">the plane's log, on stderr</p><dl><dt>What</dt><dd>messages with ids such as <code>request_id</code>, <code>execution_id</code> and an upstream's name, and error text, never an upstream's or a collector's URL past its scheme and host, an upstream's error message, which is logged by its code, nor a transport error's text, which is logged by its type; header values are never printed</dd><dt>Who can read it</dt><dd>wherever the operator sends stderr</dd></dl></li>
 </ul>
 <p>The upstream server receives the authorized arguments, as it would without
@@ -305,14 +315,14 @@ the plane. A plane in <code>OBSERVE</code> sends the proposed ones.</p>
 <li><p class="rt"><code>quarantine.log</code> in the spool</p><dl><dt>Removed when</dt><dd>when an operator drains it; the plane never removes it, and its bytes count against the budget until then</dd><dt>What the operator does</dt><dd>stop the plane, then <code>guardana-gateway spool drain &lt;dir&gt; &lt;out&gt;</code>, which writes every record to a new file before it empties the quarantine</dd></dl></li>
 <li><p class="rt">the trail segments</p><dl><dt>Removed when</dt><dd>when an operator runs <code>prune</code> on sealed segments; at <code>--max-bytes</code> the collector takes nothing more and the plane blocks material calls</dd><dt>What the operator does</dt><dd>stop <code>collect</code>, then <code>guardana-gateway prune --through &lt;n&gt; &lt;dir&gt;</code>, which keeps each segment's tombstone: its lines, bytes and the digests of its first and last line</dd></dl></li>
 <li><p class="rt">an approval record and its projection</p><dl><dt>Removed when</dt><dd>once its approval has expired, consumed or not, by a sweep at a plane's start and every quarter of <code>approvals.ttl</code> while it runs, and when the plane settles a hold it lost</dd><dt>What the operator does</dt><dd>nothing; a sweep that fails is logged and counted under <code>approvals.sweep</code> in <code>/<wbr/>healthz</code>, and a directory left to grow refuses holds at <code>approvals.max_records</code></dd></dl></li>
-<li><p class="rt">a ledger mark</p><dl><dt>Removed when</dt><dd>once older than <code>approvals.ttl</code> with no journal entry naming its approval, by the same sweeps</dd><dt>What the operator does</dt><dd>nothing; the ledger refuses a mark past <code>approvals.max_records</code></dd></dl></li>
+<li><p class="rt">a ledger mark</p><dl><dt>Removed when</dt><dd>after its approval's expiry or later give-up, with no journal entry naming it, by the same sweeps</dd><dt>What the operator does</dt><dd>nothing; the ledger refuses a mark past <code>approvals.max_records</code></dd></dl></li>
 <li><p class="rt">a run record and its root's state</p><dl><dt>Removed when</dt><dd>when an operator prunes a tree whose every run expired</dd><dt>What the operator does</dt><dd><code>guardana-control runs prune --tenant &lt;t&gt; --project &lt;p&gt; --expired-before &lt;time&gt; --archive &lt;dir&gt; &lt;runs-dir&gt;</code>, which copies the tree into a new archive first</dd></dl></li>
 <li><p class="rt">a hold journal entry</p><dl><dt>Removed when</dt><dd>when its trail can take nothing more</dd><dt>What the operator does</dt><dd>nothing</dd></dl></li>
 <li><p class="rt">a pause entry</p><dl><dt>Removed when</dt><dd>when an operator removes it; the file keeps no history</dd><dt>What the operator does</dt><dd>nothing</dd></dl></li>
 <li><p class="rt">a stop list's line</p><dl><dt>Removed when</dt><dd>never: lines are appended, and a lift ends a stop without removing it; a list is refused past 4 MiB or 20 000 lines</dd><dt>What the operator does</dt><dd>start a new list with <code>stops init --carry</code>, which keeps every unlifted stop, and restart the plane</dd></dl></li>
 <li><p class="rt">the collector's copy, the log</p><dl><dt>Removed when</dt><dd>as the operator's systems keep them</dd><dt>What the operator does</dt><dd>the operator's retention</dd></dl></li>
-<li><p class="rt">the observation log and the findings log</p><dl><dt>Removed when</dt><dd>when an operator prunes sealed segments, writing tombstones first. Every reader then says segments were pruned: <code>coverage</code> and <code>supervise</code> call the source's log not whole, and <code>react</code> and <code>notify</code> exit <code>1</code> for findings they did not read</dd><dt>What the operator does</dt><dd>run <code>guardana-gateway prune --through &lt;n&gt; &lt;dir&gt;</code> with no writer (<code>collect</code>, <code>observe import</code> or <code>supervise</code>) holding the log, or move the directory aside, with no writer running, to start a new log</dd></dl></li>
-<li><p class="rt">notify's state</p><dl><dt>Removed when</dt><dd>never</dd><dt>What the operator does</dt><dd>delete it; <code>notify --init</code> on a new state delivers every alert again</dd></dl></li>
+<li><p class="rt">the observation log and the findings log</p><dl><dt>Removed when</dt><dd>when an operator prunes sealed segments, writing tombstones first</dd><dt>What the operator does</dt><dd>run <code>guardana-gateway prune --through &lt;n&gt; &lt;dir&gt;</code> with no writer (<code>collect</code>, <code>observe import</code> or <code>supervise</code>) holding the log, or move the directory aside, with no writer running, to start a new log</dd></dl></li>
+<li><p class="rt">notify's state</p><dl><dt>Removed when</dt><dd>never</dd><dt>What the operator does</dt><dd>delete it</dd></dl></li>
 <li><p class="rt">a <code>dev</code> state directory</p><dl><dt>Removed when</dt><dd>never: it is left behind when <code>dev</code> stops</dd><dt>What the operator does</dt><dd>delete it</dd></dl></li>
 </ul>
 <p>No command finds or deletes the records about one person. A plane without an
@@ -322,9 +332,10 @@ identity enters a record through what the operator configured, what
 an approver or an operator typed, or what a call names: a resource id, a URI,
 a tool or prompt name, the client's reported name.</p>
 <h2 id="nothing-goes-to-the-project">Nothing goes to the project</h2>
-<p>The binaries connect only to addresses the operator configures: the upstreams,
-the collector, the decision point and its proxy, and, for <code>scenario run</code>, the
-plane it tests. No address of the project or its authors is built into them,
+<p>The binaries connect only to operator-configured addresses: upstreams,
+collector, decision point and proxy, <code>notify --webhook</code>, <code>guardana-notifier</code>
+chat URLs (from named files) and mail <code>--server</code>, <code>guardana-control hook --socket</code>, and the plane <code>scenario run</code> tests. No address of the project or its
+authors is built into them,
 and they send no usage data, crash report or update check.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/concepts/privacy.md">docs/concepts/privacy.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
@@ -348,6 +359,7 @@ and they send no usage data, crash report or update check.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -360,6 +372,7 @@ and they send no usage data, crash report or update check.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -386,6 +399,7 @@ and they send no usage data, crash report or update check.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -398,9 +412,12 @@ and they send no usage data, crash report or update check.</p>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -409,6 +426,7 @@ and they send no usage data, crash report or update check.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

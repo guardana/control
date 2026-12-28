@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	observev1 "github.com/guardana/control/api/gen/go/guardana/control/observe/v1"
 	"github.com/guardana/control/internal/coverage"
@@ -222,5 +223,63 @@ func TestTheJSONLinesReaderRefuses(t *testing.T) {
 	}
 	if _, err := coverage.ReadJSONLines(strings.NewReader(good)); err != nil {
 		t.Errorf("the lines as written: %v", err)
+	}
+}
+
+// linesFault is the refusal of a map whose second line is the unclosed row
+// with members before its gap member.
+func linesFault(t *testing.T, members string) string {
+	t.Helper()
+	in := everyRowJSON[0] + "\n" + `{"kind":"coverage-lines/v1alpha1","row":"unclosed","item":"s1",` + members + `"gap":true}` + "\n"
+	_, err := coverage.ReadJSONLines(strings.NewReader(in))
+	var sentinel coverage.Error
+	if !errors.Is(err, coverage.ErrLines) || errors.Is(err, coverage.ErrLinesVersion) || !errors.As(err, &sentinel) || sentinel != coverage.ErrLines {
+		t.Fatalf("ReadJSONLines = %.200v, want %v", err, coverage.ErrLines)
+	}
+	return err.Error()
+}
+
+// TestALinesFaultIsBounded: however long the member or the number a line
+// holds, the refusal is short, names the line and says what is wrong with it.
+func TestALinesFaultIsBounded(t *testing.T) {
+	const long = 200 << 10
+	for name, c := range map[string]struct {
+		members string
+		says    []string
+	}{
+		"an unknown member": {`"` + strings.Repeat("n", long) + `":1,`, []string{"unknown field", "nnn...nnn"}},
+		"a number":          {`"count":` + strings.Repeat("9", long) + `,`, []string{"cannot unmarshal number", "999...999", "count of type uint64"}},
+		"an unknown member of control characters": {`"` + strings.Repeat(`\u001b\u009b\n\u202e`, long/24) + `":1,`,
+			[]string{"unknown field", `\x1b\u009b\n\u202e`, "..."}},
+	} {
+		got := linesFault(t, c.members)
+		if len(got) >= 1<<10 {
+			t.Errorf("%s: a refusal of %d bytes, want under 1 KiB", name, len(got))
+		}
+		for _, want := range append(c.says, "line 2: coverage: map lines refused: ") {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: %.600q does not say %q", name, got, want)
+			}
+		}
+		if i := strings.IndexFunc(got, func(r rune) bool { return !unicode.IsPrint(r) }); i >= 0 {
+			t.Errorf("%s: %.600q holds a character that does not print at byte %d", name, got, i)
+		}
+	}
+}
+
+// TestALinesFaultIsCutAtItsBound: the decoder's text is whole up to 512 bytes;
+// a longer one keeps both its ends, no character of them split, and marks the
+// cut.
+func TestALinesFaultIsCutAtItsBound(t *testing.T) {
+	const before = `line 2: coverage: map lines refused: json: unknown field "`
+	for name, c := range map[string]struct{ member, printed string }{
+		"512 bytes":                     {strings.Repeat("n", 490), strings.Repeat("n", 490)},
+		"513 bytes":                     {strings.Repeat("n", 491), strings.Repeat("n", 233) + "..." + strings.Repeat("n", 253)},
+		"a character across both cuts":  {strings.Repeat("\u00e9", 400), strings.Repeat("\u00e9", 116) + "..." + strings.Repeat("\u00e9", 126)},
+		"a character that ends the cut": {"n" + strings.Repeat("\u00e9", 400), "n" + strings.Repeat("\u00e9", 116) + "..." + strings.Repeat("\u00e9", 126)},
+	} {
+		if got, want := linesFault(t, `"`+c.member+`":1,`), before+c.printed+`"`; got != want {
+			t.Errorf("%s:\n%.700q\nwant\n%q", name, got, want)
+		}
 	}
 }

@@ -22,7 +22,7 @@ func TestMemoryLedgerSpendsOnce(t *testing.T) {
 	resolutions := make([]gateway.Resolution, 32)
 	for i := range results {
 		wg.Go(func() {
-			resolutions[i], results[i] = l.Spend(ctx(), ledgerBinding, "req-1", "a-1", "alice", base())
+			resolutions[i], results[i] = l.Spend(ctx(), ledgerBinding, "req-1", "a-1", "alice", base().Add(10*time.Minute), base())
 		})
 	}
 	wg.Wait()
@@ -52,20 +52,20 @@ func TestMemoryLedgerSpendAndSettleRefuseEachOther(t *testing.T) {
 			t.Errorf("%s = %v, %v; want %v, %v", what, res, err, wantRes, want)
 		}
 	}
-	res, err := l.Settle(ctx(), ledgerBinding, "req-1", "a-1", base())
+	res, err := l.Settle(ctx(), ledgerBinding, "req-1", "a-1", base().Add(10*time.Minute), base())
 	expect("Settle", res, err, gateway.ResolutionNotResumed, nil)
-	res, err = l.Settle(ctx(), ledgerBinding, "req-1", "a-1", base())
+	res, err = l.Settle(ctx(), ledgerBinding, "req-1", "a-1", base().Add(10*time.Minute), base())
 	expect("a second Settle", res, err, gateway.ResolutionNotResumed, nil)
-	res, err = l.Spend(ctx(), ledgerBinding, "req-1", "a-1", "alice", base())
+	res, err = l.Spend(ctx(), ledgerBinding, "req-1", "a-1", "alice", base().Add(10*time.Minute), base())
 	expect("Spend after Settle", res, err, gateway.ResolutionNotResumed, gateway.ErrNoApproval)
-	res, err = l.Spend(ctx(), ledgerBinding, "req-2", "a-2", "alice", base())
+	res, err = l.Spend(ctx(), ledgerBinding, "req-2", "a-2", "alice", base().Add(10*time.Minute), base())
 	expect("Spend", res, err, gateway.ResolutionConsumed, nil)
-	res, err = l.Settle(ctx(), ledgerBinding, "req-2", "a-2", base())
+	res, err = l.Settle(ctx(), ledgerBinding, "req-2", "a-2", base().Add(10*time.Minute), base())
 	expect("Settle after Spend", res, err, gateway.ResolutionConsumed, gateway.ErrApprovalConsumed)
 	// Another binding, request or approval is another mark.
-	res, err = l.Spend(ctx(), "sha256:other", "req-1", "a-1", "alice", base())
+	res, err = l.Spend(ctx(), "sha256:other", "req-1", "a-1", "alice", base().Add(10*time.Minute), base())
 	expect("Spend under another binding", res, err, gateway.ResolutionConsumed, nil)
-	res, err = l.Spend(ctx(), ledgerBinding, "req-1", "a-3", "alice", base())
+	res, err = l.Spend(ctx(), ledgerBinding, "req-1", "a-3", "alice", base().Add(10*time.Minute), base())
 	expect("Spend of another approval of a settled request", res, err, gateway.ResolutionConsumed, nil)
 
 	want := map[string]gateway.Resolution{"req-1": gateway.ResolutionConsumed, "req-2": gateway.ResolutionConsumed}
@@ -74,7 +74,7 @@ func TestMemoryLedgerSpendAndSettleRefuseEachOther(t *testing.T) {
 	if err != nil || !maps.Equal(marks, want) {
 		t.Errorf("Lookup = %v, %v; want %v, a spend winning over a settle of the same request", marks, err, want)
 	}
-	if _, err := l.Settle(ctx(), ledgerBinding, "req-3", "a-4", base()); err != nil {
+	if _, err := l.Settle(ctx(), ledgerBinding, "req-3", "a-4", base().Add(10*time.Minute), base()); err != nil {
 		t.Fatal(err)
 	}
 	if marks, _ := l.Lookup(ctx(), ledgerBinding, base()); marks["req-3"] != gateway.ResolutionNotResumed {
@@ -93,14 +93,37 @@ func TestMemoryLedgerRefusesWhatNamesNoApproval(t *testing.T) {
 		call func() error
 		want error
 	}{
-		"a spend at zero":        {func() error { _, err := l.Spend(ctx(), ledgerBinding, "r", "a", "p", time.Time{}); return err }, gateway.ErrZeroTime},
-		"a settle at zero":       {func() error { _, err := l.Settle(ctx(), ledgerBinding, "r", "a", time.Time{}); return err }, gateway.ErrZeroTime},
+		"a spend at zero": {func() error {
+			_, err := l.Spend(ctx(), ledgerBinding, "r", "a", "p", base().Add(10*time.Minute), time.Time{})
+			return err
+		}, gateway.ErrZeroTime},
+		"a settle at zero": {func() error {
+			_, err := l.Settle(ctx(), ledgerBinding, "r", "a", base().Add(10*time.Minute), time.Time{})
+			return err
+		}, gateway.ErrZeroTime},
 		"a lookup at zero":       {func() error { _, err := l.Lookup(ctx(), ledgerBinding, time.Time{}); return err }, gateway.ErrZeroTime},
-		"a prune before zero":    {func() error { _, err := l.Prune(ctx(), time.Time{}); return err }, gateway.ErrZeroTime},
-		"no binding":             {func() error { _, err := l.Spend(ctx(), "", "r", "a", "p", base()); return err }, gateway.ErrLedgerEntry},
-		"no request":             {func() error { _, err := l.Spend(ctx(), ledgerBinding, "", "a", "p", base()); return err }, gateway.ErrLedgerEntry},
-		"no approval":            {func() error { _, err := l.Settle(ctx(), ledgerBinding, "r", "", base()); return err }, gateway.ErrLedgerEntry},
-		"no proof":               {func() error { _, err := l.Spend(ctx(), ledgerBinding, "r", "a", "", base()); return err }, gateway.ErrLedgerEntry},
+		"a prune at zero":        {func() error { _, err := l.Prune(ctx(), time.Time{}, time.Hour); return err }, gateway.ErrZeroTime},
+		"a prune of no lifetime": {func() error { _, err := l.Prune(ctx(), base(), 0); return err }, gateway.ErrPruneLifetime},
+		"a prune of less":        {func() error { _, err := l.Prune(ctx(), base(), -time.Nanosecond); return err }, gateway.ErrPruneLifetime},
+		"a spend of no expiry":   {func() error { _, err := l.Spend(ctx(), ledgerBinding, "r", "a", "p", time.Time{}, base()); return err }, gateway.ErrLedgerEntry},
+		"a settle of no expiry":  {func() error { _, err := l.Settle(ctx(), ledgerBinding, "r", "a", time.Time{}, base()); return err }, gateway.ErrLedgerEntry},
+		"a spend at the expiry":  {func() error { _, err := l.Spend(ctx(), ledgerBinding, "r", "a", "p", base(), base()); return err }, gateway.ErrLedgerEntry},
+		"no binding": {func() error {
+			_, err := l.Spend(ctx(), "", "r", "a", "p", base().Add(10*time.Minute), base())
+			return err
+		}, gateway.ErrLedgerEntry},
+		"no request": {func() error {
+			_, err := l.Spend(ctx(), ledgerBinding, "", "a", "p", base().Add(10*time.Minute), base())
+			return err
+		}, gateway.ErrLedgerEntry},
+		"no approval": {func() error {
+			_, err := l.Settle(ctx(), ledgerBinding, "r", "", base().Add(10*time.Minute), base())
+			return err
+		}, gateway.ErrLedgerEntry},
+		"no proof": {func() error {
+			_, err := l.Spend(ctx(), ledgerBinding, "r", "a", "", base().Add(10*time.Minute), base())
+			return err
+		}, gateway.ErrLedgerEntry},
 		"a lookup of no binding": {func() error { _, err := l.Lookup(ctx(), "", base()); return err }, gateway.ErrLedgerEntry},
 	}
 	for name, c := range cases {
@@ -113,23 +136,35 @@ func TestMemoryLedgerRefusesWhatNamesNoApproval(t *testing.T) {
 	}
 }
 
-// TestMemoryLedgerPrunesOnlyWhatWasWrittenBefore: a mark written at the
-// bound stays and one a nanosecond older goes.
-func TestMemoryLedgerPrunesOnlyWhatWasWrittenBefore(t *testing.T) {
+// TestMemoryLedgerKeepsAMarkForItsApprovalsLife: a mark stays through its
+// approval's expiry and goes a nanosecond past it, whatever lifetime the prune
+// names, and one of an approval given up after its expiry goes past the time it
+// was given up.
+func TestMemoryLedgerKeepsAMarkForItsApprovalsLife(t *testing.T) {
 	var l gateway.MemoryLedger
-	cut := base().Add(time.Minute)
-	if _, err := l.Spend(ctx(), ledgerBinding, "old", "a-old", "alice", cut.Add(-time.Nanosecond)); err != nil {
+	expires, late := base().Add(time.Hour), base().Add(2*time.Hour)
+	if _, err := l.Spend(ctx(), ledgerBinding, "spent", "a-spent", "alice", expires, base()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.Settle(ctx(), ledgerBinding, "edge", "a-edge", cut); err != nil {
+	if _, err := l.Settle(ctx(), ledgerBinding, "late", "a-late", expires, late); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := l.Prune(ctx(), cut); n != 1 || err != nil {
-		t.Fatalf("Prune = %d, %v; want 1, nil", n, err)
-	}
-	marks, err := l.Lookup(ctx(), ledgerBinding, cut)
-	if err != nil || !maps.Equal(marks, map[string]gateway.Resolution{"edge": gateway.ResolutionNotResumed}) {
-		t.Errorf("Lookup after the prune = %v, %v; want the mark at the bound alone", marks, err)
+	for _, c := range []struct {
+		at     time.Time
+		pruned int
+		left   map[string]gateway.Resolution
+	}{
+		{expires, 0, map[string]gateway.Resolution{"spent": gateway.ResolutionConsumed, "late": gateway.ResolutionNotResumed}},
+		{expires.Add(time.Nanosecond), 1, map[string]gateway.Resolution{"late": gateway.ResolutionNotResumed}},
+		{late, 0, map[string]gateway.Resolution{"late": gateway.ResolutionNotResumed}},
+		{late.Add(time.Nanosecond), 1, map[string]gateway.Resolution{}},
+	} {
+		if n, err := l.Prune(ctx(), c.at, time.Minute); n != c.pruned || err != nil {
+			t.Errorf("a prune at %s = %d, %v; want %d, nil", c.at, n, err, c.pruned)
+		}
+		if marks, err := l.Lookup(ctx(), ledgerBinding, c.at); err != nil || !maps.Equal(marks, c.left) {
+			t.Errorf("after a prune at %s the ledger marks %v, %v; want %v", c.at, marks, err, c.left)
+		}
 	}
 }
 
@@ -139,10 +174,10 @@ func TestMemoryLedgerPrunesOnlyWhatWasWrittenBefore(t *testing.T) {
 func settleThenSpend(t *testing.T, l *gateway.MemoryLedger, want map[string]gateway.Resolution) {
 	t.Helper()
 	for _, req := range []string{"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7"} {
-		if _, err := l.Settle(ctx(), ledgerBinding, req, "settled-"+req, base()); err != nil {
+		if _, err := l.Settle(ctx(), ledgerBinding, req, "settled-"+req, base().Add(10*time.Minute), base()); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := l.Spend(ctx(), ledgerBinding, req, "spent-"+req, "alice", base()); err != nil {
+		if _, err := l.Spend(ctx(), ledgerBinding, req, "spent-"+req, "alice", base().Add(10*time.Minute), base()); err != nil {
 			t.Fatal(err)
 		}
 		want[req] = gateway.ResolutionConsumed

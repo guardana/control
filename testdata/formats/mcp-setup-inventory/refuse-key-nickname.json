@@ -1,0 +1,106 @@
+{
+  "nickname": "first",
+  "kind": "mcp-setup-inventory/v1alpha1",
+  "system": "linux",
+  "projects": [
+    "/srv/orders",
+    "/srv/billing"
+  ],
+  "files": [
+    {
+      "file_kind": "project-mcp-json",
+      "path": "/srv/orders/.mcp.json",
+      "project": "/srv/orders",
+      "state": "read",
+      "mode": "0600",
+      "owner": "self",
+      "servers": [
+        {
+          "scope": "project",
+          "name": "files",
+          "transport": "stdio",
+          "command": "files-server",
+          "arguments": 2,
+          "variables": [
+            "FILES_LOG_LEVEL"
+          ]
+        },
+        {
+          "scope": "project",
+          "name": "tickets",
+          "transport": "http",
+          "endpoint": "https://tickets.example",
+          "headers": [
+            "X-Team"
+          ]
+        }
+      ]
+    },
+    {
+      "file_kind": "project-dir-mcp-json",
+      "path": "/srv/orders/.cursor/mcp.json",
+      "project": "/srv/orders",
+      "state": "absent"
+    },
+    {
+      "file_kind": "project-mcp-json",
+      "path": "/srv/billing/.mcp.json",
+      "project": "/srv/billing",
+      "state": "read",
+      "mode": "0600",
+      "owner": "self",
+      "servers": [
+        {
+          "scope": "project",
+          "name": "search",
+          "transport": "sse",
+          "endpoint": "https://search.example:8443"
+        },
+        {
+          "scope": "project",
+          "name": "wiki",
+          "transport": "http",
+          "endpoint_withheld": true
+        },
+        {
+          "scope": "project",
+          "name": "job",
+          "transport": "stdio",
+          "command_withheld": true,
+          "names_withheld": 1,
+          "other_members": 1
+        },
+        {
+          "scope": "project",
+          "refused": true,
+          "name": "broken",
+          "transport": "unknown"
+        }
+      ]
+    },
+    {
+      "file_kind": "project-dir-mcp-json",
+      "path": "/srv/billing/.cursor/mcp.json",
+      "project": "/srv/billing",
+      "state": "refused",
+      "refusal": "comment",
+      "detail": "mcpsetup: a comment, which JSON does not have at line 2, column 3",
+      "mode": "0600",
+      "owner": "self"
+    }
+  ],
+  "leftovers": [
+    "/srv/orders/.tmp-AAAAAAAAAAAAAAAAAAAAAAAAAA"
+  ],
+  "gaps": [
+    {
+      "code": "other-clients"
+    },
+    {
+      "code": "servers-elsewhere"
+    },
+    {
+      "code": "no-home"
+    }
+  ]
+}

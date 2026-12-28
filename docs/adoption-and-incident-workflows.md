@@ -1,19 +1,22 @@
 ---
 title: Adoption and incident workflows
-summary: Planned acceptance requirements for MCP setup, coding hooks, tool-definition review and incident review, and the one policy comparison was built against.
+summary: Planned acceptance requirements for coding hooks, tool-definition review and incident review, and those MCP setup and policy comparison were built against.
 type: project
 covers: [adapters/**, cmd/**, internal/gateway/**, internal/gatewayconfig/**, internal/policy/**, internal/supervise/**, internal/findinglog/**, internal/coverage/**, examples/**]
 ---
 
 # Adoption and incident workflows
 
-Status: `planned` for B23, B25 and the requirements for a further coding
-runtime's hooks; they describe no command or contract available today. The B26
-section states the requirements behind `findings review`, `findings history` and
-`incident export` ([status](status.md#finding-review)); each package lists
-reaction attempts and notification delivery as missing, and an export does not
-resume. B27 is built as `policy compare` ([status](status.md#candidate-policy));
-its section is the requirement it was built against. [status.md](status.md) is
+Status: `planned` for B25 and the requirements for a third coding runtime's
+hooks; they describe no command or contract available today. B23 is built as
+the commands of `setup` ([status](status.md#mcp-config-preview)); its section
+is the requirement it was built against, and no new user has tried `setup`
+(three are asked for). The B26 section states the requirements behind
+`findings review`, `findings history` and `incident export`
+([status](status.md#finding-review)); each package lists reaction attempts and
+notification delivery as missing, and an export does not resume. B27 is built
+as `policy compare` ([status](status.md#candidate-policy)); its section is the
+requirement it was built against. [status.md](status.md) is
 the implementation inventory, [the backlog](backlog.md) holds acceptance checks,
 and [ROADMAP.md](../ROADMAP.md) owns milestone order. The delivery decision is
 accepted in
@@ -67,9 +70,10 @@ setup. A successful install is not counted as that first action.
 
 ## Qualify a coding runtime's hooks
 
-One runtime's hooks are built and qualified; [status.md](status.md) says how
-far. A second runtime waits until adopters name one, and meets these
-requirements. Pin the runtime and hook protocol versions and
+Of the two built-in hook profiles, the first has been exercised on two
+releases of its runtime and the second on none
+([status.md](status.md#hook-bridge)). These requirements apply to the second
+runtime and any further one. Pin the runtime and hook protocol versions and
 publish a table for each event: proposed or already completed, enforcement
 or observation, identity source, rewritten-argument support, approval/resume
 support, deadlines, failure behavior and known bypasses.

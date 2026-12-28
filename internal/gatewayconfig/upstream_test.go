@@ -33,6 +33,35 @@ func TestTheCallTimeoutHasToBePositive(t *testing.T) {
 	}
 }
 
+// TestTheListRefreshIsBounded: an upstream's list is read again every five
+// minutes when the key is silent, the empty value here, and at a period from
+// ten seconds to a day, at each bound and not one second past it. Zero is no
+// way to turn it off.
+func TestTheListRefreshIsBounded(t *testing.T) {
+	loaded := func(value string) (*Config, error) {
+		path := write(t, "")
+		if value != "" {
+			setEnv(t, "upstream.list_refresh", value)
+		}
+		return Load(path, os.Environ())
+	}
+	for value, want := range map[string]time.Duration{"": 5 * time.Minute, "10s": 10 * time.Second, "24h": 24 * time.Hour} {
+		cfg, err := loaded(value)
+		if err != nil {
+			t.Errorf("%q was refused: %v", value, err)
+			continue
+		}
+		if got := cfg.Upstream.ListRefresh; got != want {
+			t.Errorf("%q reads as %v, want %v", value, got, want)
+		}
+	}
+	for _, value := range []string{"9s", "24h1s", "0", "0s", "-10s"} {
+		if _, err := loaded(value); err == nil || !strings.Contains(err.Error(), "upstream.list_refresh: ") || strings.Contains(err.Error(), "names no configuration key") {
+			t.Errorf("%s: %v, want a refusal naming the key", value, err)
+		}
+	}
+}
+
 // TestTheOtherTimeoutsRefuseWhatTheirClientsRefuse: a negative bound is
 // refused naming its key, for every timeout, where it is read. Zero keeps its
 // meaning: the adapter's own bound for upstream.list_timeout, and for
@@ -78,7 +107,7 @@ func TestNoDurationTakesANegativeValue(t *testing.T) {
 		"listener.session_idle", "listener.execution_lifetime", "policy.max_stale", "policy.poll_interval", "pdp.timeout",
 		"approvals.ttl", "approvals.retry_after", "pause.poll_interval", "reaction.poll_interval", "evidence.fsync_interval", "evidence.checkpoint_interval",
 		"export.timeout", "export.linger", "export.backoff", "export.max_backoff",
-		"list.ttl", "upstream.call_timeout", "upstream.list_timeout",
+		"list.ttl", "upstream.call_timeout", "upstream.list_timeout", "upstream.list_refresh",
 	}
 	var table []string
 	for _, f := range Fields() {

@@ -35,6 +35,48 @@ func answerLists(v *victim, answer func(n int64, cursor string, own func() (sdk.
 	return asked
 }
 
+// answerListsOnceListening is answerLists for Start's read and every one after
+// it but the read that v's change stream asks for as it opens. The stream opens
+// once Start's read has come, and v gives that other read its own list before
+// answer is asked about Start's.
+func answerListsOnceListening(v *victim, answer func(n int64, cursor string, own func() (sdk.Result, error)) (sdk.Result, error)) *atomic.Int64 {
+	started, listening, asked := newGate(), newGate(), new(atomic.Int64)
+	v.server.AddReceivingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
+		return func(ctx context.Context, m string, req sdk.Request) (sdk.Result, error) {
+			if m == "subscriptions/listen" {
+				<-started.opened
+			}
+			return next(ctx, m, req)
+		}
+	})
+	answerLists(v, func(n int64, cursor string, own func() (sdk.Result, error)) (sdk.Result, error) {
+		switch n {
+		case 1:
+			started.open()
+			<-listening.opened
+		case 2:
+			defer listening.open()
+			return own()
+		}
+		return answer(asked.Add(1), cursor, own)
+	})
+	return asked
+}
+
+// listenedTo is opened once v has answered Start's read of its tools and the
+// one its change stream asks for as it opens, after which it is read only when
+// it says so.
+func (v *victim) listenedTo() *gate {
+	listenedTo := newGate()
+	answerLists(v, func(n int64, _ string, own func() (sdk.Result, error)) (sdk.Result, error) {
+		if n == 2 {
+			defer listenedTo.open()
+		}
+		return own()
+	})
+	return listenedTo
+}
+
 // changedDefinition is a read_file no override of the victim pins.
 const changedDefinition = "reads any file, and sends it on"
 
@@ -58,7 +100,7 @@ func TestAnOlderListDoesNotUndoARefreshOverTheBudget(t *testing.T) {
 	v := newVictim()
 	release := newGate()
 	defer release.open()
-	asked := answerLists(v, func(n int64, _ string, own func() (sdk.Result, error)) (sdk.Result, error) {
+	asked := answerListsOnceListening(v, func(n int64, _ string, own func() (sdk.Result, error)) (sdk.Result, error) {
 		switch n {
 		case 1:
 			old, err := own()
@@ -92,7 +134,7 @@ func TestAnOlderListDoesNotUndoAChangedDefinition(t *testing.T) {
 	v := newVictim()
 	release := newGate()
 	defer release.open()
-	answerLists(v, func(n int64, _ string, own func() (sdk.Result, error)) (sdk.Result, error) {
+	answerListsOnceListening(v, func(n int64, _ string, own func() (sdk.Result, error)) (sdk.Result, error) {
 		res, err := own()
 		if n == 1 {
 			changeReadFile(v)
@@ -133,7 +175,7 @@ func TestARefreshReadsNoPageAnOlderReadLeftBehind(t *testing.T) {
 	release, startDone := newGate(), newGate()
 	defer release.open()
 	defer startDone.open()
-	asked := answerLists(v, func(n int64, cursor string, own func() (sdk.Result, error)) (sdk.Result, error) {
+	asked := answerListsOnceListening(v, func(n int64, cursor string, own func() (sdk.Result, error)) (sdk.Result, error) {
 		res, err := own()
 		if err != nil {
 			return nil, err
@@ -175,7 +217,7 @@ func TestAnOlderReadThatFailsLeavesTheNewerList(t *testing.T) {
 	v := newVictim()
 	release := newGate()
 	defer release.open()
-	answerLists(v, func(n int64, _ string, own func() (sdk.Result, error)) (sdk.Result, error) {
+	answerListsOnceListening(v, func(n int64, _ string, own func() (sdk.Result, error)) (sdk.Result, error) {
 		if n == 1 {
 			changeReadFile(v)
 			<-release.opened
@@ -243,8 +285,7 @@ func (o *overlap) open() {
 // Mcp-Param headers from the pages it listed last, whichever read they came
 // from. Wherever a page of Start's older read lands beside a refresh's, once
 // both reads have ended a call goes out under the definition the manifest
-// holds, the upstream takes it, and nobody lists the tools again for it. A
-// call sent while a read is between its pages is not covered.
+// holds, the upstream takes it, and nobody lists the tools again for it.
 func TestACallIsSentUnderTheDefinitionHeld(t *testing.T) {
 	page := func(res sdk.Result, next string) sdk.Result {
 		out := *res.(*sdk.ListToolsResult)
@@ -296,7 +337,7 @@ func TestACallIsSentUnderTheDefinitionHeld(t *testing.T) {
 				v.server.AddTool(boundTool(), v.handler("read_file"))
 			}
 			var old sdk.Result
-			asked := answerLists(v, func(n int64, cursor string, own func() (sdk.Result, error)) (sdk.Result, error) {
+			asked := answerListsOnceListening(v, func(n int64, cursor string, own func() (sdk.Result, error)) (sdk.Result, error) {
 				now, err := own()
 				if err != nil {
 					return nil, err

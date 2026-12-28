@@ -13,8 +13,8 @@ import (
 // TestASweptLedgerKeepsTheMarkOfALiveRecord: an approval held at base and
 // spent a minute later keeps its mark through a sweep at the last instant
 // its record lives, so the next identical call is still refused as already
-// used rather than held anew. The mark goes one approval lifetime after it
-// was written, and not a nanosecond before.
+// used rather than held anew. The mark goes once that approval has expired,
+// and not a nanosecond before.
 func TestASweptLedgerKeepsTheMarkOfALiveRecord(t *testing.T) {
 	h := build(t, modeEnforce, snapshot(t, approveRefunds))
 	first := hold(t, h)
@@ -40,12 +40,34 @@ func TestASweptLedgerKeepsTheMarkOfALiveRecord(t *testing.T) {
 	h.clock.set(base().Add(2 * time.Minute))
 	expectUsed(t, h, "req-3")
 
-	lifetime := spentAt.Add(10 * time.Minute)
-	if n, err := h.p.PruneLedger(ctx(), lifetime); n != 0 || err != nil {
-		t.Errorf("a sweep one lifetime after the spend forgot %d mark(s), %v; want 0, nil", n, err)
+	expires := base().Add(10 * time.Minute)
+	if n, err := h.p.PruneLedger(ctx(), expires); n != 0 || err != nil {
+		t.Errorf("a sweep at the expiry forgot %d mark(s), %v; want 0, nil", n, err)
 	}
-	if n, err := h.p.PruneLedger(ctx(), lifetime.Add(time.Nanosecond)); n != 1 || err != nil {
-		t.Errorf("a sweep past one lifetime after the spend forgot %d mark(s), %v; want 1, nil", n, err)
+	if n, err := h.p.PruneLedger(ctx(), expires.Add(time.Nanosecond)); n != 1 || err != nil {
+		t.Errorf("a sweep past the expiry forgot %d mark(s), %v; want 1, nil", n, err)
+	}
+}
+
+// TestARejectedApprovalStaysGivenUpForItsWholeLife: an approval rejected a
+// minute after it was asked for is marked given up until it expires, not until
+// it was rejected, so no sweep before that takes the mark a late spend meets.
+func TestARejectedApprovalStaysGivenUpForItsWholeLife(t *testing.T) {
+	h := build(t, modeEnforce, snapshot(t, approveRefunds))
+	first := hold(t, h)
+	if err := h.store.Answer(first.Pending.ApprovalID, rejected, "alice", "", base()); err != nil {
+		t.Fatalf("Answer: %v", err)
+	}
+	h.clock.set(base().Add(time.Minute))
+	if d := h.admit(retry(t, "req-2"), refundArgs()); d.Action != core.Block {
+		t.Fatalf("the rejected retry: Action = %d, codes %v", d.Action, d.Decision.GetReasonCodes())
+	}
+	expires := base().Add(10 * time.Minute)
+	if n, err := h.p.PruneLedger(ctx(), expires); n != 0 || err != nil {
+		t.Errorf("a sweep at the expiry forgot %d mark(s), %v; want 0, nil", n, err)
+	}
+	if n, err := h.p.PruneLedger(ctx(), expires.Add(time.Nanosecond)); n != 1 || err != nil {
+		t.Errorf("a sweep past the expiry forgot %d mark(s), %v; want 1, nil", n, err)
 	}
 }
 

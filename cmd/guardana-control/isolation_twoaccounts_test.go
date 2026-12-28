@@ -59,8 +59,8 @@ func isoRun(t *testing.T, a account, role string, arg any, denied isoState) isoO
 	switch {
 	case code == exitOK:
 		o.state = isoAccepted
-	// Before the product's answers: a restore reports a file it could not
-	// read among those that are not the manifest's.
+	// Before the product's answers: a restore's refusal of a file it could
+	// not read carries the system's reason beside the product's own words.
 	case strings.Contains(stderr, fs.ErrPermission.Error()):
 		o.state = denied
 	case slices.ContainsFunc(isoRefusals, func(s string) bool { return strings.Contains(stderr, s) }):

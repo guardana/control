@@ -270,8 +270,7 @@ func initializeStdio(t *testing.T, a *mcp.Adapter) wireResponse {
 	t.Helper()
 	toServer, fromAgent := io.Pipe()
 	toAgent, fromServer := io.Pipe()
-	ctx, cancel := context.WithTimeout(ctxT(t), 5*time.Second)
-	t.Cleanup(cancel)
+	ctx := ctxT(t)
 	go func() { _ = a.ServeStdio(ctx, toServer, fromServer) }()
 	t.Cleanup(func() { _ = fromAgent.Close(); _ = toAgent.Close() })
 	line := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"agent-b","version":"0"}}}` + "\n"

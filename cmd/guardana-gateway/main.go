@@ -47,7 +47,7 @@ func main() {
 // argument of any command is refused here, before the flag parser, a file
 // refusal or a success line could repeat it.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
+	if len(args) == 0 || slices.Equal(args, []string{"--version"}) {
 		return printVersion(stdout, stderr)
 	}
 	i := slices.IndexFunc(commands, func(c subcommand) bool { return c.name == args[0] })
@@ -108,6 +108,10 @@ func printVersion(stdout, stderr io.Writer) int {
 
 const statusLine = "docs/status.md says what this build enforces and what it does not"
 
+// versionHelp is the help's line on the version. It is no command's form, so
+// it stands outside the forms.
+const versionHelp = "--version prints what no argument does: the version and one status line."
+
 // subcommand is one thing the binary does: the name run dispatches and the
 // help lists, what follows the name on the usage line, what declares its
 // flags and returns the command they configure, and what it may do to the
@@ -163,12 +167,12 @@ func commandFlags(command string, out io.Writer) *flag.FlagSet {
 	return flags
 }
 
-// helpText is what usage prints: the usage line, then each command's flags
-// as the flag package spells them. docs/reference/cli.md holds the same text
-// and a test diffs the two.
+// helpText is what usage prints: the usage line, the version's line, then
+// each command's flags as the flag package spells them.
+// docs/reference/cli.md holds the same text and a test diffs the two.
 func helpText() string {
 	var b strings.Builder
-	b.WriteString(usageLine())
+	b.WriteString(usageLine() + "\n" + versionHelp + "\n")
 	for _, c := range commands {
 		b.WriteString("\n" + c.name + "\n")
 		flags := commandFlags(c.name, &b)

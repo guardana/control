@@ -125,11 +125,10 @@ passes another variable and fails if it is unset. `notify` kills the program's
 process group on timeout (default 30 s) and on exit. `--format notice` switches
 record lines to notices. `--webhook` posts them, and `--held` adds held calls
 ([notices.md](notices.md)). With `--held`, a failing findings source does not
-stop the held calls, and the run exits `1` unless a delivery mark failed to
-reach disk or the run was interrupted. In either case, the held line says `held:
-not judged`. `notify` exits `1` for a stopped plane and `2` for a refused
-`--held` account. The held line prints `held: N answered, N expired, N gone,
-left alone`, or `held: not judged` if held calls were not judged.
+stop the held calls unless a delivery mark failed to reach disk or the run
+was interrupted; the run exits `1`. `notify` exits `1` for a stopped plane
+and `2` for a refused `--held` account. The held line prints
+`held: N answered, N expired, N gone, left alone`, or `held: not judged`.
 
 `notify` keys deliveries by finding id and verdict. It marks delivery only
 after the program reads the whole line and exits `0`. It retries failures and
@@ -149,13 +148,15 @@ through. `notify` updates it only after a run without errors or failed
 deliveries. If any segment past the mark was pruned, it prints `pruned: <n>
 segment(s) of the log, whose alerts were not read` and exits `1`. A new state
 counts all pruned segments. If the mark exceeds the last sealed segment,
-`notify` exits `2` without printing or delivering anything. Restart with a
-new, empty `--state` directory and `--init` to deliver every alert again.
+`notify` exits `2` without delivering. Restart with a new, empty `--state`
+directory and `--init` to deliver every alert again.
 
-`notify` also exits `1` after a failed delivery, an interrupt, an unclosed write
-that no writer holds, or a run that stops after a program ran. If it refuses
-the state, log or `--env` before any program runs, it exits `2` without
-printing. Otherwise it exits `0`.
+`notify` also exits `1` after failed delivery, an interrupt, an unclosed write
+no writer holds, or stopping after a program ran. Refusing state, log or
+`--env` before delivery, it exits `2` with empty stdout and says why on stderr
+(counting waiting log alerts when the delivered list is full and no held call
+was judged). Otherwise it exits `0`. Reaching delivery, `notify` [counts
+undelivered log alerts](notices.md), if any, on stdout.
 
 ## findings export
 

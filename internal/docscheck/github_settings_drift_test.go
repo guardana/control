@@ -114,6 +114,10 @@ func TestSettingsCheckReportsWhoElseHoldsAuthority(t *testing.T) {
 			env := a.object("repos/acme/demo/environments/pypi/deployment-branch-policies")
 			env["branch_policies"] = append(env["branch_policies"].([]any), map[string]any{"id": 7, "name": "main", "type": "branch"})
 		}, "environment pypi deployment policies", "not declared"},
+		"the npm environment without its reviewers": {func(_ *testing.T, a answers) {
+			env := a.object("repos/acme/demo/environments/npm")
+			env["protection_rules"] = env["protection_rules"].([]any)[:1]
+		}, "environment npm", "reviewers"},
 		"the test environment with a reviewer": {func(_ *testing.T, a answers) {
 			env := a.object("repos/acme/demo/environments/testpypi")
 			env["protection_rules"] = append(env["protection_rules"].([]any), map[string]any{

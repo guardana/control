@@ -15,11 +15,13 @@ import (
 
 // isTwin says whether the refuse- fixture fx is some read- fixture with only
 // its planted token changed: for a key, or a form of an unversioned format,
-// the read- fixture with text inserted; otherwise the read- fixture with
+// the read- fixture with text inserted; for such a form also the read-
+// fixture with one file renamed to it; otherwise the read- fixture with
 // another token where fx's stands. A signed payload is compared decoded and
-// a signature not at all, since the token sits under it.
+// a signature not at all, since the token sits under it, except where a name
+// alone may differ.
 func isTwin(dir string, fx fixture, all []fixture) (bool, error) {
-	refused, err := treeOf(filepath.Join(dir, fx.file))
+	refused, err := filesOf(filepath.Join(dir, fx.file))
 	if err != nil {
 		return false, err
 	}
@@ -27,24 +29,47 @@ func isTwin(dir string, fx fixture, all []fixture) (bool, error) {
 		if !rf.read {
 			continue
 		}
-		read, err := treeOf(filepath.Join(dir, rf.file))
+		read, err := filesOf(filepath.Join(dir, rf.file))
 		if err != nil {
 			return false, err
 		}
-		insertion := fx.refusal == "key" || (fx.refusal == "form" && slices.Equal(rf.tokens, []string{""}))
-		if insertion && inserted(refused, read, fx.names, fx.refusal == "key") {
-			return true, nil
-		}
-		if !insertion && swapped(refused, read, fx.names) {
+		if isTwinOf(fx, rf, refused, read) {
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-// treeOf is a fixture's files by their path below it, a file fixture's one
-// file under the empty path, each in its signed view.
+// isTwinOf is isTwin for one read- fixture rf, given the files of both.
+func isTwinOf(fx, rf fixture, refused, read map[string]string) bool {
+	form := fx.refusal == "form" && slices.Equal(rf.tokens, []string{""})
+	if form && renamed(refused, read, fx.names) {
+		return true
+	}
+	refused, read = signedTree(refused), signedTree(read)
+	if form || fx.refusal == "key" {
+		return inserted(refused, read, fx.names, fx.refusal == "key")
+	}
+	return swapped(refused, read, fx.names)
+}
+
+// treeOf is filesOf with each file in its signed view.
 func treeOf(path string) (map[string]string, error) {
+	files, err := filesOf(path)
+	return signedTree(files), err
+}
+
+func signedTree(files map[string]string) map[string]string {
+	out := make(map[string]string, len(files))
+	for rel, b := range files {
+		out[rel] = signedView(b)
+	}
+	return out
+}
+
+// filesOf is the bytes of a fixture's files by their path below it, a file
+// fixture's one file under the empty path.
+func filesOf(path string) (map[string]string, error) {
 	out := map[string]string{}
 	err := filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -58,7 +83,7 @@ func treeOf(path string) (map[string]string, error) {
 		if rel == "." {
 			rel = ""
 		}
-		out[filepath.ToSlash(rel)] = signedView(string(b))
+		out[filepath.ToSlash(rel)] = string(b)
 		return err
 	})
 	return out, err
@@ -168,6 +193,37 @@ func inserted(refused, read map[string]string, planted string, key bool) bool {
 		return false
 	}
 	return len(middle) > len(kept)
+}
+
+// renamed says whether refused is read with one file renamed and every byte
+// as it was: the form planted stands in place of what the file's name ended in.
+func renamed(refused, read map[string]string, planted string) bool {
+	gone, added := onlyIn(read, refused), onlyIn(refused, read)
+	if len(gone) != 1 || len(added) != 1 {
+		return false
+	}
+	was, now := gone[0], added[0]
+	for rel, b := range refused {
+		from := rel
+		if rel == now {
+			from = was
+		}
+		if read[from] != b {
+			return false
+		}
+	}
+	return now == strings.TrimSuffix(was, filepath.Ext(was))+"."+planted
+}
+
+// onlyIn is the files a holds and b does not, by name.
+func onlyIn(a, b map[string]string) []string {
+	var out []string
+	for rel := range a {
+		if _, both := b[rel]; !both {
+			out = append(out, rel)
+		}
+	}
+	return out
 }
 
 // changedFiles is the files whose text differs between two trees, and

@@ -24,8 +24,9 @@ type Stats struct {
 	Blocked       int64
 	Sent          int64
 	CloseFailures int64
-	// RefreshFailures counts tools/list reads that failed, each of which
-	// dropped that upstream's entries unless a later read had replaced them.
+	// RefreshFailures counts tools/list reads after Start that failed, each of
+	// which dropped that upstream's entries unless a later read had replaced
+	// them. The tries of one lost read count as one failure.
 	RefreshFailures int64
 	// RunsRefusedAtRequest counts run tokens the HTTP listener refused before
 	// the library read the request; RunsRefusedAtMessage counts those refused
@@ -57,7 +58,9 @@ type Adapter struct {
 	mu        sync.RWMutex
 	pipeline  Pipeline
 	upstreams map[string]*mcp.ClientSession
+	connected []connected
 	lists     *listCache
+	pace      pace
 
 	admitted, blocked, sent, closeFailures, refreshFailures atomic.Int64
 	sessionsRefused, withheld                               atomic.Int64
@@ -145,8 +148,8 @@ var _ gateway.Adapter = (*Adapter)(nil)
 // contract.CheckID refuses, an override that names no known upstream, is
 // incomplete, carries a classification classify.Check refuses or needs an
 // environment or a tenant the listener, its principal or its upstream leaves
-// empty, a shaping it does not know, a negative call or list timeout, and a
-// nil clock, id source or secret set.
+// empty, a shaping it does not know, a negative call or list timeout or list
+// refresh period, and a nil clock, id source or secret set.
 func New(cfg Config) (*Adapter, error) {
 	if err := checkConfig(cfg); err != nil {
 		return nil, err
@@ -154,6 +157,7 @@ func New(cfg Config) (*Adapter, error) {
 	a := &Adapter{
 		cfg: cfg, manifest: newManifest(cfg.Overrides, cfg.Secrets), lists: newListCache(cfg.ListTTL), logger: cfg.Logger,
 		refusedAtRequest: adapterkit.NewRunCounter(), refusedAtMessage: adapterkit.NewRunCounter(),
+		pace: steadyPace,
 	}
 	if a.logger == nil {
 		a.logger = slog.New(slog.DiscardHandler)
@@ -197,10 +201,10 @@ func (a *Adapter) Capabilities() gateway.Capabilities {
 	}
 }
 
-// Start connects every upstream, reads its tools into the manifest and
-// binds the pipeline. An upstream that cannot be reached, or whose list
-// cannot be read or is longer than the bound, fails Start rather than
-// serving without it.
+// Start connects every upstream, reads its tools into the manifest, binds the
+// pipeline and has each list read again until Close. An upstream that cannot
+// be reached, or whose list cannot be read or is longer than the bound, fails
+// Start rather than serving without it.
 func (a *Adapter) Start(ctx context.Context, p Pipeline) error {
 	if p == nil {
 		return ErrNoPipeline
@@ -211,64 +215,107 @@ func (a *Adapter) Start(ctx context.Context, p Pipeline) error {
 		return ErrStarted
 	}
 	sessions := map[string]*mcp.ClientSession{}
+	var reached []connected
+	abandon := func(what, upstream string, err error) error {
+		_ = endAll(reached) // Start reports why it failed, not how what it reached ended
+		return startFailed(what, upstream, err)
+	}
 	for _, up := range a.cfg.Upstreams {
-		cs, err := a.connect(ctx, up)
+		c, err := a.connect(ctx, up)
 		if err != nil {
-			closeAll(sessions)
-			return startFailed("connect", up.Name, err)
+			return abandon("connect", up.Name, err)
 		}
-		sessions[up.Name] = cs
-		if err := a.refresh(ctx, up.Name, cs); err != nil {
-			closeAll(sessions)
-			return startFailed("tools/list from", up.Name, err)
+		sessions[up.Name], reached = c.session, append(reached, c)
+		if err := a.refresh(ctx, up.Name, c.session, 1); err != nil {
+			return abandon("tools/list from", up.Name, err)
 		}
 	}
-	a.pipeline, a.upstreams = p, sessions
+	a.pipeline, a.upstreams, a.connected = p, sessions, reached
 	return nil
 }
 
-// refresh reads one upstream's tools into the manifest under the list
-// timeout, drops every shaped list, which was shaped from what the manifest
-// held before, and logs each definition the scan withheld.
-func (a *Adapter) refresh(ctx context.Context, upstream string, cs *mcp.ClientSession) error {
-	ctx, cancel := context.WithTimeout(ctx, a.listTimeout())
-	defer cancel()
-	err := a.manifest.refresh(ctx, upstream, cs)
+// refresh reads one upstream's tools into the manifest, each try under the
+// list timeout and a lost one made again while tries are left, drops every
+// shaped list, which was shaped from what the manifest held before, and logs
+// each definition the scan withheld. When ctx ends first it installs nothing.
+func (a *Adapter) refresh(ctx context.Context, upstream string, cs *mcp.ClientSession, tries int) error {
+	r := a.readList(ctx, upstream, cs)
+	for ; tries > 1 && lost(r.err) && ctx.Err() == nil; tries-- {
+		r = a.readList(ctx, upstream, cs)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	err := a.manifest.install(ctx, upstream, cs, r)
 	a.lists.reset(a.manifest.currentGeneration())
 	a.logWithheldDefinitions(upstream)
+	return err
+}
+
+func (a *Adapter) readList(ctx context.Context, upstream string, cs *mcp.ClientSession) reading {
+	ctx, cancel := context.WithTimeout(ctx, a.listTimeout())
+	defer cancel()
+	return a.manifest.read(ctx, upstream, cs)
+}
+
+// readAgain is a watcher's read of an upstream's list. One that fails leaves
+// the upstream without tools, and is counted and logged.
+func (a *Adapter) readAgain(ctx context.Context, upstream string, cs *mcp.ClientSession) error {
+	err := a.refresh(ctx, upstream, cs, readTries)
+	if err != nil && ctx.Err() == nil {
+		a.refreshFailures.Add(1)
+		a.logger.Error("manifest refresh failed", "upstream", upstream, "err", logText(err))
+	}
 	return err
 }
 
 // connect is bounded by the list timeout: an upstream that takes the
 // connection and never answers its initialization would otherwise hold Start,
 // with no listener bound, until a signal. The session the library keeps does
-// not inherit this deadline.
-func (a *Adapter) connect(ctx context.Context, up Upstream) (*mcp.ClientSession, error) {
+// not inherit this deadline, and nor does the watcher over it, which runs until
+// it is stopped.
+func (a *Adapter) connect(ctx context.Context, up Upstream) (connected, error) {
 	ctx, cancel := context.WithTimeout(ctx, a.listTimeout())
 	defer cancel()
+	w := newWatcher(a.manifest.library(up.Name), a.listRefresh(), a.pace)
 	client := mcp.NewClient(&mcp.Implementation{Name: brand.Gateway, Version: "0"}, &mcp.ClientOptions{
 		// The library would answer an upstream's input request itself and
 		// send the admitted call again; the plane decided one send.
 		MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true},
-		ToolListChangedHandler: func(ctx context.Context, req *mcp.ToolListChangedRequest) {
-			if err := a.refresh(ctx, up.Name, req.Session); err != nil {
-				a.refreshFailures.Add(1)
-				a.logger.Error("manifest refresh failed", "upstream", up.Name, "err", logText(err))
-			}
-		},
+		// The list is read off this goroutine, which holds the lock the read
+		// needs and which the upstream's answers wait behind.
+		ToolListChangedHandler: func(context.Context, *mcp.ToolListChangedRequest) { w.signal() },
 	})
-	client.AddSendingMiddleware(upstreamSending, libraryTools)
-	return client.Connect(ctx, up.Transport, nil)
+	asked := new(atomic.Int64)
+	client.AddSendingMiddleware(counting(asked), w.listening, upstreamSending, libraryTools)
+	client.AddReceivingMiddleware(w.receiving)
+	transport := &kept{Transport: up.Transport}
+	cs, err := client.Connect(ctx, transport, nil)
+	if err != nil {
+		return connected{}, err
+	}
+	w.start(func(ctx context.Context) error { return a.readAgain(ctx, up.Name, cs) })
+	return connected{name: up.Name, session: cs, conn: transport.conn, watcher: w, asked: asked}, nil
 }
 
 // libraryTools answers a tools/list the manifest made to hand the library a
-// page, and clears the cache lifetime an upstream gives any other. The library
-// would otherwise answer a refresh from a page an older read left behind, and
-// the manifest would take it for what the upstream lists now.
+// page, keeps from the library the answer to one it made to read the
+// upstream's, and clears the cache lifetime an upstream gives any other. The
+// library would otherwise answer a later request from the page it kept, and
+// the manifest would take it for what it asked for.
 func libraryTools(next mcp.MethodHandler) mcp.MethodHandler {
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		if page, ok := ctx.Value(handedKey{}).(*mcp.ListToolsResult); ok && method == methodListTools {
 			return page, nil
+		}
+		if p, ok := ctx.Value(privateKey{}).(*privatePage); ok && method == methodListTools {
+			p.sending()
+			res, err := next(ctx, method, req)
+			if err != nil {
+				return nil, err
+			}
+			p.page, _ = res.(*mcp.ListToolsResult)
+			return nil, errPrivatePage
 		}
 		res, err := next(ctx, method, req)
 		if l, ok := res.(*mcp.ListToolsResult); ok {
@@ -289,25 +336,19 @@ func startFailed(what, upstream string, err error) error {
 	return fmt.Errorf("mcp: %s %s: %s", what, upstream, logText(err))
 }
 
-func closeAll(sessions map[string]*mcp.ClientSession) {
-	for _, cs := range sessions {
-		_ = cs.Close() // the sessions are being abandoned; nothing reads a close error here
-	}
-}
-
-// Close disconnects every upstream. A failure names the upstream and its cause
-// as logText words it, since the library's text quotes the endpoint.
+// Close ends every read of a tool list and disconnects every upstream. Once Start
+// has returned that takes closeBound and endBound together at most, whatever an
+// upstream does; a Close during Start waits for Start first, which a child that
+// does not read can hold without a bound. A failure names the upstream and its
+// cause as logText words it, since the library's text quotes the endpoint; an
+// upstream whose connection had to be ended under a call, a list or a read, or
+// left, is a failure too.
 func (a *Adapter) Close() error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	var errs []error
-	for name, cs := range a.upstreams {
-		if err := cs.Close(); err != nil {
-			errs = append(errs, fmt.Errorf("mcp: close %s: %s", name, logText(err)))
-		}
-	}
-	a.upstreams = nil
-	return errors.Join(errs...)
+	err := endAll(a.connected)
+	a.connected, a.upstreams = nil, nil
+	return err
 }
 
 // Stats returns the counters.

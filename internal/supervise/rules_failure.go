@@ -14,7 +14,9 @@ import (
 // before the failure is passed over, as is the first of a step reported out
 // of order, which is not also a continuation. When the line of timed
 // proposals names no such instance, one of another step whose place against
-// the failure is unknown makes the pair indeterminate.
+// the failure is unknown makes the pair indeterminate. An instance whose
+// result does not say how it ended is judged as a failed one and its pair is
+// indeterminate, since carrying on from it is not shown to be right or wrong.
 func (e *evaluation) continued() []draft {
 	_, outOfOrder := e.outOfOrder()
 	var line, unplaced []*instance
@@ -32,7 +34,7 @@ func (e *evaluation) continued() []draft {
 	}
 	var out []draft
 	for _, failed := range slices.Concat(line, unplaced) {
-		if !failed.failed || excused(failed) {
+		if !failed.failed && !failed.endUnknown || excused(failed) {
 			continue
 		}
 		other := func(in *instance) bool { return in.step != failed.step && !excused(in) }
@@ -52,11 +54,11 @@ func (e *evaluation) continued() []draft {
 // follows failed's failure and is other, before any retry proposed after the
 // failure, and the verdict the pair allows. One proposed at the failure's own
 // time, or the next proposed when the failure has no time, may have come
-// before it, so the pair is then indeterminate. A failure with no time whose
-// proposal has none either has no place in line. Proposals of one time are
-// untold against each other wherever they were read: when a retry may have
-// come first the pair is indeterminate, and of several next instances the
-// one of the least request id is cited.
+// before it, so the pair is then indeterminate, as is any pair of an unknown
+// end. A failure with no time whose proposal has none either has no place in
+// line. Proposals of one time are untold against each other wherever they
+// were read: when a retry may have come first the pair is indeterminate, and
+// of several next instances the one of the least request id is cited.
 func (e *evaluation) afterFailure(line []*instance, failed *instance, other func(*instance) bool) (*instance, controlv1.FindingVerdict) {
 	from := failed.endAt
 	switch {
@@ -71,7 +73,7 @@ func (e *evaluation) afterFailure(line []*instance, failed *instance, other func
 	if next == nil {
 		return nil, indeterminate
 	}
-	if retry || !failed.endTimed || next.at.Equal(failed.endAt) {
+	if retry || failed.endUnknown || !failed.endTimed || next.at.Equal(failed.endAt) {
 		return next, indeterminate
 	}
 	return next, e.absenceCap()

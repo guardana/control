@@ -16,6 +16,7 @@ import (
 // changed pack needs a new version and a new entry here.
 var rulePackDigests = map[string]string{
 	"1": "sha256:c94d925513cf923c3687ff5d0a411a90b268efd5ff4a19ef14d55420762d10ac",
+	"2": "sha256:6f0f3557bf115a5feb2a194fd7d3059acd620c83e8ef2e3e8f04974ca19227e6",
 }
 
 type packRule struct {

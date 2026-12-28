@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -182,8 +189,12 @@ environment, never from the event. The plane's <code>tools</code> table must nam
 tool the runtime sends; a tool it does not name is refused, and the call
 blocked, except on a plane in <code>OBSERVE</code>.</p>
 <h2 id="the-profile">The profile</h2>
-<p>A profile is one JSON object of kind <code>hook-profile/v1alpha1</code>, read strictly:
-an unknown member or another version is refused.</p>
+<p>A profile is one JSON object of kind <code>hook-profile/v1alpha1</code> or
+<code>hook-profile/v1alpha2</code>, read strictly. The bridge refuses an unknown member,
+another version or a <code>hook-profile/v1alpha1</code> profile that uses anything
+<code>hook-profile/v1alpha2</code> adds. Both kinds have the same other members.</p>
+<p>Use <code>hook-profile/v1alpha2</code> only for a runtime <code>hook-profile/v1alpha1</code> cannot
+describe; a bridge of release 0.24 or older does not read it.</p>
 <div class="tbl">
 <table>
 <thead>
@@ -199,11 +210,11 @@ an unknown member or another version is refused.</p>
 </tr>
 <tr>
 <td><code>events</code></td>
-<td>each event name the runtime sends, and its phase: <code>admit</code>, <code>complete</code> or <code>complete-failure</code></td>
+<td>each event name the runtime sends, and its phase: <code>admit</code>, <code>complete</code> or <code>complete-failure</code>; <code>hook-profile/<wbr/>v1alpha2</code> adds <code>complete-unknown</code> for a runtime whose completion events do not say how the call ended</td>
 </tr>
 <tr>
 <td><code>members</code></td>
-<td>the top-level members of an event that hold the event name, the tool, its input, the call id, the session id and the interrupt flag</td>
+<td>the top-level members of an event that hold the event name, the tool, its input, the call id, the session id and the interrupt flag; <code>hook-profile/<wbr/>v1alpha1</code> requires <code>interrupt</code>; <code>hook-profile/<wbr/>v1alpha2</code> makes <code>interrupt</code> optional for a runtime without such a flag and adds optional <code>review</code> for a flag marking a review event, which runs no action</td>
 </tr>
 <tr>
 <td><code>reply</code></td>
@@ -224,6 +235,17 @@ an unknown member or another version is refused.</p>
 </tbody>
 </table>
 </div>
+<p>The bridge reports <code>complete</code> as a success unless the interrupt flag is <code>true</code>,
+and <code>complete-failure</code> as a failure only when the flag is <code>false</code>; otherwise
+it reports the outcome as unknown, as it always does for <code>complete-unknown</code>,
+whatever the flag says. When <code>interrupt</code> is omitted from the profile or missing
+on the event, <code>complete</code> is reported as a success and <code>complete-failure</code> as
+unknown.</p>
+<p>When <code>review</code> is set, an admit is refused unless that flag is absent or
+boolean <code>false</code> (values such as <code>&quot;false&quot;</code>, <code>0</code> and <code>null</code> refuse it). The
+runtime gets the block status, as for any refused admit, and nothing is sent to
+the plane, so no execution is opened and no approval is spent; a completion is
+recorded whatever the review flag says.</p>
 <p>A profile holds no script. When a runtime needs something data cannot say,
 the bridge gets a new strategy, under review, and every profile can use it.</p>
 <h2 id="adding-a-runtime">Adding a runtime</h2>
@@ -289,6 +311,7 @@ a claim no case backs as unverified.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -301,6 +324,7 @@ a claim no case backs as unverified.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -327,6 +351,7 @@ a claim no case backs as unverified.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -339,9 +364,12 @@ a claim no case backs as unverified.</p>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -350,6 +378,7 @@ a claim no case backs as unverified.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

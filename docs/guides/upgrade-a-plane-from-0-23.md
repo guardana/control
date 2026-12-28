@@ -54,7 +54,7 @@ there as a failure needs changing
 A plane now closes only the holds its own tenant and project left in
 `approvals.hold_journal_dir`. Another's entries stay, and the start and
 `doctor` name their count. Planes share a journal one at a time, since a
-running plane holds its lock. Give them the same `approvals.ttl`: the plane
+running plane holds its lock. Give them the same `approvals.ttl`: a 0.24 plane
 that sweeps judges the age of every ledger mark there ([crash
 points](../reference/crash-points.md#an-approved-call)). Another's entries
 count toward `approvals.max_records` for new holds until their own plane starts

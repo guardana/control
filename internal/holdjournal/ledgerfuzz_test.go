@@ -18,7 +18,8 @@ func markSeeds(t testing.TB) [][]byte {
 	valid, err := encodeMark(LedgerEntry{
 		SchemaVersion: LedgerSchemaVersion, Mark: MarkConsumed, Binding: "bind-1",
 		RequestID: "req-1", ApprovalID: "appr-1", Proof: "duty-officer",
-		Written: time.Date(2026, time.March, 1, 12, 0, 0, 0, time.UTC),
+		Written:     time.Date(2026, time.March, 1, 12, 0, 0, 0, time.UTC),
+		ForgetAfter: time.Date(2026, time.March, 1, 12, 15, 0, 0, time.UTC),
 	}, DefaultMaxEntryBytes)
 	if err != nil {
 		t.Fatalf("encoding the seed: %v", err)
@@ -41,7 +42,12 @@ func markSeeds(t testing.TB) [][]byte {
 		framed(`"proof":"duty-officer"`, `"proof":""`),
 		framed(`"written":"2026-03-01T12:00:00Z"`, `"written":"2026-03-01T12:00:00.000Z"`),
 		framed(`"request_id":"req-1"`, `"request_id":""`),
-		framed(`"schema_version":"1.0"`, `"schema_version":"2.0"`),
+		framed(`"schema_version":"1.1"`, `"schema_version":"2.0"`),
+		framed(`"schema_version":"1.1"`, `"schema_version":"1.0"`),
+		framed(`,"forget_after":"2026-03-01T12:15:00Z"`, ``),
+		framed(`"forget_after":"2026-03-01T12:15:00Z"`, `"forget_after":null`),
+		framed(`"forget_after":"2026-03-01T12:15:00Z"`, `"forget_after":"2026-03-01T11:59:59Z"`),
+		framed(`"forget_after":"2026-03-01T12:15:00Z"`, `"forget_after":"9999-12-31T23:59:59.999999999Z"`),
 		framed(`"binding"`, `"bindinx"`),
 		nil,
 	}
@@ -84,8 +90,7 @@ func holdMark(t *testing.T, e LedgerEntry) {
 		t.Fatalf("a mark that decoded will not encode: %v", err)
 	}
 	back, err := decodeMark(again, DefaultMaxEntryBytes)
-	if err != nil || back.Written.Compare(e.Written) != 0 || back.Mark != e.Mark || back.Binding != e.Binding ||
-		back.RequestID != e.RequestID || back.ApprovalID != e.ApprovalID || back.Proof != e.Proof {
+	if err != nil || back != e {
 		t.Fatalf("the round trip changed the mark: %+v then %+v, %v", e, back, err)
 	}
 }

@@ -52,6 +52,28 @@ func TestNoArgumentsPrintsTheVersion(t *testing.T) {
 	}
 }
 
+// TestTheVersionFlagAnswersAsNoArgumentDoes: --version alone prints the same
+// bytes a call with no argument does, a stream that cannot be written fails
+// both alike, and the help names the flag on a line that is no command's form.
+func TestTheVersionFlagAnswersAsNoArgumentDoes(t *testing.T) {
+	code, stdout, stderr := invoke(t, "--version")
+	if want := brand.Name + " dev\n" + statusLine + "\n"; code != 0 || stdout != want || stderr != "" {
+		t.Errorf("--version answered %d with %q and %q, want 0 with %q and nothing", code, stdout, stderr, want)
+	}
+	if _, bare, _ := invoke(t); stdout != bare {
+		t.Errorf("--version printed %q, no argument %q", stdout, bare)
+	}
+	for _, args := range [][]string{nil, {"--version"}} {
+		var errOut bytes.Buffer
+		if code := run(args, failingWriter{}, &errOut); code != 1 || !strings.Contains(errOut.String(), "writing to standard output") {
+			t.Errorf("%q over a broken stdout answered %d with %q, want 1 and the write error", args, code, errOut.String())
+		}
+	}
+	if !strings.Contains(helpText(), "\n--version ") {
+		t.Errorf("the help does not name --version on a line of its own: %q", helpText())
+	}
+}
+
 // TestUsageErrorsExitTwoWithTheHelp: a call that names no listed command, or
 // gives a flagless one the wrong number of arguments, exits 2 with the whole
 // help on stderr and nothing at all on stdout.
@@ -70,6 +92,10 @@ func TestUsageErrorsExitTwoWithTheHelp(t *testing.T) {
 		"approvals unknown":      {"approvals", "explain", "dir"},
 		"list without a dir":     {"approvals", "list"},
 		"list with two dirs":     {"approvals", "list", "a", "b"},
+		"version with a word":    {"--version", "x"},
+		"version twice":          {"--version", "--version"},
+		"version after a word":   {"run", "--version"},
+		"version after a group":  {"policy", "--version"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			code, stdout, stderr := invoke(t, args...)

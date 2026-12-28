@@ -184,7 +184,8 @@ GO_SRC := . $(REPO_FILES); repo_files '*.go' | { grep -v '^api/gen/' || true; }
         scan-binaries scan-binaries-probe \
         check-imports check-imports-probe check-modules-probe check-sizes check-actions \
         check-shell pre-push-probe check-python check-python-probe check-typescript \
-        check-typescript-probe check-mcp-client \
+        check-typescript-probe check-typescript-package check-typescript-package-probe \
+        check-mcp-client \
         quality-quick quality
 
 bootstrap:
@@ -350,7 +351,7 @@ proto-breaking:
 
 docs-check:
 	$(CD) $(GO) test -count=1 ./internal/docscheck/...
-	$(CD) $(GO) test -count=1 -run '^TestCLIPage$$' ./cmd/guardana-control ./cmd/guardana-gateway
+	$(CD) $(GO) test -count=1 -run '^TestCLIPage$$' ./cmd/guardana-control ./cmd/guardana-gateway ./cmd/guardana-notifier
 
 # Rewrites the generated reference pages. Deliberately outside `quality`: a gate
 # that regenerates a page cannot also report that the committed page had
@@ -396,13 +397,13 @@ release-snapshot:
 check-demo-archive:
 	$(CD) scripts/check-demo-archive.sh dist
 
-# The archives' three binaries, built as the archives hold them but for the
+# The archives' binaries, built as the archives hold them but for the
 # version, and their workflows run with no network but the loopback. Not part
 # of quality: on Linux it takes root or a passwordless sudo to make an empty
 # network namespace, and CI runs it as its own job. Elsewhere the workflows
 # run with the network up, which status 3 says and this target repeats.
 OFFLINE_BUILD = CGO_ENABLED=0 $(GO) build -trimpath -o "$$tmp/bin/" \
-	./cmd/guardana-control ./cmd/guardana-gateway ./examples/vulnerable-mcp-agent
+	./cmd/guardana-control ./cmd/guardana-gateway ./cmd/guardana-notifier ./examples/vulnerable-mcp-agent
 
 check-offline-archive:
 	@$(RUN) \
@@ -498,6 +499,18 @@ check-typescript:
 check-typescript-probe:
 	$(CD) scripts/check-typescript-probe.sh
 
+# The TypeScript client's npm package, built, packed, installed and proved
+# from the archive's own files, with the pinned Node.js and the npm of its
+# archive. It publishes nothing. npm fetches the locked compiler from the
+# public registry unless its cache holds it.
+check-typescript-package:
+	$(CD) scripts/check-typescript-package.sh
+
+# The negative control of check-typescript-package: the scripts, staged with
+# one thing planted at a time, must refuse each.
+check-typescript-package-probe:
+	$(CD) scripts/check-typescript-package-probe.sh
+
 # The negative control of the pre-push hook: a throwaway repository in which
 # the hook must refuse an ungated commit sent to main and pass a branch push.
 pre-push-probe:
@@ -537,5 +550,5 @@ quality:
 	  tidy-check check-imports check-imports-probe check-modules-probe check-brand \
 	  check-sizes check-actions check-shell scan-binaries-probe check-demo-files \
 	  check-demo-files-probe pre-push-probe check-python check-python-probe check-typescript \
-	  check-typescript-probe
+	  check-typescript-probe check-typescript-package check-typescript-package-probe
 	@echo "quality: green"

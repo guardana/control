@@ -1,7 +1,6 @@
 package signedruns_test
 
 import (
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -33,14 +32,14 @@ func newAuthority(t *testing.T) authority {
 	return a
 }
 
-// aliceRoster is a roster at serial in which alice operates A and bob only
-// reads it.
+// aliceRoster is a roster at serial in which alice operates A, bob only reads
+// it and carol operates B.
 func aliceRoster(t *testing.T, serial int64) []byte {
 	t.Helper()
 	body, err := canon.Canonicalize(map[string]any{
 		"kind": trust.DocumentKind, "rosterId": "roster-a", "serial": serial,
 		"issuedAt": "2026-10-30T00:00:00Z", "expiresAt": "2026-10-31T00:00:00Z",
-		"keys": []any{rosterEntry("alice", "A", "operate"), rosterEntry("bob", "A", "read")},
+		"keys": []any{rosterEntry("alice", "A", "operate"), rosterEntry("bob", "A", "read"), rosterEntry("carol", "B", "operate")},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -90,9 +89,10 @@ func judgeOver(t *testing.T, authn, authz trust.Roster, b operators.Bounds) runs
 	return judge
 }
 
+// planeOf is a plane whose settling of the closes in doubt no slow disk ends.
 func planeOf(t *testing.T, dir string, judge runs.Judge) *runs.Plane {
 	t.Helper()
-	p, err := runs.OpenSignedPlane(dir, runs.SignedOptions{Judge: judge, PlaneOwned: true})
+	p, err := runs.OpenSignedPlane(dir, runs.SignedOptions{Judge: judge, PlaneOwned: true, SettleBudget: time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,8 +205,8 @@ func wantCarried(t *testing.T, what string, w *world, id string, want bool) {
 
 // TestACloseMetAtACallWithNoAuthorityIsHeldInDoubt: a call meets the closed
 // record while the authority gives no answer, and the open record is put
-// back once it answers again. The plane refuses the run until it takes the
-// closed record, which it then carries across a restart.
+// back once it answers again. The run's next call has the record the plane
+// kept judged, and its close is carried across a restart.
 func TestACloseMetAtACallWithNoAuthorityIsHeldInDoubt(t *testing.T) {
 	eachOutage(t, func(t *testing.T, begin func(*testing.T, authority) func()) {
 		w, a := newWorld(t), newAuthority(t)
@@ -221,13 +221,17 @@ func TestACloseMetAtACallWithNoAuthorityIsHeldInDoubt(t *testing.T) {
 		end()
 		write(t, recordFile(w, rec.ID), open)
 		wantResolved(t, "the control, an open run once the authority answers", p, otherToken, other.ID)
-		for range 2 {
-			wantRefused(t, "the open record put back", p, token, runs.CauseClosed, runs.ErrCloseInDoubt)
-		}
-		if n := p.SignedCounts(); n["closes_in_doubt"] != 1 || n["closes_in_doubt_now"] != 1 || n["refused_close_in_doubt"] != 2 || n["closes_carried"] != 0 {
-			t.Errorf("SignedCounts = %v, want one close in doubt still, two refusals for it and none carried", n)
+		if n := p.SignedCounts(); n["closes_in_doubt"] != 1 || n["closes_in_doubt_now"] != 1 || n["closes_carried"] != 0 {
+			t.Errorf("SignedCounts = %v, want one close in doubt still and none carried: another run's call settles none below the bound", n)
 		}
 		wantCarried(t, "a close no authority judged", w, rec.ID, false)
+		for range 2 {
+			wantRefused(t, "the open record put back", p, token, runs.CauseClosed, runs.ErrReplayed)
+		}
+		if n := p.SignedCounts(); n["refused_replayed"] != 2 || n["refused_close_in_doubt"] != 0 || n["closes_carried"] != 1 {
+			t.Errorf("SignedCounts = %v, want two refusals for a close carried once", n)
+		}
+		wantCarried(t, "the close the run's call had judged", w, rec.ID, true)
 		write(t, recordFile(w, rec.ID), closed)
 		wantRefused(t, "the closed record once the authority answers", p, token, runs.CauseClosed, nil)
 		wantCarried(t, "the close once taken", w, rec.ID, true)
@@ -240,23 +244,32 @@ func TestACloseMetAtACallWithNoAuthorityIsHeldInDoubt(t *testing.T) {
 	})
 }
 
-// TestAForgedCloseMetWithNoAuthorityEndsWithTheProcess: a close mallory
-// signs is met while the authority gives no answer. Neither the forged
-// record refused afterwards nor alice's open one ends the doubt, and nothing
-// of it is written, at the stop either, so the next plane runs her run.
-func TestAForgedCloseMetWithNoAuthorityEndsWithTheProcess(t *testing.T) {
+// TestAForgedCloseInDoubtIsDroppedOnceItIsJudged: a close that names alice's
+// key under another signature is met while the authority gives no answer. Her
+// open record put back resolves once it answers, before and after the forged
+// one is read again. Nothing of the forged close is written, at the stop
+// either, so the next plane runs her run too.
+func TestAForgedCloseInDoubtIsDroppedOnceItIsJudged(t *testing.T) {
 	eachOutage(t, func(t *testing.T, begin func(*testing.T, authority) func()) {
 		w, a := newWorld(t), newAuthority(t)
 		rec, token := w.open(t, "alice", "A")
 		open := readFile(t, recordFile(w, rec.ID))
-		w.closeAs(t, "mallory", rec.ID)
+		w.closeAs(t, "alice", rec.ID)
+		forged := withSignatureOf(t, readFile(t, recordFile(w, rec.ID)), open)
+		write(t, recordFile(w, rec.ID), forged)
 		p := a.plane(t, w.dir)
 		end := begin(t, a)
 		wantRefused(t, "the forged close with no authority", p, token, runs.CauseUnreadable, runs.ErrAuthority)
 		end()
+		write(t, recordFile(w, rec.ID), open)
+		wantResolved(t, "the genuine open record, whose call has the forged close judged", p, token, rec.ID)
+		write(t, recordFile(w, rec.ID), forged)
 		wantRefused(t, "the forged close once the authority answers", p, token, runs.CauseUnreadable, runs.ErrUnauthenticated)
 		write(t, recordFile(w, rec.ID), open)
-		wantRefused(t, "the genuine open record put back", p, token, runs.CauseClosed, runs.ErrCloseInDoubt)
+		wantResolved(t, "the genuine open record put back", p, token, rec.ID)
+		if n := p.SignedCounts(); n["closes_in_doubt"] != 1 || n["closes_in_doubt_now"] != 0 {
+			t.Errorf("SignedCounts = %v, want one close once in doubt and none now", n)
+		}
 		if err := p.Close(); err != nil {
 			t.Fatal(err)
 		}
@@ -271,8 +284,9 @@ func TestAForgedCloseMetWithNoAuthorityEndsWithTheProcess(t *testing.T) {
 
 // TestAStartThatCannotJudgeACloseRefuses: the authority stops answering
 // between the ports' start and the carry; the start refuses and writes
-// nothing, and the next one, with an authority that answers, carries the
-// close.
+// nothing, at its stop either, whose error says the close is forgotten. Once
+// the authority answers, the next one carries the close, and a plane that
+// refused to start and still runs refuses the open record put back.
 func TestAStartThatCannotJudgeACloseRefuses(t *testing.T) {
 	eachOutage(t, func(t *testing.T, begin func(*testing.T, authority) func()) {
 		w, a := newWorld(t), newAuthority(t)
@@ -284,14 +298,21 @@ func TestAStartThatCannotJudgeACloseRefuses(t *testing.T) {
 		if err == nil || !errors.Is(err, runs.ErrAuthority) || !strings.Contains(err.Error(), "the close of "+rec.ID+" could not be judged") {
 			t.Fatalf("CarryCloses with no authority = %+v, %v; want an error naming %s and the authority", s, err, rec.ID)
 		}
-		end()
-		write(t, recordFile(w, rec.ID), open)
-		wantRefused(t, "the open record put back under the plane that refused to start", p, token, runs.CauseClosed, runs.ErrCloseInDoubt)
-		write(t, recordFile(w, rec.ID), closed)
-		if err := p.Close(); err != nil {
-			t.Fatal(err)
+		kept := a.plane(t, w.dir)
+		if _, err := kept.CarryCloses(t.Context(), 100, later); !errors.Is(err, runs.ErrAuthority) {
+			t.Fatalf("CarryCloses of the plane kept open = %v, want ErrAuthority", err)
+		}
+		if err := p.Close(); !errors.Is(err, runs.ErrDoubtsForgotten) {
+			t.Fatalf("Close with no authority = %v, want ErrDoubtsForgotten", err)
 		}
 		wantCarried(t, "a refused start", w, rec.ID, false)
+		end()
+		write(t, recordFile(w, rec.ID), open)
+		wantRefused(t, "the open record put back under the plane that refused to start", kept, token, runs.CauseClosed, runs.ErrReplayed)
+		if err := os.Remove(filepath.Join(w.dir, runs.StateDir, rec.ID+".closed")); err != nil {
+			t.Fatal(err)
+		}
+		write(t, recordFile(w, rec.ID), closed)
 		next := a.plane(t, w.dir)
 		if s, err := next.CarryCloses(t.Context(), 100, later); err != nil || s.Carried != 1 {
 			t.Fatalf("CarryCloses once the authority answers = %+v, %v; want the close carried", s, err)
@@ -373,16 +394,7 @@ func TestAForgedCloseUnderAWorkingAuthorityIsNotCarried(t *testing.T) {
 	w, a := newWorld(t), newAuthority(t)
 	rec, token, open := w.closed(t)
 	path := recordFile(w, rec.ID)
-	var genuine, forged map[string]json.RawMessage
-	if err := errors.Join(json.Unmarshal(open, &genuine), json.Unmarshal(readFile(t, path), &forged)); err != nil {
-		t.Fatal(err)
-	}
-	forged["signatures"] = genuine["signatures"]
-	raw, err := json.Marshal(forged)
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, path, raw)
+	write(t, path, withSignatureOf(t, readFile(t, path), open))
 	p := a.plane(t, w.dir)
 	if s, err := p.CarryCloses(t.Context(), 100, later); err != nil || s.Refused["unauthenticated"] != 1 || s.Carried != 0 {
 		t.Fatalf("CarryCloses over the forged close = %+v, %v; want it refused and not carried", s, err)

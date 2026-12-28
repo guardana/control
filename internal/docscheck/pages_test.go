@@ -46,6 +46,7 @@ var generatedBlocks = []blockClaim{
 	{"docs/concepts/evidence-and-the-spool.md", "scripts/gen-diagrams.go"},
 	{"docs/reference/cli.md", "go test ./cmd/" + brand.CLI + " -run TestCLIPage"},
 	{"docs/reference/cli.md", "go test ./cmd/" + brand.Gateway + " -run TestCLIPage"},
+	{"docs/reference/notifiers.md", "go test ./cmd/" + brand.Notifier + " -run TestCLIPage"},
 }
 
 // page is one Markdown file the walk found, by repository-relative path.

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/guardana/control/internal/files"
 )
@@ -195,10 +196,12 @@ func openSignedAdmin(ctx context.Context, dir string, initialise bool) (*Admin, 
 // SignedOptions is how a plane opens a signed layout: Judge, which every
 // record has to be taken by before it counts, and PlaneOwned, which lets the
 // plane's own account own records/ and its records, for a plane whose one
-// account is the operator's too.
+// account is the operator's too. SettleBudget is how long one settling of the
+// closes in doubt may take, five seconds where it is not positive.
 type SignedOptions struct {
-	Judge      Judge
-	PlaneOwned bool
+	Judge        Judge
+	PlaneOwned   bool
+	SettleBudget time.Duration
 }
 
 // OpenSignedPlane opens a signed layout for a plane under the signed
@@ -243,5 +246,9 @@ func OpenSignedPlane(dir string, o SignedOptions) (*Plane, error) {
 	if err := state.checkContents(); err != nil {
 		return nil, errors.Join(err, state.close(), records.close())
 	}
-	return &Plane{d: records, st: state, judge: o.Judge, signed: true, records: path, counts: newSignedCounts()}, nil
+	budget := o.SettleBudget
+	if budget <= 0 {
+		budget = defaultSettleBudget
+	}
+	return &Plane{d: records, st: state, judge: o.Judge, signed: true, records: path, counts: newSignedCounts(), budget: budget}, nil
 }

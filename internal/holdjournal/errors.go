@@ -36,8 +36,9 @@ const (
 	// ErrSettled is a spend of an approval a plane marked not resumed.
 	ErrSettled Error = "holdjournal: the ledger marks this approval not resumed"
 	// ErrLedgerEntry is a mark that does not name one binding, one request and
-	// one approval within their bounds, or a spend with no proof.
-	ErrLedgerEntry Error = "holdjournal: a ledger mark names a binding, a request and an approval, and a spend its proof"
+	// one approval within their bounds with that approval's expiry, a spend
+	// with no proof, or a spend at or past the expiry.
+	ErrLedgerEntry Error = "holdjournal: a ledger mark names a binding, a request, an approval and its expiry, and a spend its proof before that expiry"
 	// ErrZeroTime is a clock reading of zero, which dates nothing.
 	ErrZeroTime Error = "holdjournal: the clock reads zero"
 )

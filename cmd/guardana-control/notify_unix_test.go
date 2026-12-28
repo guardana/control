@@ -163,7 +163,7 @@ func TestNotifyExitsOneOnAFailedDeliveryAndTheNextRunRetriesIt(t *testing.T) {
 	r := newNotifyRig(t)
 	status, stdout, stderr := r.notify(t, "fail", "--init")
 	wantNotify(t, "the failing run", status, stdout, stderr, exitFail,
-		"helper-stdout\nfailed "+ntAlertKey+": exit status 1\n0 delivered, 0 already delivered, 1 failed, 1 inform left\n")
+		"helper-stdout\nfailed "+ntAlertKey+": exit status 1\nwaiting: 1 alert(s) of the log not delivered\n0 delivered, 0 already delivered, 1 failed, 1 inform left\n")
 	status, stdout, stderr = r.notify(t, "ok")
 	wantNotify(t, "the retry", status, stdout, stderr, exitOK,
 		"helper-stdout\n1 delivered, 0 already delivered, 0 failed, 1 inform left\n")

@@ -13,7 +13,8 @@
     "CONTRIBUTING.md": 831,
     "GOVERNANCE.md": 719,
     "testdata/digest/README.md": 1966,
-    "examples/evidence-report/README.md": 309
+    "examples/evidence-report/README.md": 309,
+    "docs/guides/upgrade-a-plane-from-0-24.md": 1412
   },
   "directories": {
     "docs": {"type": "project"},

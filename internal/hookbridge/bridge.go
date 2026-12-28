@@ -101,7 +101,7 @@ func Post(ctx context.Context, p *Profile, ev Event, c Client, s *Store, token s
 	switch {
 	case p == nil || c == nil || s == nil || token == "":
 		return PostOutcome{Err: ErrNotConfigured}
-	case ev.Phase != PhaseComplete && ev.Phase != PhaseCompleteFailure:
+	case ev.Phase != PhaseComplete && ev.Phase != PhaseCompleteFailure && ev.Phase != PhaseCompleteUnknown:
 		return PostOutcome{Err: fmt.Errorf("%w: not a completion", ErrUnknownEvent)}
 	}
 	claimed, err := s.Claim(token, ev.SessionID, ev.CallID)
@@ -125,7 +125,9 @@ func Post(ctx context.Context, p *Profile, ev Event, c Client, s *Store, token s
 
 // completionStatus is what a completion reports. A success is unknown when
 // the event says the tool was interrupted; a failure is unknown unless the
-// event says it was not, since an interrupted tool may have had its effect.
+// event says it was not, since an interrupted tool may have had its effect. A
+// completion that cannot say how the call ended is unknown whatever its flag
+// says.
 func completionStatus(ev Event) enforcev1.CompletionStatus {
 	switch {
 	case ev.Phase == PhaseComplete && ev.Interrupt != InterruptYes:

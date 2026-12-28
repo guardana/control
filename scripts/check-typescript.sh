@@ -20,6 +20,11 @@
 # path. The runner's verdict is its last line. scripts/check-typescript-probe.sh
 # plants each.
 #
+# The promotion checklists of docs/status.md may name tests of the client.
+# go test runs none of them, so this script judges them from the results the
+# runner wrote in the run just made: each has to be there once and to have
+# passed, and a page that names none fails. go, on PATH, builds the judge.
+#
 #   scripts/check-typescript.sh
 set -euo pipefail
 
@@ -44,6 +49,7 @@ project="$(cd "${root}/clients/typescript" && pwd -P)"
 node_bin="$(command -v node)" || die "node is not on PATH; Node.js ${NODE_VERSION} is needed"
 have="$("${node_bin}" --version 2>/dev/null)" || die "node --version exited non-zero"
 [[ "${have}" == "v${NODE_VERSION}" ]] || die "node: want v${NODE_VERSION}, have ${have}"
+command -v go >/dev/null 2>&1 || die "go is not on PATH"
 
 # Dot-names at the top are a developer's own files, which nothing reads.
 strays="$(cd "${project}" && find . -mindepth 1 -path './.*' -prune -o \( \
@@ -109,16 +115,29 @@ HOOKS
 clean+=("NODE_OPTIONS=--import=${work}/hooks.mjs" "CHECK_TS_PROJECT=${project}" "CHECK_TS_REFUSALS=${refusals}")
 
 log="${work}/tests.log"
+results="${work}/results.jsonl"
 rc=0
-(cd "${work}" && "${clean[@]}" "${node_bin}" "${project}/test/run.ts" --testdata "${root}/testdata") 2>&1 |
+(cd "${work}" && "${clean[@]}" "${node_bin}" "${project}/test/run.ts" --testdata "${root}/testdata" --results "${results}") 2>&1 |
   tee "${log}" || rc=$?
 [[ ! -s "${refusals}" ]] || die "the client loads modules from outside it: $(tr '\n' ' ' <"${refusals}")"
 [[ ${rc} -eq 0 ]] || die "the tests failed"
 # An exit status of 0 is what a run that left early also has; the verdict is
 # the runner's last line.
 last="$(tail -n 1 "${log}")"
-verdict="^run_tests: node ${NODE_VERSION//./\\.}: [1-9][0-9]* tests, 0 skipped, every required test ran\$"
+verdict="^run_tests: node ${NODE_VERSION//./\\.}: ([1-9][0-9]*) tests, 0 skipped, every required test ran\$"
 [[ "${last}" =~ ${verdict} ]] || die "the runner's last line is not its verdict: ${last}"
+ran="${BASH_REMATCH[1]}"
+
+[[ -f "${results}" ]] || die "the runner wrote no results"
+(cd "${root}" && go build -o "${work}/test-report" scripts/test-report.go) || die "building the judge of the results failed"
+judged="$(cd "${root}" && "${work}/test-report" -client clients/typescript -runtime "${NODE_VERSION}" -evidence docs/status.md <"${results}")" || {
+  printf '%s\n' "${judged}"
+  die "the run does not hold the client's evidence in docs/status.md"
+}
+printf '%s\n' "${judged}"
+counted="^clients/typescript on ${NODE_VERSION//./\\.}: [1-9][0-9]* of [1-9][0-9]* evidence test\(s\) passed, among ${ran} tests\$"
+[[ "${judged}" =~ ${counted} ]] ||
+  die "the results do not hold the ${ran} tests of the runner's verdict"
 
 written="$(cd "${root}" && find clients/typescript testdata/digest testdata/enforce testdata/ports -newer "${work}/before" -print)" ||
   die "listing the project failed"

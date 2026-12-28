@@ -7,14 +7,32 @@ import (
 	"math"
 	"os"
 	"regexp"
+
+	"github.com/guardana/control/internal/trailchain"
 )
 
+// segmentForm is the end of a segment's name, which says how the file lays its
+// records out. A frame carries no version and Open cuts what does not check at
+// the log's end, so another layout under this form would be deleted as a torn
+// tail: it takes another form instead, which Open refuses.
+const segmentForm = "seg"
+
 // A segment is named by the sequence number of its first record, zero-padded
-// so the directory lists it in log order.
-var segmentName = regexp.MustCompile(`^([0-9]{20})\.seg$`)
+// so the directory lists it in log order, and by its form.
+var segmentName = regexp.MustCompile(`(?s)^([0-9]{20})\.(.+)$`)
 
 func segmentFileName(seq uint64) string {
-	return fmt.Sprintf("%020d.seg", seq)
+	return fmt.Sprintf("%020d.%s", seq, segmentForm)
+}
+
+// maxQuotedFormBytes bounds how much of a form a refusal repeats: it is the
+// text of whoever named the file.
+const maxQuotedFormBytes = 32
+
+// errForm refuses the segment number, whose name ends in form.
+func errForm(number, form string) error {
+	return fmt.Errorf("%w: segment %s is of the form %s, and this build reads %q alone",
+		ErrForeignFile, number, trailchain.Quoted(form, maxQuotedFormBytes), segmentForm)
 }
 
 // segment is one file of the log. size is the committed length: bytes before

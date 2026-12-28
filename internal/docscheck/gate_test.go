@@ -20,7 +20,8 @@ var gateTargets = []string{
 	"check-imports-probe", "check-modules-probe", "check-brand", "check-sizes",
 	"check-actions", "check-shell", "scan-binaries-probe", "check-demo-files",
 	"check-demo-files-probe", "pre-push-probe", "check-python", "check-python-probe",
-	"check-typescript", "check-typescript-probe",
+	"check-typescript", "check-typescript-probe", "check-typescript-package",
+	"check-typescript-package-probe",
 }
 
 func TestQualityRunsTheWholeGate(t *testing.T) {

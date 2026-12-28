@@ -16,14 +16,18 @@ accepts a child's `.seen` in `state/` and writes none, since it closes every
 run.
 
 Amended by [ADR-0082](0082-a-signed-document-names-its-plane-and-a-signed-plane-serves-one-tenant.md):
-`backup.json` is schema `0.2`, and under `signed` names the plane's
+under `signed`, `backup.json` is schema `0.2` and names the plane's
 `plane_id`, which a restore compares beside the tenant and project. A `0.1`
-manifest names none; a signed restore of one says `plane not checked`.
+manifest names no plane. A signed restore of one says `plane not checked`.
 
 Amended by [ADR-0092](0092-the-observation-and-finding-logs-are-segment-logs-of-one-project.md):
 the evidence, observation and finding logs stay outside `state backup` and
 are copied with `guardana-gateway log backup` and
 `guardana-gateway log restore`.
+
+Amended on 2026-12-28, at the end: the authority sets the manifest version
+and a restore distinguishes a backup it cannot read from one that differs
+from its manifest.
 
 ## Context
 
@@ -41,17 +45,20 @@ signature over a union nobody judged.
   plane floors, the route floors, the runs directory, the pause file and the
   stop list, and under `signed` the roster's, the pause's and the stop
   list's floors, into a new
-  owner-only directory with `backup.json` (schema `0.1`) written last. The
-  spool, the hold journal and its ledger, the approvals store and inbox, the
-  trail, the signer's floors and every key are never copied. A test holds
+  owner-only directory with `backup.json` written last, schema `0.1` under
+  `directory` and `0.2` under `signed`. The spool, the hold journal and its
+  ledger, the approvals store and inbox, the trail, the signer's floors and
+  every key are never copied. A test holds
   every configuration key naming a file to one side or the other.
 - `state restore <config> <dir>` runs as the plane's account, holding the
   spool's and the journal's locks for its whole run, and writes only what
   that account owns: floors, runs and, under `directory`, the pause file and
   the stop list. It refuses another tenant, project or authority, a source
   the configuration does not name, a tampered or unlisted file and another
-  major. It copies the bytes it verified into an owner-only temporary
-  directory and restores only from that copy, and it runs every class's
+  major. It refuses a file or directory of the backup that cannot be read as
+  unread, not as tampered or unlisted. It copies the bytes it verified into an
+  owner-only temporary directory and restores only from that copy, and it runs
+  every class's
   check, two histories and a lost signed runs layout among them, before its
   first write.
 - The manifest is unsigned. Its hashes catch a corrupted backup, not a
@@ -136,3 +143,23 @@ and two histories of runs, pauses or stops with the tree unchanged, stop a
 restore before each write under each authority and rerun it to the same
 tree, and draw random backups per class to show nothing ends lower
 (`TestRestoreNeverLowers`).
+
+## Amendment: the manifest version and what a restore cannot read
+
+Dated 2026-12-28, in 0.25. `backup.json` carries the lowest minor that
+defines its members (ADR-0105). The authority sets the version: `0.1`
+under `directory` and `0.2` under `signed`, where the manifest names
+`plane_id`. A signed restore still reads a `0.1` manifest naming no plane
+and says `plane not checked`. A signed backup never writes one. A restore
+still takes a `directory` backup with a `0.2` manifest, which `0.24` wrote.
+
+Where the system does not let a restore read a file or directory of the
+backup, the manifest included, the restore refuses it as one that cannot be
+read, not as one the manifest does not name. That says nothing of what the
+backup holds. A missing file, or a file or a looping link in place of a
+directory on the way to it, still means the backup is not the one the
+manifest names. A link to a closed directory in place of a class directory
+counts as unread. Both refusals come before the first write.
+
+Where the restore cannot read the plane's own stop list, it names the live
+file with the system's error and does not call it a file of the backup.

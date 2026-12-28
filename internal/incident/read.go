@@ -13,6 +13,10 @@ import (
 	"unicode/utf8"
 )
 
+// maxFaultBytes bounds what a refusal repeats of the decoder's text, which
+// quotes a member's name or a number whole.
+const maxFaultBytes = 512
+
 // typeOrder is the order a package holds its record types in.
 var typeOrder = []string{typeHeader, typeInput, typeGroup, typeFinding, typeReview, typeEvent, typeCoverageGap, typeStop,
 	typeCovered, typeLift, typeCheckpoint, typeRequirement, typeTrailer}
@@ -96,10 +100,10 @@ func lineType(i int, line []byte) (string, error) {
 		}
 	}
 	if i == 0 && typ == typeHeader && kind != Kind {
-		return "", fmt.Errorf("%w: kind %s, want %s", ErrVersion, strconv.QuoteToASCII(kind), Kind)
+		return "", fmt.Errorf("%w: kind %s, want %s", ErrVersion, strconv.QuoteToASCII(clip(kind)), Kind)
 	}
 	if !slices.Contains(typeOrder, typ) {
-		return "", fmt.Errorf("%w: record type %s is not one this build reads", ErrPackage, strconv.QuoteToASCII(typ))
+		return "", fmt.Errorf("%w: record type %s is not one this build reads", ErrPackage, strconv.QuoteToASCII(clip(typ)))
 	}
 	return typ, nil
 }
@@ -112,9 +116,30 @@ func decode(line []byte, v any) error {
 	dec := json.NewDecoder(bytes.NewReader(line))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		return errors.New(strings.SplitN(err.Error(), "\n", 2)[0])
+		return errors.New(clipFault(strings.SplitN(err.Error(), "\n", 2)[0]))
 	}
 	return nil
+}
+
+// clipFault is the decoder's text s in at most maxFaultBytes, cut as
+// internal/coverage cuts a line's, which this package may not import: a
+// longer one loses its middle, since its start says what is wrong and its end
+// which member holds it.
+func clipFault(s string) string {
+	const cut = "..."
+	if len(s) <= maxFaultBytes {
+		return s
+	}
+	end := (maxFaultBytes - len(cut)) / 2
+	return strings.ToValidUTF8(s[:end], "") + cut + strings.ToValidUTF8(s[len(s)-end:], "")
+}
+
+// clip cuts a name a refusal quotes back.
+func clip(s string) string {
+	if len(s) > 64 {
+		return s[:64] + "..."
+	}
+	return s
 }
 
 func into[T any](line []byte, list *[]T) error {
@@ -168,7 +193,7 @@ func (p *Package) check() error {
 	}
 	for _, from := range p.froms() {
 		if !usable[from] {
-			return fmt.Errorf("a record is from input %s, which the package does not name or names missing", strconv.QuoteToASCII(from))
+			return fmt.Errorf("a record is from input %s, which the package does not name or names missing", strconv.QuoteToASCII(clip(from)))
 		}
 	}
 	for _, c := range p.Checkpoints {
@@ -187,7 +212,7 @@ func (p *Package) inputStates() (map[string]bool, error) {
 	states := map[string]string{}
 	for _, in := range p.Inputs {
 		if _, twice := states[in.ID]; twice || in.ID == "" || !in.holds() {
-			return nil, fmt.Errorf("input %s is named twice or does not carry one state with what it needs", strconv.QuoteToASCII(in.ID))
+			return nil, fmt.Errorf("input %s is named twice or does not carry one state with what it needs", strconv.QuoteToASCII(clip(in.ID)))
 		}
 		states[in.ID] = in.State
 		usable[in.ID] = in.State != StateMissing
@@ -314,7 +339,7 @@ func (r *objectReader) take(tok json.Token) error {
 				return errors.New("a member twice in one object")
 			}
 			if r.names && !lowerName(key) {
-				return fmt.Errorf("the member %s is not one this format spells", strconv.QuoteToASCII(key))
+				return fmt.Errorf("the member %s is not one this format spells", strconv.QuoteToASCII(clip(key)))
 			}
 			top.keys[key], top.wantKey = true, false
 			return nil

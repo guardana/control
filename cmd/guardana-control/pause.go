@@ -125,11 +125,16 @@ type rosterNote struct {
 // judged writes the line for doc, once for each roster the command reads.
 // The expiry is the document's own, never the clock's.
 func (n *rosterNote) judged(doc trust.Document) {
+	n.say(doc.ID(), doc.Serial(), doc.ExpiresAt())
+}
+
+// say writes the line for one roster, unless it is the line said last.
+func (n *rosterNote) say(id string, serial int64, expires time.Time) {
 	if n == nil {
 		return
 	}
 	line := fmt.Sprintf("%s: %s: judged with roster %s serial %d, expires %s", brand.CLI, n.command,
-		oneLine(doc.ID()), doc.Serial(), doc.ExpiresAt().UTC().Format(time.RFC3339))
+		oneLine(id), serial, expires.UTC().Format(time.RFC3339))
 	if line != n.said {
 		n.said = line
 		writeLine(n.w, line)

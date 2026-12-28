@@ -1,15 +1,16 @@
-// Command line entry point for the product. Without arguments it answers with
-// the version and the status line; the `policy` commands (lint, test,
-// explain, compare, keygen, sign, renew and state), `state backup` and `state
-// restore`, the `approvals` commands, the
+// Command line entry point for the product. Without arguments, or with
+// --version alone, it answers with the version and the status line; the
+// `policy` commands (lint, test, explain, compare, keygen, sign, renew and
+// state), `state backup` and `state restore`, the `approvals` commands, the
 // `pause` commands, the `runs` commands, `observe`, `coverage`, the
 // `procedure` commands (lint and test), `supervise`, `notify`, the
 // `findings` commands (export, import, review and history), `incident
 // export`, `detector sign`,
 // `route sign`, the `operators` commands (roster sign and floor init), the
-// `stops` commands (init, lift, list and floor init), `react`, and
-// `console`, the page that answers approvals and writes pauses, are the
-// commands with behaviour, and docs/guides/write-and-test-a-policy.md,
+// `stops` commands (init, lift, list and floor init), `react`, `console`,
+// the page that answers approvals and writes pauses, and the `setup`
+// commands (discover, plan, apply, undo and verify) are the commands with
+// behaviour, and docs/guides/write-and-test-a-policy.md,
 // docs/guides/test-a-procedure.md and docs/reference/cli.md are their pages.
 package main
 
@@ -33,6 +34,10 @@ var version = "dev"
 
 const statusLine = "docs/status.md says what this build does and what it does not"
 
+// versionHelp is the help's line on the version. It is no command's form, so
+// it stands outside the forms.
+const versionHelp = "--version prints what no argument does: the version and one status line."
+
 // Exit statuses. A usage error is neither a pass nor a refusal of the input,
 // so it has the third status the Go flag package uses for one.
 const (
@@ -50,7 +55,7 @@ func main() {
 // argument of any command is refused here, before a flag parser, a file
 // refusal or a success line could repeat it.
 func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
+	if len(args) == 0 || slices.Equal(args, []string{"--version"}) {
 		return printVersion(stdout, stderr)
 	}
 	i := slices.IndexFunc(commands, func(c subcommand) bool { return c.reachedBy(args) })
@@ -168,6 +173,11 @@ var commands = []subcommand{
 	{"react", "", reactForm, reactFlagSet, reactCommand, writes},
 	{"hook", "", hookForm, hookFlagSet, hookCommand, writes},
 	{"console", "", consoleForm, consoleFlagSet, consoleCommand, writes},
+	{"setup", "discover", setupDiscoverForm, setupDiscoverFlagSet, setupDiscoverCommand, inspects},
+	{"setup", "plan", setupPlanForm, setupPlanFlagSet, setupPlanCommand, inspects},
+	{"setup", "apply", setupActForm, setupActFlagSet, setupApplyCommand, writes},
+	{"setup", "undo", setupActForm, setupActFlagSet, setupUndoCommand, writes},
+	{"setup", "verify", setupVerifyForm, setupVerifyFlagSet, setupVerifyCommand, inspects},
 }
 
 func printVersion(stdout, stderr io.Writer) int {
@@ -179,9 +189,9 @@ func printVersion(stdout, stderr io.Writer) int {
 	return exitOK
 }
 
-// helpText is what usage prints: one form per listed command, then what an
-// operator has to know before answering an approval, pausing a call, opening
-// a run or lowering a floor at all.
+// helpText is what usage prints: one form per listed command, the version's
+// line, then what an operator has to know before answering an approval,
+// pausing a call, opening a run or lowering a floor at all.
 // docs/reference/cli.md holds the same text and a test diffs the two.
 func helpText() string {
 	var b strings.Builder
@@ -189,6 +199,7 @@ func helpText() string {
 	for _, c := range commands {
 		b.WriteString("  " + brand.CLI + " " + c.words() + " " + c.arguments + "\n")
 	}
+	b.WriteString("\n" + versionHelp + "\n")
 	b.WriteString("\n" + approvalAuthority + "\n" + pauseAuthority + "\n" + runsAuthority + "\n" + floorAuthority + "\n" +
 		stopsAuthority + "\n" + operatorsAuthority + "\n")
 	return b.String()

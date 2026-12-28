@@ -46,13 +46,15 @@ type twoAccountSources struct {
 // twoAccountGaps names each top-level test of a file the twoaccounts tag
 // brings in, and each test expected-skips.txt skips as needing root, that
 // expected-runs.txt leaves out, since the job runs only what the list names;
-// and each list entry that names neither, or a test no file declares.
+// each listed test that calls t.Run and has no subtest line, since the job
+// fails on a subtest the list does not name; and each list entry that names
+// neither, a test no file declares, or a subtest without its test.
 func twoAccountGaps(src twoAccountSources) ([]string, error) {
 	listed, err := testreport.ParseExpectedRuns(src.runs)
 	if err != nil {
 		return nil, err
 	}
-	declared, tagged, err := testsOfFiles(src.module, src.files)
+	found, err := testsOfFiles(src.module, src.files)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +62,7 @@ func twoAccountGaps(src twoAccountSources) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(unlisted(listed, tagged, root), strays(listed, declared, tagged, root)...), nil
+	return slices.Concat(unlisted(listed, found.tagged, root), withoutSubtests(listed, found.parents), strays(listed, found, root)), nil
 }
 
 // unlisted names each test the job has to run that the list leaves out.
@@ -79,16 +81,34 @@ func unlisted(listed testreport.ExpectedRuns, tagged map[testreport.Run]string, 
 	return gaps
 }
 
-// strays names each list entry that is the helper, names a test no file
-// declares, or one the job has no reason to run.
-func strays(listed testreport.ExpectedRuns, declared map[testreport.Run]bool, tagged map[testreport.Run]string, root []testreport.Run) []string {
+// withoutSubtests names each listed test that calls t.Run and has no line for
+// a subtest. Which subtests it runs is known only at run time, so the job holds
+// the lines to them.
+func withoutSubtests(listed testreport.ExpectedRuns, parents map[testreport.Run]bool) []string {
 	var gaps []string
 	for _, r := range listed {
-		_, isTagged := tagged[r]
+		if parents[r] && !slices.ContainsFunc(listed, func(s testreport.Run) bool { return s != r && s.TopLevel() == r }) {
+			gaps = append(gaps, fmt.Sprintf("%s %s calls t.Run, and %s names no subtest of it", r.Package, r.Test, expectedRunsPath))
+		}
+	}
+	return gaps
+}
+
+// strays names each list entry that is the helper, names a test no file
+// declares, one the job has no reason to run, or a subtest whose test has no
+// entry of its own.
+func strays(listed testreport.ExpectedRuns, found testInventory, root []testreport.Run) []string {
+	var gaps []string
+	for _, r := range listed {
+		_, isTagged := found.tagged[r]
 		switch {
+		case r != r.TopLevel():
+			if !slices.Contains(listed, r.TopLevel()) {
+				gaps = append(gaps, fmt.Sprintf("%s names the subtest %s %s and not its test", expectedRunsPath, r.Package, r.Test))
+			}
 		case r.Test == twoAccountsHelper:
 			gaps = append(gaps, fmt.Sprintf("%s names %s, which skips unless a test starts it", expectedRunsPath, twoAccountsHelper))
-		case !declared[r]:
+		case !found.declared[r]:
 			gaps = append(gaps, fmt.Sprintf("%s names %s %s, which no test file declares", expectedRunsPath, r.Package, r.Test))
 		case !isTagged && !slices.Contains(root, r):
 			gaps = append(gaps, fmt.Sprintf("%s names %s %s, which is neither in a %s file nor skipped as needing root", expectedRunsPath, r.Package, r.Test, twoAccountsTag))
@@ -97,19 +117,26 @@ func strays(listed testreport.ExpectedRuns, declared map[testreport.Run]bool, ta
 	return gaps
 }
 
-// testsOfFiles reads every top-level test the files declare, and the file
-// of each that the twoaccounts tag alone brings into a build.
-func testsOfFiles(module string, files map[string][]byte) (map[testreport.Run]bool, map[testreport.Run]string, error) {
-	declared := map[testreport.Run]bool{}
-	tagged := map[testreport.Run]string{}
+// testInventory is what the test files declare: every top-level test, the file
+// of each that the twoaccounts tag alone brings into a build, and those that
+// call t.Run in their own body. A subtest a helper function starts is not
+// seen here; the job refuses it unlisted all the same.
+type testInventory struct {
+	declared map[testreport.Run]bool
+	tagged   map[testreport.Run]string
+	parents  map[testreport.Run]bool
+}
+
+func testsOfFiles(module string, files map[string][]byte) (testInventory, error) {
+	found := testInventory{map[testreport.Run]bool{}, map[testreport.Run]string{}, map[testreport.Run]bool{}}
 	for rel, src := range files {
 		f, err := parser.ParseFile(token.NewFileSet(), rel, src, parser.SkipObjectResolution)
 		if err != nil {
-			return nil, nil, err
+			return testInventory{}, err
 		}
 		onlyTagged, err := needsTwoAccountsTag(src)
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", rel, err)
+			return testInventory{}, fmt.Errorf("%s: %w", rel, err)
 		}
 		pkg := module
 		if dir := path.Dir(rel); dir != "." {
@@ -121,13 +148,41 @@ func testsOfFiles(module string, files map[string][]byte) (map[testreport.Run]bo
 				continue
 			}
 			r := testreport.Run{Package: pkg, Test: fn.Name.Name}
-			declared[r] = true
+			found.declared[r] = true
 			if onlyTagged {
-				tagged[r] = rel
+				found.tagged[r] = rel
+			}
+			if callsRun(fn) {
+				found.parents[r] = true
 			}
 		}
 	}
-	return declared, tagged, nil
+	return found, nil
+}
+
+// callsRun reports whether fn names the Run of a *testing.T that it or a
+// function literal in it takes, and not the Run of anything else.
+func callsRun(fn *ast.FuncDecl) bool {
+	takes := map[string]bool{}
+	runs := false
+	ast.Inspect(fn, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.Field:
+			if star, ok := n.Type.(*ast.StarExpr); ok {
+				if sel, ok := star.X.(*ast.SelectorExpr); ok && sel.Sel.Name == "T" {
+					for _, name := range n.Names {
+						takes[name.Name] = true
+					}
+				}
+			}
+		case *ast.SelectorExpr:
+			if x, ok := n.X.(*ast.Ident); ok && n.Sel.Name == "Run" && takes[x.Name] {
+				runs = true
+			}
+		}
+		return true
+	})
+	return runs
 }
 
 // jobToolTags are the tool tags this toolchain sets for linux/amd64, the
@@ -277,7 +332,8 @@ func moduleOf(t *testing.T, root string) string {
 // TestTheTwoAccountsJobRunsEveryTestThatNeedsIt: scripts/expected-runs.txt,
 // the "Two accounts" job's only source of what to run, names every
 // top-level test of a twoaccounts file but the helper, and every test
-// expected-skips.txt skips as needing root, and nothing else. The gate never
+// expected-skips.txt skips as needing root, with a line for a subtest of each
+// that calls t.Run, and nothing else. The gate never
 // builds the tag, so the files are parsed, not compiled.
 func TestTheTwoAccountsJobRunsEveryTestThatNeedsIt(t *testing.T) {
 	root := repoRoot(t)
@@ -289,12 +345,15 @@ func TestTheTwoAccountsJobRunsEveryTestThatNeedsIt(t *testing.T) {
 	if src.runs, err = fs.ReadFile(repoFS(t), expectedRunsPath); err != nil {
 		t.Fatal(err)
 	}
-	_, tagged, err := testsOfFiles(src.module, src.files)
+	found, err := testsOfFiles(src.module, src.files)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tagged) < 2 {
-		t.Fatalf("%d top-level tests found in %s files; the parse examined nothing", len(tagged), twoAccountsTag)
+	if len(found.tagged) < 2 {
+		t.Fatalf("%d top-level tests found in %s files; the parse examined nothing", len(found.tagged), twoAccountsTag)
+	}
+	if !slices.ContainsFunc(sortedRuns(found.tagged), func(r testreport.Run) bool { return found.parents[r] }) {
+		t.Fatalf("no test of a %s file calls t.Run; the parse examined nothing", twoAccountsTag)
 	}
 	gaps, err := twoAccountGaps(src)
 	if err != nil {
@@ -349,6 +408,55 @@ func TestTwoAccountGapsRefusesWhatTheListMisses(t *testing.T) {
 	}
 	if _, err := twoAccountGaps(twoAccountSources{module: mod, files: files, skips: []byte(skips), runs: []byte("# none\n")}); err == nil {
 		t.Error("a list naming no test was taken")
+	}
+}
+
+// TestTwoAccountGapsReadsSubtestLines: a test the job runs that calls t.Run has
+// a line for a subtest, and a subtest line has its test's line beside it.
+func TestTwoAccountGapsReadsSubtestLines(t *testing.T) {
+	const (
+		tagged = "//go:build twoaccounts && unix\n\npackage p\n\nimport (\n\t\"os/exec\"\n\t\"testing\"\n)\n\n" +
+			"func TestA(t *testing.T) {\n\tfor _, name := range []string{\"one\"} {\n\t\tt.Run(name, func(t *testing.T) {})\n\t}\n}\n\n" +
+			"func TestPlain(t *testing.T) {\n\tcmd := exec.Command(\"true\")\n\tif err := cmd.Run(); err != nil {\n\t\tt.Fatal(err)\n\t}\n}\n"
+		ordinary = "//go:build unix\n\npackage p\n\nimport \"testing\"\n\n" +
+			"func TestRoot(tt *testing.T) {\n\tfunc() { tt.Run(\"one\", func(*testing.T) {}) }()\n}\n\n" +
+			"func TestElsewhere(t *testing.T) {\n\tt.Run(\"one\", func(*testing.T) {})\n}\n"
+		tops = "example.com/m/p TestA\nexample.com/m/p TestPlain\nexample.com/m/p TestRoot\n"
+		subA = "example.com/m/p TestA/one\n"
+		subR = "example.com/m/p TestRoot/one\n"
+
+		noneOfA  = "example.com/m/p TestA calls t.Run, and scripts/expected-runs.txt names no subtest of it"
+		noneOfR  = "example.com/m/p TestRoot calls t.Run, and scripts/expected-runs.txt names no subtest of it"
+		noJobOfA = "example.com/m/p TestA, a test of p/a_twoaccounts_test.go, runs in no job"
+	)
+	for _, c := range []struct {
+		name, runs string
+		want       []string
+	}{
+		{"every subtest line there", tops + subA + subR, nil},
+		{"no subtest line of a tagged test", tops + subR, []string{noneOfA}},
+		{"no subtest line of a needs-root test", tops + subA, []string{noneOfR}},
+		{"a line for another package's test alone", tops + subR + "example.com/m/q TestA/one\n", []string{noneOfA, "names the subtest example.com/m/q TestA/one and not its test"}},
+		{"a line for a test whose name begins alike", tops + subR + "example.com/m/p TestAB/one\n", []string{noneOfA, "names the subtest example.com/m/p TestAB/one and not its test"}},
+		{"a subtest of a test nothing declares", tops + subA + subR + "example.com/m/p TestNowhere/one\n", []string{"names the subtest example.com/m/p TestNowhere/one and not its test"}},
+		{"a subtest of an ordinary test", tops + subA + subR + "example.com/m/p TestElsewhere/one\n", []string{"names the subtest example.com/m/p TestElsewhere/one and not its test"}},
+		{"a subtest of the helper", tops + subA + subR + "example.com/m/p TestHelperActsAsAnotherAccount/one\n", []string{"names the subtest example.com/m/p TestHelperActsAsAnotherAccount/one and not its test"}},
+		{"a subtest line in place of its test's", strings.Replace(tops, "example.com/m/p TestA\n", "", 1) + subA + subR, []string{noJobOfA, "names the subtest example.com/m/p TestA/one and not its test"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			gaps, err := twoAccountGaps(twoAccountSources{
+				module: "example.com/m",
+				files:  map[string][]byte{"p/a_twoaccounts_test.go": []byte(tagged), "p/b_test.go": []byte(ordinary)},
+				skips:  []byte("example.com/m/p TestRoot needs root\n"),
+				runs:   []byte(c.runs),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.EqualFunc(gaps, c.want, strings.Contains) {
+				t.Errorf("gaps = %q; want one holding each of %q", gaps, c.want)
+			}
+		})
 	}
 }
 

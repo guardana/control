@@ -2,7 +2,7 @@
 title: Architecture
 summary: The system in context, its containers, the request path from a proposed action to a decision and its evidence, the dependency rule, and where it is going.
 type: explanation
-covers: [cmd/guardana-gateway/**, cmd/guardana-control/**, adapters/**, internal/gateway/**, internal/approvals/**, internal/holdjournal/**, internal/spool/**, internal/core/**, internal/policy/**, internal/canon/**, internal/evidence/**, internal/observe/**, internal/observelog/**, internal/ingest/**, internal/scenario/**, pkg/**, scripts/lib/dependency-rule.sh, ROADMAP.md]
+covers: [cmd/guardana-gateway/**, cmd/guardana-control/**, cmd/guardana-notifier/**, adapters/**, internal/gateway/**, internal/approvals/**, internal/holdjournal/**, internal/spool/**, internal/core/**, internal/policy/**, internal/canon/**, internal/evidence/**, internal/observe/**, internal/observelog/**, internal/ingest/**, internal/scenario/**, pkg/**, scripts/lib/dependency-rule.sh, ROADMAP.md]
 ---
 
 # Architecture
@@ -55,7 +55,8 @@ neither calls it nor needs it
 
 ## The containers
 
-Two binaries. `guardana-gateway` runs the plane; `guardana-control` is the
+Three binaries. `guardana-gateway` runs the plane, `guardana-notifier` sends
+one notice to a chat service or a mail server, and `guardana-control` is the
 author's tool for a policy document and its key, the operator's for a held
 call, a pause and an opened run, and the reader of files after the fact:
 `observe`, `coverage`, `supervise` and `notify`. The one thing it serves is the
@@ -118,7 +119,8 @@ Sources: `cmd/guardana-gateway/build.go`, `cmd/guardana-control/main.go`,
 | OTLP exporter | `adapters/otel/` | Drains the spool to a collector and acknowledges only the protocol's own answer. |
 | Approval store | `internal/approvals/` | Reads and checks the records in the approvals directory and, under `signed`, the operators' signed answers in the inbox; the pipeline compares an answer with its own record of the hold. |
 | Hold journal | `internal/holdjournal/` | The plane's own durable record of its holds, so the next start closes the trail of one it lost, or counts it left open. |
-| Commands | `cmd/guardana-control/` | The `policy`, `approvals`, `operators`, `pause` and `runs` commands and the `console` page, without a plane; `observe`, `coverage`, `supervise` and `notify` read files after the fact. |
+| Commands | `cmd/guardana-control/` | The `policy`, `approvals`, `operators`, `pause` and `runs` commands and the `console` page, without a plane; `setup` reads and changes an existing MCP client's configuration; `observe`, `coverage`, `supervise` and `notify` read files after the fact. |
+| Notifier | `cmd/guardana-notifier/`, `adapters/notifier/` | Holds `slack`, `teams` and `mail`, started by `guardana-control notify --format notice` for each notice; each reads one notice on standard input and sends it once to its service, and the binary links no code that files or answers an approval. |
 
 ## The request path
 
@@ -269,7 +271,8 @@ itself, which the gate checks. See
 This section is `planned`, in the order [ROADMAP.md](../../ROADMAP.md) gives,
 and [ADR-0039](../adr/0039-many-channels-into-one-core.md) records its shape;
 the enforcement API, the observation log and its importers, the coverage map,
-supervision of one run, a program or webhook notifier and a stop of one run from a finding
+supervision of one run, a program or webhook notifier (with
+`guardana-notifier` for chat and mail) and a stop of one run from a finding
 are built
 ([status.md](../status.md)). The
 request path above stays how a plane stops a call. MCP is the first channel
@@ -295,7 +298,7 @@ flowchart TB
     OB[(Observations)]
     SV["Supervisor: procedures, detectors, coverage map"]
     subgraph OUT[Notifiers and views]
-        AL["Alerts: webhooks, chat"]
+        AL["Alerts: webhooks, chat, mail"]
         EX["OpenTelemetry, metrics, SIEM"]
         GR[Run graph and console]
     end
@@ -384,8 +387,9 @@ Sources: `ROADMAP.md`, `internal/gateway/pause.go`, `adapters/authzen/client.go`
 | `internal/brand/` | The product name every other package reads | `implemented` |
 | `internal/approvals/`, `internal/holdjournal/` | The approvals directory and inbox, and the plane's hold journal and ledger, [ADR-0016](../adr/0016-approval-providers-and-the-lost-hold.md), [ADR-0073](../adr/0073-an-approval-counts-only-as-the-plane-judges-it.md) | `experimental` |
 | `cmd/guardana-control/` | The `policy` commands | `implemented` |
-| `cmd/guardana-control/` | The `approvals`, `pause`, `runs`, `observe`, `coverage`, `supervise` and `notify` commands and the `console` page | `experimental` |
+| `cmd/guardana-control/` | The `setup`, `approvals`, `pause`, `runs`, `observe`, `coverage`, `supervise` and `notify` commands and the `console` page | `experimental` |
 | `cmd/guardana-gateway/` | The plane: `run`, `doctor`, `collect`, `trail`, `prune`, `log`, `spool`, `scenario`, `dev` and `attempts` | `experimental` |
+| `cmd/guardana-notifier/`, `adapters/notifier/` | The chat and mail notifiers | `experimental` |
 | `Makefile`, `scripts/`, `.golangci.yml` | The one quality gate | `implemented` |
 | `internal/docscheck/` | The documentation gate, run by `make docs-check` | `implemented` |
 | `internal/`, everything else | What is not intentionally public | as [status.md](../status.md) labels each component |

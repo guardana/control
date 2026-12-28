@@ -703,7 +703,7 @@ type forgetfulLedger struct {
 	beforeSpend func()
 }
 
-func (l *forgetfulLedger) Spend(_ context.Context, _ approval.Binding, _, _, _ string, _ time.Time) (gateway.Resolution, error) {
+func (l *forgetfulLedger) Spend(_ context.Context, _ approval.Binding, _, _, _ string, _, _ time.Time) (gateway.Resolution, error) {
 	if l.beforeSpend != nil {
 		l.beforeSpend()
 	}

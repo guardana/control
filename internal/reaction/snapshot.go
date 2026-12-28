@@ -49,6 +49,7 @@ const (
 	CauseNeverRead    Cause = "never read"
 	CauseTooLarge     Cause = "too large"
 	CauseMalformed    Cause = "malformed"
+	CauseUndecodable  Cause = "a line that does not decode"
 	CauseRoute        Cause = "another route"
 	CauseHeader       Cause = "header changed"
 	CauseShrunk       Cause = "shrunk"
@@ -59,8 +60,8 @@ const (
 	CauseClock        Cause = "clock unusable"
 	CauseStale        Cause = "stale"
 	CauseAhead        Cause = "read ahead"
-	// CauseVersion is a route or a list of a format no reader serves, or a
-	// list of another version than its route's.
+	// CauseVersion is a route or a list of a format no reader serves, a list
+	// of another version than its route's, or a line of a version not read.
 	CauseVersion Cause = "another format version"
 	// The causes only a list an operator signed can have.
 	CauseUnsigned       Cause = "a header that does not verify"
@@ -73,7 +74,7 @@ const (
 // is a copy.
 func Causes() []Cause {
 	return []Cause{
-		CauseNeverRead, CauseTooLarge, CauseMalformed, CauseRoute, CauseHeader, CauseShrunk, CauseRewritten,
+		CauseNeverRead, CauseTooLarge, CauseMalformed, CauseUndecodable, CauseRoute, CauseHeader, CauseShrunk, CauseRewritten,
 		CauseNotPermitted, CauseDatedAhead, CauseLift, CauseClock, CauseStale, CauseAhead,
 		CauseVersion, CauseUnsigned, CauseOtherPlane, CauseUnanswered, CauseRouteUnvouched,
 	}
@@ -95,9 +96,15 @@ func CauseOf(err error) Cause {
 		{ErrSignedLiftUnvouched, CauseLift}, {ErrSignedLiftMismatch, CauseLift},
 		{ErrListVersion, CauseVersion}, {ErrRouteUpgrade, CauseVersion}, {ErrListUpgrade, CauseVersion},
 		{ErrLiftUpgrade, CauseVersion}, {ErrRouteRetired, CauseVersion}, {ErrListRetired, CauseVersion},
+		{ErrLineVersion, CauseVersion},
 		{ErrHeaderOther, CauseOtherPlane}, {ErrOtherPlane, CauseOtherPlane},
 		{ErrOtherFile, CauseOtherPlane}, {ErrHeaderUnsigned, CauseUnsigned},
 		{ErrNoVoucher, CauseUnsigned}, {ErrRouteUnvouched, CauseRouteUnvouched},
+		// What ParseLine refuses of one line of a version it reads.
+		{ErrLineTooLong, CauseUndecodable}, {ErrLineJSON, CauseUndecodable}, {ErrLineRepeat, CauseUndecodable},
+		{ErrLineKind, CauseUndecodable}, {ErrLineMember, CauseUndecodable},
+		{ErrLineValue, CauseUndecodable}, {ErrLineTime, CauseUndecodable}, {ErrEntryID, CauseUndecodable},
+		{ErrLineCanonical, CauseUndecodable},
 	} {
 		if errors.Is(err, c.err) {
 			return c.cause

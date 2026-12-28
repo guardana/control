@@ -20,6 +20,12 @@
 #             import, an import from elsewhere in the tree and syntax that is
 #             not erasable
 #   tree      a test that writes into the project
+#   evidence  a status page naming a test the suite lacks, a test it names
+#             renamed with its file's count kept, one left only as a subtest,
+#             a page naming no test of the suite and no page at all, and a
+#             runner that writes no results or one line fewer than its verdict
+# The staged tree holds no Go module, so the go on its PATH builds this
+# repository's judge.
 set -euo pipefail
 
 _PROBE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -39,10 +45,13 @@ root="$(repo_root)"
 # Every case but the two about node needs the pinned node to get past the
 # version check; with another one they would all stop there.
 [[ "$(node --version 2>/dev/null)" == "v${NODE_VERSION}" ]] || die "node on PATH is not v${NODE_VERSION}"
+go_bin="$(command -v go)" || die "go is not on PATH"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
-mkdir "${tmp}/standin" "${tmp}/nonode"
+mkdir "${tmp}/standin" "${tmp}/nonode" "${tmp}/realgo"
+printf '#!/usr/bin/env bash\ncd %q && exec %q "$@"\n' "${root}" "${go_bin}" >"${tmp}/realgo/go"
+chmod +x "${tmp}/realgo/go"
 printf '#!/bin/sh\necho v0.0.0\n' >"${tmp}/standin/node"
 chmod +x "${tmp}/standin/node"
 for tool in dirname env find mktemp rm tail tee tr; do
@@ -52,7 +61,8 @@ done
 # stage: a fresh copy of what the script reads.
 stage() {
   rm -rf "${tmp}/tree"
-  mkdir -p "${tmp}/tree/scripts" "${tmp}/tree/clients" "${tmp}/tree/testdata"
+  mkdir -p "${tmp}/tree/scripts" "${tmp}/tree/clients" "${tmp}/tree/testdata" "${tmp}/tree/docs"
+  cp "${root}/docs/status.md" "${tmp}/tree/docs/"
   cp "${root}/scripts/check-typescript.sh" "${root}/scripts/tool-versions.env" "${tmp}/tree/scripts/"
   cp -R "${root}/scripts/lib" "${tmp}/tree/scripts/lib"
   cp -R "${root}/clients/typescript" "${tmp}/tree/clients/typescript"
@@ -83,7 +93,7 @@ failed=0
 # run_staged [<PATH>]: runs the staged script; sets out and rc.
 run_staged() {
   rc=0
-  out="$(PATH="${1:-${PATH}}" /bin/bash "${tree}/scripts/check-typescript.sh" 2>&1)" || rc=$?
+  out="$(PATH="${1:-${tmp}/realgo:${PATH}}" /bin/bash "${tree}/scripts/check-typescript.sh" 2>&1)" || rc=$?
   cases=$((cases + 1))
 }
 
@@ -104,7 +114,7 @@ stops() {
 
 stage
 run_staged
-if [[ ${rc} -eq 0 && "${out}" == *"check-typescript: green on node ${NODE_VERSION}"* ]]; then
+if [[ ${rc} -eq 0 && "${out}" == *"evidence test(s) passed, among "*"check-typescript: green on node ${NODE_VERSION}"* ]]; then
   printf 'ok   the clean staged tree passes\n'
 else
   printf 'FAIL the clean staged tree: exit %d: %s\n' "${rc}" "${out: -400}" >&2
@@ -226,6 +236,63 @@ stage
 printf 'import { writeFileSync } from "node:fs";\nwriteFileSync(new URL("../written.txt", import.meta.url), "x");\n' \
   >>"${project}/test/unicode.test.ts"
 stops "written into the tree" "a test that writes into the project"
+
+# The evidence. Each case leaves the runner's own verdict a pass, so that only
+# the judge of the results can refuse it. The planted page names one test, and
+# the clean run of it is the first case's own control.
+page() {
+  printf '# Status\n\n## Details\n\n### row-a\n\nPromotion checklist:\n\n- adversarial: %s\n- bounds: %s\n- fail-closed: %s\n- formats: n/a: it owns no versioned format\n- docs: [a](a.md)\n- qualification: n/a: no qualification run applies here\n- limits: none known\n' \
+    "$1" "$1" "$1" >"${tree}/docs/status.md"
+}
+named="only an unsupported version names the version"
+evidence() {
+  printf "\`clients/typescript/test/version.test.ts\` \`%s\`" "$1"
+}
+unproved="EVIDENCE NOT PASSED clients/typescript/test/version.test.ts"
+count="$(count_of version.test.ts)"
+stage
+page "$(evidence "${named}")"
+run_staged
+if [[ ${rc} -eq 0 && "${out}" == *"clients/typescript on ${NODE_VERSION}: 1 of 1 evidence test(s) passed, among "* ]]; then
+  printf 'ok   a page naming one test that ran passes\n'
+else
+  printf 'FAIL a page naming one test that ran: exit %d: %s\n' "${rc}" "${out: -400}" >&2
+  failed=$((failed + 1))
+fi
+stage
+page "$(evidence "a test that is gone")"
+stops "${unproved} a test that is gone: it did not run" "a page naming a test the suite lacks"
+stage
+page "$(evidence "${named}")"
+edit clients/typescript/test/version.test.ts "s/\\ntest\\(\"${named}\"/\\ntest(\"renamed\"/"
+stops "${unproved} ${named}: it did not run" "a named test renamed with its file's count kept"
+stage
+page "$(evidence "${named}")"
+edit clients/typescript/test/version.test.ts "s/\\ntest\\(\"${named}\"/\\ntest(\"renamed\"/"
+printf 'test("holds a subtest", async (t) => { await t.test("%s", () => {}); });\n' "${named}" >>"${project}/test/version.test.ts"
+edit clients/typescript/test/run.ts "s/\"version.test.ts\": ${count},/\"version.test.ts\": $((count + 2)),/"
+stops "${unproved} ${named}: it did not run" "a named test left only as a subtest"
+stage
+printf 'test("holds a subtest", async (t) => { await t.test("one", () => {}); });\n' >>"${project}/test/version.test.ts"
+edit clients/typescript/test/run.ts "s/\"version.test.ts\": ${count},/\"version.test.ts\": $((count + 2)),/"
+stops "the results do not hold the" "a subtest the verdict counts and the results do not"
+stage
+page "\`internal/a\` \`TestA\`"
+stops "the evidence names no test of clients/typescript" "a page naming no test of the suite"
+stage
+rm "${tree}/docs/status.md"
+stops "reading the evidence page" "no status page"
+stage
+edit clients/typescript/test/run.ts 's/if \(values\.results !== undefined\)/if (false)/'
+stops "the runner wrote no results" "a runner that writes no results"
+stage
+page "$(evidence "${named}")"
+edit clients/typescript/test/run.ts 's/\nif \(values\.results !== undefined\)/\nresults.shift();$&/'
+stops "the results do not hold the" "results one line short of the verdict"
+stage
+page "$(evidence "${named}")"
+edit clients/typescript/test/run.ts 's/ran: results\.length/ran: results.length + 1/'
+stops "tests and the file holds" "a trailer one off its lines"
 
 [[ ${failed} -eq 0 ]] || die "${failed} of ${cases} cases did not go as named"
 printf 'check-typescript-probe: %d cases, each went as named\n' "${cases}"

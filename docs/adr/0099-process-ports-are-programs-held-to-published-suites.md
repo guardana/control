@@ -3,6 +3,17 @@
 Status: accepted
 Date: 2026-12-09
 
+Amended on 2026-12-28 by
+[ADR-0112](0112-chat-and-mail-notifiers-are-one-program-apart-from-the-binaries-that-answer-approvals.md):
+the notifier port alone has a second case file,
+`testdata/ports/notifier/program.json`, giving what the service does
+when a program sends to it and the outcome wanted.
+`scripts/check-notifier.go` starts anyone's program against a stand-in
+for its service and holds it to that file and the notice lines of
+`cases.json`. The port's `cases.json`, its two runners and its line in
+`scripts/process-ports.txt` stay as they are. Neither runner reads
+`program.json`; `internal/notifiersuite` does.
+
 ## Context
 
 Sensors, detectors, notifiers and reactions are programs outside the

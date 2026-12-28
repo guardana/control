@@ -10,20 +10,19 @@ import (
 	"github.com/guardana/control/internal/brand"
 	"github.com/guardana/control/internal/checkpointer"
 	"github.com/guardana/control/internal/gateway"
+	"github.com/guardana/control/internal/healthanswer"
 	"github.com/guardana/control/internal/metrics"
 	"github.com/guardana/control/internal/pause"
 	"github.com/guardana/control/internal/policywatch"
 	"github.com/guardana/control/internal/reaction"
 )
 
-// healthSchema names the shape of the health answer, so a reader tells it
-// from an answer with no schema member.
-const healthSchema = "3"
-
 // healthAnswer is what the plane says about itself. It carries no
 // credential: the mode, the bundle it serves, the plane's id, what each
 // seam counted, and whether the plane still takes material calls. GET
-// /healthz answers it counted; health.socket answers it whole.
+// /healthz answers it counted; health.socket answers it whole. The reader
+// refuses a member healthanswer.Answer does not name, so one added here is
+// added there.
 type healthAnswer struct {
 	Schema  string       `json:"schema"`
 	Status  string       `json:"status"`
@@ -222,7 +221,7 @@ func (p *plane) health(src gateway.PauseSource, clock func() time.Time) (healthA
 	// its records uncounted.
 	spoolStats, spoolErr := p.spool.Stats()
 	answer := healthAnswer{
-		Schema:      healthSchema,
+		Schema:      healthanswer.Schema,
 		Status:      "ok",
 		Mode:        p.cfg.ModeName,
 		Adapter:     p.seam().Name(),

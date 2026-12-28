@@ -41,9 +41,8 @@ type Config struct {
 	// Token is the run token every request presents.
 	Token string
 	// Timeout bounds each request, including the complete or abort sent
-	// after the caller's context ended. It does not bound a receiver that
-	// answers 101 with Upgrade and then holds the connection: the transport
-	// hands the connection over and no longer watches the request's context.
+	// after the caller's context ended, and how long Call reads an error its
+	// tool returned.
 	Timeout time.Duration
 	// Now reads the clock an execution's expiry is held to, and the start and
 	// end of a tool run that does not report its own. No tool starts at a
@@ -122,6 +121,11 @@ func (c *Client) post(ctx context.Context, path string, req, resp proto.Message)
 		return fmt.Errorf("%w: %s: %w", ErrTransport, path, err)
 	}
 	defer func() { _ = hresp.Body.Close() }()
+	// The transport hands the connection of a 101 over and no longer watches
+	// the context, so a read of its body has no bound.
+	if hresp.StatusCode == http.StatusSwitchingProtocols {
+		return fmt.Errorf("%w: %s: the answer switches protocols", ErrTransport, path)
+	}
 	data, err := io.ReadAll(io.LimitReader(hresp.Body, MaxAnswerBytes+1))
 	if err != nil {
 		return fmt.Errorf("%w: %s: %w", ErrTransport, path, err)

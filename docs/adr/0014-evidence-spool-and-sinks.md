@@ -11,6 +11,8 @@ Amended by [ADR-0080](0080-evidence-leaves-a-plane-over-a-unix-socket-or-tls.md)
 the exporter sends to a unix socket whose peer is `export.collector_uid`, or
 over TLS; a plaintext `http` endpoint is refused.
 
+Amended on 2026-12-28, at the end: a segment's file name carries its layout.
+
 ## Context
 
 ADR-0004 puts every record in a local spool first and exports from there, so
@@ -204,3 +206,20 @@ through only under the risk setting; a closing record still written while the
 budget is reached; a sink that refuses a closing record halting material calls
 until an append succeeds; and a collector outage blocking no decision, with
 everything delivered when it returns.
+
+## Amendment: a segment's file name carries its layout
+
+Dated 2026-12-28, in 0.25. A segment's file name carries its layout: the
+sequence number of its first record in twenty digits, then the form, `.seg`.
+A frame carries no version, and an open cuts what does not check at the log's
+end, so another layout under `.seg` would be deleted as a torn tail. Another
+layout therefore takes another form.
+
+`0.25.0` reads `.seg` alone. A file name with the twenty digits and another
+form is refused by name as of that form, and the open fails. A name that is no
+segment's at all is refused as a foreign file, with no word of a form. At
+start the spool forces every segment it read to disk, not the last alone.
+
+`quarantine.log` is framed as a segment is. The plane appends to it and never
+deletes or rewrites it. It has one fixed name, and no code reads a form from
+that name.

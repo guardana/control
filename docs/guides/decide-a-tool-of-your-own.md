@@ -115,6 +115,9 @@ the handle and `ABORT_CAUSE_NOT_SENT`. `admit` held `expiresAt` to its clock
 only as it read the answer: if you start the tool later, compare it again
 yourself, and once it is reached send that one abort instead.
 
+`call` and `complete` read each reported result member once (inherited too),
+completing `UNKNOWN` with `badResult` if one throws.
+
 ### 4. Report how it ended
 
 Send `complete` to `/enforce/v1/complete` with the handle, the bytes you
@@ -164,9 +167,12 @@ and the record landed. Everything else raises. Only an `EnforceError` says,
 in `answer.ran`, whether the tool ran: entered, and not ended by `NotSent`;
 any other exception is the
 tool's own, raised again after its run was reported `UNKNOWN`, or a
-`TypeError` or `ValueError` for a call misused before anything was sent. When
-your function makes a call of its own and lets that call's exception out,
-`call` raises a `ToolRaised` from it, whose answer is the outer call's.
+`TypeError` or `ValueError` for a call misused before anything was sent. `call`
+raises `ToolRaised` with the outer answer from an escaped inner call's
+exception (alone or grouped), one whose metaclass defines `__subclasscheck__`,
+or a group nested past 64 levels. `call` reads your `Result` once;
+`answer.result` is a plain `Result` with UTC times, unchanged `value` and no
+subclass fields.
 
 ## Verify
 

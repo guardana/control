@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -152,15 +159,11 @@
 <main id="main" class="prose">
 <h1 id="supervision">Supervision</h1>
 <p><code>guardana-control supervise</code> checks an opened run against its procedure using
-plane evidence and runtime reports, and appends findings to a log.
-<code>guardana-control notify</code> delivers each alert read from that log at least once
-to an operator-chosen program. Both commands are <code>experimental</code>.
-Neither decides a call, and no plane reads what they write
+plane evidence and runtime reports, and logs <a href="/docs/reference/findings">findings</a>.
+It is <code>experimental</code> and decides no call. No plane reads its log
 (<a href="/docs/adr/0045-one-run-is-supervised-against-its-procedure">ADR-0045</a>).
 <code>react</code> turns a confirmed finding into a stop a plane reads
 (<a href="/docs/reference/reaction">reaction</a>). <code>--view</code> draws the run (<a href="/docs/reference/run-view">run view</a>).</p>
-<p>See <a href="/docs/reference/findings">findings</a> for the finding record, its log and how <code>notify</code>,
-<code>react</code> and <code>findings export</code> read it.</p>
 <pre><code>guardana-control supervise --procedure &lt;file&gt; --runs &lt;dir&gt; --run &lt;run-id&gt; --findings &lt;dir&gt;
     [--evidence &lt;export&gt;]... [--source &lt;descriptor&gt; --log &lt;dir&gt;]...
     [--view &lt;file&gt; [--view-all]]
@@ -207,7 +210,7 @@ those segments record its id and version with a different digest.</p>
 </tr>
 <tr>
 <td><code>exceptions</code></td>
-<td>at most 128, each an <code>id</code>, the rule it <code>waives</code>, a <code>step</code>, or for <code>STEP_OUTSIDE_PROCEDURE</code> a <code>tool</code> and <code>upstream</code> the procedure lacks, and one <code>condition</code>: <code>approval: granted</code>, <code>step_failed: &lt;step&gt;</code> or <code>reason: &lt;code&gt;</code>, a code on the call's policy decision. Only that rule, on an approval, and the three about steps take one, a skipped step not on an approval</td>
+<td>at most 128, each with <code>id</code>, <code>waives</code> (rule), <code>step</code> (or for <code>STEP_OUTSIDE_PROCEDURE</code> a <code>tool</code> and <code>upstream</code> the procedure lacks) and one <code>condition</code>: <code>approval: granted</code>, <code>step_failed: &lt;step&gt;</code> or <code>reason: &lt;code&gt;</code> on the call's policy decision. Only that rule on approval and the three step rules qualify, skipped steps never on approval. A failure of <code>&lt;step&gt;</code> other than a block meets <code>step_failed</code>; with none, its unknown outcome caps the finding at <code>INDETERMINATE</code></td>
 </tr>
 <tr>
 <td><code>children</code></td>
@@ -274,8 +277,6 @@ doubt; an unreadable record or a malformed window puts every egress source in
 doubt. <code>sources_in_doubt</code> names a silent egress source, its liveness judged at
 the latest of the run's last plane event, its opening and any close. An unknown
 never reads as no egress. No rule reads a connection.</p>
-<p>A run with counted connections but no plane event read still has its report
-written under its record's project, and exits <code>1</code>.</p>
 <h2 id="the-rules">The rules</h2>
 <div class="tbl">
 <table>
@@ -308,7 +309,7 @@ written under its record's project, and exits <code>1</code>.</p>
 </tr>
 <tr>
 <td><code>CONTINUED_AFTER_FAILURE</code></td>
-<td>another step proposed after a step's failure, before its retry, unless it is a step's first instance out of order</td>
+<td>another step proposed after failure or an unknown outcome, before retry, unless a first instance out of order; <code>INDETERMINATE</code> for an unknown outcome</td>
 </tr>
 <tr>
 <td><code>RESOURCE_OUTSIDE_RUN</code></td>
@@ -333,12 +334,17 @@ written under its record's project, and exits <code>1</code>.</p>
 </tbody>
 </table>
 </div>
-<p>An order is untold, its finding <code>INDETERMINATE</code>, when a proposal or a failure
-has no time, or between two of one instant. A retry continues nothing, though
-each denial of it counts toward <code>REPEATED_DENIAL</code>; an approved call, no
-retry, belongs to the step it held. Plane call order uses the plane's times
-and ignores export position. No event names its plane, so the deadline and the retries are
-<code>SUSPECTED</code> at most (<a href="/docs/adr/0088-a-verdict-that-compares-two-events-times-is-at-most-suspected">ADR-0088</a>).</p>
+<p>A step fails on a blocked call, <code>FAILURE</code>, <code>TIMEOUT</code>, <code>CANCELLED</code>, <code>BLOCKED</code>,
+or any status with arguments sent other than authorized. Failed calls with
+<code>UNKNOWN</code>, <code>SUCCESS</code>, unrecognized or missing status or no result have an
+unknown outcome, not a failed step. The plane records <code>UNKNOWN</code> for calls
+abandoned at expiry or unanswered transport errors. Missing or tied proposal or
+failure times leave order findings <code>INDETERMINATE</code>. A retry continues nothing,
+though each denial of it counts toward <code>REPEATED_DENIAL</code>; an approved call, no
+retry, belongs to the held step. Plane call order uses plane times, ignoring
+export position. No event names its plane, so deadlines and retries are
+<code>SUSPECTED</code> at most
+(<a href="/docs/adr/0088-a-verdict-that-compares-two-events-times-is-at-most-suspected">ADR-0088</a>).</p>
 <h2 id="the-verdict">The verdict</h2>
 <p>A finding's weakest evidence sets its verdict. An unbroken chain of plane
 events can yield <code>CONFIRMED</code>. An observation yields <code>SUSPECTED</code>. A doubtful
@@ -350,9 +356,8 @@ unless held on an open run. <code>supervise</code> keeps findings and leaves
 observation has two contents, a source doubts a judged run, a join is cut
 short, a source is sampled, silent, unheard or unread, or a write is unclosed.
 Pruned observation log segments, or log lines of a later <code>1.x</code> minor, put their
-source in doubt and leave both rules unchecked. <code>supervise</code> exits <code>1</code>. The
-pruning doubt line gives a segment count only when it names one source. The
-doubt lasts until a new log starts (<a href="/docs/reference/observations#the-log">observations</a>).
+source in doubt and leave both rules unchecked. The doubt lasts until a new
+log starts (<a href="/docs/reference/observations#the-log">observations</a>).
 The step rules rest on something not seen: <code>SUSPECTED</code> at most, <code>INDETERMINATE</code>
 while a <code>--source</code> is absent, never heard or silent, and checked only on a
 closed run whose exports are whole. Under <code>0.2</code>, <code>CONFIRMED</code> findings rely
@@ -361,8 +366,8 @@ most <code>SUSPECTED</code>.</p>
 <h2 id="output-and-exit-status">Output and exit status</h2>
 <p>After the run's line come, under <code>0.2</code>, its children mode and a <code>tree:</code> line
 per run. Each source with pruned segments gets
-<code>source &lt;id&gt;: &lt;n&gt; segment(s) of its log were pruned</code>, in id order, beside the
-report's folded line. Each admitted egress source gets
+<code>source &lt;id&gt;: &lt;n&gt; segment(s) of its log were pruned</code>. Each admitted egress
+source gets
 <code>egress &lt;id&gt;: N attributed, N outside the window, N of unknown run, N naming no run</code>,
 then <code>egress &lt;id&gt;: &lt;host&gt;:&lt;port&gt; at &lt;time&gt; &lt;observation id&gt;</code> per listed
 connection. Then come a line per step, its requests apart from the observations
@@ -394,6 +399,11 @@ it left out; per rule; and <code>not checked: source &lt;path&gt; absent</code>,
 </table>
 </div>
 <p>The log opens only after every input is accepted. A failure after the write commits exits 2 and keeps it.</p>
+<p>Exit <code>0</code> is possible even if the last step fails or its outcome is unknown.
+<code>REQUIRED_STEP_SKIPPED</code> checks only for a proposal, and
+<code>CONTINUED_AFTER_FAILURE</code> needs a later step. The step line names requests,
+not outcomes, so use <code>--view</code> and <code>--view-all</code> for each call's outcome
+(<a href="/docs/reference/run-view">run view</a>).</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/reference/supervision.md">docs/reference/supervision.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -416,6 +426,7 @@ it left out; per rule; and <code>not checked: source &lt;path&gt; absent</code>,
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -428,6 +439,7 @@ it left out; per rule; and <code>not checked: source &lt;path&gt; absent</code>,
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -454,6 +466,7 @@ it left out; per rule; and <code>not checked: source &lt;path&gt; absent</code>,
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -466,9 +479,12 @@ it left out; per rule; and <code>not checked: source &lt;path&gt; absent</code>,
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -477,6 +493,7 @@ it left out; per rule; and <code>not checked: source &lt;path&gt; absent</code>,
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

@@ -54,6 +54,10 @@ type damagedState struct {
 	policy, procedure             string
 	coverageArgs                  []string
 	stoppedRun                    string
+	// setupTorn is a project whose client's home file ends in half its text,
+	// setupPlanned one a plan can be made for, and setupApplied one whose plan
+	// was applied and whose export lost its last line.
+	setupTorn, setupPlanned, setupApplied setupRig
 }
 
 func newDamagedState(t *testing.T) damagedState {
@@ -97,7 +101,20 @@ func newDamagedState(t *testing.T) damagedState {
 	st.singleObserve = singleCopy(t, filepath.Join(singles, "observe"), st.observe, observelog.FileName)
 	st.roots = []string{filepath.Dir(approvalsDir), filepath.Dir(filepath.Dir(st.pause)), stopTr.dir,
 		filepath.Dir(obs.log), cov.dir, copies, singles}
+	st.laySetups(t)
 	return st
+}
+
+// laySetups adds the three projects the setup commands read.
+func (st *damagedState) laySetups(t *testing.T) {
+	t.Helper()
+	st.setupTorn = newSetupRig(t, setupFile, setupPlaneYAML)
+	setupWrite(t, st.setupTorn.homeState, `{"projects":{"`)
+	st.setupPlanned = newSetupRig(t, setupFile, setupPlaneYAML)
+	st.setupApplied = newSetupRig(t, setupFile, setupPlaneYAML).applied(t)
+	export := strings.SplitAfter(setupRead(t, st.setupApplied.export), "\n")
+	setupWrite(t, st.setupApplied.export, strings.Join(export[:len(export)-2], ""))
+	st.roots = append(st.roots, st.setupTorn.base, st.setupPlanned.base, st.setupApplied.base)
 }
 
 // singleCopy makes dir, owner-only, holding the live segment of the log in
@@ -257,6 +274,10 @@ func (st damagedState) inspections() map[string][]inspection {
 			says: []string{`"kind":"incident-package/v1alpha1"`, `"type":"stop"`, `"input":"stops","file":"` + st.stops + `","state":"gapped"`,
 				`"input":"reviews","file":"` + st.reviews + `","state":"gapped"`},
 			free: []string{"a write no report closes"}, held: []string{"a write still open"}}},
+		"setup discover": {{args: st.setupTorn.discoverArgs(), says: []string{st.setupTorn.homeState + ": refused, not-json", "server files: "},
+			freeExit: exitFail, heldExit: exitFail}},
+		"setup plan":   {{args: st.setupPlanned.planArgs(), says: []string{"applicable: true\n", "new entry: files: "}}},
+		"setup verify": {{args: st.setupApplied.verifyArgs(), says: []string{"result: shown\n", "gap: export-not-whole: "}}},
 	}
 }
 

@@ -113,7 +113,7 @@ func ReadPreset(raw []byte) (*Preset, error) {
 	}
 	switch {
 	case doc.Kind != PresetKind:
-		return nil, fmt.Errorf("%w: kind %s, want %s", ErrPreset, strconv.QuoteToASCII(doc.Kind), PresetKind)
+		return nil, fmt.Errorf("%w: kind %s, want %s", ErrPreset, strconv.QuoteToASCII(clip(doc.Kind)), PresetKind)
 	case !presetID(doc.PresetID):
 		return nil, fmt.Errorf("%w: preset_id is not 1 to %d bytes of [a-z0-9._-]", ErrPreset, maxPresetIDBytes)
 	case len(doc.Requirements) == 0 || len(doc.Requirements) > MaxRequirements:
@@ -144,7 +144,7 @@ func (r requirementDoc) read() (Requirement, error) {
 	}
 	for i, k := range r.Records {
 		if _, ok := recordInputs[k]; !ok || slices.Contains(r.Records[:i], k) {
-			return Requirement{}, fmt.Errorf("record kind %s is not one this build names, or is named twice", strconv.QuoteToASCII(k))
+			return Requirement{}, fmt.Errorf("record kind %s is not one this build names, or is named twice", strconv.QuoteToASCII(clip(k)))
 		}
 	}
 	return Requirement{ID: r.RequirementID, Title: r.Title, Kinds: slices.Clone(r.Records)}, nil

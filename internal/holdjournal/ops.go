@@ -36,12 +36,17 @@ func (j *Journal) Record(ctx context.Context, entry Entry) error {
 	if j.entries >= j.opts.maxEntries {
 		return fmt.Errorf("%w: %d entries, limit %d", ErrTooManyEntries, j.entries, j.opts.maxEntries)
 	}
-	if err := j.create(name, body); err != nil {
-		if errors.Is(err, errExists) {
-			return fmt.Errorf("%w: %q", ErrRecorded, cause(entry.IDs.RequestID))
-		}
+	// Only this process files entries, under the lock, so a create that finds
+	// the name after this look found its own link.
+	switch _, err := j.root.Lstat(name); {
+	case err == nil:
+		return fmt.Errorf("%w: %q", ErrRecorded, cause(entry.IDs.RequestID))
+	case !errors.Is(err, fs.ErrNotExist):
+		return err
+	}
+	if err := j.createOwn(name, body); err != nil {
 		if errors.Is(err, ErrMaybeRecorded) {
-			// The entry stands, so it counts against the bound until a
+			// The entry may stand, so it counts against the bound until a
 			// Forget removes it or the next open counts the directory.
 			j.entries++
 		}

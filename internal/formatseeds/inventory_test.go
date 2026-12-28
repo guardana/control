@@ -33,13 +33,18 @@ type reading struct {
 // readings is who reads each format's fixtures. The files of a reader with a
 // target are every one seeds of a target that calls it.
 var readings = map[string][]reading{
+	"agent-client-mcp-configuration-imported": {
+		{reader: "internal/mcpsetup.ParseDocument"},
+	},
 	"approval-answer":     {{reader: "internal/approvals.ReadAnswer"}},
 	"approvals-directory": {{reader: "internal/approvals.readMarker", untargeted: true}},
 	"attempt-manifest":    {{reader: "internal/attempts.ReadManifest"}},
 	"checkpoint-anchor":   {{reader: "internal/checkpointfile.ReadAnchor"}},
-	// An anchor holds envelopes, and its reader reads each as the envelope's
-	// own reader does.
-	"checkpoint-envelope": {{reader: "internal/checkpointfile.ReadAnchor"}},
+	// An anchor holds envelopes, so its reader's target starts from them too.
+	"checkpoint-envelope": {
+		{reader: "internal/checkpointfile.ParseEnvelope"},
+		{reader: "internal/checkpointfile.ReadAnchor"},
+	},
 	"checkpoint-export":   {{reader: "internal/checkpointfile.ReadExport", untargeted: true}},
 	"checkpoint-key-file": {{reader: "internal/checkpointkey.ParseSeed", untargeted: true}},
 	"configuration-file":  {{reader: "internal/gatewayconfig.parseYAML"}},
@@ -50,7 +55,11 @@ var readings = map[string][]reading{
 		{files: "*/input.jsonl", reader: "internal/ingest/egresslog.Import"},
 		{files: "*/descriptor.json", beside: "source-descriptor"},
 	},
-	"evidence-export":         {{reader: "internal/coverage.ReadExport"}},
+	"evidence-export": {{reader: "internal/coverage.ReadExport"}},
+	"evidence-spool-frames": {
+		{reader: "internal/spool.scan"},
+		{reader: "internal/spool.readRecord"},
+	},
 	"finding-records-and-log": {{reader: "internal/findinglog.readCommitted"}},
 	"finding-review":          {{reader: "internal/reviewlog/review.ParseLine", untargeted: true}},
 	"floor-directories": {
@@ -75,6 +84,7 @@ var readings = map[string][]reading{
 		{reader: "internal/policykey.ParseStatement"},
 		{reader: "internal/policy.VerifyStatement"},
 	},
+	"health-answer": {{reader: "internal/healthanswer.Parse"}},
 	"hold-journal": {
 		{files: "*/*.hold", reader: "internal/holdjournal.decodeEntry"},
 		{files: "*/journal.meta", reader: "internal/holdjournal.readMarker", untargeted: true},
@@ -90,15 +100,24 @@ var readings = map[string][]reading{
 		{files: "*/plane.json", reader: "internal/formatcompat.voucherOf", untargeted: true},
 	},
 	"listener-token-file": {{reader: "internal/listenerauth.Parse"}},
+	"mcp-setup-backup":    {{reader: "internal/mcpsetup/change.ReadBackup"}},
+	"mcp-setup-inventory": {{reader: "internal/mcpsetup/inventory.Read"}},
+	"mcp-setup-plan":      {{reader: "internal/mcpsetup/change.Read"}},
+	"mcp-setup-report":    {{reader: "internal/mcpsetup/verify.Read"}},
 	"notifier":            {{reader: "internal/notify.ReadNotice", untargeted: true}},
 	"notify-state-directory": {
 		{files: "*/delivered.jsonl", reader: "internal/notify.parseDelivered"},
 		{files: "*/notify-state", reader: "internal/notify.checkMarker", untargeted: true},
+		{files: "*/log-first-line.sha256", reader: "internal/notify.readDigest", untargeted: true},
 	},
 	"observation-records-and-log": {{reader: "internal/observelog.readCommitted"}},
 	"opentelemetry-genai-spans-imported": {
 		{files: "*/input.jsonl", reader: "internal/ingest/otelgenai.Import"},
 		{files: "*/descriptor.json", beside: "source-descriptor"},
+	},
+	"otlp-logs-request": {
+		{reader: "adapters/otel.ReadRequest"},
+		{reader: "adapters/otel.ReadRecords", untargeted: true},
 	},
 	"pause-file":           {{reader: "internal/pause.Parse"}},
 	"policy-case-labels":   {{reader: "internal/policycompare.ReadLabels"}},
@@ -122,7 +141,7 @@ var readings = map[string][]reading{
 	"scenario":              {{reader: "internal/scenario.Read"}},
 	"segment-manifest":      {{files: "*/segments.json", reader: "internal/segmentlog.decodeManifest"}},
 	"signed-envelope":       {{reader: "internal/policykey.ParseStatement"}},
-	"signed-pause-envelope": {{reader: "internal/pause.decodeFile", untargeted: true}},
+	"signed-pause-envelope": {{reader: "internal/pause.decodeFile"}},
 	"source-descriptor":     {{reader: "internal/ingest.ReadDescriptor"}},
 	"spent-ledger": {
 		{files: "*/ledger/*.consumed", reader: "internal/holdjournal.decodeMark"},
@@ -131,7 +150,10 @@ var readings = map[string][]reading{
 		{files: "*/journal.meta", beside: "hold-journal"},
 	},
 	"state-backup-manifest": {{reader: "internal/recovery.ParseManifest"}},
-	"stop-list":             {{reader: "internal/reaction.Judge"}},
+	"stop-list": {
+		{reader: "internal/reaction.Judge"},
+		{files: "read-2.0.jsonl", reader: "internal/reaction.JudgeCarrySource"},
+	},
 	"trust-roster": {
 		{reader: "internal/trust.ParseFile"},
 		{reader: "internal/trust.VerifyDocument"},
@@ -143,7 +165,8 @@ var readings = map[string][]reading{
 }
 
 // Every fixture file that holds a byte is a seed of a target that calls its
-// reader, or its reader is one no target calls.
+// reader, or its reader is one no target calls; one a target calls has no
+// empty file.
 func TestEveryFixtureSeedsItsReadersTargetOrSaysWhyNot(t *testing.T) {
 	held, err := formats(fixtures(t))
 	if err != nil {
@@ -238,11 +261,44 @@ func rowProblems(slug string, r reading, files map[string]bool, src *source, tab
 		return out
 	}
 	for _, file := range slices.Sorted(maps.Keys(files)) {
-		if matches(r.files, file) && !src.seeded(slug, file, r.reader) {
+		if !matches(r.files, file) {
+			continue
+		}
+		if !files[file] {
+			out = append(out, fmt.Sprintf("%s is empty, so it seeds no fuzz target that calls %s", file, r.reader))
+		}
+		if !src.seeded(slug, file, r.reader) {
 			out = append(out, fmt.Sprintf("%s is added by no fuzz target that calls %s", file, r.reader))
 		}
 	}
 	return out
+}
+
+// An empty file is refused where a target's reader reads it, and nowhere else.
+func TestAnEmptyFixtureIsRefusedOnlyAsATargetsSeed(t *testing.T) {
+	src, err := parseTree(plantedSource("fuzz_test.go", seededNotes), "internal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const refused = "notes: read-1.0.json is empty, so it seeds no fuzz target that calls internal/p.readNote"
+	for name, c := range map[string]struct {
+		row  reading
+		held bool
+		want []string
+	}{
+		"a seed that holds a byte":     {reading{reader: "internal/p.readNote"}, true, nil},
+		"an empty seed":                {reading{reader: "internal/p.readNote"}, false, []string{refused}},
+		"an empty file of no target":   {reading{reader: "internal/p.readMark", untargeted: true}, false, nil},
+		"an empty file of another":     {reading{files: "read-1.0.json", beside: "marks"}, false, nil},
+		"an empty seed by its own row": {reading{files: "read-*", reader: "internal/p.readNote"}, false, []string{refused}},
+	} {
+		table := map[string][]reading{"notes": {c.row, {files: "other.json", reader: "internal/p.readNote"}},
+			"marks": {{reader: "internal/p.readMark", untargeted: true}}}
+		held := map[string]map[string]bool{"notes": {"read-1.0.json": c.held, "other.json": true}, "marks": {"read.txt": true}}
+		if got := problems(held, src, table); !slices.Equal(got, c.want) {
+			t.Errorf("%s: problems %q, want %q", name, got, c.want)
+		}
+	}
 }
 
 // matches says whether pattern takes file; "" takes every file, and a

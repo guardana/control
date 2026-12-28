@@ -14,6 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guardana/control/adapters/enforce"
+	enforcev1 "github.com/guardana/control/api/gen/go/guardana/control/enforce/v1"
+	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
+	"github.com/guardana/control/internal/classify"
+	"github.com/guardana/control/internal/enforceclient"
 	"github.com/guardana/control/internal/hookbridge"
 )
 
@@ -48,7 +53,7 @@ func (s *profileSuite) boundMisses(t *testing.T) []string {
 		return []string{fmt.Sprintf("the profile bounds an event at %d, its cases at %d", p.MaxEventBytes, s.MaxEventBytes)}
 	}
 	m := p.Members
-	if slices.Contains([]string{m.Event, m.Tool, m.Input, m.CallID, m.SessionID, m.Interrupt}, pad) {
+	if slices.Contains([]string{m.Event, m.Tool, m.Input, m.CallID, m.SessionID, m.Interrupt, m.Review}, pad) {
 		return []string{"the profile reads the member this test pads with"}
 	}
 	raw := bytes.TrimRight(s.fixture(t, s.BoundFrom), "\n")
@@ -308,5 +313,129 @@ func plantedClaims(t *testing.T, dir, first string, doctor func(string) hookbrid
 			t.Errorf("%s: a claim backed by %q, which passed nowhere: unbacked %v", dir, id, missing)
 		}
 		break
+	}
+}
+
+// patchSuite is the built-in profile whose runtime edits files with a patch
+// tool, whose input names no file.
+func patchSuite(t *testing.T) *profileSuite {
+	t.Helper()
+	for _, s := range suites(t) {
+		if slices.ContainsFunc(s.Tools, func(st suiteTool) bool { return st.Name == "apply_patch" }) {
+			return s
+		}
+	}
+	t.Fatal("no built-in profile's cases run with apply_patch")
+	return nil
+}
+
+// under serves the suite's tools on a plane of o, each as its cases class it.
+func (s *profileSuite) under(t *testing.T, o planeOptions) *env {
+	t.Helper()
+	for _, st := range s.Tools {
+		effect := controlv1.EffectClass(controlv1.EffectClass_value["EFFECT_CLASS_"+st.Effect])
+		o.tools = append(o.tools, enforce.Tool{Name: st.Name, Provider: "runtime", Classification: classify.Classification{Effect: effect, ResourceType: st.ResourceType, ResourceFrom: st.ResourceFrom}})
+	}
+	e := setup(t, reference(), o)
+	e.p = s.profile
+	return e
+}
+
+const allowExecute = `{"id":"allow-execute","effect":"ALLOW","when":{"action":{"effect":["EXECUTE"]}}}`
+
+// A patch is an EXECUTE call, so only a rule on the tool's name tells it from
+// a shell command.
+func TestARuleOnWriteNeverStopsAPatch(t *testing.T) {
+	s := patchSuite(t)
+	for _, tc := range []struct {
+		name, rule string
+		allow      bool
+	}{
+		{"a deny on WRITE", `{"id":"r","effect":"DENY","when":{"action":{"effect":["WRITE"]}}}`, true},
+		{"an approval on WRITE", `{"id":"r","effect":"REQUIRE_APPROVAL","when":{"action":{"effect":["WRITE"]}}}`, true},
+		{"a deny on the name", `{"id":"r","effect":"DENY","when":{"action":{"name":["apply_patch"]}}}`, false},
+		{"an approval on the name", `{"id":"r","effect":"REQUIRE_APPROVAL","when":{"action":{"name":["apply_patch"]}}}`, false},
+	} {
+		e := s.under(t, planeOptions{rules: []string{allowExecute, tc.rule}})
+		out, err := e.pre(string(s.fixture(t, "pre-patch")))
+		if err != nil || out.Allow != tc.allow {
+			t.Errorf("%s beside an allow on EXECUTE: %+v, %v; want allow %v", tc.name, out, err, tc.allow)
+		}
+		if out, err := e.pre(string(s.fixture(t, "pre-shell"))); err != nil || !out.Allow {
+			t.Errorf("%s: a shell command: %+v, %v; want it allowed", tc.name, out, err)
+		}
+	}
+}
+
+// callID is the call id of an event of the patch suite, not its parent's.
+var callID = regexp.MustCompile(`"tool_use_id":"[^"]*"`)
+
+// ofCall is the fixture name as an event of call id.
+func (s *profileSuite) ofCall(t *testing.T, name, id string) string {
+	t.Helper()
+	raw := s.fixture(t, name)
+	if n := len(callID.FindAll(raw, -1)); n != 1 {
+		t.Fatalf("%s names %d call ids, want one", name, n)
+	}
+	return string(callID.ReplaceAllLiteral(raw, []byte(`"tool_use_id":"`+id+`"`)))
+}
+
+// overRunsBound reports whether out is the refusal of a run that holds as
+// many open executions as one run may, and not the plane's own bound's.
+func overRunsBound(out hookbridge.PreOutcome) bool {
+	var refusal *enforceclient.RefusalError
+	return !out.Allow && errors.As(out.Err, &refusal) && refusal.Code == enforcev1.ErrorCode_ERROR_CODE_UNAVAILABLE &&
+		strings.HasPrefix(refusal.Message, "this run holds as many open executions")
+}
+
+// admitOf runs the admit fixture name as call id.
+func (s *profileSuite) admitOf(t *testing.T, e *env, name, id string) hookbridge.PreOutcome {
+	t.Helper()
+	out, err := e.pre(s.ofCall(t, name, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// patchInCommand runs the nth shell command that applies a patch: both are
+// admitted, the patch alone is completed, and n commands are left open.
+func (s *profileSuite) patchInCommand(t *testing.T, e *env, n int) {
+	t.Helper()
+	id := fmt.Sprintf("patch-%d", n)
+	shell, patch := s.admitOf(t, e, "pre-shell", fmt.Sprintf("shell-%d", n)), s.admitOf(t, e, "pre-intercepted-patch", id)
+	if !shell.Allow || !patch.Allow {
+		t.Fatalf("round %d: the command %+v, its patch %+v; want both allowed", n, shell, patch)
+	}
+	if out, err := e.post(s.ofCall(t, "post-patch", id)); err != nil || out.Result != hookbridge.PostRecorded || e.entries() != n {
+		t.Fatalf("round %d: the patch's completion: %+v, %v, %d entries; want one left per command", n, out, err, e.entries())
+	}
+}
+
+// A shell command that applies a patch is admitted as a shell command, the
+// patch in it under an id of its own, and only the patch is completed, so each
+// leaves one of the run's executions open. The plane's bound stands above the
+// run's, as a configuration must have it.
+func TestAPatchInsideAShellCommandLeavesTheCommandOpen(t *testing.T) {
+	const most = enforce.DefaultMaxOpenPerRun
+	s := patchSuite(t)
+	e := s.under(t, planeOptions{rules: []string{allowExecute}, maxOpen: 4 * most})
+	for n := 1; n < most; n++ {
+		s.patchInCommand(t, e, n)
+	}
+	if out := s.admitOf(t, e, "pre-shell", "shell-last"); !out.Allow {
+		t.Fatalf("the command that takes the last of %d executions: %+v", most, out)
+	}
+	for _, name := range []string{"pre-intercepted-patch", "pre-shell"} {
+		if out := s.admitOf(t, e, name, name+"-over"); !overRunsBound(out) {
+			t.Errorf("%s with %d executions open: %+v; want the run's bound to refuse it", name, most, out)
+		}
+	}
+	e.pl.clock.advance(executionLifetime + time.Second)
+	if n := e.pl.a.Sweep(t.Context(), e.pl.clock.read()); n != most {
+		t.Errorf("%d executions abandoned at their expiry, want %d", n, most)
+	}
+	if out := s.admitOf(t, e, "pre-shell", "shell-after"); !out.Allow {
+		t.Errorf("a command once the open executions had expired: %+v", out)
 	}
 }

@@ -31,11 +31,14 @@ management API is another role. Their scopes are described in
 
 - A gateway you can run ([run-the-gateway.md](run-the-gateway.md)) and a
   policy you can test ([write-and-test-a-policy.md](write-and-test-a-policy.md)).
-- A decision point that answers `POST` at its access evaluation endpoint, by
-  default `/access/v1/evaluation` under its identifier, and returns the
-  `X-Request-ID` header it was sent. An answer without that echo is refused,
-  so every call it governs is blocked, unless you take the risk
-  `allow_missing_request_id` names in step 3.
+- A decision point answering `POST` at its access evaluation endpoint (default
+  `/access/v1/evaluation` under its identifier) and echoing `X-Request-ID`;
+  missing echoes are refused, blocking governed calls unless you set
+  `pdp.allow_missing_request_id` (step 3). Questions send
+  `Accept-Encoding: identity`. Turn off compression in the decision point and
+  any relay: any `200` with `Content-Encoding` (even `identity` or empty) is
+  refused before its body is read (`PDP_ANSWER_REFUSED`), blocking enforced
+  calls.
 - Its identifier, the `policy_decision_point` its metadata names: an `https`
   URL with no user, query or fragment. Never put a credential in it, since
   every decision that consulted the answer records it. A credential goes in a
@@ -88,20 +91,19 @@ pdp:
 
 Set the credential from the environment, never in the file:
 `GUARDANA_CONTROL_PDP_HEADERS_AUTHORIZATION` sends an `Authorization` header
-on every question, and `doctor` never prints its value. The other keys:
+on every question, and `doctor` never prints its value. With `Idempotency-Key`
+set, the decision point can see one question twice. The other keys:
 
 - `evaluation_endpoint`, when it is not the default path. It must share the
   identifier's scheme, host and port.
-- `allow_plaintext`, for a decision point over `http` on a loopback address,
-  and nowhere else.
+- `allow_plaintext`, a risk, for a decision point over `http` on a loopback
+  address, and nowhere else: whoever answers there can forge an answer.
 - `allow_missing_request_id`, a risk, for a decision point that returns no
   `X-Request-ID`. Only the connection then ties an answer to its question: if
   the decision point, or a balancer in front of it, mixes up two answers, the
   plane acts on the wrong one. An empty, repeated, misspelled or different
   identifier is still refused, in the answer's trailer too, and so are any
-  identifier in an interim (`1xx`) response and `proxy` beside this key. While
-  it is on, `run` and `dev` name the risk on stderr as their plane starts, and
-  `doctor` names it under the settings, before its other checks.
+  identifier in an interim (`1xx`) response and `proxy` beside this key.
 - `proxy`, to send the questions through a proxy. Without it none is used,
   whatever the environment says.
 - `informational_context`, the context members an allowing answer may carry.
@@ -109,12 +111,25 @@ on every question, and `doctor` never prints its value. The other keys:
   unreadable, and the call is blocked. A non-empty `obligations` is a veto.
   An answer that is not UTF-8 is unreadable whatever it says.
 
-`timeout` covers connecting too: the first ask on a new connection pays for
-the handshake, so a decision point on another host may need more than the
-default. Under `allow_missing_request_id` every question opens a connection of
-its own, over HTTP/1.1: over TLS that is three round trips, four with TLS 1.2,
-where an open connection needs one. At 35 ms a round trip the 100 ms default
-always runs out, so raise `timeout` to fit. Every key and its variable are on
+While either risk is on, `run`, `dev` and `attempts run` name it on stderr at
+start, and `doctor` under the settings before its first check; `dev` and
+`attempts run` omit `allow_plaintext` when they set it for their own silent
+decision point.
+
+Set `pdp.timeout` above the time a new connection takes, TLS handshake and
+proxy included: a connection made too late for its question serves a later one
+only if that comes within the timeout and one second of the attempt's start,
+and under `allow_missing_request_id` never.
+
+Over HTTP/1.1, `max_in_flight` limits connections to the decision point or
+proxy, including those still being made. A connection that stalls while it is
+being made keeps one of the `max_in_flight` places for `pdp.timeout` plus one
+second. While every place is held, questions end as `PDP_TIMEOUT` without
+reaching the decision point. If one of several addresses is silent, take it
+out of DNS or raise `pdp.timeout`; under `allow_missing_request_id`, where
+every question connects anew, this can block most calls.
+
+Keys, variables and warnings are on
 [configuration.md](../reference/configuration.md). The plane refuses to start
 with a bundle that reads `external` and no `pdp.identifier`, and with a
 `pdp.identifier` no rule reads; the message says which to change. Starting

@@ -24,6 +24,7 @@ This is alpha software and not a security boundary: do not deploy it as one. Wha
 - [Read the evidence from a program](https://control.guardana.dev/docs/guides/read-the-evidence-from-a-program): Export a trail file in the versioned format, resume where the last export stopped, and rebuild each call's lifecycle without importing the project's internals.
 - [Run the gateway in a container](https://control.guardana.dev/docs/guides/run-in-a-container): Run the release image of the gateway with Docker, with its evidence on a volume and its port reachable from the host alone.
 - [Run the gateway](https://control.guardana.dev/docs/guides/run-the-gateway): Set up a plane's policy files, start the MCP gateway in OBSERVE, keep its policy confirmed, read its health, classify the tools it sees, and move it to ENFORCE.
+- [Send notices to chat or mail](https://control.guardana.dev/docs/guides/send-notices-to-chat-or-mail): Post findings and held calls to a Slack channel or a Microsoft Teams channel, or mail them, and keep the URL or password that does it.
 - [Set up signed operators](https://control.guardana.dev/docs/guides/set-up-signed-operators): Lay out the accounts and directories of a signed plane, sign and renew its operator roster, revoke a key, and approve or pause as a named operator.
 - [Sign a plane's trail](https://control.guardana.dev/docs/guides/sign-a-planes-trail): Make a plane's checkpoint key and floor, turn signing on, watch its integrity, and verify the trail from the collector.
 - [Supervise and stop a run](https://control.guardana.dev/docs/guides/supervise-and-stop-a-run): Run the refund example by hand on a live plane, supervise the run against its procedure, read its page, and stop it on a confirmed finding.
@@ -36,6 +37,7 @@ This is alpha software and not a security boundary: do not deploy it as one. Wha
 - [Upgrade a plane from 0.21](https://control.guardana.dev/docs/guides/upgrade-a-plane-from-0-21): Upgrade a plane, its collector and its operator commands from 0.21 to 0.22, and roll back.
 - [Upgrade a plane from 0.22](https://control.guardana.dev/docs/guides/upgrade-a-plane-from-0-22): Upgrade a plane, its collector, its operator commands and its enforcement clients from 0.22 to 0.23, and roll back.
 - [Upgrade a plane from 0.23](https://control.guardana.dev/docs/guides/upgrade-a-plane-from-0-23): Upgrade a plane, its operator commands and its enforcement clients from 0.23 to 0.24, and roll back.
+- [Upgrade a plane from 0.24](https://control.guardana.dev/docs/guides/upgrade-a-plane-from-0-24): Upgrade a plane, its operator commands and its enforcement clients from 0.24 to 0.25, and roll back.
 - [Watch a plane without a collector](https://control.guardana.dev/docs/guides/watch-a-plane-without-a-collector): Run the collector the gateway binary ships, point a plane at it with its credential, read each request's trail in the segments it writes, and prune them.
 - [Watch an egress proxy](https://control.guardana.dev/docs/guides/watch-an-egress-proxy): Have Envoy or Squid write their access log as JSON lines, import it as observations, and see in the coverage map the destinations the proxy logged.
 - [Write and test a policy](https://control.guardana.dev/docs/guides/write-and-test-a-policy): Write an agent-policy/v1alpha1 document, lint it, prove what it decides with cases, sign it into the bundle a plane loads, and vouch that the bundle is current.
@@ -63,7 +65,8 @@ This is alpha software and not a security boundary: do not deploy it as one. Wha
 - [Benchmarks](https://control.guardana.dev/docs/reference/benchmarks): What three calls on the authorization path and one tool call through the gateway cost on one machine, how they are measured, and what the numbers are not.
 - [Channels](https://control.guardana.dev/docs/reference/channels): For each way an agent's actions reach the plane, what it sees, what it keeps, what it decides, what it enforces, and the bypasses that remain.
 - [Claude Code hooks](https://control.guardana.dev/docs/reference/claude-code-hooks): What the claude-code hook profile covers, the hook settings it needs, what the bridge reads and answers per event, and the gaps it leaves.
-- [Command line](https://control.guardana.dev/docs/reference/cli): The two binaries, what each prints as its help, and the exit statuses they share.
+- [Command line](https://control.guardana.dev/docs/reference/cli): The three binaries, the help and shared exit statuses of guardana-control and guardana-gateway, and notifiers.md for guardana-notifier.
+- [Codex CLI hooks](https://control.guardana.dev/docs/reference/codex-cli-hooks): What the codex-cli hook profile covers, the settings it needs, what the bridge reads and answers per event, and the gaps it leaves. Not run on the runtime yet.
 - [Configuration](https://control.guardana.dev/docs/reference/configuration): Every key the gateway reads, with its environment variable, kind, default, whether it is required and the spellings it takes.
 - [The approvals page](https://control.guardana.dev/docs/reference/console): What guardana-control console serves, what it prints, what it refuses and what it cannot tell you.
 - [Coverage of runs' egress](https://control.guardana.dev/docs/reference/coverage-runs): How guardana-control coverage --runs counts each run's egress connections from an egress proxy's authenticated callers, its rows and its exit status.
@@ -76,9 +79,12 @@ This is alpha software and not a security boundary: do not deploy it as one. Wha
 - [Findings](https://control.guardana.dev/docs/reference/findings): The finding records and reports supervise writes to the findings log, and how react, notify and findings export read them.
 - [Host process events](https://control.guardana.dev/docs/reference/host-process-events): The descriptor of a host process log, how its lines map to process observations, what is never read, each refusal, and the trust it claims.
 - [Incident packages](https://control.guardana.dev/docs/reference/incident): How incident export packages one finding, group or run with each input stated complete, gapped or missing, and how presets and coverage lines feed it.
+- [Agent clients and their MCP configuration](https://control.guardana.dev/docs/reference/mcp-clients): Which agent clients' MCP configuration files the setup commands read, the one file they change, and the paths in each client that bypass the gateway.
 - [MCP enforcement coverage](https://control.guardana.dev/docs/reference/mcp-coverage): Per revision, transport and method, what the gateway enforces today and what it does not.
+- [MCP setup commands](https://control.guardana.dev/docs/reference/mcp-setup): What `setup discover`, `plan`, `apply`, `undo` and `verify` read, write, refuse and print, their exit statuses and formats, and what they cannot see.
 - [Metrics](https://control.guardana.dev/docs/reference/metrics): Every metric a plane answers on /metrics, with its type, its label, the statistic it reads and what it counts.
 - [Notices and webhooks](https://control.guardana.dev/docs/reference/notices): How guardana-control notify formats notices for findings and held calls and posts them to a webhook.
+- [Chat and mail notifiers](https://control.guardana.dev/docs/reference/notifiers): The programs guardana-notifier holds for Slack, Microsoft Teams and mail, their settings, what each sends, their exit statuses and their limits.
 - [Obligations](https://control.guardana.dev/docs/reference/obligations): The catalogue of obligation types a policy rule may name, the parameters each takes, and what the tree does with one.
 - [Observation records](https://control.guardana.dev/docs/reference/observation-records): The descriptor of an observation record source, what its lines carry, how their ids are derived, and how refusals are counted.
 - [Observations](https://control.guardana.dev/docs/reference/observations): The source descriptor and its kinds, what an import of OpenTelemetry GenAI spans keeps and drops, the observation log and its export.
@@ -87,6 +93,7 @@ This is alpha software and not a security boundary: do not deploy it as one. Wha
 - [Policy document format](https://control.guardana.dev/docs/reference/policy-format): Every member of an agent-policy/v1alpha1 document, the values each admits, the bounds, and the members of a policy test case.
 - [Signed reaction](https://control.guardana.dev/docs/reference/reaction-signed): How a signed plane takes its route, stop list header and lifts from roster operators, holds them to a stop list floor, and which commands sign them.
 - [Reaction](https://control.guardana.dev/docs/reference/reaction): The signed route, the stop list and the commands that write them, and how a plane refuses a stopped run's calls and reports its stops.
+- [Reading files an older release wrote](https://control.guardana.dev/docs/reference/reading-older-files): How each class of format is read across versions, and what the reader of each format does with a file of another minor or major.
 - [Reason codes](https://control.guardana.dev/docs/reference/reason-codes): Every reason code a decision may carry, with its number and the verdict it usually accompanies.
 - [Finding reviews](https://control.guardana.dev/docs/reference/reviews): How an operator records the review state of a finding or a group of findings, signed or as a claim, and reads its history.
 - [Advisories on agentic attacks](https://control.guardana.dev/docs/reference/risks/advisories): What the FBI, Google, and WorkOS reported, which parts apply to agents you run, and the tests and limits of the relevant controls.
@@ -121,7 +128,7 @@ This is alpha software and not a security boundary: do not deploy it as one. Wha
 
 ## Project
 
-- [Adoption and incident workflows](https://control.guardana.dev/docs/adoption-and-incident-workflows): Planned acceptance requirements for MCP setup, coding hooks, tool-definition review and incident review, and the one policy comparison was built against.
+- [Adoption and incident workflows](https://control.guardana.dev/docs/adoption-and-incident-workflows): Planned acceptance requirements for coding hooks, tool-definition review and incident review, and those MCP setup and policy comparison were built against.
 - [Delivery backlog](https://control.guardana.dev/docs/backlog): Planned work ordered by user value, with dependencies and observable acceptance checks.
 - [Changelog](https://control.guardana.dev/docs/changelog): What each release changed, and what is unreleased on main.
 - [Dependencies](https://control.guardana.dev/docs/dependencies): Every direct dependency and pinned tool of the module, why the standard library will not do, its licence and whether it sits in the request path.
@@ -241,3 +248,5 @@ This is alpha software and not a security boundary: do not deploy it as one. Wha
 - [ADR-0109: An operator's command acts on one project, and a shared directory keeps stated limits](https://control.guardana.dev/docs/adr/0109-an-operators-command-acts-on-one-project-and-a-shared-directory-keeps-stated-limits): Decision record, accepted.
 - [ADR-0110: An answer with no request identifier is read only on a setting](https://control.guardana.dev/docs/adr/0110-an-answer-with-no-request-identifier-is-read-only-on-a-setting): Decision record, accepted.
 - [ADR-0111: The 1.0 candidate reruns the scripted attempts with their controls, and model-driven attempts follow 1.0](https://control.guardana.dev/docs/adr/0111-the-1-0-candidate-reruns-the-scripted-attempts-and-model-driven-attempts-follow-1-0): Decision record, accepted.
+- [ADR-0112: Chat and mail notifiers are one program apart from the binaries that answer approvals](https://control.guardana.dev/docs/adr/0112-chat-and-mail-notifiers-are-one-program-apart-from-the-binaries-that-answer-approvals): Decision record, accepted.
+- [ADR-0113: A client's file is changed by a plan, one server entry at a time](https://control.guardana.dev/docs/adr/0113-a-clients-file-is-changed-by-a-plan-one-server-entry-at-a-time): Decision record, accepted.

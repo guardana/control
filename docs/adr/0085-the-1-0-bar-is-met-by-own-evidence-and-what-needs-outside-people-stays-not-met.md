@@ -7,6 +7,8 @@ Amends [ADR-0064](0064-milestone-two-starts-with-an-independent-sensor.md),
 under which 1.0 waits for the outside review and B11 for an adopter's choice.
 Builds on [ADR-0009](0009-open-core-boundary.md) and
 [ADR-0066](0066-each-decision-about-authority-is-a-port.md).
+Amended on 2026-12-26, at the end: six repairs that the reviews of 0.24 wrote
+down join the bar.
 
 ## Context
 
@@ -109,3 +111,23 @@ carries none. It also fails when the tasks ROADMAP's release bar names differ
 from the tasks that carry a disposition; a range such as "B29 to B34" names
 each task in it. It cannot tell a true disposition from a written one, nor a
 simulated result from one labelled as human; review does.
+
+## Amendment: six repairs the reviews of 0.24 wrote down join the bar
+
+0.24 promoted nine components. Its reviews wrote down six defects that the
+release described and did not repair: B47, B48, B49, B50, B51 and B53. Each
+task's row names the component that is not called `stable` before the repair.
+1.0 needs those components `stable`, and the bar named none of the six, so
+only the order of work kept them ahead of the release candidate.
+
+From 2026-12-26 they are tasks of the bar, each with `own evidence`: its
+acceptance names tests that fail on the code as the review found it, and the
+repair is done when they pass and the component's checklist cites them. The
+release candidate is not cut while one of them is open.
+
+B52 widens the two-account suite and stays a task of its milestone. Its row
+already says that no component is promoted on that suite's evidence for a
+store the suite does not reach.
+
+ROADMAP's release bar names the six and each row carries its disposition, so
+`TestReleaseBarTasksCarryADisposition` fails if either list loses one.

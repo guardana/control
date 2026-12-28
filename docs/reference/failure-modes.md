@@ -57,14 +57,15 @@ reservation. Excess bytes get the same check as any record
 
 ## Decision point silent, wrong or gone
 
-The plane asks only if the answer would change the decision. A decision point
-failure blocks only calls under a veto rule. Their trails end with
-`ACTION_BLOCKED` and the reason code. Exceeding `pdp.timeout` gives
-`PDP_TIMEOUT`. Answers outside plain allow or deny (such as two `decision`
-members or a string for a boolean) give `PDP_ANSWER_REFUSED`. The plane returns
-`PDP_UNAVAILABLE` if no process is listening, the decision point returns `500`
-or the plane has reached `pdp.max_in_flight`. A well-formed `false` gives
-`PDP_DENY`. A forged `true` is read as allow ([threat
+The plane asks only if the answer would change the decision. Failure blocks
+only calls under a veto rule, ending trails with `ACTION_BLOCKED` and the
+reason code. Questions past `pdp.timeout` give `PDP_TIMEOUT`, even in or
+behind stalled handshakes. A `200` naming `Content-Encoding` or outside plain
+allow or deny (duplicate `decision`, string boolean, non-array `obligations`)
+gives `PDP_ANSWER_REFUSED`. No listener, status besides `200` or reaching
+`pdp.max_in_flight` gives `PDP_UNAVAILABLE`. Well-formed `false` gives
+`PDP_DENY`; well-formed `true` with a non-empty `context.obligations` array
+denies (`OBLIGATION_NOT_UNDERSTOOD`). Forged `true` reads as allow ([threat
 model](../concepts/threat-model.md)).
 
 ## An upstream that dies mid-call
@@ -104,13 +105,14 @@ that fails to extend the accepted bytes, blocks all calls until a whole read
 extends them. `/healthz` answers
 `503` with `stops.state: unknown` and one cause, which `/metrics` counts:
 `missing`, `unreadable`, `a link`, `writable by others`, `owned by another
-account`, `never read`, `too large`, `malformed`, `another route`, `header
-changed`, `shrunk`, `rewritten`, `a stop the route does not permit`, `a line
-dated ahead`, `a lift that does not verify`, `clock unusable`, `stale`,
-`read ahead`; under `signed` also `another format version`, `a header that
-does not verify`, `another plane's`, `operator ports unavailable`, `owned by
-the plane's account`, `below its floor`, `forked at its floor`, `a broken
-chain` or `floor unusable`. Each call's trail ends
+account`, `never read`, `too large`, `malformed`, `a line that does not
+decode`, `another format version`, `another route`, `header changed`,
+`shrunk`, `rewritten`, `a stop the route does not permit`, `a line dated
+ahead`, `a lift that does not verify`, `clock unusable`, `stale`,
+`read ahead`; under `signed` also `a header that does not verify`,
+`another plane's`, `a route no operator vouches for`, `operator ports
+unavailable`, `owned by the plane's account`, `below its floor`, `forked at
+its floor`, `a broken chain` or `floor unusable`. Each call's trail ends
 `ACTION_BLOCKED` with the code. A shrunk or rewritten list stays unknown
 until `stops init --carry` copies its unlifted stops to a new list and the
 plane restarts ([reaction.md](reaction.md)).

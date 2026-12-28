@@ -1,7 +1,9 @@
 package hookbridge_test
 
 import (
+	"bytes"
 	"errors"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -12,13 +14,25 @@ import (
 	"github.com/guardana/control/internal/hookbridge"
 )
 
-const neutralProfile = "testdata/neutral/profile.json"
+const (
+	neutralProfile         = "testdata/neutral/profile.json"
+	neutralV1alpha2Profile = "testdata/neutral-v1alpha2/profile.json"
+)
 
 func neutral(t testing.TB) *hookbridge.Profile {
 	t.Helper()
 	p, err := hookbridge.ReadProfileFile(neutralProfile)
 	if err != nil {
 		t.Fatalf("the neutral profile: %v", err)
+	}
+	return p
+}
+
+func neutralV1alpha2(t testing.TB) *hookbridge.Profile {
+	t.Helper()
+	p, err := hookbridge.ReadProfileFile(neutralV1alpha2Profile)
+	if err != nil {
+		t.Fatalf("the neutral v1alpha2 profile: %v", err)
 	}
 	return p
 }
@@ -43,6 +57,21 @@ func TestTheNeutralProfileIsReadAsWritten(t *testing.T) {
 	}
 }
 
+func TestAV1alpha2ProfileIsReadAsWritten(t *testing.T) {
+	p := neutralV1alpha2(t)
+	wantEvents := map[string]hookbridge.Phase{"BeforeTool": "admit", "AfterTool": "complete-unknown"}
+	switch {
+	case p.ID != "neutral-v1alpha2" || p.HookTimeout != 30*time.Second || p.MaxEventBytes != 4096:
+		t.Fatalf("profile %+v", p)
+	case !maps.Equal(p.Events, wantEvents):
+		t.Fatalf("events %v, want %v", p.Events, wantEvents)
+	case p.Members != hookbridge.Members{Event: "event", Tool: "tool", Input: "input", CallID: "call", SessionID: "session", Review: "review_only"}:
+		t.Fatalf("members %+v", p.Members)
+	case p.Reply != hookbridge.Reply{Strategy: "exit-code", BlockExitCode: 2, ProblemExitCode: 1}:
+		t.Fatalf("reply %+v", p.Reply)
+	}
+}
+
 func TestTheNeutralProfilesClaimsAreReadAsWritten(t *testing.T) {
 	want := hookbridge.Claims{
 		Runtime:    hookbridge.RuntimeClaim{Name: "Neutral Runner", TestedVersions: []string{"1.0.0"}, BackedBy: []string{"admit-plain"}},
@@ -61,12 +90,17 @@ func TestTheNeutralProfilesClaimsAreReadAsWritten(t *testing.T) {
 // edit returns the neutral profile with was replaced by now, once.
 func edit(t *testing.T, was, now string) []byte {
 	t.Helper()
-	raw, err := os.ReadFile(neutralProfile)
+	return editFile(t, neutralProfile, was, now)
+}
+
+func editFile(t *testing.T, path, was, now string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: a profile this package keeps
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Count(string(raw), was) != 1 {
-		t.Fatalf("%q is not in the neutral profile exactly once", was)
+		t.Fatalf("%q is not in %s exactly once", was, path)
 	}
 	return []byte(strings.Replace(string(raw), was, now, 1))
 }
@@ -77,6 +111,9 @@ func TestAProfileIsReadStrictly(t *testing.T) {
 		want           error
 	}{
 		{"another version of the format", `"hook-profile/v1alpha1"`, `"hook-profile/v2"`, hookbridge.ErrProfileVersion},
+		{"a version that starts as one it reads", `"hook-profile/v1alpha1"`, `"hook-profile/v1alpha20"`, hookbridge.ErrProfileVersion},
+		{"a version in another case", `"hook-profile/v1alpha1"`, `"hook-profile/V1ALPHA2"`, hookbridge.ErrProfileVersion},
+		{"a version with a space after it", `"hook-profile/v1alpha1"`, `"hook-profile/v1alpha2 "`, hookbridge.ErrProfileVersion},
 		{"another format", `"hook-profile/v1alpha1"`, `"agent-policy/v1alpha1"`, hookbridge.ErrProfile},
 		{"an unknown member", `"id": "neutral",`, `"id": "neutral", "replace": "whole",`, hookbridge.ErrProfile},
 		{"a member named twice", `"id": "neutral",`, `"id": "neutral", "id": "other",`, hookbridge.ErrProfile},
@@ -112,6 +149,107 @@ func TestAProfileIsReadStrictly(t *testing.T) {
 				t.Fatalf("another version read as a malformed profile: %v", err)
 			}
 		})
+	}
+}
+
+// Each document is read once it names the later kind, so the kind alone is
+// what refuses it.
+func TestAV1alpha1ProfileTakesNoV1alpha2Member(t *testing.T) {
+	for _, tc := range []struct{ name, old, new string }{
+		{"the phase complete-unknown", `"AfterTool": "complete",`, `"AfterTool": "complete-unknown",`},
+		{"no interrupt member", `,
+    "interrupt": "interrupted"`, ``},
+		{"a review member", `"interrupt": "interrupted"`, `"interrupt": "interrupted", "review": "review_only"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw := edit(t, tc.old, tc.new)
+			if _, err := hookbridge.ParseProfile(raw); !errors.Is(err, hookbridge.ErrProfile) {
+				t.Errorf("ParseProfile = %v, want %v", err, hookbridge.ErrProfile)
+			}
+			later := bytes.Replace(raw, []byte("hook-profile/v1alpha1"), []byte("hook-profile/v1alpha2"), 1)
+			if _, err := hookbridge.ParseProfile(later); err != nil {
+				t.Errorf("the same document of kind v1alpha2: %v", err)
+			}
+		})
+	}
+}
+
+func TestTheOptionalMembersOfAV1alpha2ProfileAreRead(t *testing.T) {
+	for _, tc := range []struct {
+		name, old, new    string
+		interrupt, review string
+	}{
+		{"both", `"review": "review_only"`, `"review": "review_only", "interrupt": "interrupted"`, "interrupted", "review_only"},
+		{"interrupt alone", `"review": "review_only"`, `"interrupt": "interrupted"`, "interrupted", ""},
+		{"neither", `,
+    "review": "review_only"`, ``, "", ""},
+	} {
+		p, err := hookbridge.ParseProfile(editFile(t, neutralV1alpha2Profile, tc.old, tc.new))
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		if p.Members.Interrupt != tc.interrupt || p.Members.Review != tc.review {
+			t.Errorf("%s: members %+v", tc.name, p.Members)
+		}
+	}
+}
+
+func TestAV1alpha2ProfileIsReadStrictly(t *testing.T) {
+	for _, tc := range []struct{ name, old, new string }{
+		{"a phase the format lacks", `"complete-unknown"`, `"unknown"`},
+		{"no admitting event", `"BeforeTool": "admit"`, `"BeforeTool": "complete-unknown"`},
+		{"an unknown member", `"id": "neutral-v1alpha2",`, `"id": "neutral-v1alpha2", "replace": "whole",`},
+		{"an unknown member of members", `"review": "review_only"`, `"review": "review_only", "agent": "agent"`},
+		{"no call id member", `"call_id": "call",`, ``},
+		{"no session id member", `"session_id": "session",`, ``},
+		{"an empty review member", `"review_only"`, `""`},
+		{"a null review member", `"review_only"`, `null`},
+		{"a review member read as the tool too", `"review_only"`, `"tool"`},
+		{"an empty interrupt member", `"review": "review_only"`, `"interrupt": ""`},
+		{"a null interrupt member", `"review": "review_only"`, `"interrupt": null`},
+		{"one member for interrupt and review", `"review": "review_only"`, `"review": "flag", "interrupt": "flag"`},
+	} {
+		if _, err := hookbridge.ParseProfile(editFile(t, neutralV1alpha2Profile, tc.old, tc.new)); !errors.Is(err, hookbridge.ErrProfile) {
+			t.Errorf("%s: ParseProfile = %v, want %v", tc.name, err, hookbridge.ErrProfile)
+		}
+	}
+}
+
+// Every place a name, a claim's text or a claim's list stands in is filled to
+// its bound, which is read, and once more by one, which is refused.
+func TestTheNamesAndClaimsOfAProfileAreBounded(t *testing.T) {
+	text := func(n int) string { return `"` + strings.Repeat("a", n) + `"` }
+	texts := func(n int) string { return "[" + strings.TrimSuffix(strings.Repeat(`"a",`, n), ",") + "]" }
+	bypasses := func(n int) string {
+		return "[" + strings.TrimSuffix(strings.Repeat(`{"text": "a", "backed_by": []},`, n), ",") + "]"
+	}
+	for _, tc := range []struct {
+		name, path, old, before string
+		fill                    func(int) string
+		most                    int
+	}{
+		{"id", neutralProfile, `"id": "neutral"`, `"id": `, text, 64},
+		{"an event name", neutralProfile, `"AfterTool"`, ``, text, 256},
+		{"members.tool", neutralProfile, `"tool": "tool"`, `"tool": `, text, 256},
+		{"members.interrupt", neutralProfile, `"interrupt": "interrupted"`, `"interrupt": `, text, 256},
+		{"members.review", neutralV1alpha2Profile, `"review": "review_only"`, `"review": `, text, 256},
+		{"runtime.name", neutralProfile, `"name": "Neutral Runner"`, `"name": `, text, 1024},
+		{"fail_closed.setting", neutralProfile, `"setting": "on_hook_failure=block"`, `"setting": `, text, 1024},
+		{"fail_closed.min_version", neutralProfile, `"min_version": "1.0.0"`, `"min_version": `, text, 1024},
+		{"a bypass's text", neutralProfile, `"text": "a process the tool starts is not seen"`, `"text": `, text, 1024},
+		{"page", neutralProfile, `"page": "docs/reference/neutral.md"`, `"page": `, text, 1024},
+		{"a tool seen", neutralProfile, `"read_file"`, ``, text, 1024},
+		{"tools_seen", neutralProfile, `["refund", "read_file"]`, ``, texts, 64},
+		{"a claim's backed_by", neutralProfile, `["pending"]`, ``, texts, 64},
+		{"bypasses", neutralProfile, `[{"text": "a process the tool starts is not seen", "backed_by": []}]`, ``, bypasses, 64},
+	} {
+		if _, err := hookbridge.ParseProfile(editFile(t, tc.path, tc.old, tc.before+tc.fill(tc.most))); err != nil {
+			t.Errorf("%s at %d: %v", tc.name, tc.most, err)
+		}
+		if _, err := hookbridge.ParseProfile(editFile(t, tc.path, tc.old, tc.before+tc.fill(tc.most+1))); !errors.Is(err, hookbridge.ErrProfile) {
+			t.Errorf("%s at %d: %v, want %v", tc.name, tc.most+1, err, hookbridge.ErrProfile)
+		}
 	}
 }
 

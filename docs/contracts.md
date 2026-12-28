@@ -1835,7 +1835,8 @@ with a rule, a case name, an input, and `want`. Each rule has at least one
 control that must pass. The `about` member explains how to read a case and, for
 the detector, reaction and incident suites, states as data the tables a judge
 needs. Each suite directory has a README explaining how to run it in another
-language.
+language. The notifier port also has `program.json`, a file in format `0.1`
+that lists cases for a program `notify` starts.
 
 Publication requires runners in two languages to run every case. All five ports
 are published, with Go and TypeScript runners (`clients/typescript/test/` for

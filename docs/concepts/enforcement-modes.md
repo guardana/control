@@ -182,10 +182,12 @@ link, the group or others may write the file or its directory, or, outside
 `approvals.authority: signed`, either belongs to an account other than the
 plane's. A snapshot older than three intervals or ahead of the plane's clock
 also makes the state unknown. An unknown state blocks every call with
-`PAUSE_STATE_UNAVAILABLE` and `/healthz` answers `503` naming the cause. The
-same checks refuse a start at its first read, which under `signed` has five
-seconds, or one interval where that is longer; a plane whose later reads
-are always too slow starts and blocks every call. The `pause` commands check
+`PAUSE_STATE_UNAVAILABLE` and `/healthz` answers `503` naming the cause. These
+checks refuse a start's first read: under `signed`, judging the file (floor
+lock included, reading excluded) has five seconds or a longer
+`pause.poll_interval`. Before listening it rereads, judging held to one
+interval; if reads are always too slow, it starts, blocking every call. Start
+waits add up with no total bound. The `pause` commands check
 ownership of the file and directory. Run them as the account that owns both. Deleting the
 file blocks every call and never lifts a pause. Without `pause.file`, the
 plane reports that pausing is disabled.

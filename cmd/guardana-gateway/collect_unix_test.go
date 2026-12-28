@@ -166,6 +166,32 @@ func TestCollectRefusesAListenURLNamingMoreThanAPath(t *testing.T) {
 	}
 }
 
+// TestAStopBeforeTheServerTookItsSocketRemovesIt: a collector stopped before
+// its server served the listener has no socket left once the stop returns,
+// so the next collect binds the same path.
+func TestAStopBeforeTheServerTookItsSocketRemovesIt(t *testing.T) {
+	socket := shortSocketPath(t)
+	listen := (&url.URL{Scheme: "unix", Path: socket}).String()
+	for round := range 2 {
+		ln, err := collectListener(listen)
+		if err != nil {
+			t.Fatalf("round %d: binding the socket: %v", round, err)
+		}
+		free := heldTrail{released: make(chan struct{})}
+		close(free.released)
+		c := &collector{srv: &http.Server{ReadHeaderTimeout: time.Second}, ln: ln, trail: free}
+		if err := c.stopWithin(time.Second); err != nil {
+			t.Fatalf("round %d: the stop = %v", round, err)
+		}
+		if _, err := os.Lstat(socket); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("round %d: after the stop the socket is still there (%v)", round, err)
+		}
+		if err := c.stopWithin(time.Second); err != nil {
+			t.Errorf("round %d: a second stop = %v, want none", round, err)
+		}
+	}
+}
+
 // dirEntries is the names in dir.
 func dirEntries(t *testing.T, dir string) []string {
 	t.Helper()

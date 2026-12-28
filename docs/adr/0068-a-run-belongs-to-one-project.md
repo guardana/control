@@ -14,7 +14,10 @@ answer carries `"schema": "2"`, so a reader tells it from the earlier shape,
 which had no schema member ([versions](../reference/versions.md)).
 
 Amended on 2026-12-24, at the end: on a signed layout the project a stop's
-run is judged by is the record's own word.
+run was judged by was the record's own word.
+
+Amended on 2026-12-28, at the end: a report takes a signed record's project
+only once its signature is judged.
 
 ## Context
 
@@ -121,19 +124,46 @@ the middle of a task.
   another project; `Eligible` refuses either, and a finding with no project.
 - `doctor` and `/healthz` list a stop of another project's run as unheld.
 
-## Amendment: a report takes a signed record's project before it is authenticated
+## Amendment: a report took a signed record's project before it was authenticated
 
-Dated 2026-12-24, in 0.24. On a signed layout a record that names another
-tenant or project is refused before the operator ports are asked
+Dated 2026-12-24, in 0.24. On a signed layout a record that named another
+tenant or project was refused before the operator ports were asked
 ([ADR-0076](0076-a-signed-plane-takes-a-run-only-from-an-operators-signature.md),
-amended the same day). `doctor` and `/healthz` judge whether a stop's run is
-one of the plane's by that same answer, so they take the project from the
-record before anything authenticates it.
+amended the same day). `doctor` and `/healthz` judged whether a stop's run
+was one of the plane's by that same answer, so they took the project from
+the record before anything authenticated it.
 
-Limit: whoever may write `records/` can replace a stopped run's record with
-a forged one that names another project, and the stop is then listed as
+Limit: whoever may write `records/` could replace a stopped run's record with
+a forged one that named another project, and the stop was then listed as
 unheld, a stop that matches no call of the plane, where a forged record that
-names the plane's own project is listed as unread. Only the report is wrong:
-the plane refuses the forged record's calls either way. The repair is
-planned with the judge: it authenticates a record before a report takes its
-scope. `cmd/guardana-gateway` pins the four cases, the limit among them.
+named the plane's own project was listed as unread. Only the report was
+wrong: the plane refuses the forged record's calls either way.
+
+## Amendment: a report takes a signed record's project only once its signature is judged
+
+Dated 2026-12-28, in 0.25. On a signed layout `doctor` and `/healthz` take a
+record's project only once its signature is judged. The judge authenticates
+the record before it compares its tenant and project
+([ADR-0076](0076-a-signed-plane-takes-a-run-only-from-an-operators-signature.md),
+amended the same day).
+
+This replaces the amendment of 2026-12-24 and closes its limit. A stop whose
+run's record was replaced with a forged one is listed as unread whether it
+names another project or the plane's own. A stop of a genuine record of
+another project, signed by an operator the roster names, is still unheld once
+its signature is judged.
+
+While the operator ports give no answer, a record that names another project
+is refused with its scope unproven, and its stop is unread. `doctor` and
+`/healthz` look up the runs of a stop list and of a pause file for at most
+three seconds each. `/healthz` reports every run after the first unanswered
+one as unread.
+
+Limit: a genuine record of another project signed by an operator this plane's
+roster lacks reads as unauthenticated, and its stop as unread.
+
+`cmd/guardana-gateway` pins the eight stop cases: a genuine record of this
+project (neither unheld nor unread) or of another (unheld); a forged record
+naming either (unread); no record (unheld); and, when the operator ports give
+no answer, a genuine record of either project or a forged one naming another
+(all unread).

@@ -12,6 +12,12 @@ Amended by ADR-0051's amendment of 2026-12-24: the bridge holds an
 execution's expiry when it reads the admit answer and not again, since the
 runtime starts the tool after the hook returns.
 
+Amended on 2026-12-28, at the end: the bridge reports an unknown outcome
+as unknown and refuses a review at admit.
+
+Amended on 2026-12-28, at the end: a runtime's name may also appear where
+agent clients are listed.
+
 ## Context
 
 A coding runtime runs a tool on the agent's machine and, before and after,
@@ -27,11 +33,12 @@ value.
 ## Decision
 
 **One bridge, many profiles.** `guardana-control hook` answers one event. A
-runtime surface is described by a profile, data of kind
-`hook-profile/v1alpha1` read strictly: which event is an admit, a completion
-or a failed completion; where the event name, tool, input, call id, session id
-and interrupt flag sit; how a reply is written; the hook timeout and the bound
-on an event. Its claims (the runtime and versions tested, the fail-closed
+runtime surface is described by a profile, data of kind `hook-profile/v1alpha1`
+or `hook-profile/v1alpha2` read strictly: which event is an admit, a completion,
+a failed completion or a completion whose outcome is unknown; where the event
+name, tool, input, call id, session id and any interrupt and review flags sit;
+how a reply is written; the hook timeout and the bound on an event. Its claims
+(the runtime and versions tested, the fail-closed
 setting, how pending is answered, the tools seen, the bypasses) each name the
 cases that back them. A profile holds no script; behaviour data cannot express
 is a reviewed change to the bridge. The bridge and its package
@@ -64,7 +71,8 @@ spelling do not distinguish them, and anything else does. A difference is
 recorded as `EXECUTED_ARGS_MISMATCH` and halts the run. A completion that
 carries no input sends nothing; the receiver's sweep closes the call as
 abandoned, its outcome unknown. An absent interrupt flag reads as unknown,
-never as a clean failure.
+never as a clean failure. A completion that cannot say how the call ended
+is reported as unknown, never as a success, whatever its interrupt flag says.
 
 **The run token is the operator's**, read from the hook's environment, never
 from a flag or the event. The session and call ids from the event name the
@@ -136,10 +144,64 @@ front of a plane: an allow publishes its entry and stays silent; a block, a
 pending answer, a wanted rewrite, an obligation, an unreachable receiver and
 a store others may enter each deny, with the abort owed; a matching
 completion is recorded, a mismatching one recorded as a mismatch; two
-concurrent completions send one; an absent flag is unknown. Five mutant
-bridges (a dropped deny, a carried rewrite, the authorized bytes reported as
-sent, an abort in a completion, lenient decoding) each fail the suite.
+concurrent completions send one; an absent interrupt flag is unknown. Six
+mutant bridges (a dropped deny, a carried rewrite, the authorized bytes
+reported as sent, an abort in a completion, lenient decoding, an unknown
+completion reported as a success) each fail the suite.
 `cmd/guardana-control` holds every refusal of the command to the block status
 and an empty standard output, an allowed admit and a recorded completion to
 exit 0, and a receiver that never answers to a block inside the hook timeout.
 Each built-in profile's cases state its statuses and timeout apart from it.
+
+## Amendment: the bridge reports an unknown outcome as unknown and refuses a review at admit
+
+Dated 2026-12-28, in 0.25. A runtime may send a completion that does not
+say how the call ended, carry no interrupt flag in its events or announce
+a review that runs no action. The bridge in `0.25.0` reads a second kind of
+profile, `hook-profile/v1alpha2`, beside `hook-profile/v1alpha1`. The second
+kind adds the phase `complete-unknown` and the optional member `review` and
+makes `interrupt` optional.
+
+`0.25.0` adds a second built-in profile, of kind `hook-profile/v1alpha2`, for a
+second coding runtime. It claims "decided, with failure gaps". It has not been
+run on that runtime: its fixtures are built by hand from the runtime's
+published input schemas, and it has no qualification. That runtime's patch tool
+carries patch text and no file path, so its call is classed `EXECUTE` and not
+`WRITE`, since the plane refuses a `WRITE` that names no resource. A rule on
+`WRITE` never sees a patch.
+
+Each kind states its phases and members in full. The bridge refuses a
+`v1alpha1` profile that uses the new phase or member or leaves `interrupt` out.
+It refuses any other version of the format as one this build does not read. A
+`0.24` bridge refuses a `hook-profile/v1alpha2` profile and exits `2`, as for
+any profile it cannot read.
+
+For `complete-unknown` the bridge reports the outcome as unknown, never as
+a success, whatever the interrupt flag says.
+
+At admit, a review flag present with any value but `false` makes the bridge
+refuse the event before it sends a request and deny the call with the
+profile's block status. With the flag absent or `false` the admit proceeds
+as any other. No action follows a review, so an execution opened for it
+would stay open and could spend an approval on nothing. The bridge does
+not judge the flag on a completion, which is of a call already admitted.
+
+## Amendment: a runtime's name may also appear where agent clients are listed
+
+Dated 2026-12-28, in 0.25. A runtime's name may also appear in any file
+under `internal/mcpsetup/clients/`, on `docs/reference/mcp-clients.md` and
+on that page's generated copy under `site/docs/`. `setup` reads the
+configuration files of agent clients, one of which is also a coding runtime
+with a hook profile. A table of files and bypasses that did not name the
+client could not be used.
+
+Elsewhere the rule in **One bridge, many profiles** stands. The other packages
+and the formats name a client's file by a kind that names no client. The
+commands' text output prints the client's name beside the kind and takes it
+from the table. The test knows only the names of runtimes with a built-in hook
+profile. It takes the part of the profile's id before the first hyphen and
+ignores letter case. It refuses the name in another package of `setup`, in a
+file beside `internal/mcpsetup/clients/`, in a directory or on a page of the
+same name elsewhere, in a format fixture or in a script. The bridge does not
+use the client table. Nothing changes in the bridge or in what a profile may
+say.
