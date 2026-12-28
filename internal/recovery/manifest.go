@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -123,12 +124,12 @@ func MarshalManifest(m Manifest) ([]byte, error) {
 // class's key, an absolute clean source, a path under the class that is
 // clean, relative and named once, a hex SHA-256 and a size of at most
 // MaxFileBytes. Any other input is ErrManifest, or ErrVersion for another
-// major.
+// major, whatever members it holds.
 func ParseManifest(raw []byte) (Manifest, error) {
 	if len(raw) > MaxManifestBytes {
 		return Manifest{}, fmt.Errorf("%w: %d bytes, the bound is %d", ErrManifest, len(raw), MaxManifestBytes)
 	}
-	o, err := object(raw, manifestMembers, planeMember)
+	o, err := versioned(raw)
 	if err != nil {
 		return Manifest{}, err
 	}
@@ -151,12 +152,37 @@ func ParseManifest(raw []byte) (Manifest, error) {
 	return m, nil
 }
 
+// versioned is object of a manifest's members, refusing one of another major
+// by its version first: this build cannot know what another major holds.
+func versioned(raw []byte) (strictjson.Object, error) {
+	o, err := strictjson.ReadObject(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrManifest, err)
+	}
+	if v, ok := strictjson.String(o["schema_version"]); ok && otherMajor(v, manifestMajor) {
+		return nil, unreadVersion(v)
+	}
+	return o, holds(o, manifestMembers, planeMember)
+}
+
+// otherMajor reports whether v is MAJOR.MINOR of a major other than read. A
+// major spelled with a leading zero, but for 0 itself, is no version.
+func otherMajor(v, read string) bool {
+	major, _, _ := strings.Cut(v, ".")
+	spelled := major == "0" || !strings.HasPrefix(major, "0")
+	return major != read && spelled && strictjson.IsVersion(v, major)
+}
+
+func unreadVersion(v string) error {
+	return fmt.Errorf("%w: %q, this build reads %s.x", ErrVersion, clip(v), manifestMajor)
+}
+
 // header checks the manifest's string members and returns when the backup
 // was taken.
 func header(s map[string]string) (time.Time, error) {
 	switch {
 	case !strictjson.IsVersion(s["schema_version"], manifestMajor):
-		return time.Time{}, fmt.Errorf("%w: %q", ErrVersion, clip(s["schema_version"]))
+		return time.Time{}, unreadVersion(s["schema_version"])
 	case s["kind"] != ManifestKind:
 		return time.Time{}, fmt.Errorf("%w: kind", ErrManifest)
 	case s["authority"] != gatewayconfig.AuthorityDirectory && s["authority"] != gatewayconfig.AuthoritySigned:
@@ -266,20 +292,29 @@ func underClass(p, class string) bool {
 		!strings.HasPrefix(rel, "../") && rel != ".." && !strings.ContainsRune(p, 0)
 }
 
-// object reads raw as one strict object holding every one of members, and
-// of optional at most those named.
-func object(raw []byte, members []string, optional ...string) (strictjson.Object, error) {
+// object reads raw as one strict object holding every one of members and no
+// other.
+func object(raw []byte, members []string) (strictjson.Object, error) {
 	o, err := strictjson.ReadObject(raw)
-	if err == nil {
-		err = o.Only(append(slices.Clone(members), optional...)...)
-	}
-	if err == nil {
-		err = o.Require(members...)
-	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrManifest, err)
 	}
-	return o, nil
+	return o, holds(o, members)
+}
+
+// holds refuses o unless it has every one of members, and of optional at most
+// those named, and no other. It names the first member, in the order of
+// their names, that is none of them.
+func holds(o strictjson.Object, members []string, optional ...string) error {
+	for _, name := range slices.Sorted(maps.Keys(o)) {
+		if !slices.Contains(members, name) && !slices.Contains(optional, name) {
+			return fmt.Errorf("%w: %w: %q", ErrManifest, strictjson.ErrUnknown, clip(name))
+		}
+	}
+	if err := o.Require(members...); err != nil {
+		return fmt.Errorf("%w: %w", ErrManifest, err)
+	}
+	return nil
 }
 
 func stringMembers(o strictjson.Object, names ...string) (map[string]string, error) {

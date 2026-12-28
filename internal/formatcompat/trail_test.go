@@ -21,15 +21,23 @@ func trailFormats() map[string]format {
 				_, err := checkpointfile.ReadEvidenceExport(bytes.NewReader(b), fixtureLimit)
 				return err
 			})},
-			versionFirst: "version",
+			versionFirst: exportRule(),
 			member:       "version",
 		},
-		"Checkpoint export": {read: bytesOf(readCheckpointExport), versionFirst: "version"},
+		"Checkpoint export": {read: bytesOf(readCheckpointExport), versionFirst: exportRule()},
 		"Checkpoint anchor": {
 			read:         bytesOf(func(b []byte) error { _, err := checkpointfile.ReadAnchor(b); return err }),
-			versionFirst: "version",
+			versionFirst: exportRule(),
 		},
-		"Segment manifest": {read: func(dir string) error { return segmentlog.JudgeDir(dir, 1<<16) }},
+		"Segment manifest": {
+			read: func(dir string) error { return segmentlog.JudgeDir(dir, 1<<16) },
+			versionFirst: &versionRule{
+				member:    "version",
+				refusal:   segmentlog.ErrVersion,
+				identity:  formatNamed(),
+				noVersion: map[string]string{segmentlog.LockName: "a writer locks the file and writes nothing in it"},
+			},
+		},
 		"Checkpoint envelope": {
 			read: bytesOf(func(b []byte) error {
 				_, err := checkpointfile.ParseEnvelope(bytes.TrimSuffix(b, []byte("\n")))
@@ -37,6 +45,17 @@ func trailFormats() map[string]format {
 			}),
 		},
 	}
+}
+
+// formatNamed is the identity of a format whose files name it.
+func formatNamed() map[string]string {
+	return map[string]string{"format": "a version is this format's only in a file that names the format"}
+}
+
+// exportRule is the rule of the exports and the anchor, whose readers wrap
+// one error for every refusal and none for a version alone.
+func exportRule() *versionRule {
+	return &versionRule{member: "version", says: "version 9.3: major 9 is not one this reader reads", identity: formatNamed()}
 }
 
 // readEvents reads evidence lines as a trail's reader does: each line an

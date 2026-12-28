@@ -1,20 +1,16 @@
 package formatcompat
 
 import (
+	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
-)
-
-// The version and the member of a major no reader here reads.
-const (
-	unreadVersion = "9.3"
-	addedMember   = "added_by_another_major"
 )
 
 // memberFirst is why a stable numbered format's reader does not judge the
@@ -23,9 +19,27 @@ var memberFirst = map[string]string{
 	"Wire messages": "protojson decodes the whole message, and refuses a field it does not know, before any member can be judged",
 }
 
-// Another major may hold members this reader has never heard of. Each reader
-// of a stable numbered format still names the version, in every file that
-// carries one: a refusal of the member alone would hide the upgrade.
+// versionRule is how the readers of a numbered format refuse another major.
+type versionRule struct {
+	// member is the member that holds the version.
+	member string
+	// refusal is the error the readers wrap for a version they do not read.
+	// Where they keep none, says is the whole of what their text says of
+	// unreadVersion instead.
+	refusal error
+	says    string
+	// identity holds each member that says the file is of this format at
+	// all, and why: a file without it is no later major of the format.
+	identity map[string]string
+	// noVersion holds, by its slash-separated path below a fixture, each file
+	// that carries no version, and why. Such a file is empty.
+	noVersion map[string]string
+}
+
+// Another major may hold members this reader has never heard of, and lack or
+// retype those it knows. Each reader of a stable numbered format still names
+// the version, in every file that carries one: a refusal of a member alone
+// would hide the upgrade.
 func TestAnotherMajorIsRefusedByItsVersionWhateverItHolds(t *testing.T) {
 	root := repoRoot(t)
 	reg := registry(t)
@@ -33,15 +47,15 @@ func TestAnotherMajorIsRefusedByItsVersionWhateverItHolds(t *testing.T) {
 	for _, r := range readPage(t, root) {
 		f := reg[r.name]
 		if r.stability != "`stable`" || planOf(r).class != classNumbered {
-			if f.versionFirst != "" {
+			if f.versionFirst != nil {
 				t.Errorf("%s judges its version first, and its row is not stable and numbered", r.name)
 			}
 			continue
 		}
-		if why, exempt := memberFirst[r.name]; exempt == (f.versionFirst != "") {
-			t.Errorf("%s: versionFirst %q, and the reason it judges its members first %q", r.name, f.versionFirst, why)
+		if why, exempt := memberFirst[r.name]; exempt == (f.versionFirst != nil) {
+			t.Errorf("%s: versionFirst %+v, and the reason it judges its members first %q", r.name, f.versionFirst, why)
 		}
-		if f.versionFirst == "" {
+		if f.versionFirst == nil {
 			continue
 		}
 		judged++
@@ -50,9 +64,12 @@ func TestAnotherMajorIsRefusedByItsVersionWhateverItHolds(t *testing.T) {
 			maps.Copy(readers, f.also)
 			dir := filepath.Join(root, fixturesDir, slug(r.name))
 			for name, read := range readers {
-				for _, p := range otherMajorProblems(dir, f.versionFirst, read) {
+				for _, p := range otherMajorProblems(dir, *f.versionFirst, read) {
 					t.Errorf("%s: %s", name, p)
 				}
+			}
+			for _, rel := range slices.Sorted(maps.Keys(f.versionFirst.noVersion)) {
+				t.Logf("%s is empty and stands for no version: %s", rel, f.versionFirst.noVersion[rel])
 			}
 		})
 	}
@@ -62,38 +79,125 @@ func TestAnotherMajorIsRefusedByItsVersionWhateverItHolds(t *testing.T) {
 }
 
 // otherMajorProblems reads every read- fixture of dir as another major would
-// write it. A fixture's files are changed one extension at a time, so that a
-// refusal of one kind of file, a directory's marker, does not stand in for
-// another's.
-func otherMajorProblems(dir, member string, read func(string) error) []string {
-	entries, err := os.ReadDir(dir)
+// write it, once for each planting. A fixture's files are changed one
+// extension at a time, so that a refusal of one kind of file, a directory's
+// marker, does not stand in for another's; files of one extension are
+// changed together. A file noVersion names is left as it is.
+func otherMajorProblems(dir string, rule versionRule, read func(string) error) []string {
+	fixtures, err := readFixtures(dir)
 	if err != nil {
 		return []string{err.Error()}
 	}
-	var problems []string
+	problems := append(rule.problems(), noVersionProblems(dir, fixtures, rule.noVersion)...)
+	held := map[string]bool{}
 	ran := 0
-	for _, e := range entries {
-		if fx, ok := parseFixture(e.Name(), e.IsDir()); !ok || !fx.read {
-			continue
-		}
-		exts, err := extensions(filepath.Join(dir, e.Name()))
+	for _, name := range fixtures {
+		src := filepath.Join(dir, name)
+		exts, err := rule.membersByExt(src)
 		if err != nil {
-			return append(problems, err.Error())
+			return append(problems, name+": "+err.Error())
 		}
-		for _, ext := range exts {
-			ran++
-			if p := otherMajorProblem(filepath.Join(dir, e.Name()), ext, member, read); p != "" {
-				problems = append(problems, e.Name()+": its "+ext+" files of another major: "+p)
+		for _, ext := range slices.Sorted(maps.Keys(exts)) {
+			for _, m := range exts[ext] {
+				held[m] = true
+			}
+			for _, p := range plantings(exts[ext], rule) {
+				ran++
+				if s := otherMajorProblem(src, ext, rule, p, read); s != "" {
+					problems = append(problems, fmt.Sprintf("%s: its %s files of another major, %s: %s", name, ext, p.what, s))
+				}
 			}
 		}
 	}
 	if ran == 0 {
 		problems = append(problems, "no read- fixture was changed")
 	}
+	for _, m := range slices.Sorted(maps.Keys(rule.identity)) {
+		if !held[m] {
+			problems = append(problems, fmt.Sprintf("%q is said to name the format, and no read- fixture holds it", m))
+		}
+	}
 	return problems
 }
 
-func otherMajorProblem(src, ext, member string, read func(string) error) string {
+// problems holds the rule to one way of knowing the refusal and to a reason
+// for each member it leaves alone.
+func (r versionRule) problems() []string {
+	var problems []string
+	if (r.refusal == nil) == (r.says == "") {
+		problems = append(problems, "the rule needs the readers' refusal of a version or, where they keep none, its text")
+	}
+	for _, m := range slices.Sorted(maps.Keys(r.identity)) {
+		if strings.TrimSpace(r.identity[m]) == "" {
+			problems = append(problems, fmt.Sprintf("%q is said to name the format, and no reason is given", m))
+		}
+	}
+	return problems
+}
+
+// refusalProblem says what is wrong with a reader's answer to files of the
+// versions planted: anything but its refusal of a version, quoting one of
+// them, and naming no member the other major added.
+func (r versionRule) refusalProblem(got outcome, planted []string) string {
+	quoted := func(v string) bool { return strings.Contains(got.text, strconv.Quote(v)) }
+	switch {
+	case got.err == nil:
+		return "read"
+	case r.refusal == nil && !strings.Contains(got.text, r.says):
+		return fmt.Sprintf("refused by %s, which does not say %q", got.text, r.says)
+	case r.refusal != nil && !errors.Is(got.err, r.refusal):
+		return fmt.Sprintf("refused by %s, which is not %q", got.text, r.refusal)
+	case r.refusal != nil && !slices.ContainsFunc(planted, quoted):
+		return fmt.Sprintf("refused by %s, which does not quote %q", got.text, slices.Compact(planted))
+	case strings.Contains(got.text, addedMember):
+		return fmt.Sprintf("refused by %s, which names the member it added", got.text)
+	}
+	return ""
+}
+
+// readFixtures is the names of dir's read- fixtures.
+func readFixtures(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	var found []string
+	for _, e := range entries {
+		if fx, ok := parseFixture(e.Name(), e.IsDir()); ok && fx.read {
+			found = append(found, e.Name())
+		}
+	}
+	return found, err
+}
+
+// noVersionProblems holds each file said to carry no version to being empty
+// in every fixture that has it, so that no version can hide in one, under
+// whatever member.
+func noVersionProblems(dir string, fixtures []string, noVersion map[string]string) []string {
+	var problems []string
+	for _, rel := range slices.Sorted(maps.Keys(noVersion)) {
+		if strings.TrimSpace(noVersion[rel]) == "" {
+			problems = append(problems, rel+" is said to carry no version, and no reason is given")
+		}
+		held := false
+		for _, name := range fixtures {
+			files, err := filesOf(filepath.Join(dir, name))
+			if err != nil {
+				return append(problems, err.Error())
+			}
+			b, has := files[rel]
+			held = held || has
+			if b != "" {
+				problems = append(problems, fmt.Sprintf("%s: %s is said to carry no version, and holds %d bytes", name, rel, len(b)))
+			}
+		}
+		if !held {
+			problems = append(problems, rel+" is said to carry no version, and no read- fixture holds it")
+		}
+	}
+	return problems
+}
+
+// otherMajorProblem stages the fixture at src with p planted in its files of
+// ext, and says what is wrong with the reader's answer.
+func otherMajorProblem(src, ext string, rule versionRule, p planting, read func(string) error) string {
 	parent, err := os.MkdirTemp("", "formatcompat-")
 	if err != nil {
 		return err.Error()
@@ -103,51 +207,63 @@ func otherMajorProblem(src, ext, member string, read func(string) error) string 
 	if err := copyTree(src, dst, ""); err != nil {
 		return err.Error()
 	}
-	err = eachFile(dst, func(path string) error {
+	var planted []string
+	err = rule.eachVersioned(dst, func(path string) error {
 		if filepath.Ext(path) != ext {
 			return nil
 		}
-		return toOtherMajor(path, member)
+		return changeFile(path, rule.member, func(d document) document {
+			unread := unreadOf(d.version(rule.member))
+			planted = append(planted, unread)
+			return p.change(d.with(rule.member, strconv.Quote(unread)))
+		})
 	})
 	if err != nil {
 		return err.Error()
 	}
-	refusal := read(dst)
-	switch {
-	case refusal == nil:
-		return "read"
-	case !names(refusal.Error(), unreadVersion) || strings.Contains(refusal.Error(), addedMember):
-		return "refused by " + refusal.Error() + ", which does not name " + unreadVersion + " alone"
-	}
-	return ""
-}
-
-// toOtherMajor rewrites the first version the file at path names, and adds
-// the member the other major brought before it.
-func toOtherMajor(path, member string) error {
-	b, err := os.ReadFile(path) //nolint:gosec // G304: a fixture the test staged
+	got, err := readStaged(read, dst, "")
 	if err != nil {
-		return err
+		return err.Error()
 	}
-	at := regexp.MustCompile(`"` + member + `":\s*"[0-9]+\.[0-9]+"`).FindIndex(b)
-	if at == nil {
-		return &fs.PathError{Op: "find " + member + " in", Path: path, Err: fs.ErrInvalid}
-	}
-	changed := slices.Concat(b[:at[0]], []byte(`"`+addedMember+`":1,"`+member+`":"`+unreadVersion+`"`), b[at[1]:])
-	return os.WriteFile(path, changed, 0o600)
+	return rule.refusalProblem(got, planted)
 }
 
-// extensions is each extension of the files under path, once.
-func extensions(path string) ([]string, error) {
-	found := map[string]bool{}
-	err := eachFile(path, func(p string) error { found[filepath.Ext(p)] = true; return nil })
-	return slices.Sorted(maps.Keys(found)), err
+// membersByExt is, by the extension of the files under path that carry a
+// version, every member beside the version in them.
+func (r versionRule) membersByExt(path string) (map[string][]string, error) {
+	found := map[string][]string{}
+	err := r.eachVersioned(path, func(p string) error {
+		ext := filepath.Ext(p)
+		b, err := os.ReadFile(p) //nolint:gosec // G304: a fixture the caller names
+		if err != nil {
+			return err
+		}
+		doc, err := versionedDocument(b, r.member)
+		if err != nil {
+			return fmt.Errorf("%s: %w", filepath.Base(p), err)
+		}
+		for _, m := range doc {
+			if m.name != r.member && !slices.Contains(found[ext], m.name) {
+				found[ext] = append(found[ext], m.name)
+			}
+		}
+		return nil
+	})
+	return found, err
 }
 
-func eachFile(root string, do func(path string) error) error {
+// eachVersioned is do of each file under root that noVersion does not name.
+func (r versionRule) eachVersioned(root string, do func(path string) error) error {
 	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		if _, none := r.noVersion[filepath.ToSlash(rel)]; none {
+			return nil
 		}
 		return do(path)
 	})
