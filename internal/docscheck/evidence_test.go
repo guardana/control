@@ -103,7 +103,7 @@ func (in evidenceInput) blockProblems(r componentRow, b testreport.Checklist, fo
 		}
 	}
 	for _, q := range b.Item(testreport.ItemQualification).Values {
-		if p := qualificationProblem(in.fsys, q); p != "" {
+		for _, p := range qualificationProblems(in.fsys, q) {
 			add(b.Item(testreport.ItemQualification), "%s %s", q, p)
 		}
 	}

@@ -52,7 +52,6 @@ var evidenceTree = fstest.MapFS{
 		"// test(\"commented out\", () => {});\ntest.skip(\"skipped where it stands\", () => {});\n" +
 		"test(\"twice\", () => {});\ntest(\"twice\", () => {});\n" +
 		"for (const id of [\"one\"]) {\n  test(`case ${id}`, () => {});\n  test(\"made in a loop\", () => {});\n}\n"),
-	"testdata/qualify/good.json":        fixtureFile(`{"cases_digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "tree": "0123456789abcdef0123456789abcdef01234567"}`),
 	"testdata/qualify/nodigest.json":    fixtureFile(`{"tree": "0123456789abcdef0123456789abcdef01234567"}`),
 	"testdata/qualify/notree.json":      fixtureFile(`{"cases_digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}`),
 	"testdata/qualify/shortdigest.json": fixtureFile(`{"cases_digest": "sha256:0123456789abcdef0123456789abcdef0123456789abcdef01234567", "tree": "0123456789abcdef0123456789abcdef01234567"}`),
@@ -118,8 +117,10 @@ type evidenceFixture struct {
 }
 
 func newEvidenceFixture() *evidenceFixture {
+	files := maps.Clone(evidenceTree)
+	maps.Copy(files, qualificationTree)
 	return &evidenceFixture{
-		files:    maps.Clone(evidenceTree),
+		files:    files,
 		page:     evidencePage,
 		labels:   map[string]string{"row-a": "implemented", "row-p": "implemented", "row-e": "experimental", "row-x": "planned"},
 		versions: evidenceVersions,
