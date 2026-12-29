@@ -221,7 +221,7 @@ an <code>experimental</code> one may change in any release.</p>
 <td><code>trail-collector</code></td>
 <td><code>0.1</code>, <code>0.2</code></td>
 <td><code>0.1</code>, <code>0.2</code></td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project">ADR-0092</a></td>
 </tr>
 <tr>
@@ -269,7 +269,7 @@ an <code>experimental</code> one may change in any release.</p>
 <td><code>backup-restore</code></td>
 <td><code>0.1</code>, <code>0.2</code></td>
 <td><code>0.x</code></td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/guides/back-up-and-restore-a-plane#what-a-backup-holds">back up and restore a plane</a></td>
 </tr>
 <tr>
@@ -301,7 +301,7 @@ an <code>experimental</code> one may change in any release.</p>
 <td><code>mcp-gateway</code></td>
 <td><code>4</code>, <code>5</code></td>
 <td><code>1</code>, <code>2</code>, <code>3</code>, <code>4</code>, <code>5</code></td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/concepts/enforcement-modes#pausing-calls">pausing calls</a></td>
 </tr>
 <tr>
@@ -549,7 +549,7 @@ an <code>experimental</code> one may change in any release.</p>
 <td><code>mcp-gateway</code></td>
 <td><code>3</code></td>
 <td><code>3</code></td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/guides/run-the-gateway#6-read-the-health">run the gateway</a></td>
 </tr>
 <tr>
@@ -581,7 +581,7 @@ an <code>experimental</code> one may change in any release.</p>
 <td><code>mcp-gateway</code></td>
 <td>unversioned</td>
 <td>unversioned</td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/reference/configuration">configuration.md</a></td>
 </tr>
 <tr>
@@ -613,7 +613,7 @@ an <code>experimental</code> one may change in any release.</p>
 <td><code>mcp-gateway</code></td>
 <td>unversioned</td>
 <td>unversioned</td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/concepts/enforcement-modes#pausing-calls">pausing calls</a></td>
 </tr>
 <tr>
@@ -653,7 +653,7 @@ an <code>experimental</code> one may change in any release.</p>
 <td><code>evidence-spool</code></td>
 <td>unversioned</td>
 <td>unversioned</td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/adr/0014-evidence-spool-and-sinks">ADR-0014</a></td>
 </tr>
 <tr>
@@ -661,7 +661,7 @@ an <code>experimental</code> one may change in any release.</p>
 <td><code>otel-export</code></td>
 <td>unversioned</td>
 <td>unversioned</td>
-<td><code>experimental</code></td>
+<td><code>stable</code></td>
 <td><a href="/docs/concepts/evidence-and-the-spool#the-spool">the evidence spool</a></td>
 </tr>
 <tr>
@@ -717,20 +717,21 @@ an <code>experimental</code> one may change in any release.</p>
 </div>
 <p>The configuration file and a <code>policy test</code> case are refused whole for an
 unknown key, including one a later release added. Each signed envelope names
-its payload type. Spool frames have no cross-release readability guarantee.
+its payload type. Spool frames carry no version. The segment's file name identifies the layout.
+<code>.seg</code> keeps today's layout throughout the major. A release writing another
+layout under another name also reads <code>.seg</code> for at least one minor or ships
+a spool migration command. A release refuses by name a segment of a form it
+does not read and changes nothing
+(<a href="/docs/adr/0014-evidence-spool-and-sinks">ADR-0014</a>).
 A policy bundle file is the wire message <code>PolicyBundle</code>.</p>
 <p>A format is <code>stable</code> only when <a href="/docs/status">status.md</a> labels its owner
-<code>implemented</code>, and <code>mcp-gateway</code>, <code>evidence-spool</code>, <code>otel-export</code>,
-<code>trail-collector</code> and <code>backup-restore</code> are <code>experimental</code>. The health answer,
-pause file, signed pause envelope, configuration file, segment manifest and
-state backup manifest lack only that <code>implemented</code> label. Evidence spool frames
-also need an amendment to <a href="/docs/adr/0014-evidence-spool-and-sinks">ADR-0014</a>
-promising cross-release readability and the removal of the sentence above that
-denies that guarantee. The OTLP logs request also lacks a note of its own and
-qualification against a collector; no result is tracked.</p>
-<p><code>trail-collector</code>'s reader takes only the members its own exporter writes and
-refuses a request holding any other, reporting only the member's length, so
-upgrade the collector before the exporter.</p>
+<code>implemented</code>.</p>
+<p><code>trail-collector</code>'s reader accepts and ignores unknown string attributes.
+It refuses requests holding a non-string attribute value, an unknown record
+type or an unknown log record member (reporting only the member's length).
+Upgrade the collector before the exporter.
+<a href="/docs/reference/reading-older-files">Reading files an older release wrote</a> explains how
+the plane handles refused records.</p>
 <p>Which version a plane reads depends on its authority. 0.17 refuses each
 format 0.18 writes under <code>signed</code>
 (<a href="/docs/guides/upgrade-a-plane-from-0-17">upgrade a plane</a>).</p>

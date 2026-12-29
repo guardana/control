@@ -172,6 +172,7 @@ by id and findings by id and verdict. The 1 GiB budget is not new; automatic
 sealing is. ADR-0078 is amended for log backup and restore. The contents of
 <code>state backup</code> stay the same. The resumed-export test checks that the resumed
 exports together write every record exactly once.</p>
+<p>Amended on 2026-12-28, at the end: The segment manifest is <code>stable</code>. <code>log backup</code> and <code>log restore</code> carry the status of <code>trail-collector</code>.</p>
 <h2 id="context">Context</h2>
 <p><code>observe import</code> appends to one file, <code>observations.jsonl</code>, and <code>supervise</code> to
 one file, <code>findings.jsonl</code>. Each is bounded at 1 GiB, after which writes are
@@ -275,6 +276,23 @@ when the single file sits beside them. Validation checks that <code>coverage</co
 <code>notify</code> refuses a mark past the log's last sealed segment and that <code>react</code>
 exits 1 on a pruned log. An export stops before a record from another project.
 The inspection purity tests cover the new readers and <code>log backup</code>.</p>
+<h2 id="amendment-the-segment-manifest-is-stable-and-the-collectors-status-covers-backup-and-restore">Amendment: The segment manifest is <code>stable</code> and the collector's status covers backup and restore</h2>
+<p>Dated 2026-12-28, in 0.25.</p>
+<p>The segment manifest is <code>stable</code>. <code>0.1</code> is the manifest of a log no log id
+names and <code>0.2</code> of a log a log id names. A reader reads each in its one
+spelling and refuses any other version whole. A member added, removed or
+changed in meaning takes a new version
+(<a href="/docs/adr/0105-every-format-names-its-owner-its-class-and-the-rule-an-upgrade-reads-it-by">ADR-0105</a>).</p>
+<p><code>guardana-gateway log backup</code> and <code>log restore</code> are part of the
+<code>trail-collector</code> row of the status page and carry its status, <code>implemented</code>.
+They no longer have an <code>experimental</code> label of their own.</p>
+<p>The two commands copy a segment log of any kind. Beside a trail they copy an
+observation log, a findings log, a detector-findings log or a reviews log.
+The components that write those other logs keep their own status. The rows
+of the observation log and the findings log stay <code>experimental</code>.</p>
+<p>The commands check the copy byte for byte and against the manifest. They do
+not judge the records inside the log, so their status says nothing about the
+formats of those records.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project.md">docs/adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">

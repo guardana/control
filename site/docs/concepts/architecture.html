@@ -163,7 +163,7 @@ observation and supervision examine what connected sources report. The
 <code>planned</code> 1.0 target joins them with continuous observation and reactions
 within scoped authority; <a href="/docs/concepts/control-and-supervision">control and supervision</a>
 explains that product model. This page starts with today's request path.
-The gateway that decides and enforces is <code>experimental</code>, and nothing here is a security boundary yet.
+The gateway that decides and enforces is <code>implemented</code>, and nothing here is a security boundary yet.
 What exists, component by component, is in <a href="/docs/status">status.md</a>, and
 that page is the only inventory.</p>
 <h2 id="the-system-in-context">The system in context</h2>
@@ -579,17 +579,17 @@ and audited by someone who did not write it.</li>
 <tr>
 <td><code>internal/<wbr/>gateway/</code></td>
 <td>The protocol-neutral enforcement pipeline, <a href="/docs/adr/0013-mcp-interception-approvals-and-modes">ADR-0013</a></td>
-<td><code>experimental</code></td>
+<td><code>implemented</code></td>
 </tr>
 <tr>
 <td><code>internal/<wbr/>spool/</code></td>
 <td>The evidence spool on disk, <a href="/docs/adr/0014-evidence-spool-and-sinks">ADR-0014</a></td>
-<td><code>experimental</code></td>
+<td><code>implemented</code></td>
 </tr>
 <tr>
 <td><code>internal/<wbr/>gatewayconfig/</code></td>
 <td>The gateway's configuration: its fields, the file reader and the loader</td>
-<td><code>experimental</code></td>
+<td><code>implemented</code></td>
 </tr>
 <tr>
 <td><code>internal/<wbr/>brand/</code></td>
@@ -603,17 +603,22 @@ and audited by someone who did not write it.</li>
 </tr>
 <tr>
 <td><code>cmd/<wbr/>guardana-control/</code></td>
-<td>The <code>policy</code> commands</td>
+<td>The <code>policy</code>, <code>pause</code> and <code>state</code> commands</td>
 <td><code>implemented</code></td>
 </tr>
 <tr>
 <td><code>cmd/<wbr/>guardana-control/</code></td>
-<td>The <code>setup</code>, <code>approvals</code>, <code>pause</code>, <code>runs</code>, <code>observe</code>, <code>coverage</code>, <code>supervise</code> and <code>notify</code> commands and the <code>console</code> page</td>
+<td>The <code>setup</code>, <code>approvals</code>, <code>runs</code>, <code>observe</code>, <code>coverage</code>, <code>supervise</code> and <code>notify</code> commands and the <code>console</code> page</td>
 <td><code>experimental</code></td>
 </tr>
 <tr>
 <td><code>cmd/<wbr/>guardana-gateway/</code></td>
-<td>The plane: <code>run</code>, <code>doctor</code>, <code>collect</code>, <code>trail</code>, <code>prune</code>, <code>log</code>, <code>spool</code>, <code>scenario</code>, <code>dev</code> and <code>attempts</code></td>
+<td>The plane: <code>run</code>, <code>doctor</code>, <code>collect</code>, <code>trail</code>, <code>prune</code>, <code>log</code> and <code>spool</code></td>
+<td><code>implemented</code></td>
+</tr>
+<tr>
+<td><code>cmd/<wbr/>guardana-gateway/</code></td>
+<td><code>scenario</code>, <code>dev</code> and <code>attempts</code></td>
 <td><code>experimental</code></td>
 </tr>
 <tr>
@@ -644,7 +649,7 @@ and audited by someone who did not write it.</li>
 <tr>
 <td><code>adapters/<wbr/>mcp/</code>, <code>adapters/<wbr/>otel/</code></td>
 <td>The MCP adapter, and the OTLP exporter and collector</td>
-<td><code>experimental</code></td>
+<td><code>implemented</code></td>
 </tr>
 <tr>
 <td><code>adapters/<wbr/>authzen/</code></td>

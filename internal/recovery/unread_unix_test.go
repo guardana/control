@@ -3,6 +3,7 @@
 package recovery_test
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -214,6 +215,7 @@ func TestABackupFileThatIsNotTheManifestsIsTampered(t *testing.T) {
 		"no file":        func(t *testing.T, _, file string) { remove(t, file) },
 		"no directory":   func(t *testing.T, dir, _ string) { remove(t, dir) },
 		"other bytes":    func(t *testing.T, _, file string) { appendTo(t, file, " ") },
+		"a changed bit":  func(t *testing.T, _, file string) { flipBit(t, file, `"p1"`) },
 		"a directory":    func(t *testing.T, _, file string) { remove(t, file); mkdir(t, file) },
 		"a link to it":   func(t *testing.T, _, file string) { moveAway(t, file); link(t, file+".away", file) },
 		"a looping link": func(t *testing.T, _, file string) { remove(t, file); link(t, file, file) },
@@ -233,6 +235,23 @@ func TestABackupFileThatIsNotTheManifestsIsTampered(t *testing.T) {
 				t.Errorf("err = %v, want ErrTampered alone", err)
 			}
 		})
+	}
+}
+
+// flipBit changes the lowest bit of the first letter of the quoted name in
+// the file at path, which stays of the same length and as well formed.
+func flipBit(t *testing.T, path, name string) {
+	t.Helper()
+	raw, err := os.ReadFile(path) //nolint:gosec // G304: the test's own temporary directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := bytes.Count(raw, []byte(name)); n != 1 {
+		t.Fatalf("%s holds %s %d times, want once: %s", path, name, n, raw)
+	}
+	raw[bytes.Index(raw, []byte(name))+1] ^= 1
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
 

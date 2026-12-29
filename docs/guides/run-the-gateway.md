@@ -15,7 +15,7 @@ server sees it, and recorded. Start in `OBSERVE`, which records every call and
 blocks only for the plane's own causes, and move to `ENFORCE` once the tools
 are classified.
 
-The gateway is `experimental`; [status.md](../status.md) says what runs today.
+The gateway is `implemented`; [status.md](../status.md) says what runs today.
 Nothing here is a security boundary yet.
 
 ## Prerequisites

@@ -1,0 +1,43 @@
+plane_id: plane-a
+mode: OBSERVE
+project_id: orders
+tenant_id: acme
+listener:
+  kind: stateless_http
+  principal:
+    id: agent-runner
+    type: service
+  agent:
+    id: orders-assistant
+policy:
+  bundle_id: fixture
+  bundle_file: policy.bundle
+  key_id: k1
+  public_key: SnLkA1u0NdCqQtQ7iHPZ8Hy5v0dv4q3gq6SZg+69Ql4=
+  statement_file: policy.statement
+  state_dir: floors
+  freshness_key_id: f1
+  freshness_public_key: rwaj4ykXFOTzVsGcmxXNGVHsbmZiqne+B1R/KJODNB0=
+  poll_interval: 5s
+evidence:
+  dir: spool
+  checkpoint_key: checkpoint.key
+  checkpoint_floor_dir: checkpointfloor
+export:
+  endpoint: https://127.0.0.1:4318/v1/logs
+runs:
+  dir: runs
+upstreams:
+  - name: orders
+    endpoint: http://127.0.0.1:1/mcp
+approvals:
+  authority: directory
+  dir: approvals
+  hold_journal_dir: holds
+pause:
+  file: pause/pause.json
+reaction:
+  route: route/route.json
+  public_key: route/route.pub
+  floor_dir: routefloor
+  stops: stops

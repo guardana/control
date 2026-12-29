@@ -28,8 +28,11 @@ func reactionFormats() map[string]format {
 			read:  bytesOf(func(b []byte) error { _, err := stopLines(b); return err }),
 			names: map[string]error{"major": reaction.ErrLineVersion},
 		},
-		"Lift":          {read: readLift, names: map[string]error{"kind": reaction.ErrLiftKind}},
-		"Health answer": {read: bytesOf(func(b []byte) error { _, err := healthanswer.Parse(b); return err })},
+		"Lift": {read: readLift, names: map[string]error{"kind": reaction.ErrLiftKind}},
+		"Health answer": {
+			read:         bytesOf(func(b []byte) error { _, err := healthanswer.Parse(b); return err }),
+			versionFirst: &versionRule{member: "schema", refusal: healthanswer.ErrSchema},
+		},
 	}
 }
 

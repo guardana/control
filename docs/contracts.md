@@ -16,7 +16,7 @@ committed in [api/gen/go](../api/gen/go).
 This page states the rules the contract binds a receiver to, and says for each
 one whether code in this repository performs it. Decoding, validation, the
 canonical action digest and chain validation are `implemented`; the kernel
-decides, and the `experimental` gateway enforces what it decides on MCP tool
+decides, and the `implemented` gateway enforces what it decides on MCP tool
 calls. [status.md](status.md) is the inventory and is the page to trust over
 this one.
 
@@ -613,7 +613,7 @@ path, and it is invariant 2 in [AGENTS.md](../AGENTS.md).
 
 How much authority the enforcement point exercises over a decision, as
 `common.proto` states it. The mode never changes what the matcher decides, only
-what is done about it. The `experimental` gateway runs `OBSERVE`, `APPROVE`,
+what is done about it. The `implemented` gateway runs `OBSERVE`, `APPROVE`,
 `ENFORCE` and `LOCKDOWN` and refuses `SHADOW` and `WARN` at start. What it
 refuses on its own account, such as a record it cannot write, it refuses in
 every mode ([enforcement modes](concepts/enforcement-modes.md)).
@@ -863,7 +863,7 @@ against is the golden fixtures and the rules stated beside them in
 [testdata/digest/README.md](../testdata/digest/README.md): five action digests,
 one arguments hash and one approval binding. Each value was reproduced, before
 it was pinned, by an independent implementation written from that page alone.
-The `experimental` TypeScript client is a maintained second implementation.
+The `implemented` TypeScript client is a maintained second implementation.
 On every pull request, CI runs the `check-typescript` target as part of
 `quality`. It checks every golden, number literal and refusal vector in
 `testdata/digest/`. Differential runs against Go found no differing digest,
@@ -949,8 +949,9 @@ consumed by one execution.
 
 The v1 `Approval` message carries `action_digest` and `policy_bundle_digest` as
 two fields; the value above is the single value they fold into. Computing it is
-`implemented`, and the `experimental` gateway holds a request for approval,
-reads the approver's answer and compares it with the record it minted. A retry
+`implemented`, and the `experimental` [approval authority](status.md#approval-authority)
+holds a request for approval, reads the approver's answer and compares it with
+the record the plane minted. A retry
 it refuses carries `APPROVAL_DIGEST_MISMATCH`, `APPROVAL_BUNDLE_MISMATCH`,
 `APPROVAL_EXPIRED`, `APPROVAL_ALREADY_USED` or `APPROVAL_REJECTED`, each of them
 a `DENY` in [reason-codes.md](reference/reason-codes.md), or

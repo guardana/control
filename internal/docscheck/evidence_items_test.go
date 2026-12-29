@@ -1,11 +1,9 @@
 package docscheck
 
 import (
-	"encoding/json"
 	"fmt"
 	"io/fs"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -15,11 +13,6 @@ import (
 )
 
 const versionsPage = "docs/reference/versions.md"
-
-var (
-	casesDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	treeCommit  = regexp.MustCompile(`^[0-9a-f]{40}$`)
-)
 
 // versionFormat is one row of the versions page's format tables.
 type versionFormat struct {
@@ -166,29 +159,6 @@ func (in evidenceInput) limitsProblem(rowID, target string) string {
 		return ""
 	}
 	return in.pageLinkProblem(target)
-}
-
-// qualificationProblem says why the file at rel is no qualification result:
-// it is missing, or is not a JSON object naming a cases_digest of 64 and a
-// tree of 40 lowercase hex digits.
-func qualificationProblem(fsys fs.FS, rel string) string {
-	data, err := fs.ReadFile(fsys, rel)
-	if err != nil {
-		return "does not exist"
-	}
-	var result struct {
-		CasesDigest string `json:"cases_digest"`
-		Tree        string `json:"tree"`
-	}
-	switch {
-	case json.Unmarshal(data, &result) != nil:
-		return "is not a JSON object"
-	case !casesDigest.MatchString(result.CasesDigest):
-		return "names no cases_digest of 64 lowercase hex digits"
-	case !treeCommit.MatchString(result.Tree):
-		return "names no tree of 40 lowercase hex digits"
-	}
-	return ""
 }
 
 // TestEvidenceFormatsAreOwnedAndStable is the reverse of the formats item:

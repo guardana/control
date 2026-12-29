@@ -1,0 +1,123 @@
+{
+  "schema_version": "0.2",
+  "kind": "state-backup",
+  "authority": "signed",
+  "plane_id": "plane-a",
+  "tenant": "acme",
+  "project": "orders",
+  "taken_at": "2026-12-28T19:51:55Z",
+  "entries": [
+    {
+      "class": "floor/plane",
+      "key": "policy.state_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeSignedBackup2661461995/001/floors/b4bf6e32f0439d2ae25145aa0216c6a26e7d29692dd1714abf93dfcb199ca334.floor.json",
+      "path": "floor/plane/b4bf6e32f0439d2ae25145aa0216c6a26e7d29692dd1714abf93dfcb199ca334.floor.json",
+      "sha256": "57a2e78ca64f72e51c2924f1841ca11d8fedfc77a5de083801cdd8b78170811f",
+      "bytes": 264
+    },
+    {
+      "class": "floor/plane",
+      "key": "policy.state_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeSignedBackup2661461995/001/floors/floors.meta",
+      "path": "floor/plane/floors.meta",
+      "sha256": "c841ce3d89cd7e958829396d14ff6c1844584eed6fc1158a66ec8a9f9734920a",
+      "bytes": 73
+    },
+    {
+      "class": "floor/route",
+      "key": "reaction.floor_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeSignedBackup2661461995/001/routefloor/00753aaac662c25f055e2d12c5fc8bb641f2f5742e3993a10d15e9dcc79d95bd.route.json",
+      "path": "floor/route/00753aaac662c25f055e2d12c5fc8bb641f2f5742e3993a10d15e9dcc79d95bd.route.json",
+      "sha256": "83a24b43448daaecccac63ce84d1538e68364c0a787298393dde3108c4fb0ba3",
+      "bytes": 140
+    },
+    {
+      "class": "floor/route",
+      "key": "reaction.floor_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeSignedBackup2661461995/001/routefloor/routes.meta",
+      "path": "floor/route/routes.meta",
+      "sha256": "76cd650dee4a0c135fca569b9c872932ff940ef93f8cab57ff9f1874cd39b3ce",
+      "bytes": 64
+    },
+    {
+      "class": "floor/authority",
+      "key": "trust.floor_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeSignedBackup2661461995/001/trust/floors/aa9cf7aaa04327b2aa05802ffb6b7c66b3c037b162ff5640229b8cf7cec71d5b.authority.json",
+      "path": "floor/authority/aa9cf7aaa04327b2aa05802ffb6b7c66b3c037b162ff5640229b8cf7cec71d5b.authority.json",
+      "sha256": "cfc5bfc709792b73ec4260649b029f00aa5c10ea5b2612a06da1b19d11740de3",
+      "bytes": 142
+    },
+    {
+      "class": "floor/authority",
+      "key": "trust.floor_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeSignedBackup2661461995/001/trust/floors/authority.meta",
+      "path": "floor/authority/authority.meta",
+      "sha256": "3ff5d4ac06771df82b433d7239235f405110b7bfa8dc4c8910a100fc098c6a60",
+      "bytes": 70
+    },
+    {
+      "class": "floor/pause",
+      "key": "pause.floor_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeSignedBackup2661461995/001/pausefloor/pause.floor.json",
+      "path": "floor/pause/pause.floor.json",
+      "sha256": "8f2ebe6abbf329b08f829ef5344945e317682426e574798faa2217adf8f4eda6",
+      "bytes": 154
+    },
+    {
+      "class": "floor/pause",
+      "key": "pause.floor_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeSignedBackup2661461995/001/pausefloor/pause.meta",
+      "path": "floor/pause/pause.meta",
+      "sha256": "12e239a0dedecaa9b38faa664fa85c1f0a82089c11b21e08c007877d66ee9b20",
+      "bytes": 75
+    },
+    {
+      "class": "floor/stops",
+      "key": "reaction.stops_floor_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeSignedBackup2661461995/001/stopsfloor/stops.floor.json",
+      "path": "floor/stops/stops.floor.json",
+      "sha256": "1bee8514af2c00de6e22f49ffdeb8917c4a8ab099ca56c8ff864acd9f771b1a6",
+      "bytes": 251
+    },
+    {
+      "class": "floor/stops",
+      "key": "reaction.stops_floor_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeSignedBackup2661461995/001/stopsfloor/stops.meta",
+      "path": "floor/stops/stops.meta",
+      "sha256": "33e0061e31eaddce7df06c554fecfeb30da8fe4bb777596fcb57b44686134e10",
+      "bytes": 75
+    },
+    {
+      "class": "floor/checkpoint",
+      "key": "evidence.checkpoint_floor_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeSignedBackup2661461995/001/cpfloor/checkpoint.floor.json",
+      "path": "floor/checkpoint/checkpoint.floor.json",
+      "sha256": "45ca5a5ee4ec556474ff0734307998271d3a519dfde74a89b25eafdb2826d6da",
+      "bytes": 172
+    },
+    {
+      "class": "floor/checkpoint",
+      "key": "evidence.checkpoint_floor_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeSignedBackup2661461995/001/cpfloor/checkpoint.meta",
+      "path": "floor/checkpoint/checkpoint.meta",
+      "sha256": "edafc1318a730e9d13996e59acd7ed58365e8b6dd91d230007ad5b84ed637989",
+      "bytes": 98
+    },
+    {
+      "class": "pause",
+      "key": "pause.file",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeSignedBackup2661461995/001/pause/pause.json",
+      "path": "pause/pause.json",
+      "sha256": "965e291393014a8858467e14d5a36246b2c2e801767fe48610b39c183ff8c19b",
+      "bytes": 733
+    },
+    {
+      "class": "stops",
+      "key": "reaction.stops",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeSignedBackup2661461995/001/stops/stops.jsonl",
+      "path": "stops/stops.jsonl",
+      "sha256": "92deae06625f51154bda4a341b7fd75c34ef4b3c95c47dcefe6f025a64a6b184",
+      "bytes": 2573
+    }
+  ]
+}

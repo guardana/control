@@ -91,7 +91,7 @@ func holds(t *testing.T, path, want string) {
 // bound exactly is taken; one more line seals the live segment it would take
 // past its own bound, is refused with ErrBudget, and writes nothing of
 // itself and prunes nothing; once an operator prunes, the same append is
-// taken.
+// taken. One byte past the bound is refused as well.
 func TestTheBudgetRefusesAndPrunesNothing(t *testing.T) {
 	dir := logDir(t)
 	l := openLog(t, config(dir, 8, 16))
@@ -117,6 +117,26 @@ func TestTheBudgetRefusesAndPrunesNothing(t *testing.T) {
 	mustAppend(t, l, "e")
 	if m := l.Manifest(); m.Retained != 10 || len(m.Segments) != 2 || m.Segments[0].State != StatePruned {
 		t.Errorf("after the prune: %+v", m)
+	}
+	oneBytePastTheBudget(t)
+}
+
+// oneBytePastTheBudget holds the bound at its edge: of a log 4 bytes short of
+// it, a line of 5 is refused and a line of 4 taken.
+func oneBytePastTheBudget(t *testing.T) {
+	t.Helper()
+	l := openLog(t, config(logDir(t), 8, 16))
+	mustAppend(t, l, "aaa", "bbb")
+	mustAppend(t, l, "ccc")
+	if err := l.Append(context.Background(), []byte("dddd\n")); !errors.Is(err, ErrBudget) {
+		t.Fatalf("one byte past the bound: %v, want ErrBudget", err)
+	}
+	if got := l.Manifest().Retained; got != 12 {
+		t.Errorf("the refused line left %d bytes retained, want 12", got)
+	}
+	mustAppend(t, l, "ddd")
+	if got := l.Manifest().Retained; got != 16 {
+		t.Errorf("the line that fills the bound left %d bytes retained, want 16", got)
 	}
 }
 

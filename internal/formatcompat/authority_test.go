@@ -18,9 +18,7 @@ const fixtureBound = 100
 
 func authorityFormats() map[string]format {
 	return map[string]format{
-		"Pause file": {
-			read: readPause,
-		},
+		"Pause file": {read: readPause, versionFirst: &versionRule{member: "schema_version", refusal: pause.ErrVersion}},
 		"Listener token file": {
 			read:     bytesOf(func(b []byte) error { _, err := listenerauth.Parse(b); return err }),
 			nameless: map[string]string{"kind": "the parser quotes no line it refuses, so that no refusal spells a digest"},
@@ -38,14 +36,17 @@ func authorityFormats() map[string]format {
 			return err
 		}},
 		"State backup manifest": {
-			read: bytesOf(func(b []byte) error { _, err := recovery.ParseManifest(b); return err }),
+			read:         bytesOf(func(b []byte) error { _, err := recovery.ParseManifest(b); return err }),
+			versionFirst: &versionRule{member: "schema_version", refusal: recovery.ErrVersion},
 		},
 	}
 }
 
 // readPause reads a pause file as a plane and its operator do, and a
 // version no plane starts on as the command that carries it forward does:
-// pause init and state restore read 1 and 2, pause sign reads 3.
+// pause init and state restore read 1 and 2, pause sign reads 3. Where the
+// command whose kind of file it is refuses it for more than its version, that
+// refusal is returned, so that a fixture sees both readers.
 func readPause(path string) error {
 	_, err := pause.List(path)
 	if !errors.Is(err, pause.ErrVersion) {
@@ -55,11 +56,12 @@ func readPause(path string) error {
 	if rerr != nil {
 		return rerr
 	}
-	if _, _, v2err := pause.ReadUnsignedV2(raw); v2err == nil {
-		return nil
+	_, _, carried := pause.ReadUnsignedV2(raw)
+	if errors.Is(carried, pause.ErrSigned) {
+		_, carried = pause.ReadSignedV3(raw)
 	}
-	if _, v3err := pause.ReadSignedV3(raw); v3err == nil {
-		return nil
+	if !errors.Is(carried, pause.ErrVersion) {
+		return carried
 	}
 	return err
 }

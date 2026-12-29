@@ -166,6 +166,7 @@ Builds on <a href="/docs/adr/0009-open-core-boundary">ADR-0009</a> and
 <a href="/docs/adr/0066-each-decision-about-authority-is-a-port">ADR-0066</a>.
 Amended on 2026-12-26, at the end: six repairs that the reviews of 0.24 wrote
 down join the bar.</p>
+<p>Amended on 2026-12-28, at the end: B54 joins the bar.</p>
 <h2 id="context">Context</h2>
 <p>The release bar in <a href="/docs/roadmap#release-bar-for-10">ROADMAP.md</a> and the
 backlog's tasks name people from outside the project: an independent
@@ -261,7 +262,7 @@ simulated result from one labelled as human; review does.</p>
 <h2 id="amendment-six-repairs-the-reviews-of-024-wrote-down-join-the-bar">Amendment: six repairs the reviews of 0.24 wrote down join the bar</h2>
 <p>0.24 promoted nine components. Its reviews wrote down six defects that the
 release described and did not repair: B47, B48, B49, B50, B51 and B53. Each
-task's row names the component that is not called <code>stable</code> before the repair.
+task's row named the component that is not called <code>stable</code> before the repair.
 1.0 needs those components <code>stable</code>, and the bar named none of the six, so
 only the order of work kept them ahead of the release candidate.</p>
 <p>From 2026-12-26 they are tasks of the bar, each with <code>own evidence</code>: its
@@ -271,8 +272,15 @@ release candidate is not cut while one of them is open.</p>
 <p>B52 widens the two-account suite and stays a task of its milestone. Its row
 already says that no component is promoted on that suite's evidence for a
 store the suite does not reach.</p>
-<p>ROADMAP's release bar names the six and each row carries its disposition, so
-<code>TestReleaseBarTasksCarryADisposition</code> fails if either list loses one.</p>
+<p>The six repairs are done in 0.25: their tests pass and the components'
+checklists cite them, so their rows are gone from the backlog and ROADMAP's
+release bar no longer names them.</p>
+<h2 id="amendment-b54-joins-the-bar">Amendment: B54 joins the bar</h2>
+<p>From 2026-12-28 B54 (opening a new MCP session when an upstream's session
+ends) is an open task of the bar with <code>own evidence</code>. The release candidate
+is not cut while B54 is open.</p>
+<p>ROADMAP's release bar names B54 and its row carries its disposition, so
+<code>TestReleaseBarTasksCarryADisposition</code> fails if either list loses B54.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0085-the-1-0-bar-is-met-by-own-evidence-and-what-needs-outside-people-stays-not-met.md">docs/adr/0085-the-1-0-bar-is-met-by-own-evidence-and-what-needs-outside-people-stays-not-met.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">

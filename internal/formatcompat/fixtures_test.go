@@ -20,9 +20,9 @@ type format struct {
 	// imported here: examples/evidence-report, which reads evidence exports,
 	// is not run.
 	also map[string]func(path string) error
-	// versionFirst is the member holding the version of a format whose
-	// readers judge it before any other member.
-	versionFirst string
+	// versionFirst is how a format's readers refuse another major, for one
+	// whose readers judge the version before any other member.
+	versionFirst *versionRule
 	// names holds, for a refusal case whose error does not quote what it
 	// refuses, the sentinel the reader wraps for that refusal alone.
 	names map[string]error

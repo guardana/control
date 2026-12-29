@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // recordingTransport answers every request with an empty 200 and keeps what
@@ -151,10 +153,18 @@ func h2Answer(w io.Writer, kind, flags byte, stream uint32, whole *atomic.Int32)
 	return h2Frame(w, h2Headers, h2EndStream|h2EndHeaders, stream, []byte{h2StatusOK})
 }
 
-// TestARefusedStreamDoesNotSendAPostAgain: an HTTP/2 upstream that read a
-// whole POST and then refused its stream, which tells a client nothing was
-// processed, receives that POST once, and the refusal reaches the caller.
-func TestARefusedStreamDoesNotSendAPostAgain(t *testing.T) {
+// streamRefuser is a server on the loopback that answers as refusingH2
+// does. trusting is a transport that trusts its certificate and speaks
+// HTTP/2 to it.
+type streamRefuser struct {
+	url      string
+	trusting *http.Transport
+	whole    atomic.Int32
+	h2       atomic.Bool
+}
+
+func newStreamRefuser(t *testing.T) *streamRefuser {
+	t.Helper()
 	ts := httptest.NewUnstartedServer(http.NotFoundHandler())
 	ts.EnableHTTP2 = true
 	ts.StartTLS()
@@ -165,38 +175,74 @@ func TestARefusedStreamDoesNotSendAPostAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = ln.Close() })
-	var whole atomic.Int32
-	var h2 atomic.Bool
-	h2.Store(true)
+	trusting, ok := client.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("the test server's client transport is %T", client.Transport)
+	}
+	u := &streamRefuser{url: "https://" + ln.Addr().(*net.TCPAddr).String() + "/mcp", trusting: trusting.Clone()}
+	u.trusting.ForceAttemptHTTP2 = true
+	t.Cleanup(u.trusting.CloseIdleConnections)
+	u.h2.Store(true)
 	go func() {
 		for {
 			conn, err := ln.Accept()
 			if err != nil {
 				return
 			}
-			go refusingH2(conn.(*tls.Conn), &whole, &h2)
+			go refusingH2(conn.(*tls.Conn), &u.whole, &u.h2)
 		}
 	}()
-	inner, ok := client.Transport.(*http.Transport)
-	if !ok {
-		t.Fatalf("the test server's client transport is %T", client.Transport)
-	}
-	inner = inner.Clone()
-	inner.ForceAttemptHTTP2 = true
-	t.Cleanup(inner.CloseIdleConnections)
-	req, err := http.NewRequest(http.MethodPost, "https://"+ln.Addr().(*net.TCPAddr).String()+"/mcp",
-		bytes.NewReader([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call"}`)))
+	return u
+}
+
+// receivesOnePost sends one POST through client and requires that u read it
+// once and that the refusal reached the caller.
+func (u *streamRefuser) receivesOnePost(t *testing.T, client *http.Client) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, u.url, bytes.NewReader([]byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call"}`)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := (&http.Client{Transport: boundedAnswers{next: inner}}).Do(req)
+	resp, err := client.Do(req)
 	if err == nil {
 		_ = resp.Body.Close()
 	}
-	if !h2.Load() {
-		t.Fatal("the upstream connection was not HTTP/2, so this test shows nothing")
+	if !u.h2.Load() {
+		t.Fatalf("the upstream connection was not HTTP/2, so this test shows nothing: %v", err)
 	}
-	if n := whole.Load(); n != 1 || err == nil {
+	if n := u.whole.Load(); n != 1 || err == nil {
 		t.Errorf("the upstream read %d whole POSTs and the caller was answered %v; want one POST and the refusal", n, err)
 	}
+}
+
+// TestARefusedStreamDoesNotSendAPostAgain: over boundedAnswers, an HTTP/2
+// upstream that read a whole POST and then refused its stream, which tells a
+// client nothing was processed, receives that POST once, and the refusal
+// reaches the caller.
+func TestARefusedStreamDoesNotSendAPostAgain(t *testing.T) {
+	u := newStreamRefuser(t)
+	u.receivesOnePost(t, &http.Client{Transport: boundedAnswers{next: u.trusting}})
+}
+
+// TestThePlanesClientDoesNotSendARefusedPostAgain: the client the plane
+// builds for an upstream from its configuration sends a POST once over a
+// refused stream. That client goes through http.DefaultTransport, which here
+// trusts the upstream's certificate and is otherwise the plane's.
+func TestThePlanesClientDoesNotSendARefusedPostAgain(t *testing.T) {
+	u := newStreamRefuser(t)
+	plane := http.DefaultTransport
+	trusting := plane.(*http.Transport).Clone()
+	trusting.TLSClientConfig = &tls.Config{RootCAs: u.trusting.TLSClientConfig.RootCAs, MinVersion: tls.VersionTLS12}
+	http.DefaultTransport = trusting
+	t.Cleanup(func() {
+		http.DefaultTransport = plane
+		trusting.CloseIdleConnections()
+	})
+	tr := newTree(t)
+	setEnv(t, "upstreams.0.endpoint", u.url)
+	ups, err := upstreams(tr.load(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.receivesOnePost(t, ups[0].Transport.(*sdk.StreamableClientTransport).HTTPClient)
 }

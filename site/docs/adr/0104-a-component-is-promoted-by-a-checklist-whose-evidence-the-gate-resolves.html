@@ -168,6 +168,8 @@ decisions as ports, and <a href="/docs/adr/0008-branching-and-release-policy">AD
 branching and release policy.</p>
 <p>Amended on 2026-12-27, at the end: a checklist may name a test of the Python
 or the TypeScript client, judged where that client's suite runs.</p>
+<p>Amended on 2026-12-28, at the end: the gate checks each qualification result
+a checklist names against the tree as it stands.</p>
 <h2 id="context">Context</h2>
 <p><a href="/docs/status">docs/status.md</a> marks a component <code>implemented</code> when it exists
 and a command in the repository exercises it, <code>experimental</code> when it exists
@@ -321,6 +323,36 @@ of the test code is what catches that.</p>
 <code>TestSummarizeClientRefusesWhatDidNotPass</code> plant one case per refusal, and
 <code>make check-python-probe</code> and <code>make check-typescript-probe</code> run the checks
 over staged pages, suites and runners that each have to be refused.</p>
+<h2 id="amendment-the-gate-checks-qualification-results-against-the-tree">Amendment: the gate checks qualification results against the tree</h2>
+<p>Dated 2026-12-28, in 0.25. The decision required only a SHA-256 case-set
+digest and a full commit hash. The gate read no more. A result passed after
+the case file or upstream pin changed, with a missing or failed case or from
+another integration's run.</p>
+<p><code>internal/docscheck</code> now holds each result a checklist names to the tree as
+it stands.</p>
+<ul>
+<li><code>cases</code> and <code>cases_digest</code> are required. Each top-level <code>&lt;key&gt;_digest</code>
+requires <code>&lt;key&gt;</code>, naming a file in the tree by a clean relative path
+through no link, and equals that file's SHA-256. The case file lies beside
+the result.</li>
+<li><code>upstream</code> matches <code>upstream.txt</code> beside the case file, key for key both
+ways. The file must exist, be nonempty and give one <code>key=value</code> per line
+without repeating a key.</li>
+<li>The result judges every case in the file exactly once and no others, all
+<code>pass</code>. Where the file names <code>transports</code>, this holds for each transport
+and the lists match.</li>
+<li><code>plane_exit</code>, if present, is <code>0</code> or <code>null</code>.</li>
+</ul>
+<p>The gate checks only the form of <code>tree</code>, 40 lowercase hex digits. An archive
+has no history to resolve the commit in.</p>
+<p>Only digests tie files to results. The decision point gives one for its case
+file but none for the directory model, its data or either configuration
+template. The MCP client names two lock files without digests
+(<a href="/docs/backlog">backlog B67</a>).</p>
+<p>Review alone catches a row naming another integration's valid result.</p>
+<p><code>TestQualificationAcceptsEachForm</code> reads one good result of each of three
+forms. <code>TestQualificationRefusesAResultTheTreeDoesNotHold</code> plants one result
+per refusal. <code>TestImplementedRowsCarryTheirEvidence</code> checks <code>docs/status.md</code>.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0104-a-component-is-promoted-by-a-checklist-whose-evidence-the-gate-resolves.md">docs/adr/0104-a-component-is-promoted-by-a-checklist-whose-evidence-the-gate-resolves.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">

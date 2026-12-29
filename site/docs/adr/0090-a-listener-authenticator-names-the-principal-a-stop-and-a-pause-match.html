@@ -165,6 +165,11 @@ which matches an agent or principal stop against the identity the
 listener's configuration names. Builds on
 <a href="/docs/adr/0066-each-decision-about-authority-is-a-port">ADR-0066</a> and
 <a href="/docs/adr/0089-outside-signed-every-receiver-holds-its-input-to-the-planes-one-tenant-and-project">ADR-0089</a>.</p>
+<p>Amended by <a href="/docs/adr/0114-the-mcp-boundary-is-declared-for-each-mode">ADR-0114</a>:
+it declares what the plane claims in each mode of the MCP listener (<code>stdio</code>,
+HTTP on loopback, HTTP off loopback). &quot;The listener has no TLS setting&quot; stays
+true in 0.25. TLS on the listener and an identity for an HTTP caller under
+<code>approvals.authority: signed</code> are scheduled for 0.26.</p>
 <h2 id="context">Context</h2>
 <p>A plane names one principal in its configuration (<code>listener.principal.id</code>).
 Every call on an MCP listener is that principal's, so a principal stop or a

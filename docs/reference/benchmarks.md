@@ -13,8 +13,8 @@ gateway cost, measured on one machine. How to run and publish them is in
 
 ## What is measured
 
-Three functions, all `implemented`, and the `experimental` gateway around
-them ([status.md](../status.md) is the inventory):
+Three functions and the gateway around them, all `implemented`
+([status.md](../status.md) is the inventory):
 
 | Benchmark | Function | Input | Outside the number |
 | --- | --- | --- | --- |

@@ -26,12 +26,10 @@ model. The enforcement API, hooks and framework clients are cooperative.
 | --- | --- | --- |
 | Observe | Join tool and API evidence with runtime, proxy and process observations; show coverage, sampling and silence. | Existing sensors, sensor contract |
 | Supervise | Check procedures, permissions, resources, exceptions and child runs; report deviations and uncertain outcomes. | Existing supervision, detector findings, reviews and incident packages, B28 |
-| React | Inform, alert, request review, approve one exact action, pause calls or stop later actions within authenticated run, agent or principal scopes. | Existing controls, notices and signed webhooks, B12, B28, B38 |
-| Integrate | MCP and custom tools share policy, approvals and evidence; publish each integration's enforcement and bypasses. | Existing hook bridge, port contracts and TypeScript client, B11, B12 |
+| React | Inform, alert, request review, approve one exact action, pause calls or stop later actions within authenticated run, agent or principal scopes. | Existing controls, notices, chat and mail notifiers and signed webhooks, B28, B38 |
+| Integrate | MCP and custom tools share policy, approvals and evidence; publish each integration's enforcement and bypasses. | Existing hook bridge, port contracts and TypeScript client, B11 |
 
-- `0.25` beta covers B23, Slack and email (B12), a second coding runtime
-  ([Codex CLI hooks](docs/reference/codex-cli-hooks.md)) and publishing the TypeScript client on npm.
-- `0.26` covers LangGraph (B11), B38 and B28.
+- `0.26` covers LangGraph (B11), B38, B28, B54 and B66.
 - `0.27` covers all of B36.
 - `0.28` is `1.0.0-rc.1` with B33, B43 and the project's part of B34. `1.0.0`
   follows.
@@ -81,5 +79,5 @@ The 1.0 release notes record an outside threat-model review, trials with new
 users and new approvers' understanding as `not met`; a model reading a page is
 a simulation with zero human participants. The rest is met by the project's own evidence
 ([ADR-0085](docs/adr/0085-the-1-0-bar-is-met-by-own-evidence-and-what-needs-outside-people-stays-not-met.md)).
-The remaining tasks are B06, B11, B23, B33, B34, B38, B43, B46 to B51 and
-B53. The [backlog](docs/backlog.md#release-bar-for-10) gives each its disposition.
+The remaining tasks are B06, B11, B23, B33, B34, B38, B43, B46 and B54.
+The [backlog](docs/backlog.md#release-bar-for-10) gives each its disposition.

@@ -17,6 +17,21 @@ plane from 0.24](docs/guides/upgrade-a-plane-from-0-24.md) first for the
 changes to a plane marked **Breaking** below. The client entries say what
 a caller needs to change.
 
+0.25 reads the MCP configuration an agent client already has and changes it
+according to a plan the operator sees first (`guardana-control setup discover`,
+`plan`, `apply`, `verify` and `undo`, `experimental`). `guardana-notifier`
+(`experimental`) announces a held call in Slack, in a Microsoft Teams
+workflow or by mail, and the hook bridge gains a second built-in runtime
+profile, [Codex CLI hooks](docs/reference/codex-cli-hooks.md) (`experimental`).
+The TypeScript client is built as the npm package `@guardana/control`; the
+release publishes it only once the registry side is set up and says so when it
+is not. Seven components move to `implemented` under the checklist of
+ADR-0104, the MCP gateway among them, and eight formats those components own
+are `stable`. The six repairs the reviews of 0.24 wrote down, [backlog](docs/backlog.md)
+tasks B47 to B51 and B53, are closed. The project stays alpha, and 0.25
+states what the plane claims in each mode of the MCP listener, which still
+has no TLS (TLS is `planned` for 0.26).
+
 ### Added
 
 - `upstream.list_refresh` sets how often a plane reads each upstream's tool
@@ -105,14 +120,17 @@ a caller needs to change.
 - `make check-mcp-client` runs the setup commands and takes every case twice,
   over HTTP and with the plane started as the client's own child on stdio.
   `scripts/check-mcp-client.sh --out` writes a result naming the commit, the
-  pins and each case's verdict. No result is tracked. Both
+  pins and each case's verdict. The result of a run with the MCP project's
+  Python SDK as the client is tracked in
+  `adapters/mcp/qualification/python-sdk-1.30.0.json`. Both
   `make check-mcp-client` and `scripts/check-mcp-client.sh` now need
   `sha256sum` on `PATH`; without it the check fails.
 - `adapters/otel/qualification/qualify.sh` drives the OTLP exporter into
   OpenTelemetry Collector Contrib 0.167.0 over loopback TLS and compares what
   the collector wrote with the spool byte for byte. It is run by hand, and a
   case that did not run is `unknown`, never a pass. It covers the exporter
-  alone, with no plane running, and no result is tracked.
+  alone, with no plane running. The result of a run is tracked in
+  `adapters/otel/qualification/otelcol-contrib-0.167.0.json`.
 - `testdata/formats/` gains fixtures for the health answer, the evidence
   spool, the OTLP logs request, the four setup documents and the client file
   they read. The last six gain `experimental` rows on
@@ -210,7 +228,8 @@ a caller needs to change.
 - The Topaz qualification runs copies of the binaries it hashed in an
   environment it names, builds from an export of the commit, records its
   Go version and leaves no result when the run could not be made. The
-  tracked result is still the older script's.
+  tracked result, `adapters/authzen/qualification/topaz-0.33.31.json`, is
+  from a run of this script.
 - The qualification script for
   [Claude Code hooks](docs/reference/claude-code-hooks.md), which is run by
   hand, now refuses before the first start a tree with uncommitted changes, a
@@ -222,12 +241,89 @@ a caller needs to change.
   by what the product prints; they failed on correct product output before.
   The four tracked results (of `2.1.303` and `2.1.310`) are still the older
   script's, and none holds `runtime_version_after`.
-- The 1.0 release bar names six more tasks, B47 to B51 and B53: the repairs
-  that the reviews of 0.24 wrote down. A component one of them names is not
-  called `stable` before it closes, and the release candidate is not cut while
-  one is open
+- This release closes backlog tasks B47 to B51 and B53, the six repairs the
+  reviews of 0.24 wrote down, each in its entry here. The 1.0 release bar
+  gains one task, B54, to reopen an upstream's MCP session when it ends.
+  That task stays open
   ([ADR-0085](docs/adr/0085-the-1-0-bar-is-met-by-own-evidence-and-what-needs-outside-people-stays-not-met.md),
   amended).
+- Seven components move from `experimental` to `implemented`: the MCP
+  gateway, the evidence spool, the OpenTelemetry export, the collector and
+  its trail segments, backup and restore of authority state, the Python
+  client and the TypeScript client. Each carries the checklist of ADR-0104
+  in its details on the [status](docs/status.md) page, where it states the
+  limits known today. Eight formats those components own are `stable`: the
+  segment manifest, the state backup manifest, the pause file, the health
+  answer, the configuration file, the signed pause envelope, the evidence
+  spool's frames and the OTLP logs request
+  ([format versions](docs/reference/versions.md)).
+  [Reading older files](docs/reference/reading-older-files.md) says how
+  each is read across releases.
+- `guardana-gateway log backup` and `log restore` move to `implemented` with
+  the collector's row. The observation log and the findings log, which the
+  commands also copy, stay `experimental`
+  ([ADR-0092](docs/adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project.md),
+  amended).
+- [ADR-0014](docs/adr/0014-evidence-spool-and-sinks.md), amended, states the
+  rule a later release reads the spool's frames by. The record had left it
+  open.
+- [ADR-0114](docs/adr/0114-the-mcp-boundary-is-declared-for-each-mode.md)
+  records what the plane claims in each mode of the MCP listener: `stdio`,
+  HTTP on loopback and HTTP off loopback. Off loopback the listener speaks
+  plain HTTP, and the plane claims only the decision and the record. Put a
+  proxy that terminates TLS in front of it. TLS on the listener and an
+  identity for an HTTP caller under `approvals.authority: signed` are
+  `planned` for 0.26 ([backlog](docs/backlog.md) B66).
+- `operator-runs` and `approval-authority` stay `experimental` and now carry
+  a checklist too, so the gate's own test run includes the tests of the
+  repairs B48 and B51. Their details and those of the enforcement reference
+  client, the Python client and the TypeScript client state the limits this
+  release's reviews found.
+- A table in a test ties each number with a unit in the details of an
+  `implemented` component on the [status](docs/status.md) page to the
+  constant in the code that holds it, or gives the reason no constant does.
+  The page itself names no constant. `make quality` fails when the page and
+  the constant differ or the table has no entry for such a number.
+- The gate checks each qualification result a checklist names against the
+  tree as it stands. Each `<key>_digest` must be the SHA-256 of the file
+  `<key>` names, and `upstream` must match the pin file beside the case
+  file, key for key. Every case in the case file must have been judged
+  once and passed, over each transport the case file names. The plane's exit
+  status must be 0 or absent. A result that no longer matches the tree
+  fails `make quality` until the run is made again
+  ([ADR-0104](docs/adr/0104-a-component-is-promoted-by-a-checklist-whose-evidence-the-gate-resolves.md),
+  amended). A result holds digests only of the files it names
+  ([backlog](docs/backlog.md) B67).
+- `guardana-control state restore` refuses a backup manifest of another
+  major naming its version and the major this build reads, whatever else
+  the manifest holds. Before, a manifest of another major that also added,
+  lacked or retyped a member was refused as malformed. For a version this
+  build reads, the refusal of an unknown member names that member. The
+  compatibility harness checks the four numbered formats that turn `stable`
+  (segment manifest, state backup manifest, pause file and health answer).
+  In each fixture it plants a version the reader does not read and in turn
+  adds a member, drops one, changes one's type, and gives one a value of its own
+  type that no reader knows. In each case the reader must refuse the version.
+- Tests in five packages now read files 0.24.0 itself wrote, kept under
+  `testdata/upgrade-0.24` in each package beside the commands that wrote them
+  from a build of the tag `v0.24.0`. For each authority the tests parse the
+  manifest of the backup 0.24.0's `guardana-control state backup` wrote and
+  restore the backup, the `directory` one with its pause file and stop list.
+  They read back a trail with two sealed segments and a live one and then
+  append to it, and read an observation log and sixteen health answers.
+  Of the 124 configuration keys 0.24.0 reads, this build reads each as it
+  was or refuses it with an error naming its replacement. Tests now check
+  six bounds and refusals at their edges: a signed pause body exactly at
+  the bound is taken and one byte more is refused; a restore refuses a
+  backup file in which one bit changed; a log refuses the write that would
+  take it one byte past its byte budget; a collector over a full trail
+  answers `503` and releases nothing; `guardana-gateway prune` refuses a
+  trail named by a symbolic link to its directory; and the plane's own HTTP
+  client does not send a refused `POST` a second time. The two backups hold
+  no run records, so no test restores a run record 0.24.0 wrote. Of the
+  eight formats that are `stable`, two have no file from 0.24.0 in the
+  tests: the evidence spool's frames and the OTLP logs request, both held
+  in fixtures made in this tree.
 - The site's Markdown renderer, `github.com/yuin/goldmark`, moves from 1.8.7
   to 1.8.8. No binary or image contains it.
 

@@ -87,8 +87,9 @@ request review or stop later actions where enforcement exists.
 | Stop | Refuse later actions of the named run, agent or principal within a signed, expiring route and the operator's authenticated scope. It affects only connected enforcement paths. |
 
 These are the `planned` 1.0 response scopes, not a claim that all operate in
-the alpha. Today approvals, pause, a program or webhook notifier and a stop of one opened
-run are `experimental`. A stop is written when the operator runs `react` and
+the alpha. Today pausing calls (part of `mcp-gateway`) is `implemented`, while
+approvals, a program or webhook notifier and a stop of one opened run stay
+`experimental`. A stop is written when the operator runs `react` and
 reaches the plane when it reads the list. It cannot name a whole tree of runs.
 It does not cancel a running operation, kill a process or undo
 an effect.

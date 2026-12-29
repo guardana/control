@@ -166,7 +166,9 @@ Date: 2026-09-19</p>
 <p>Amended by <a href="/docs/adr/0080-evidence-leaves-a-plane-over-a-unix-socket-or-tls">ADR-0080</a>:
 the exporter sends to a unix socket whose peer is <code>export.collector_uid</code>, or
 over TLS; a plaintext <code>http</code> endpoint is refused.</p>
-<p>Amended on 2026-12-28, at the end: a segment's file name carries its layout.</p>
+<p>Amended on 2026-12-28, at the end: a segment's file name carries its layout.
+The layout under <code>.seg</code> is fixed for the major, and another layout takes
+another name. With that the <code>Evidence spool frames</code> row is <code>stable</code>.</p>
 <h2 id="context">Context</h2>
 <p>ADR-0004 puts every record in a local spool first and exports from there, so
 that an exporter outage never reaches the request path and the loss an outage
@@ -355,9 +357,22 @@ layout therefore takes another form.</p>
 form is refused by name as of that form, and the open fails. A name that is no
 segment's at all is refused as a foreign file, with no word of a form. At
 start the spool forces every segment it read to disk, not the last alone.</p>
+<p><code>.seg</code> means today's frame for the life of the major. No release of this
+major writes another layout under <code>.seg</code>. A release that writes another
+layout gives it another form in the file name and either reads <code>.seg</code> beside
+the new form for at least one minor or ships a command that carries a spool
+from <code>.seg</code> to the new form. That is the rule of
+<a href="/docs/adr/0105-every-format-names-its-owner-its-class-and-the-rule-an-upgrade-reads-it-by">ADR-0105</a>
+for a change of format, applied to a format whose version is its file name.</p>
 <p><code>quarantine.log</code> is framed as a segment is. The plane appends to it and never
 deletes or rewrites it. It has one fixed name, and no code reads a form from
-that name.</p>
+that name, so another layout under it would be cut as a torn tail. A new
+layout of the quarantine therefore takes a new file name, under the same rule
+as a segment.</p>
+<p>This record does not promise that a release before <code>0.25</code> names the form
+when it refuses a segment. No test shows it, as no such release was run.
+The lines inside a frame are wire messages and follow the wire contract's
+own rule. Nothing here changes that rule.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0014-evidence-spool-and-sinks.md">docs/adr/0014-evidence-spool-and-sinks.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">

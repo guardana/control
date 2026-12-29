@@ -129,7 +129,7 @@ func pinnedStatusIDs(lines []string) []string {
 // owner and the functions that read or write it.
 func unversionedSpecs() map[string]versionSpec {
 	return map[string]versionSpec{
-		"Configuration file": {owner: "mcp-gateway", code: []string{
+		"Configuration file": {owner: "mcp-gateway", stable: true, code: []string{
 			"internal/gatewayconfig/load.go#Load",
 			"internal/gatewayconfig/yaml.go#parseYAML",
 		}},
@@ -141,7 +141,7 @@ func unversionedSpecs() map[string]versionSpec {
 			"internal/policykey/statement.go#ParseStatement",
 			"internal/policykey/statement.go#MarshalEnvelope",
 		}},
-		"Signed pause envelope": {owner: "mcp-gateway", code: []string{
+		"Signed pause envelope": {owner: "mcp-gateway", stable: true, code: []string{
 			"internal/pause/envelope.go#parseEnvelope",
 			"internal/pause/envelope.go#marshalEnvelope",
 		}},
@@ -165,11 +165,11 @@ func unversionedSpecs() map[string]versionSpec {
 			"internal/checkpointkey/seed.go#FormatSeed",
 			"internal/checkpointkey/seed.go#ParseSeed",
 		}},
-		"Evidence spool frames": {owner: "evidence-spool", code: []string{
+		"Evidence spool frames": {owner: "evidence-spool", stable: true, code: []string{
 			"internal/spool/frame.go#frame",
 			"internal/spool/frame.go#readRecord",
 		}},
-		"OTLP logs request": {owner: "otel-export", code: []string{
+		"OTLP logs request": {owner: "otel-export", stable: true, code: []string{
 			"adapters/otel/encode.go#encode",
 			"adapters/otel/checkpoints.go#encodeCheckpoints",
 			"adapters/otel/receive_checkpoints.go#ReadRecords",

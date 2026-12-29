@@ -30,17 +30,17 @@ an `experimental` one may change in any release.
 | Evidence export (`guardana.control.evidence-export`) | `evidence-export` | `1.1` | `1.x` | `stable` | [contracts.md](../contracts.md#the-evidence-export) |
 | Checkpoint export (`guardana.control.checkpoint-export`) | `trail-checkpoints` | `0.1` | `0.x` | `stable` | [trail verification](../spec/trail-verification.md#the-checkpoint-export) |
 | Checkpoint anchor (`guardana.control.checkpoint-anchor`) | `trail-checkpoints` | `1.0` | `1.0` | `stable` | [trail verification](../spec/trail-verification.md#the-checkpoint-anchor) |
-| Segment manifest (`guardana.control.segments`) | `trail-collector` | `0.1`, `0.2` | `0.1`, `0.2` | `experimental` | [ADR-0092](../adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project.md) |
+| Segment manifest (`guardana.control.segments`) | `trail-collector` | `0.1`, `0.2` | `0.1`, `0.2` | `stable` | [ADR-0092](../adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project.md) |
 | Policy document (`apiVersion`) | `policy-matcher` | — | `agent-policy/v1alpha1` | `stable` | [policy-format.md](policy-format.md#the-document) |
 | Freshness statement (`kind`) | `policy-matcher` | `agent-policy-freshness/v1alpha1` | `agent-policy-freshness/v1alpha1` | `stable` | [ADR-0038](../adr/0038-a-signed-freshness-statement-and-a-serial-floor.md) |
 | Trust roster (`kind`) | `trust-roster` | `trust-roster/v1alpha1` | `trust-roster/v1alpha1` | `stable` | [ADR-0071](../adr/0071-operators-are-named-by-a-signed-roster.md) |
 | Approval answer (`kind`) | `approval-authority` | `approval-answer/v1alpha1` | `approval-answer/v1alpha1` | `experimental` | [ADR-0073](../adr/0073-an-approval-counts-only-as-the-plane-judges-it.md) |
 | Floor directories (`schema_version`) | `policy-floor` | `1.0` | `1.x` | `stable` | [cli.md](cli.md#guardana-control) |
-| State backup manifest (`schema_version`) | `backup-restore` | `0.1`, `0.2` | `0.x` | `experimental` | [back up and restore a plane](../guides/back-up-and-restore-a-plane.md#what-a-backup-holds) |
+| State backup manifest (`schema_version`) | `backup-restore` | `0.1`, `0.2` | `0.x` | `stable` | [back up and restore a plane](../guides/back-up-and-restore-a-plane.md#what-a-backup-holds) |
 | Scenario (`kind`) | `scenario-runs` | — | `agent-scenario/v1alpha1` | `experimental` | [scenario-format.md](scenario-format.md#the-document) |
 | Attempt manifest (`kind`) | `controlled-attempts` | — | `attempt-manifest/v1alpha1` | `experimental` | [attempt-format.md](attempt-format.md#the-manifest) |
 | Attempt report (`kind`) | `controlled-attempts` | `attempt-report/v1alpha1` | — | `experimental` | [attempt-format.md](attempt-format.md#the-report) |
-| Pause file (`schema_version`) | `mcp-gateway` | `4`, `5` | `1`, `2`, `3`, `4`, `5` | `experimental` | [pausing calls](../concepts/enforcement-modes.md#pausing-calls) |
+| Pause file (`schema_version`) | `mcp-gateway` | `4`, `5` | `1`, `2`, `3`, `4`, `5` | `stable` | [pausing calls](../concepts/enforcement-modes.md#pausing-calls) |
 | Approvals directory (`schema_version`) | `approval-authority` | `2.1` | `2.x` | `experimental` | [approvals](../concepts/approvals-and-the-held-call.md#what-is-held-and-by-whom) |
 | Hold journal (`schema_version`) | `approval-authority` | `1.0`, `1.1` | `1.x` | `experimental` | [approvals](../concepts/approvals-and-the-held-call.md#a-hold-the-plane-loses) |
 | Spent ledger (`schema_version`) | `approval-authority` | `1.0`, `1.1` | `1.x` | `experimental` | [approvals](../concepts/approvals-and-the-held-call.md#an-approval-is-spent-once) |
@@ -71,21 +71,21 @@ an `experimental` one may change in any release.
 | Reaction route (`kind`) | `run-stop` | — | `reaction-route/v1alpha2`, `reaction-route/v1alpha3`, `reaction-route/v1alpha4` | `experimental` | [contracts.md](../contracts.md#the-route) |
 | Stop list (`version`) | `run-stop` | `3.0`, `4.0` | `2.0`, `3.0`, `4.0` | `experimental` | [contracts.md](../contracts.md#the-stop-list) |
 | Lift (`kind`) | `run-stop` | `reaction-lift/v1alpha3`, `reaction-lift/v1alpha4` | `reaction-lift/v1alpha2`, `reaction-lift/v1alpha3`, `reaction-lift/v1alpha4` | `experimental` | [contracts.md](../contracts.md#the-lift) |
-| Health answer (`schema`) | `mcp-gateway` | `3` | `3` | `experimental` | [run the gateway](../guides/run-the-gateway.md#6-read-the-health) |
+| Health answer (`schema`) | `mcp-gateway` | `3` | `3` | `stable` | [run the gateway](../guides/run-the-gateway.md#6-read-the-health) |
 | Policy comparison report (`kind`) | `candidate-policy` | `policy-comparison/v1alpha1` | — | `experimental` | [policy-compare.md](policy-compare.md#the-report) |
 | Policy case labels (`kind`) | `candidate-policy` | — | `policy-case-labels/v1alpha1` | `experimental` | [policy-compare.md](policy-compare.md#the-labels-file) |
 | Listener token file | `listener-authenticator` | — | `listener-tokens/v1alpha1` | `experimental` | [contracts.md](../contracts.md#the-listener-token-file) |
-| Configuration file | `mcp-gateway` | unversioned | unversioned | `experimental` | [configuration.md](configuration.md) |
+| Configuration file | `mcp-gateway` | unversioned | unversioned | `stable` | [configuration.md](configuration.md) |
 | Policy test case | `policy-cli` | unversioned | unversioned | `stable` | [write and test a policy](../guides/write-and-test-a-policy.md) |
 | Private key file | `policy-keys` | unversioned | unversioned | `stable` | [ADR-0018](../adr/0018-keys-and-bundles-on-disk.md) |
 | Signed envelope (DSSE JSON around the freshness statement, roster, approval answer, route, stop list header, lift and detector kinds) | `policy-keys` | unversioned | unversioned | `stable` | [contracts.md](../contracts.md#signed-files-and-their-project-checks) |
-| Signed pause envelope | `mcp-gateway` | unversioned | unversioned | `experimental` | [pausing calls](../concepts/enforcement-modes.md#pausing-calls) |
+| Signed pause envelope | `mcp-gateway` | unversioned | unversioned | `stable` | [pausing calls](../concepts/enforcement-modes.md#pausing-calls) |
 | Signed run record envelope | `operator-runs` | unversioned | unversioned | `experimental` | [runs.md](runs.md#a-signed-runs-directory) |
 | Checkpoint envelope | `trail-checkpoints` | unversioned | unversioned | `stable` | [trail verification](../spec/trail-verification.md#the-checkpoint-export) |
 | Public key line | `policy-keys` | unversioned | unversioned | `stable` | [ADR-0018](../adr/0018-keys-and-bundles-on-disk.md) |
 | Checkpoint key file | `trail-checkpoints` | unversioned | unversioned | `stable` | [sign a plane's trail](../guides/sign-a-planes-trail.md) |
-| Evidence spool frames | `evidence-spool` | unversioned | unversioned | `experimental` | [ADR-0014](../adr/0014-evidence-spool-and-sinks.md) |
-| OTLP logs request | `otel-export` | unversioned | unversioned | `experimental` | [the evidence spool](../concepts/evidence-and-the-spool.md#the-spool) |
+| Evidence spool frames | `evidence-spool` | unversioned | unversioned | `stable` | [ADR-0014](../adr/0014-evidence-spool-and-sinks.md) |
+| OTLP logs request | `otel-export` | unversioned | unversioned | `stable` | [the evidence spool](../concepts/evidence-and-the-spool.md#the-spool) |
 | `notify` state directory | `run-supervision` | `1` | `1` | `experimental` | [findings.md](findings.md#notify) |
 | MCP setup inventory (`kind`) | `mcp-config-preview` | `mcp-setup-inventory/v1alpha1` | `mcp-setup-inventory/v1alpha1` | `experimental` | [mcp-setup.md](mcp-setup.md#formats-and-bounds) |
 | MCP setup plan (`kind`) | `mcp-config-preview` | `mcp-setup-plan/v1alpha1` | `mcp-setup-plan/v1alpha1` | `experimental` | [mcp-setup.md](mcp-setup.md#formats-and-bounds) |
@@ -95,22 +95,23 @@ an `experimental` one may change in any release.
 
 The configuration file and a `policy test` case are refused whole for an
 unknown key, including one a later release added. Each signed envelope names
-its payload type. Spool frames have no cross-release readability guarantee.
+its payload type. Spool frames carry no version. The segment's file name identifies the layout.
+`.seg` keeps today's layout throughout the major. A release writing another
+layout under another name also reads `.seg` for at least one minor or ships
+a spool migration command. A release refuses by name a segment of a form it
+does not read and changes nothing
+([ADR-0014](../adr/0014-evidence-spool-and-sinks.md)).
 A policy bundle file is the wire message `PolicyBundle`.
 
 A format is `stable` only when [status.md](../status.md) labels its owner
-`implemented`, and `mcp-gateway`, `evidence-spool`, `otel-export`,
-`trail-collector` and `backup-restore` are `experimental`. The health answer,
-pause file, signed pause envelope, configuration file, segment manifest and
-state backup manifest lack only that `implemented` label. Evidence spool frames
-also need an amendment to [ADR-0014](../adr/0014-evidence-spool-and-sinks.md)
-promising cross-release readability and the removal of the sentence above that
-denies that guarantee. The OTLP logs request also lacks a note of its own and
-qualification against a collector; no result is tracked.
+`implemented`.
 
-`trail-collector`'s reader takes only the members its own exporter writes and
-refuses a request holding any other, reporting only the member's length, so
-upgrade the collector before the exporter.
+`trail-collector`'s reader accepts and ignores unknown string attributes.
+It refuses requests holding a non-string attribute value, an unknown record
+type or an unknown log record member (reporting only the member's length).
+Upgrade the collector before the exporter.
+[Reading files an older release wrote](reading-older-files.md) explains how
+the plane handles refused records.
 
 Which version a plane reads depends on its authority. 0.17 refuses each
 format 0.18 writes under `signed`

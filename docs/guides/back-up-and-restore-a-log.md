@@ -7,8 +7,11 @@ covers: [cmd/guardana-gateway/logcopy.go, internal/segmentlog/backup.go, interna
 
 # Back up and restore a log
 
-Use the `experimental` commands `log backup` and `log restore` for a stopped
-trail, observation log or findings log ([status.md](../status.md)).
+`guardana-gateway log backup` and `log restore` copy a stopped trail,
+observation log or findings log. Both are `implemented` under `trail-collector`
+in [status.md](../status.md). The observation and findings log rows stay
+`experimental`. Both commands check the copy byte for byte and against the
+manifest without judging the records in either log.
 `state backup` copies a plane's authority state and leaves its logs out
 ([back up and restore a plane](back-up-and-restore-a-plane.md),
 [ADR-0078](../adr/0078-a-restore-only-raises.md),

@@ -10,6 +10,8 @@ Builds on [ADR-0009](0009-open-core-boundary.md) and
 Amended on 2026-12-26, at the end: six repairs that the reviews of 0.24 wrote
 down join the bar.
 
+Amended on 2026-12-28, at the end: B54 joins the bar.
+
 ## Context
 
 The release bar in [ROADMAP.md](../../ROADMAP.md#release-bar-for-10) and the
@@ -116,7 +118,7 @@ simulated result from one labelled as human; review does.
 
 0.24 promoted nine components. Its reviews wrote down six defects that the
 release described and did not repair: B47, B48, B49, B50, B51 and B53. Each
-task's row names the component that is not called `stable` before the repair.
+task's row named the component that is not called `stable` before the repair.
 1.0 needs those components `stable`, and the bar named none of the six, so
 only the order of work kept them ahead of the release candidate.
 
@@ -129,5 +131,15 @@ B52 widens the two-account suite and stays a task of its milestone. Its row
 already says that no component is promoted on that suite's evidence for a
 store the suite does not reach.
 
-ROADMAP's release bar names the six and each row carries its disposition, so
-`TestReleaseBarTasksCarryADisposition` fails if either list loses one.
+The six repairs are done in 0.25: their tests pass and the components'
+checklists cite them, so their rows are gone from the backlog and ROADMAP's
+release bar no longer names them.
+
+## Amendment: B54 joins the bar
+
+From 2026-12-28 B54 (opening a new MCP session when an upstream's session
+ends) is an open task of the bar with `own evidence`. The release candidate
+is not cut while B54 is open.
+
+ROADMAP's release bar names B54 and its row carries its disposition, so
+`TestReleaseBarTasksCarryADisposition` fails if either list loses B54.

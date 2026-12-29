@@ -18,7 +18,7 @@ On 2026-11-13 the FBI reported that threat actors had used ARTEX in intrusions a
 | Exercised control | Test file and function |
 | --- | --- |
 | [Policy documents, signed bundles and the matcher](../../status.md#policy-matcher) (`implemented`). A resource rule distinguishes a matching target ID, a different ID, and a missing ID. A missing ID leaves the match unknown. | `internal/policy/match/constraint_test.go` · `TestResourceConstraints`. |
-| [Model Context Protocol (MCP) gateway](../../status.md#mcp-gateway) (`experimental`). In `ENFORCE`, a delete denied by policy never reaches the tool server. | `internal/gateway/e2e/call_test.go` · `TestDeniedCallNeverReachesTheUpstream`. |
+| [Model Context Protocol (MCP) gateway](../../status.md#mcp-gateway) (`implemented`). In `ENFORCE`, a delete denied by policy never reaches the tool server. | `internal/gateway/e2e/call_test.go` · `TestDeniedCallNeverReachesTheUpstream`. |
 
 **Bypasses and gaps.** A tool can contact a target directly. An allowed tool can act on a target its declared resource does not describe. Traffic arriving at a victim does not establish that ARTEX sent it. Guardana Control does not detect or stop an agent an attacker runs on the attacker's own machines. [Threat model](../../concepts/threat-model.md#an-agent-that-is-wrong-or-steered).
 

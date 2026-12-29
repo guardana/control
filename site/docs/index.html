@@ -203,7 +203,7 @@ not survive the next run.</p>
 <li><a href="/docs/guides/authenticate-mcp-callers">Authenticate the callers of an MCP listener</a>: Give each caller of an MCP HTTP listener its own bearer token, so a principal stop or pause names one caller instead of the whole plane.</li>
 <li><a href="/docs/guides/back-up-and-restore-a-log">Back up and restore a log</a>: Back up a stopped trail, observation log or findings log and restore it to a new directory.</li>
 <li><a href="/docs/guides/back-up-and-restore-a-plane">Back up and restore a plane</a>: Copy a stopped plane's floors, runs, pause file and stop list, and after a loss raise them back so no floor ends lower, every run is closed and no hold resumes.</li>
-<li><a href="/docs/guides/check-a-security-testing-agent">Check a security-testing agent's calls against a scope you declare</a>: Test the policy (implemented). Check MCP calls through the plane, stop the run after four denials and compare proxy logs with the host list (experimental).</li>
+<li><a href="/docs/guides/check-a-security-testing-agent">Check a security-testing agent's calls against a scope you declare</a>: Test the policy and check MCP calls through the plane (implemented). Stop the run after four denials and compare proxy logs with the host list (experimental).</li>
 <li><a href="/docs/guides/compare-a-candidate-policy">Compare a candidate policy</a>: Before signing a changed policy, decide your cases and a plane's evidence under both versions, and read what changes and what cannot be judged.</li>
 <li><a href="/docs/guides/connect-an-existing-mcp-setup">Connect an existing MCP setup</a>: Put the plane between an MCP client and a server you already use, classify the server's tools, hold its writes for approval, and end in a local report.</li>
 <li><a href="/docs/guides/count-controlled-attempts">Count controlled attempts</a>: Run the demo's attempt manifest, read what its victims received, and write a manifest of your own.</li>
@@ -437,6 +437,7 @@ not survive the next run.</p>
 <li><a href="/docs/adr/0111-the-1-0-candidate-reruns-the-scripted-attempts-and-model-driven-attempts-follow-1-0">ADR-0111: The 1.0 candidate reruns the scripted attempts with their controls, and model-driven attempts follow 1.0</a>: accepted</li>
 <li><a href="/docs/adr/0112-chat-and-mail-notifiers-are-one-program-apart-from-the-binaries-that-answer-approvals">ADR-0112: Chat and mail notifiers are one program apart from the binaries that answer approvals</a>: accepted</li>
 <li><a href="/docs/adr/0113-a-clients-file-is-changed-by-a-plan-one-server-entry-at-a-time">ADR-0113: A client's file is changed by a plan, one server entry at a time</a>: accepted</li>
+<li><a href="/docs/adr/0114-the-mcp-boundary-is-declared-for-each-mode">ADR-0114: The MCP boundary is declared for each mode</a>: accepted</li>
 </ul>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/index.md">docs/index.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>

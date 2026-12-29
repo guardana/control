@@ -103,8 +103,9 @@ func versionSpecs() map[string]versionSpec {
 			refuses: checkpointAnchorRefuses,
 		},
 		"Segment manifest": {
-			owner: "trail-collector",
-			name:  func() string { return segmentlog.ManifestFormat },
+			owner:  "trail-collector",
+			stable: true,
+			name:   func() string { return segmentlog.ManifestFormat },
 			cites: []versionCite{
 				{"internal/segmentlog/manifest.go#ManifestVersion", writes | reads},
 				{"internal/segmentlog/manifest.go#ManifestVersionNamed", writes | reads},
@@ -171,7 +172,8 @@ func versionSpecs() map[string]versionSpec {
 			},
 		},
 		"State backup manifest": {
-			owner: "backup-restore",
+			owner:  "backup-restore",
+			stable: true,
 			cites: []versionCite{
 				{"internal/recovery/manifest.go#ManifestVersion", writes},
 				{"internal/recovery/manifest.go#unboundVersion", writes | reads},
@@ -204,7 +206,8 @@ func versionSpecs() map[string]versionSpec {
 			cites: []versionCite{{"internal/attempts/report.go#ReportKind", writes}},
 		},
 		"Pause file": {
-			owner: "mcp-gateway",
+			owner:  "mcp-gateway",
+			stable: true,
 			cites: []versionCite{
 				{"internal/pause/document.go#SchemaVersion", writes | reads},
 				{"internal/pause/document.go#carryVersion", reads},
@@ -416,8 +419,9 @@ func versionSpecs() map[string]versionSpec {
 			cites: []versionCite{{"internal/incident/preset.go#PresetKind", reads}},
 		},
 		"Health answer": {
-			owner: "mcp-gateway",
-			cites: []versionCite{{"internal/healthanswer/answer.go#Schema", writes | reads}},
+			owner:  "mcp-gateway",
+			stable: true,
+			cites:  []versionCite{{"internal/healthanswer/answer.go#Schema", writes | reads}},
 			refuses: func(v string) (bool, error) {
 				_, err := healthanswer.Parse([]byte(`{"schema":` + strconv.Quote(v) + `}`))
 				return errors.Is(err, healthanswer.ErrSchema), nil

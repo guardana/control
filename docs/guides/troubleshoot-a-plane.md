@@ -10,7 +10,7 @@ covers: [cmd/guardana-gateway/health.go, cmd/guardana-gateway/health_stops.go, c
 Each entry starts from what you see, names the cause, and gives the command
 that shows it. [Failure modes](../reference/failure-modes.md) says, part by
 part, what the plane does when a part it depends on fails. The gateway is
-`experimental` ([mcp-gateway](../status.md#mcp-gateway)).
+`implemented` ([mcp-gateway](../status.md#mcp-gateway)).
 
 ## Prerequisites
 

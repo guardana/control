@@ -76,8 +76,8 @@ func TestStartRefusesAListOverTheByteBudget(t *testing.T) {
 }
 
 // TestARefreshOverTheByteBudgetDropsThatUpstreamsTools: an upstream whose
-// list grows past the budget loses every tool it had, and a call to one is
-// refused; the other upstream's tools stay and are served.
+// list grows past the budget loses every tool it had; the other upstream's
+// tools stay and are served.
 func TestARefreshOverTheByteBudgetDropsThatUpstreamsTools(t *testing.T) {
 	a, _, first, second, url := twoUpstreams(t, false)
 	agent := connectHTTP(t, url, "agent-a", v20260728, nil)

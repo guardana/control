@@ -49,7 +49,7 @@ What is in scope today:
   influenced by a contributor, a workflow that could leak a token, a dependency
   pinning mistake;
 - a flaw in a published contract, in the canonical digest or in the
-  experimental gateway that would let an approval be replayed, an action be
+  gateway that would let an approval be replayed, an action be
   misidentified, or a call run that its policy blocks;
 - anything in this repository that would mislead an operator into believing a
   control exists when it does not. That is treated as a security defect here,

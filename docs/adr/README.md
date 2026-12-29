@@ -122,3 +122,4 @@ request with `Status: proposed`, and set it to `accepted` when it merges.
 | [0111](0111-the-1-0-candidate-reruns-the-scripted-attempts-and-model-driven-attempts-follow-1-0.md) | The 1.0 candidate reruns the scripted attempts with their controls, and model-driven attempts follow 1.0 |
 | [0112](0112-chat-and-mail-notifiers-are-one-program-apart-from-the-binaries-that-answer-approvals.md) | Chat and mail notifiers are one program apart from the binaries that answer approvals |
 | [0113](0113-a-clients-file-is-changed-by-a-plan-one-server-entry-at-a-time.md) | A client's file is changed by a plan, one server entry at a time |
+| [0114](0114-the-mcp-boundary-is-declared-for-each-mode.md) | The MCP boundary is declared for each mode |

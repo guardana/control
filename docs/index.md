@@ -58,7 +58,7 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [Authenticate the callers of an MCP listener](guides/authenticate-mcp-callers.md): Give each caller of an MCP HTTP listener its own bearer token, so a principal stop or pause names one caller instead of the whole plane.
 - [Back up and restore a log](guides/back-up-and-restore-a-log.md): Back up a stopped trail, observation log or findings log and restore it to a new directory.
 - [Back up and restore a plane](guides/back-up-and-restore-a-plane.md): Copy a stopped plane's floors, runs, pause file and stop list, and after a loss raise them back so no floor ends lower, every run is closed and no hold resumes.
-- [Check a security-testing agent's calls against a scope you declare](guides/check-a-security-testing-agent.md): Test the policy (implemented). Check MCP calls through the plane, stop the run after four denials and compare proxy logs with the host list (experimental).
+- [Check a security-testing agent's calls against a scope you declare](guides/check-a-security-testing-agent.md): Test the policy and check MCP calls through the plane (implemented). Stop the run after four denials and compare proxy logs with the host list (experimental).
 - [Compare a candidate policy](guides/compare-a-candidate-policy.md): Before signing a changed policy, decide your cases and a plane's evidence under both versions, and read what changes and what cannot be judged.
 - [Connect an existing MCP setup](guides/connect-an-existing-mcp-setup.md): Put the plane between an MCP client and a server you already use, classify the server's tools, hold its writes for approval, and end in a local report.
 - [Count controlled attempts](guides/count-controlled-attempts.md): Run the demo's attempt manifest, read what its victims received, and write a manifest of your own.
@@ -292,3 +292,4 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [ADR-0111: The 1.0 candidate reruns the scripted attempts with their controls, and model-driven attempts follow 1.0](adr/0111-the-1-0-candidate-reruns-the-scripted-attempts-and-model-driven-attempts-follow-1-0.md): accepted
 - [ADR-0112: Chat and mail notifiers are one program apart from the binaries that answer approvals](adr/0112-chat-and-mail-notifiers-are-one-program-apart-from-the-binaries-that-answer-approvals.md): accepted
 - [ADR-0113: A client's file is changed by a plan, one server entry at a time](adr/0113-a-clients-file-is-changed-by-a-plan-one-server-entry-at-a-time.md): accepted
+- [ADR-0114: The MCP boundary is declared for each mode](adr/0114-the-mcp-boundary-is-declared-for-each-mode.md): accepted

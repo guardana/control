@@ -1,0 +1,74 @@
+{
+  "schema_version": "0.2",
+  "kind": "state-backup",
+  "authority": "directory",
+  "tenant": "acme",
+  "project": "orders",
+  "taken_at": "2026-12-28T19:51:52Z",
+  "entries": [
+    {
+      "class": "floor/plane",
+      "key": "policy.state_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeDirectoryBackup1795122711/001/plane/floors/f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d.floor.json",
+      "path": "floor/plane/f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d.floor.json",
+      "sha256": "f7c918b49f70fa76878fcde8a96d2a5824319d2b8b500fbd4953f1761f78635f",
+      "bytes": 256
+    },
+    {
+      "class": "floor/plane",
+      "key": "policy.state_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeDirectoryBackup1795122711/001/plane/floors/floors.meta",
+      "path": "floor/plane/floors.meta",
+      "sha256": "488dbcddf1993ef3387c22b5d271c54d47b815d445b84f90c86136c2602bb2b7",
+      "bytes": 65
+    },
+    {
+      "class": "floor/route",
+      "key": "reaction.floor_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeDirectoryBackup1795122711/001/plane/routefloor/00753aaac662c25f055e2d12c5fc8bb641f2f5742e3993a10d15e9dcc79d95bd.route.json",
+      "path": "floor/route/00753aaac662c25f055e2d12c5fc8bb641f2f5742e3993a10d15e9dcc79d95bd.route.json",
+      "sha256": "f0ba59d5a641bc02462889f3c469f511efa4485bedac6a951ae33cee85529609",
+      "bytes": 140
+    },
+    {
+      "class": "floor/route",
+      "key": "reaction.floor_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeDirectoryBackup1795122711/001/plane/routefloor/routes.meta",
+      "path": "floor/route/routes.meta",
+      "sha256": "76cd650dee4a0c135fca569b9c872932ff940ef93f8cab57ff9f1874cd39b3ce",
+      "bytes": 64
+    },
+    {
+      "class": "floor/checkpoint",
+      "key": "evidence.checkpoint_floor_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeDirectoryBackup1795122711/001/plane/checkpointfloor/checkpoint.floor.json",
+      "path": "floor/checkpoint/checkpoint.floor.json",
+      "sha256": "27ac5423b8095abe1d1d41de18a3588561c70ac03937a20f99a5437afcbeecd8",
+      "bytes": 172
+    },
+    {
+      "class": "floor/checkpoint",
+      "key": "evidence.checkpoint_floor_dir",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeDirectoryBackup1795122711/001/plane/checkpointfloor/checkpoint.meta",
+      "path": "floor/checkpoint/checkpoint.meta",
+      "sha256": "edafc1318a730e9d13996e59acd7ed58365e8b6dd91d230007ad5b84ed637989",
+      "bytes": 98
+    },
+    {
+      "class": "pause",
+      "key": "pause.file",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeDirectoryBackup1795122711/001/plane/pause/pause.json",
+      "path": "pause/pause.json",
+      "sha256": "990a5fecf439e83e2f1c7725188b951c400c4d1a51f63874606c0ff3da136208",
+      "bytes": 271
+    },
+    {
+      "class": "stops",
+      "key": "reaction.stops",
+      "source": "/private/tmp/upgrade-0.24/TestWriteUpgradeDirectoryBackup1795122711/001/plane/stops/stops.jsonl",
+      "path": "stops/stops.jsonl",
+      "sha256": "38b92bc6b40bfaa9d604d6e76119ca67bf5f6924528e83349d52c158fb9445b0",
+      "bytes": 1112
+    }
+  ]
+}

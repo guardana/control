@@ -1,0 +1,4 @@
+{"eventId":"evt-3","kind":"EVENT_KIND_ACTION_STARTED","requestId":"req-2","projectId":"proj-1","tenantId":"tenant-1","occurredAt":"2026-09-19T10:00:01Z","schemaVersion":"1.0","enforcementMode":"ENFORCEMENT_MODE_OBSERVE","executionId":"exec-1"}
+{"eventId":"evt-4","kind":"EVENT_KIND_FINDING_RAISED","projectId":"proj-1","tenantId":"tenant-1","schemaVersion":"1.0"}
+{"eventId":"evt-5","kind":"EVENT_KIND_ACTION_PROPOSED","requestId":"req-3","projectId":"proj-1","tenantId":"tenant-1","occurredAt":"2026-03-01T12:00:00Z","schemaVersion":"1.0","enforcementMode":"ENFORCEMENT_MODE_OBSERVE"}
+{"eventId":"evt-6","kind":"EVENT_KIND_POLICY_DECIDED","requestId":"req-3","projectId":"proj-1","tenantId":"tenant-1","occurredAt":"2026-03-01T12:01:00Z","schemaVersion":"1.0","enforcementMode":"ENFORCEMENT_MODE_OBSERVE","prevEventId":"evt-5","prevEventDigest":"sha256:472f4f10081cca3bb36e2ed775bace003ceb7659bed03a533772d77fae5be864"}

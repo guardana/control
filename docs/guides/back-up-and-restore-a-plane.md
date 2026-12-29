@@ -10,7 +10,7 @@ covers: [internal/recovery/**, cmd/guardana-control/state.go, internal/policysta
 A plane keeps authority state on disk: floors, runs and their taint, a
 pause file and a stop list. `state backup` copies it; after a loss,
 `state restore` raises what survived to the backup and never lowers anything
-([ADR-0078](../adr/0078-a-restore-only-raises.md)). Both are `experimental`.
+([ADR-0078](../adr/0078-a-restore-only-raises.md)). Both are `implemented`.
 
 ## Prerequisites
 

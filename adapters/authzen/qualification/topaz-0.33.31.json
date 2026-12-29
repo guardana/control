@@ -10,12 +10,17 @@
     "topazd_sha256": "16a98efa81b9d454a15928ecfcb8df627ff8ebfc928509e911b6e1f610f28e64",
     "topaz_sha256": "3fabd8b5403de72db24a08f87515398cafa948da11b1aa49a2a9d4c8f5f0d947"
   },
+  "ran": {
+    "topazd_sha256": "16a98efa81b9d454a15928ecfcb8df627ff8ebfc928509e911b6e1f610f28e64",
+    "topaz_sha256": "3fabd8b5403de72db24a08f87515398cafa948da11b1aa49a2a9d4c8f5f0d947"
+  },
   "cases": "adapters/authzen/qualification/cases.json",
   "cases_digest": "a08d91ccb1520a5284ba0bbf0afe2fa91bcd260cb044400e3d32f2eb91f53fd2",
-  "tree": "040917b6b9afeaa7365031f87f605319b0aada55",
+  "tree": "642a7506eeacea24f0f2e3bbd721e13aa72e58fd",
   "setup": "pdp.allow_missing_request_id setting on, loopback plaintext",
   "os": "Darwin 27.0.0",
-  "date": "2026-12-25T18:46:57Z",
+  "go": "go1.27.5",
+  "date": "2026-12-29T09:09:54Z",
   "timeout": "2s",
   "plane_exit": 0,
   "results": [
@@ -30,6 +35,7 @@
           "content_type": [
             "application/json"
           ],
+          "content_encoding": [],
           "x_request_id_sent": "qualify-allow",
           "x_request_id_returned": [],
           "body": {
@@ -53,6 +59,7 @@
           "content_type": [
             "application/json"
           ],
+          "content_encoding": [],
           "x_request_id_sent": "qualify-allow-informational",
           "x_request_id_returned": [],
           "body": {
@@ -76,6 +83,7 @@
           "content_type": [
             "application/json"
           ],
+          "content_encoding": [],
           "x_request_id_sent": "qualify-deny",
           "x_request_id_returned": [],
           "body": {
@@ -101,6 +109,7 @@
           "content_type": [
             "application/json"
           ],
+          "content_encoding": [],
           "x_request_id_sent": "qualify-unknown-subject",
           "x_request_id_returned": [],
           "body": {
@@ -126,6 +135,7 @@
           "content_type": [
             "application/json"
           ],
+          "content_encoding": [],
           "x_request_id_sent": "qualify-unknown-resource",
           "x_request_id_returned": [],
           "body": {
@@ -151,6 +161,7 @@
           "content_type": [
             "application/json"
           ],
+          "content_encoding": [],
           "x_request_id_sent": "qualify-undeclared-relation",
           "x_request_id_returned": [],
           "body": {
@@ -176,6 +187,7 @@
           "content_type": [
             "application/json"
           ],
+          "content_encoding": [],
           "x_request_id_sent": "qualify-dotted-action",
           "x_request_id_returned": [],
           "body": {
