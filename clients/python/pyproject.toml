@@ -5,7 +5,7 @@ build-backend = "flit_core.buildapi"
 [project]
 name = "guardana-control"
 version = "0.25.0"
-description = "Ask a Guardana Control plane before a tool acts, and report how the call ended."
+description = "Cooperative Python client for Guardana Control (alpha) that admits calls, runs tools with authorized bytes only, closes calls and verifies evidence trails."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

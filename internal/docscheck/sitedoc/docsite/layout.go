@@ -26,6 +26,9 @@ const shield = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="
 // logo is the product's mark and name, linking the landing page.
 var logo = `<a class="logo" href="/">` + shield + esc(brand.Name) + `</a>`
 
+// star stands before the words of every "Star on GitHub" button.
+const star = `<svg class="star" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"/></svg>`
+
 // repository is the project's home on its host.
 var repository = "https://" + brand.ModulePath
 
@@ -40,10 +43,10 @@ func header(pill string) string {
 	return `<header class="top"><div class="w">
   ` + logo + `
   ` + pill + `
-  <nav class="links" aria-label="Primary"><a href="/#how">How it works</a><a href="/#signed">Signed</a><a href="/#get">What you get</a><a href="/#start">Quickstart</a><a href="/#limits">Limits</a><a href="/docs/">Docs</a></nav>
+  <nav class="links" aria-label="Primary"><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/#levels">Levels of control</a><a href="/#start">Quickstart</a><a href="/#limits">Limits</a><a href="/docs/">Docs</a></nav>
   <div class="right">
     ` + themeSwitch + `
-    <a class="btn s sm" href="` + repository + `">Star on GitHub</a>
+    <a class="btn s sm gh-star" href="` + repository + `">` + star + `Star on GitHub</a>
   </div>
 </div></header>
 `
@@ -51,8 +54,8 @@ func header(pill string) string {
 
 // footer is the site's one footer, the landing page's as well.
 var footer = `<footer class="ft"><div class="w">
-  <div class="fb">` + logo + `<p>A control and supervision layer for AI agents. <a href="` + repository + `/blob/main/LICENSE">Apache-2.0</a>.</p><p><a href="https://guardana.dev">Guardana</a> and ` + esc(brand.Name) + ` are independent projects. See <a href="https://github.com/guardana/guardana">Guardana on GitHub</a>.</p></div>
-  <div><b>Product</b><a href="/#how">How it works</a><a href="/#get">What you get</a><a href="/#limits">Limits</a><a href="/docs/status">Status</a></div>
+  <div class="fb">` + logo + `<p>Open-source AI agent supervision framework. <a href="` + repository + `/blob/main/LICENSE">Apache-2.0</a>.</p><p><a href="https://guardana.dev">Guardana</a> and ` + esc(brand.Name) + ` are independent projects. <a href="https://github.com/guardana/guardana">Guardana on GitHub</a>.</p></div>
+  <div><b>Product</b><a href="/#how">How it works</a><a href="/#features">Features</a><a href="/#levels">Levels of control</a><a href="/#limits">Limits</a><a href="/docs/status">Status</a></div>
   <div><b>Docs</b><a href="/docs/get-started/try-the-demo">Try the demo</a><a href="/docs/guides/connect-an-existing-mcp-setup">Connect an MCP setup</a><a href="/docs/guides/write-and-test-a-policy">Write a policy</a><a href="/docs/concepts/threat-model">Threat model</a></div>
   <div><b>Project</b><a href="` + repository + `">GitHub</a><a href="` + repository + `/releases">Releases</a><a href="/docs/roadmap">Roadmap</a><a href="` + repository + `/blob/main/SECURITY.md">Security</a><a href="` + repository + `/blob/main/TRADEMARKS.md">Trademarks</a></div>
 </div></footer>

@@ -84,3 +84,6 @@ clients/python/pyproject.toml
 clients/python/uv.lock
 clients/python/README.md
 clients/python/src/guardana_control/enforce/_schema.py
+# The TypeScript client's published manifest names the product in its
+# description; the rename rewrites it.
+scripts/typescript/manifest.json

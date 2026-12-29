@@ -1,7 +1,7 @@
 {
   "name": "@guardana/control",
   "version": "0.25.0",
-  "description": "Client of the plane's enforcement API for Node.js, with its action digest and readers of the plane's signed and versioned formats. No dependencies.",
+  "description": "Dependency-free TypeScript client for Guardana Control (alpha): calls the enforcement API, computes digests and approval bindings, and checks webhook posts.",
   "license": "Apache-2.0",
   "homepage": "https://control.guardana.dev",
   "repository": {
