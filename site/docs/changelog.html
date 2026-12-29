@@ -272,14 +272,17 @@ use the client from a checkout.</li>
 <li><code>make check-mcp-client</code> runs the setup commands and takes every case twice,
 over HTTP and with the plane started as the client's own child on stdio.
 <code>scripts/check-mcp-client.sh --out</code> writes a result naming the commit, the
-pins and each case's verdict. No result is tracked. Both
+pins and each case's verdict. The result of a run with the MCP project's
+Python SDK as the client is tracked in
+<code>adapters/mcp/qualification/python-sdk-1.30.0.json</code>. Both
 <code>make check-mcp-client</code> and <code>scripts/check-mcp-client.sh</code> now need
 <code>sha256sum</code> on <code>PATH</code>; without it the check fails.</li>
 <li><code>adapters/otel/qualification/qualify.sh</code> drives the OTLP exporter into
 OpenTelemetry Collector Contrib 0.167.0 over loopback TLS and compares what
 the collector wrote with the spool byte for byte. It is run by hand, and a
 case that did not run is <code>unknown</code>, never a pass. It covers the exporter
-alone, with no plane running, and no result is tracked.</li>
+alone, with no plane running. The result of a run is tracked in
+<code>adapters/otel/qualification/otelcol-contrib-0.167.0.json</code>.</li>
 <li><code>testdata/formats/</code> gains fixtures for the health answer, the evidence
 spool, the OTLP logs request, the four setup documents and the client file
 they read. The last six gain <code>experimental</code> rows on
@@ -377,7 +380,8 @@ now needs Go on <code>PATH</code>.</li>
 <li>The Topaz qualification runs copies of the binaries it hashed in an
 environment it names, builds from an export of the commit, records its
 Go version and leaves no result when the run could not be made. The
-tracked result is still the older script's.</li>
+tracked result, <code>adapters/authzen/qualification/topaz-0.33.31.json</code>, is
+from a run of this script.</li>
 <li>The qualification script for
 <a href="/docs/reference/claude-code-hooks">Claude Code hooks</a>, which is run by
 hand, now refuses before the first start a tree with uncommitted changes, a
@@ -450,15 +454,15 @@ build reads, the refusal of an unknown member names that member. The
 compatibility harness checks the four numbered formats that turn <code>stable</code>
 (segment manifest, state backup manifest, pause file and health answer).
 In each fixture it plants a version the reader does not read and in turn
-adds a member, drops one and changes one's type. In each case the reader
-must refuse the version.</li>
+adds a member, drops one, changes one's type, and gives one a value of its own
+type that no reader knows. In each case the reader must refuse the version.</li>
 <li>Tests in five packages now read files 0.24.0 itself wrote, kept under
 <code>testdata/upgrade-0.24</code> in each package beside the commands that wrote them
 from a build of the tag <code>v0.24.0</code>. For each authority the tests parse the
 manifest of the backup 0.24.0's <code>guardana-control state backup</code> wrote and
 restore the backup, the <code>directory</code> one with its pause file and stop list.
 They read back a trail with two sealed segments and a live one and then
-append to it, and read an observation log and twelve health answers.
+append to it, and read an observation log and sixteen health answers.
 Of the 124 configuration keys 0.24.0 reads, this build reads each as it
 was or refuses it with an error naming its replacement. Tests now check
 six bounds and refusals at their edges: a signed pause body exactly at
@@ -469,9 +473,9 @@ answers <code>503</code> and releases nothing; <code>guardana-gateway prune</cod
 trail named by a symbolic link to its directory; and the plane's own HTTP
 client does not send a refused <code>POST</code> a second time. The two backups hold
 no run records, so no test restores a run record 0.24.0 wrote. Of the
-eight formats that are <code>stable</code>, three have no file from 0.24.0 in the
-tests: the signed pause envelope, the evidence spool's frames and the
-OTLP logs request, all three held in fixtures made in this tree.</li>
+eight formats that are <code>stable</code>, two have no file from 0.24.0 in the
+tests: the evidence spool's frames and the OTLP logs request, both held
+in fixtures made in this tree.</li>
 <li>The site's Markdown renderer, <code>github.com/yuin/goldmark</code>, moves from 1.8.7
 to 1.8.8. No binary or image contains it.</li>
 </ul>

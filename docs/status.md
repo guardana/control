@@ -561,6 +561,10 @@ What the transport leaves open:
   and stopping answers can cost one connection per question, each kept about 90
   seconds.
 - A protocol switch (`101`) is no answer and closes the connection at once.
+- The plane refuses neither `Idempotency-Key` nor `X-Idempotency-Key` in
+  `pdp.headers`. With either header, the HTTP library can send a question again
+  if the decision point drops the connection, so the decision point can see
+  the same question twice.
 - Bytes sent after an answer reach standard error quoted through the HTTP
   library's logger, at most one read buffer (about 4 KiB) per answer, outside
   the plane's logger and `log.level`.
@@ -613,15 +617,13 @@ descriptors, and the work directory's observations, logs and configurations. A
 change undone between two comparisons goes unseen, and only the port and a live
 process id tie answers to Topaz.
 
-The tracked `adapters/authzen/qualification/topaz-0.33.31.json` is a run of the
-older script and names no Go version or digest of what ran. That run was
-started as ADR-0110 asked before its amendment, with Go 1.27.5, from an
-environment emptied but for a named list of variables and with an empty home
-directory, by the script's absolute path, on a tree with no changed path, with
-`go mod verify` passing, and on copies of the two binaries that hashed the same
-after the run as before it. The result file records none of that. [Backlog
-B49](backlog.md) and [B53](backlog.md) have to close before the component is
-called `stable`.
+The tracked `adapters/authzen/qualification/topaz-0.33.31.json` is one run of
+the script as it stands, made on one machine on a commit of `main` that the
+result names in `tree`. It names in `go` the Go version that built the
+binaries, and under `ran` the SHA-256 digests of the copies of `topazd` and
+`topaz` that were started, both equal to the pinned digests in `upstream`
+copied from the pin file. Every case in it has the verdict `pass`, and the
+plane's exit status in `plane_exit` is 0.
 
 The adapter writes no file. No test below runs under a second account, so what
 [backlog B52](backlog.md) leaves open is not covered here.
@@ -958,9 +960,18 @@ supported" when asked for an access control list ([B58](backlog.md)). It
 does not look for NFSv4 lists. No Linux test uses a real list. At start the
 plane waits for the checkpoint floor's lock with no bound
 ([B60](backlog.md)). The `/healthz` reader used by `scenario run` repeats a
-wrong number whole in its refusal, up to the answer's 1 MiB. Qualification
-ran the MCP project's Python SDK as the client over HTTP and stdio. No agent
-client product was run. The two-account job reaches both TCP listeners, MCP
+wrong number whole in its refusal, up to the answer's 1 MiB. Qualification,
+tracked in `adapters/mcp/qualification/python-sdk-1.30.0.json`, ran the MCP
+project's Python SDK as the client; every case passed on the plane's
+`stateful_http` listener (over HTTP) and on its `stdio` listener (the client
+started the plane as its own child). The only upstream was the MCP project's
+reference filesystem server, which the plane started as a child process and
+talked to on stdio. Under protocol version `2025-11-25` alone, the cases listed
+the tools and called tools: a call allowed, a call blocked, a call held and then
+approved, and a call the server itself refused. No outside client exercised the
+`stateless_http` listener, protocol version `2026-07-28`, an upstream reached
+over HTTP, `resources/read` or `prompts/get`. No agent client product was run.
+The two-account job reaches both TCP listeners, MCP
 and health, from a third account. Each answers any local account, the limit
 the [threat model](concepts/threat-model.md) states under "Another local
 account". With a runs directory MCP asks for a run's token.

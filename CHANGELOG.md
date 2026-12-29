@@ -120,14 +120,17 @@ has no TLS (TLS is `planned` for 0.26).
 - `make check-mcp-client` runs the setup commands and takes every case twice,
   over HTTP and with the plane started as the client's own child on stdio.
   `scripts/check-mcp-client.sh --out` writes a result naming the commit, the
-  pins and each case's verdict. No result is tracked. Both
+  pins and each case's verdict. The result of a run with the MCP project's
+  Python SDK as the client is tracked in
+  `adapters/mcp/qualification/python-sdk-1.30.0.json`. Both
   `make check-mcp-client` and `scripts/check-mcp-client.sh` now need
   `sha256sum` on `PATH`; without it the check fails.
 - `adapters/otel/qualification/qualify.sh` drives the OTLP exporter into
   OpenTelemetry Collector Contrib 0.167.0 over loopback TLS and compares what
   the collector wrote with the spool byte for byte. It is run by hand, and a
   case that did not run is `unknown`, never a pass. It covers the exporter
-  alone, with no plane running, and no result is tracked.
+  alone, with no plane running. The result of a run is tracked in
+  `adapters/otel/qualification/otelcol-contrib-0.167.0.json`.
 - `testdata/formats/` gains fixtures for the health answer, the evidence
   spool, the OTLP logs request, the four setup documents and the client file
   they read. The last six gain `experimental` rows on
@@ -225,7 +228,8 @@ has no TLS (TLS is `planned` for 0.26).
 - The Topaz qualification runs copies of the binaries it hashed in an
   environment it names, builds from an export of the commit, records its
   Go version and leaves no result when the run could not be made. The
-  tracked result is still the older script's.
+  tracked result, `adapters/authzen/qualification/topaz-0.33.31.json`, is
+  from a run of this script.
 - The qualification script for
   [Claude Code hooks](docs/reference/claude-code-hooks.md), which is run by
   hand, now refuses before the first start a tree with uncommitted changes, a
@@ -298,15 +302,15 @@ has no TLS (TLS is `planned` for 0.26).
   compatibility harness checks the four numbered formats that turn `stable`
   (segment manifest, state backup manifest, pause file and health answer).
   In each fixture it plants a version the reader does not read and in turn
-  adds a member, drops one and changes one's type. In each case the reader
-  must refuse the version.
+  adds a member, drops one, changes one's type, and gives one a value of its own
+  type that no reader knows. In each case the reader must refuse the version.
 - Tests in five packages now read files 0.24.0 itself wrote, kept under
   `testdata/upgrade-0.24` in each package beside the commands that wrote them
   from a build of the tag `v0.24.0`. For each authority the tests parse the
   manifest of the backup 0.24.0's `guardana-control state backup` wrote and
   restore the backup, the `directory` one with its pause file and stop list.
   They read back a trail with two sealed segments and a live one and then
-  append to it, and read an observation log and twelve health answers.
+  append to it, and read an observation log and sixteen health answers.
   Of the 124 configuration keys 0.24.0 reads, this build reads each as it
   was or refuses it with an error naming its replacement. Tests now check
   six bounds and refusals at their edges: a signed pause body exactly at
@@ -317,9 +321,9 @@ has no TLS (TLS is `planned` for 0.26).
   trail named by a symbolic link to its directory; and the plane's own HTTP
   client does not send a refused `POST` a second time. The two backups hold
   no run records, so no test restores a run record 0.24.0 wrote. Of the
-  eight formats that are `stable`, three have no file from 0.24.0 in the
-  tests: the signed pause envelope, the evidence spool's frames and the
-  OTLP logs request, all three held in fixtures made in this tree.
+  eight formats that are `stable`, two have no file from 0.24.0 in the
+  tests: the evidence spool's frames and the OTLP logs request, both held
+  in fixtures made in this tree.
 - The site's Markdown renderer, `github.com/yuin/goldmark`, moves from 1.8.7
   to 1.8.8. No binary or image contains it.
 

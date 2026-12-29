@@ -1042,6 +1042,10 @@ Over HTTP/2 that bound does not hold: a decision point allowing few streams
 and stopping answers can cost one connection per question, each kept about 90
 seconds.</li>
 <li>A protocol switch (<code>101</code>) is no answer and closes the connection at once.</li>
+<li>The plane refuses neither <code>Idempotency-Key</code> nor <code>X-Idempotency-Key</code> in
+<code>pdp.headers</code>. With either header, the HTTP library can send a question again
+if the decision point drops the connection, so the decision point can see
+the same question twice.</li>
 <li>Bytes sent after an answer reach standard error quoted through the HTTP
 library's logger, at most one read buffer (about 4 KiB) per answer, outside
 the plane's logger and <code>log.level</code>.</li>
@@ -1091,15 +1095,13 @@ preloaded libraries, the cached Go toolchain, the module cache from
 descriptors, and the work directory's observations, logs and configurations. A
 change undone between two comparisons goes unseen, and only the port and a live
 process id tie answers to Topaz.</p>
-<p>The tracked <code>adapters/authzen/qualification/topaz-0.33.31.json</code> is a run of the
-older script and names no Go version or digest of what ran. That run was
-started as ADR-0110 asked before its amendment, with Go 1.27.5, from an
-environment emptied but for a named list of variables and with an empty home
-directory, by the script's absolute path, on a tree with no changed path, with
-<code>go mod verify</code> passing, and on copies of the two binaries that hashed the same
-after the run as before it. The result file records none of that. <a href="/docs/backlog">Backlog
-B49</a> and <a href="/docs/backlog">B53</a> have to close before the component is
-called <code>stable</code>.</p>
+<p>The tracked <code>adapters/authzen/qualification/topaz-0.33.31.json</code> is one run of
+the script as it stands, made on one machine on a commit of <code>main</code> that the
+result names in <code>tree</code>. It names in <code>go</code> the Go version that built the
+binaries, and under <code>ran</code> the SHA-256 digests of the copies of <code>topazd</code> and
+<code>topaz</code> that were started, both equal to the pinned digests in <code>upstream</code>
+copied from the pin file. Every case in it has the verdict <code>pass</code>, and the
+plane's exit status in <code>plane_exit</code> is 0.</p>
 <p>The adapter writes no file. No test below runs under a second account, so what
 <a href="/docs/backlog">backlog B52</a> leaves open is not covered here.</p>
 <p>Promotion checklist:</p>
@@ -1421,9 +1423,18 @@ supported&quot; when asked for an access control list (<a href="/docs/backlog">B
 does not look for NFSv4 lists. No Linux test uses a real list. At start the
 plane waits for the checkpoint floor's lock with no bound
 (<a href="/docs/backlog">B60</a>). The <code>/healthz</code> reader used by <code>scenario run</code> repeats a
-wrong number whole in its refusal, up to the answer's 1 MiB. Qualification
-ran the MCP project's Python SDK as the client over HTTP and stdio. No agent
-client product was run. The two-account job reaches both TCP listeners, MCP
+wrong number whole in its refusal, up to the answer's 1 MiB. Qualification,
+tracked in <code>adapters/mcp/qualification/python-sdk-1.30.0.json</code>, ran the MCP
+project's Python SDK as the client; every case passed on the plane's
+<code>stateful_http</code> listener (over HTTP) and on its <code>stdio</code> listener (the client
+started the plane as its own child). The only upstream was the MCP project's
+reference filesystem server, which the plane started as a child process and
+talked to on stdio. Under protocol version <code>2025-11-25</code> alone, the cases listed
+the tools and called tools: a call allowed, a call blocked, a call held and then
+approved, and a call the server itself refused. No outside client exercised the
+<code>stateless_http</code> listener, protocol version <code>2026-07-28</code>, an upstream reached
+over HTTP, <code>resources/read</code> or <code>prompts/get</code>. No agent client product was run.
+The two-account job reaches both TCP listeners, MCP
 and health, from a third account. Each answers any local account, the limit
 the <a href="/docs/concepts/threat-model">threat model</a> states under &quot;Another local
 account&quot;. With a runs directory MCP asks for a run's token.
