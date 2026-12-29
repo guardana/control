@@ -1,6 +1,6 @@
 ---
 title: Check a security-testing agent's calls against a scope you declare
-summary: Test the policy (implemented). Check MCP calls through the plane, stop the run after four denials and compare proxy logs with the host list (experimental).
+summary: Test the policy and check MCP calls through the plane (implemented). Stop the run after four denials and compare proxy logs with the host list (experimental).
 type: how-to
 covers: [adapters/mcp/translate.go, internal/policy/match/**, cmd/guardana-control/testcase.go, internal/ingest/egresslog/**, cmd/guardana-control/coverage.go, cmd/guardana-control/supervise.go, cmd/guardana-control/react.go, examples/refund-supervision/**, cmd/guardana-control/approvals.go, cmd/guardana-control/runs.go, cmd/guardana-control/observe.go]
 ---
@@ -9,7 +9,9 @@ covers: [adapters/mcp/translate.go, internal/policy/match/**, cmd/guardana-contr
 
 ## When to use this
 
-Use this guide for an authorized security test, to check calls through the plane and compare outbound hosts with your test scope (both `experimental`).
+Use this guide during an authorized security test to check MCP calls through
+the plane (`implemented`) and compare outbound hosts with your test scope
+(`experimental`).
 
 ## Prerequisites
 
@@ -82,7 +84,7 @@ guardana-control policy test cases
 
 ### 4. Configure the plane and open one run
 
-Configure the MCP gateway (`experimental`) in `plane.yaml`. Set `mode` to `ENFORCE` and leave `policy.fail_open_read` as `false`. List servers under `upstreams`. Under `overrides`, pin each tool's fingerprint and map its target argument with `resource_from`. Use `/id` for `read_order` and `refund`. Check that each acts on the resource it names. [Connect an existing MCP setup](connect-an-existing-mcp-setup.md)
+Configure the MCP gateway (`implemented`) in `plane.yaml`. Set `mode` to `ENFORCE` and leave `policy.fail_open_read` as `false`. List servers under `upstreams`. Under `overrides`, pin each tool's fingerprint and map its target argument with `resource_from`. Use `/id` for `read_order` and `refund`. Check that each acts on the resource it names. [Connect an existing MCP setup](connect-an-existing-mcp-setup.md)
 
 Use the policy CLI (`implemented`) to create four keys, sign the tested policy and renew its freshness statement. The plane keeps the policy serial floor and refreshes the policy (both `implemented`). [Sign the policy](supervise-and-stop-a-run.md#2-sign-the-policy)
 
@@ -124,7 +126,7 @@ guardana-control policy state init --kind route --route-id refunds state/routefl
 guardana-control stops init --route state/route.signed.json --public-key state/route.pub state/stops
 ```
 
-Start the collector (`experimental`) in its own terminal in `$WORK/examples/refund-supervision`.
+Start the collector (`implemented`) in its own terminal in `$WORK/examples/refund-supervision`.
 
 ```sh
 guardana-gateway collect --listen "unix://$PWD/state/collect.sock" --dir trail/plane --tenant acme --project refunds \
@@ -139,7 +141,7 @@ guardana-control runs open --project refunds --tenant acme --principal-type serv
 
 `runs open` (`experimental`) prints `run_id`, `root`, `expires_at` and `token` (shown only once). Save `run_id` as `RUN_ID` and `token` as `TOKEN`.
 
-Check the configuration with `doctor` (`experimental`).
+Check the configuration with `doctor` (`implemented`).
 
 ```sh
 export GUARDANA_CONTROL_EXPORT_HEADERS_AUTHORIZATION="Bearer $(cat state/collector.credential)"
@@ -185,7 +187,7 @@ In the same run, have the agent call `read_order` on `orders` once each for `ord
 
 ### 6. Check the run and apply the stop
 
-Wait until every test call appears in the collector's trail (`experimental`).
+Wait until every test call appears in the collector's trail (`implemented`).
 
 ```sh
 guardana-gateway trail trail/plane
@@ -236,7 +238,7 @@ guardana-control coverage --inventory egress/inventory.json --source egress/envo
 
 ## Verify
 
-- For each of the four refused reads, check the trail. The kernel (`implemented`) returns `DENY` with `NO_MATCHING_RULE`, and the plane (`experimental`) blocks the call.
+- For each of the four refused reads, check the trail. The kernel (`implemented`) returns `DENY` with `NO_MATCHING_RULE`, and the plane (`implemented`) blocks the call.
 - With `max_denials` set to 4 in `refund.procedure.json`, `supervise` (`experimental`) reports `finding REPEATED_DENIAL confirmed` and exits 1.
 - The stop (`experimental`) refuses the next `ord-1` read with `RUN_STOPPED` (reason code 45). [Stops](../status.md#run-stop)
 - If you list only `api.example.com` and the proxy logs `registry.example.org`, coverage (`experimental`) exits 1. Read the source, trust level, heartbeat, connection count and port from the row, as in this example. Treat a refused log line as an unknown connection. [Coverage](../reference/coverage.md)

@@ -13,6 +13,9 @@ branching and release policy.
 Amended on 2026-12-27, at the end: a checklist may name a test of the Python
 or the TypeScript client, judged where that client's suite runs.
 
+Amended on 2026-12-28, at the end: the gate checks each qualification result
+a checklist names against the tree as it stands.
+
 ## Context
 
 [docs/status.md](../status.md) marks a component `implemented` when it exists
@@ -192,3 +195,39 @@ of the test code is what catches that.
 `TestSummarizeClientRefusesWhatDidNotPass` plant one case per refusal, and
 `make check-python-probe` and `make check-typescript-probe` run the checks
 over staged pages, suites and runners that each have to be refused.
+
+## Amendment: the gate checks qualification results against the tree
+
+Dated 2026-12-28, in 0.25. The decision required only a SHA-256 case-set
+digest and a full commit hash. The gate read no more. A result passed after
+the case file or upstream pin changed, with a missing or failed case or from
+another integration's run.
+
+`internal/docscheck` now holds each result a checklist names to the tree as
+it stands.
+
+- `cases` and `cases_digest` are required. Each top-level `<key>_digest`
+  requires `<key>`, naming a file in the tree by a clean relative path
+  through no link, and equals that file's SHA-256. The case file lies beside
+  the result.
+- `upstream` matches `upstream.txt` beside the case file, key for key both
+  ways. The file must exist, be nonempty and give one `key=value` per line
+  without repeating a key.
+- The result judges every case in the file exactly once and no others, all
+  `pass`. Where the file names `transports`, this holds for each transport
+  and the lists match.
+- `plane_exit`, if present, is `0` or `null`.
+
+The gate checks only the form of `tree`, 40 lowercase hex digits. An archive
+has no history to resolve the commit in.
+
+Only digests tie files to results. The decision point gives one for its case
+file but none for the directory model, its data or either configuration
+template. The MCP client names two lock files without digests
+([backlog B67](../backlog.md)).
+
+Review alone catches a row naming another integration's valid result.
+
+`TestQualificationAcceptsEachForm` reads one good result of each of three
+forms. `TestQualificationRefusesAResultTheTreeDoesNotHold` plants one result
+per refusal. `TestImplementedRowsCarryTheirEvidence` checks `docs/status.md`.

@@ -106,7 +106,7 @@ An `OUTCOME_EXECUTE` answer with no `decision`, no `execution.handle` or no
 
 An obligation you do not know is a reason to abort, never to run.
 
-In the `experimental` [TypeScript client](../status.md#typescript-client),
+In the `implemented` [TypeScript client](../status.md#typescript-client),
 `Client.admit` leaves any returned `handle` for you to close. If it returns
 `abortOwed`, call `abort` once with that handle and cause. If it returns
 `authorized` bytes, run the tool with exactly those bytes and call `complete`
@@ -136,7 +136,7 @@ The fields, error codes and the strict JSON mapping are in
 
 ### 5. Or let the Python client do steps 3 and 4
 
-`guardana_control.enforce` is `experimental` and has no dependencies; it needs
+`guardana_control.enforce` is `implemented` and has no dependencies; it needs
 Python 3.11 or later. Use the client of your plane's release.
 
 ```

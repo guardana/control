@@ -162,8 +162,8 @@
 gateway cost, measured on one machine. How to run and publish them is in
 <a href="https://github.com/guardana/control/blob/main/bench/README.md">bench/README.md</a>.</p>
 <h2 id="what-is-measured">What is measured</h2>
-<p>Three functions, all <code>implemented</code>, and the <code>experimental</code> gateway around
-them (<a href="/docs/status">status.md</a> is the inventory):</p>
+<p>Three functions and the gateway around them, all <code>implemented</code>
+(<a href="/docs/status">status.md</a> is the inventory):</p>
 <ul class="stack">
 <li><p class="rt"><code>BenchmarkValidateEnvelope</code></p><dl><dt>Function</dt><dd><code>contract.Validate</code></dd><dt>Input</dt><dd>An envelope already parsed</dd><dt>Outside the number</dt><dd>The parse; <code>Decode</code> and <code>DecodeJSON</code> bound the bytes before parsing, so the codec cost and the contract's own checks are two costs and are not added together</dd></dl></li>
 <li><p class="rt"><code>BenchmarkDigestV1</code></p><dl><dt>Function</dt><dd><code>canon.DigestV1</code></dd><dt>Input</dt><dd>The same envelope plus its authorized arguments: field extraction, the canonical JSON encoding of the action, one SHA-256 over the domain tag and those bytes</dd><dt>Outside the number</dt><dd>Nothing; the digest is the whole call</dd></dl></li>

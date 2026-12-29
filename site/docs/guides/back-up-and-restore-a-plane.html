@@ -161,7 +161,7 @@
 <p>A plane keeps authority state on disk: floors, runs and their taint, a
 pause file and a stop list. <code>state backup</code> copies it; after a loss,
 <code>state restore</code> raises what survived to the backup and never lowers anything
-(<a href="/docs/adr/0078-a-restore-only-raises">ADR-0078</a>). Both are <code>experimental</code>.</p>
+(<a href="/docs/adr/0078-a-restore-only-raises">ADR-0078</a>). Both are <code>implemented</code>.</p>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
 <li>The plane stopped. Both commands hold the spool and hold journal locks

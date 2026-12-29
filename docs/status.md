@@ -95,12 +95,12 @@ Nothing here is a security boundary. Do not deploy it as one.
 
 | ID | Component | Status | What it does |
 | --- | --- | --- | --- |
-| mcp-gateway | Model Context Protocol (MCP) gateway | `experimental` | Decides each tool call, resource read and prompt from a signed policy before it reaches an MCP server; `policy.fail_open_read` lets a read run while the policy is unavailable. [details](#mcp-gateway) |
+| mcp-gateway | Model Context Protocol (MCP) gateway | `implemented` | Decides each tool call, resource read and prompt from a signed policy before it reaches an MCP server; `policy.fail_open_read` lets a read run while the policy is unavailable. [details](#mcp-gateway) |
 | listener-authenticator | Listener authenticator | `experimental` | Names each call's principal on an MCP HTTP listener from a bearer token whose digest a token file holds, so a principal stop or pause names one caller. [details](#listener-authenticator) |
 | credential-echo | Withholding an answer that quotes a credential | `implemented` | Withholds an upstream answer that quotes a credential the plane sends, raw, escaped or in base64; it catches an echo, not an upstream set on leaking. [details](#credential-echo) |
 | enforce-client | Enforcement API reference client and conformance cases | `implemented` | A Go client that admits, completes and aborts a tool call over the enforcement API, and the cases and answer vectors a client must pass. [details](#enforce-client) |
-| python-client | Python client of the enforcement API | `experimental` | A Python package, `guardana-control`, that admits a tool call, runs the tool with the authorized bytes only and closes the call, and verifies evidence trails; it cooperates rather than enforces. [details](#python-client) |
-| typescript-client | TypeScript client of the enforcement API and the digest | `experimental` | Without dependencies: computes `digest_v1` and the approval binding; makes one enforcement call; reads notices and incident packages; checks webhook posts; builds sensor lines; signs detector batches; judges stop lists. [details](#typescript-client) |
+| python-client | Python client of the enforcement API | `implemented` | A Python package, `guardana-control`, that admits a tool call, runs the tool with the authorized bytes only and closes the call, and verifies evidence trails; it cooperates rather than enforces. [details](#python-client) |
+| typescript-client | TypeScript client of the enforcement API and the digest | `implemented` | Without dependencies: computes `digest_v1` and the approval binding; makes one enforcement call; reads notices and incident packages; checks webhook posts; builds sensor lines; signs detector batches; judges stop lists. [details](#typescript-client) |
 | enforce-receiver | Enforcement API receiver | `experimental` | Lets a tool outside MCP ask the plane over a Unix socket before it acts; the client enforces the answer, so nothing proves it obeyed. [details](#enforce-receiver) |
 | hook-bridge | Coding-agent hook integration | `experimental` | Admits a coding agent's tool calls through the enforcement API from the runtime's own hooks, with two built-in runtime profiles, one exercised on two releases and one on none. [details](#hook-bridge) |
 | connect-filesystem | Connect an existing MCP setup | `experimental` | A guide and a profile that put the reference filesystem server's tools behind the gateway under the approval-for-writes pack, which an external client runs on every pull request. [details](#connect-filesystem) |
@@ -117,9 +117,9 @@ Nothing here is a security boundary. Do not deploy it as one.
 | --- | --- | --- | --- |
 | evidence-chain | Evidence event chain, in memory | `implemented` | Builds each call's evidence events into a chain, validates its order and reads and writes it as JSON Lines, reading no clock and touching no file. [details](#evidence-chain) |
 | trail-checkpoints | Signed checkpoints and trail verification | `implemented` | The plane signs checkpoints over its evidence trail with its own key, and `guardana-gateway trail verify` and a Python verifier check exports against them. [details](#trail-checkpoints) |
-| evidence-spool | Evidence spool | `experimental` | The plane's evidence log on disk, checked per record, synced by policy and recovered after a crash, from which records are exported. [details](#evidence-spool) |
-| otel-export | OpenTelemetry export | `experimental` | Sends evidence as OpenTelemetry logs over HTTPS or a Unix socket, counting a batch delivered only on the collector's own answer and quarantining what it refuses. [details](#otel-export) |
-| trail-collector | Collector and trail segments | `experimental` | A collector of the project's own that takes exported evidence behind a credential and keeps it as bounded segments of one tenant and project, read back as trails. [details](#trail-collector) |
+| evidence-spool | Evidence spool | `implemented` | The plane's evidence log on disk, checked per record, synced by policy and recovered after a crash, from which records are exported. [details](#evidence-spool) |
+| otel-export | OpenTelemetry export | `implemented` | Sends evidence as OpenTelemetry logs over HTTPS or a Unix socket, counting a batch delivered only on the collector's own answer and quarantining what it refuses. [details](#otel-export) |
+| trail-collector | Collector and trail segments | `implemented` | A collector of the project's own that takes exported evidence behind a credential and keeps it as bounded segments of one tenant and project, read back as trails. [details](#trail-collector) |
 | evidence-export | Evidence export and a bounded query | `implemented` | Writes a trail's events in a versioned JSON Lines format, resumable from a cursor and filtered by request, run, tenant, project and kind, exiting 1 on any gap. [details](#evidence-export) |
 | observations | Observations from sensors | `experimental` | Imports OpenTelemetry GenAI traces, egress proxy access logs, host process starts and outside sensors' records into a bounded segment log, keeping no prompt, output or tool content. [details](#observations) |
 | coverage-map | Coverage map per declared path | `experimental` | Reads plane configurations, evidence exports and observations from files and says, per declared path, whether its calls were enforced, decided but not enforced, observed, unknown or not covered. [details](#coverage-map) |
@@ -146,7 +146,7 @@ Nothing here is a security boundary. Do not deploy it as one.
 | dev-mode | Dev mode | `experimental` | One command, `guardana-gateway dev`, starts a local plane with the demo's signed policy, a collector and the approvals page, in a new state directory. [details](#dev-mode) |
 | demo-servers | Demo servers and scenarios | `experimental` | Two vulnerable MCP servers, their plane and seven scenarios, shipped in an archive per platform that runs without Go or a checkout. [details](#demo-servers) |
 | controlled-attempts | Controlled attempts counted at the victim | `experimental` | Runs scripted attempts against the demo's victims, each on a fresh dev plane, and counts effects and legitimate steps at the victims' journals, with both controls. [details](#controlled-attempts) |
-| backup-restore | Backup and restore of authority state | `experimental` | Backs up a plane's floors, runs, pause file and stop list, and restores them only upward: every floor rises and every run closes. [details](#backup-restore) |
+| backup-restore | Backup and restore of authority state | `implemented` | Backs up a plane's floors, runs, pause file and stop list, and restores them only upward: every floor rises and every run closes. [details](#backup-restore) |
 | control-plane-api | Control plane API | `planned` | A control plane API; it is not built. [details](#control-plane-api) |
 | storage | Storage | `planned` | A storage layer; it is not built. [details](#storage) |
 
@@ -423,9 +423,7 @@ Unix-like systems only. `doctor` reads the floor and does not test that the
 plane may raise it, so a directory the plane cannot write passes there and fails
 at the first raise. A reset keeps only the floor it replaced: a second one
 erases what the first recorded. Closing a store waits for a call in progress,
-which a disk that stopped answering can hold. A plane reads `policy.state_dir`
-from the [gateway's](#mcp-gateway) `Configuration file`, a format still
-`experimental`.
+which a disk that stopped answering can hold.
 
 Promotion checklist:
 
@@ -466,8 +464,7 @@ if that is shorter, and extends a confirmation by at most the poll interval, a
 second and the drift. While the floor holds no serial, the
 bundle on disk is the policy, unconfirmed until its statement: with
 `policy.fail_open_read` it decides reads. The operator schedules `policy renew`;
-nothing in the repository schedules it outside `dev`. Its keys are read from the
-[gateway's](#mcp-gateway) `Configuration file`, a format still `experimental`.
+nothing in the repository schedules it outside `dev`.
 
 Promotion checklist:
 
@@ -627,14 +624,12 @@ B49](backlog.md) and [B53](backlog.md) have to close before the component is
 called `stable`.
 
 The adapter writes no file. No test below runs under a second account, so what
-[backlog B52](backlog.md) leaves open is not covered here. The `pdp.` keys are
-read from the [gateway's](#mcp-gateway) `Configuration file`. That format is
-still `experimental`.
+[backlog B52](backlog.md) leaves open is not covered here.
 
 Promotion checklist:
 
-- adversarial: `adapters/authzen` `TestAnswers`; `adapters/authzen` `TestOnlyStatus200IsAnAnswer`; `adapters/authzen` `TestRequestIDIsReturned`; `adapters/authzen` `TestOnlyAnAbsentRequestIDIsReadUnderTheSetting`; `adapters/authzen` `TestEverySpellingOfARequestIDIsJudged`; `adapters/authzen` `TestNewRefuses`; `adapters/authzen` `TestContentTypeIsJSON`; `adapters/authzen` `TestContentTypeIsDeclaredOnce`; `adapters/authzen` `TestProxyFromTheEnvironmentIsNotUsed`; `internal/policy/match` `TestCompileRefusesExternalOffDeny`; `internal/core` `TestTheAnswerNeverGrants`; `internal/gateway/e2e` `TestAHeldRequestTheDecisionPointNowDeniesDoesNotRun`; `adapters/authzen` `TestAnAnswerThatNamesAnEncodingIsRefused`; `adapters/authzen` `TestAnEncodedBodyIsNeverRead`; `adapters/authzen` `TestEveryRequestAsksForNoEncoding`
-- bounds: `adapters/authzen` `TestAnswerSizeIsBounded`; `adapters/authzen` `TestResponseHeadersAreBounded`; `adapters/authzen` `TestDeadline`; `adapters/authzen` `TestInFlightBound`; `adapters/authzen` `TestQuestionsUnderTheSettingNeverShareAConnection`; `adapters/authzen` `TestSixteenInterimAnswersAreReadAndNoMore`; `adapters/authzen` `TestMetadataSizeIsBounded`; `cmd/guardana-gateway` `TestAnAskPastTheConfiguredTimeoutIsATimeout`; `cmd/guardana-gateway` `TestAnAskAnsweredWithinTheConfiguredTimeoutIsAllowed`; `cmd/guardana-gateway` `TestTheBoundOnAsksInFlightIsTheConfiguredOne`; `adapters/authzen` `TestTheHeaderBoundAtItsEdge`
+- adversarial: `adapters/authzen` `TestAnswers`; `adapters/authzen` `TestOnlyStatus200IsAnAnswer`; `adapters/authzen` `TestRequestIDIsReturned`; `adapters/authzen` `TestOnlyAnAbsentRequestIDIsReadUnderTheSetting`; `adapters/authzen` `TestEverySpellingOfARequestIDIsJudged`; `adapters/authzen` `TestNewRefuses`; `adapters/authzen` `TestContentTypeIsJSON`; `adapters/authzen` `TestContentTypeIsDeclaredOnce`; `adapters/authzen` `TestProxyFromTheEnvironmentIsNotUsed`; `internal/policy/match` `TestCompileRefusesExternalOffDeny`; `internal/core` `TestTheAnswerNeverGrants`; `internal/gateway/e2e` `TestAHeldRequestTheDecisionPointNowDeniesDoesNotRun`; `adapters/authzen` `TestAnAnswerThatNamesAnEncodingIsRefused`; `adapters/authzen` `TestAnEncodedBodyIsNeverRead`; `adapters/authzen` `TestEveryRequestAsksForNoEncoding`; `adapters/authzen` `TestMetadataThatNamesAnEncodingIsUnknown`; `adapters/authzen/qualification/harness` `TestABinaryReplacedAfterItWasHashedDoesNotRun`; `adapters/authzen/qualification/harness` `TestAResultNeverReplacesAnything`
+- bounds: `adapters/authzen` `TestAnswerSizeIsBounded`; `adapters/authzen` `TestResponseHeadersAreBounded`; `adapters/authzen` `TestDeadline`; `adapters/authzen` `TestInFlightBound`; `adapters/authzen` `TestQuestionsUnderTheSettingNeverShareAConnection`; `adapters/authzen` `TestSixteenInterimAnswersAreReadAndNoMore`; `adapters/authzen` `TestMetadataSizeIsBounded`; `cmd/guardana-gateway` `TestAnAskPastTheConfiguredTimeoutIsATimeout`; `cmd/guardana-gateway` `TestAnAskAnsweredWithinTheConfiguredTimeoutIsAllowed`; `cmd/guardana-gateway` `TestTheBoundOnAsksInFlightIsTheConfiguredOne`; `adapters/authzen` `TestTheHeaderBoundAtItsEdge`; `adapters/authzen` `TestAnEncodedAnswerIsNotDownloaded`
 - fail-closed: `adapters/authzen` `TestTransportFailureIsUnavailable`; `adapters/authzen` `TestAnAnswerPastTheDeadlineIsATimeout`; `adapters/authzen` `TestNoQuestionWithoutIdentifiers`; `adapters/authzen` `TestCheckDiscoveryUnreachable`; `internal/core` `TestSilenceBlocksEveryEffectClass`; `internal/gateway` `TestSilenceBlocksEveryEffectClassUnderEnforce`; `internal/gateway` `TestAPolicyThatReadsAnAnswerNobodyGivesBlocks`; `internal/gateway/e2e` `TestTheDecisionPointsAnswerPerEffectClass`; `cmd/guardana-gateway` `TestAWrongOrAbsentDecisionPointBlocksOnARunningPlane`
 - formats: n/a: owns no versioned format; the question's mapping is fixed by ADR-0017 and the goldens under `adapters/authzen/testdata/`, and neither a question nor an answer carries a version
 - docs: [let a decision point veto calls](guides/let-a-decision-point-veto.md); [how a call is decided](concepts/how-a-call-is-decided.md); [threat model](concepts/threat-model.md); [failure modes](reference/failure-modes.md)
@@ -754,6 +749,39 @@ rejection beside a valid approval records that approval and closes
 `APPROVAL_NOT_RESUMED` if the rejection's signer lost the project grant. If
 the signer is off the roster, the close records no answer and is
 `INDETERMINATE` `APPROVAL_STATE_UNKNOWN`. Nothing runs either way.
+
+Any account that may write the inbox can fill it past its bound of 4096 names
+with other names or with dates in the future. A listing of an inbox that holds
+more than 4096 names is read as truncated. Three error texts still quote what
+a file holds: the hold journal's errors on marking and on pruning give a
+mismatched entry's request id, and a damaged ledger's marks are quoted. An
+unknown state of the journal itself is reported as damage. After the change of
+owner and mode advised for "wrong owner or mode", an entry another account
+could write is read as the plane's own. It can only refuse or close a hold,
+never make a call run. [Troubleshoot a plane](guides/troubleshoot-a-plane.md)
+says to check who wrote the file first. A plane of 0.24 refuses a mark written
+as `1.1` ([reading older files](reference/reading-older-files.md)). The
+refusal is known from the code of 0.24. No real 0.24 binary was run against a
+`1.1` ledger. The ledger and the journal were tested on a local file system
+and with simulated failures. Neither a real power loss nor a network file
+system was tested. The two-account job hands the approvals directory, the
+inbox and the hold journal directory, each alone, to a third account. A plane
+that can open each directory refuses its owner and leaves the directory as it
+was. In the layout of the operators' guide an account outside the operators'
+group cannot read a hold and the retry stays held. The operator reads the hold
+from its own account and files an answer, and the plane's retry runs. A third
+account that reaches an operator's console page without its session is
+answered `401`, and the held call stays pending.
+
+Promotion checklist:
+
+- adversarial: `internal/holdjournal` `TestAMarkIsReadByItsVersionAndItsMembersTogether`; `internal/holdjournal` `TestARefusedEntryQuotesNoValueOfItself`; `cmd/guardana-gateway` `TestAHostileNameInTheJournalStaysOnDoctorsLine`; `cmd/guardana-gateway` `TestDoctorPrintsNoValueOfAnUnreadableEntry`; `internal/gateway` `TestEveryApprovalAuthorityCaseHolds`; `internal/gateway` `TestThePipelineNeverTrustsTheStoresApproval`; `internal/gateway` `TestSixteenRetriesOfOneApprovedHoldRunItOnce`; `internal/approvals` `TestTheAnswerReaderIsStrict`; `internal/approvals` `TestEveryWayARecordCanLieIsItsOwnRefusal`; `internal/approvals` `TestARecordOthersMayWriteIsNotRead`; `internal/approvals` `TestAnAnswerMayNotClaimTheReservedPrefix`; `internal/approvals/inbox` `TestAnInboxOthersMayWriteIsSticky`; `internal/approvals/inbox` `TestThePlaneTakesAnswersOnlyFromAnInboxItOwns`; `internal/console` `TestReadsNeedTheTokenAndTheOrigin`; `cmd/guardana-gateway` `TestAnOlderJournalAndLedgerPutBackRunNothingAgain`
+- bounds: `internal/holdjournal` `TestAMarkIsKeptForTheLifeOfItsOwnApproval`; `internal/holdjournal` `TestAMarkWithoutTheMemberIsJudgedByTheCallersLifetime`; `internal/holdjournal` `TestAnInspectionNamesTheFirstUnreadableEntriesAndCountsTheRest`; `internal/holdjournal` `TestTheDirectoryHoldsNoMoreEntriesThanItsBound`; `internal/holdjournal` `TestAnEntryOverItsByteBoundIsRefusedInBothDirections`; `cmd/guardana-gateway` `TestAPlaneOfAShorterLifetimeForgetsNoLiveMark`; `cmd/guardana-gateway` `TestTheSweepRunsAQuarterOfALifetimeApart`; `internal/approvals` `TestTheRecordCountBoundBites`; `internal/approvals` `TestTheRecordByteBoundBites`; `internal/approvals` `TestTheAnswerBoundsBiteOneByteOver`; `internal/approvals/inbox` `TestTheInboxBoundsTruncateTheBatch`; `internal/gateway` `TestHoldsPastTheBoundAreRefused`; `internal/gateway` `TestOneRunHoldsNoMoreThanItsBound`; `internal/gateway` `TestAReconciliationThatHitsItsBoundReportsUnmeasured`; `internal/console` `TestAnUntradedTokenLivesTenMinutes`; `internal/console` `TestEveryRefusalLeavesTheRecordPending`; `internal/holdjournal` `TestAShortApprovalsMarkGoesBeforeALongLifetime`; `cmd/guardana-gateway` `TestAStartOverAFullLedger`
+- fail-closed: `internal/holdjournal` `TestARecordsOwnLinkThatAnswersExistsMayStand`; `internal/holdjournal` `TestALinkNobodyCanLookBehindMayHaveLanded`; `internal/holdjournal` `TestAMarkThatMayStandAnswersOnlyFromALedgerOpenedAgain`; `internal/holdjournal` `TestPruneForgetsNothingWhileAnEntryCannotBeRead`; `internal/holdjournal` `TestAnEntryOfALaterReleaseIsUnreadableToEveryCaller`; `cmd/guardana-gateway` `TestDoctorNamesTheEntriesItCannotRead`; `cmd/guardana-gateway` `TestDoctorNeverPassesAnUnreadableEntryItCouldNotName`; `cmd/guardana-gateway` `TestDoctorNeverHasALaterReleasesEntryMovedOut`; `cmd/guardana-gateway` `TestDoctorJudgesTheSpentLedgerAsRunOpensIt`; `internal/gateway` `TestALedgerSweepThatCannotRunSaysSo`; `internal/gateway` `TestAnAnswerNobodyCouldJudgeIsNeverNoRejection`; `internal/gateway` `TestAStoreThatCannotAnswerBlocksWithEveryRecordWritten`
+- formats: n/a: the row's four formats are still `experimental`
+- docs: [approvals and the held call](concepts/approvals-and-the-held-call.md); [crash points](reference/crash-points.md); [console](reference/console.md)
+- qualification: n/a: it keeps this repository's own records and has no upstream outside it to qualify against
+- limits: [approval authority](#approval-authority)
 
 ### candidate-policy
 
@@ -877,17 +905,83 @@ doubling each time up to 1 minute or `upstream.list_refresh`, whichever is
 shorter; a list the adapter cannot hold takes the
 tools away with no second try.
 
-An ended upstream session is not reopened until the gateway restarts. On
-protocol `2025-11-25` a list answer cut short, still arriving at the list
-timeout or returning a plain `404` ends the session: that upstream's tools are
-gone and calls to them are refused as unclassified until restart. On stdio the
-list timeout does not bound a request the child does not take, leaving held
-tools in force with no failure counted.
+An ended upstream session is not reopened until the gateway restarts
+([B54](backlog.md)). On protocol `2025-11-25` a list answer cut short, still
+arriving at the list timeout or returning a plain `404` ends the session: that
+upstream's tools are gone and calls to them are refused as unclassified until
+restart. On stdio the list timeout does not bound a request the child does not
+take, leaving held tools in force with no failure counted.
 
-The listener has no TLS. Off loopback the plane claims the decision and the
-record of a call, not confidentiality, integrity in transit or who called.
-`run` and `doctor` warn of this and of an upstream reached over `http` off
-loopback.
+`listener.kind` and `listener.address` set the listener's mode. On `stdio`
+the agent client starts the plane as its own child and the two speak over
+standard input and output. Nothing listens on the network. The plane
+authenticates no caller and refuses `token_file`. Its one caller is whoever
+started it.
+
+On `stateless_http` or `stateful_http` bound to loopback every local account
+can reach the port. With `listener.authenticator.kind` set to `none` the
+plane serves a caller that reaches it as `listener.principal.id`, except
+where `runs.dir` is set: there a call that carries no run's token is refused.
+With
+`token_file` a caller is the principal of its token
+([the next row](#listener-authenticator)).
+
+Off loopback the listener speaks plain HTTP and has no TLS setting. The
+plane claims the decision and the record of a call, not confidentiality,
+integrity in transit or who called. A token sent there can be read in
+transit. `run` and `doctor` warn of this and of an upstream reached over
+`http` off loopback. Under `approvals.authority: signed` the plane refuses
+`token_file`, so no HTTP caller has an identity of its own. TLS on the
+listener and a signed list of callers are `planned` for 0.26
+([B66](backlog.md)).
+
+`upstream.list_timeout` bounds each try of a list read and has no ceiling
+of its own. The plane rereads nothing when a change stream opens on protocol
+`2025-11-25` or when `GET` resumes a stream on `2026-07-28`. Reads have no
+minimum gap. An upstream that announces a change on every read keeps the
+plane reading. A reread does not recall a call already composed from the
+earlier list. The list bounds apply per upstream and put no bound on memory
+across upstreams. One client can hold every session of
+`listener.max_sessions` ([the MCP gateway](concepts/mcp-gateway.md)).
+A refresh hands the library at most 256 definitions or 256 KiB at a time,
+but hands a single definition whole. In one measurement a 15 MiB definition
+held the adapter's lock for about 0.6 seconds on each call to that tool.
+No test holds that figure.
+
+No command warns of a `health.address` off loopback. The health listener
+speaks plain HTTP and asks for no credential. A configuration with the same
+`health.address` and `listener.address` loads but the plane does not start.
+The warning of a credential in an upstream's `endpoint` misses one in a path
+segment, a fragment, `upstreams.N.args` or a query key with an empty value.
+On Linux the plane refuses files on a file system that answers "not
+supported" when asked for an access control list ([B58](backlog.md)). It
+does not look for NFSv4 lists. No Linux test uses a real list. At start the
+plane waits for the checkpoint floor's lock with no bound
+([B60](backlog.md)). The `/healthz` reader used by `scenario run` repeats a
+wrong number whole in its refusal, up to the answer's 1 MiB. Qualification
+ran the MCP project's Python SDK as the client over HTTP and stdio. No agent
+client product was run. The two-account job reaches both TCP listeners, MCP
+and health, from a third account. Each answers any local account, the limit
+the [threat model](concepts/threat-model.md) states under "Another local
+account". With a runs directory MCP asks for a run's token.
+A `405` answer to the `GET` that resumes a stream ends the upstream's session
+([the MCP gateway](concepts/mcp-gateway.md)). The warning about a listener
+off loopback judges the address as written, so `localhost.`, `LOCALHOST`,
+`127.1` and `[::1%lo0]` draw a warning though all are loopback. A Unix that
+is neither Linux nor macOS is not asked for an access control list. Under the
+`signed` authority a plane takes nothing from an unsigned pause file and
+refuses one of a version this build does not read as not signed, without
+naming its version.
+
+Promotion checklist:
+
+- adversarial: `adapters/mcp` `TestBlockNeverReachesUpstream`; `adapters/mcp` `TestMismatchNeverSends`; `adapters/mcp` `TestOverrideMustPinTheFingerprint`; `adapters/mcp` `TestOriginIsValidated`; `adapters/mcp` `TestACallCarriesTheHeadersOfTheDefinitionJudged`; `adapters/mcp` `TestCallsBesideEndlessChangesCarryTheirOwnHeaders`; `adapters/mcp` `TestACallAdmittedBeforeARefreshIsNotSent`; `adapters/mcp` `TestACallAdmittedBeforeItsToolMovedIsNotSent`; `adapters/mcp` `TestAListChangedWhileTheStreamWasDownIsReadAgain`; `adapters/mcp` `TestAListChangedBeforeTheFirstStreamIsReadAgain`; `adapters/mcp` `TestAnUpstreamWithoutAStreamIsReadOnThePeriod`; `adapters/mcp` `TestAnUpstreamThatGrowsItsCursorsIsRefused`; `internal/gateway` `TestConcurrentIdenticalRetriesExecuteOnce`; `internal/gateway` `TestThePipelineNeverTrustsTheStoresApproval`; `internal/gateway/e2e` `TestOtherBytesAreRefusedBeforeTheSend`; `cmd/guardana-gateway` `TestAnUpstreamRedirectIsNotFollowed`; `cmd/guardana-gateway` `TestARefusedStreamDoesNotSendAPostAgain`; `internal/gatewayconfig` `TestTheReaderRefusesWhatItDoesNotUnderstand`; `internal/healthanswer` `TestAnotherSchemaIsRefused`; `internal/healthanswer` `TestWhatTheSchemaDoesNotHaveIsRefused`; `internal/pause` `TestAnEnvelopeIsReadOnlyAsSpelled`; `internal/pause` `TestParseSignedHoldsTheFormat`; `internal/pause/signedpause` `TestNoOneButAPermittedOperatorPausesOrLifts`; `internal/pause/signedpause` `TestTheJudgeRefusesADocumentOfAnotherBinding`; `internal/pause/signedpause` `TestAnOlderSignedPauseIsRefusedAfterARestart`; `cmd/guardana-gateway` `TestAListenerOffLoopbackIsWarnedOf`; `cmd/guardana-gateway` `TestAListenerOffLoopbackIsNotRefused`; `cmd/guardana-gateway` `TestAPlaintextUpstreamIsWarnedOf`; `internal/gatewayconfig` `TestAListenerIsOnLoopbackByItsAddress`; `internal/gateway` `TestObserveRecordsARefusedTranslationAsEnforceDoes`; `internal/gateway` `TestAPauseScopeNamesTheIdentityThePlaneVouchesFor`; `cmd/guardana-gateway` `TestHealthzNamesNoRun`; `cmd/guardana-gateway` `TestTheHealthSocketClosesAnotherAccountUnanswered`; `cmd/guardana-gateway` `TestThePlanesClientDoesNotSendARefusedPostAgain`
+- bounds: `adapters/mcp` `TestReadAllBounds`; `adapters/mcp` `TestReadAllBoundsBytes`; `adapters/mcp` `TestCursorsCountTowardTheByteBudget`; `adapters/mcp` `TestARefreshHandsTheLibraryLittleAtATime`; `adapters/mcp` `TestWhenAListIsReadAgain`; `adapters/mcp` `TestAStreamThatKeepsEndingIsReopenedLessOften`; `adapters/mcp` `TestALostReadIsTriedAgainAtOnce`; `adapters/mcp` `TestUpstreamListIsBounded`; `adapters/mcp` `TestUpstreamListIsTimedOut`; `adapters/mcp` `TestLiveSessionsAreCapped`; `adapters/mcp` `TestSessionlessRequestsInFlightFillTheCap`; `adapters/mcp` `TestAnIdleStatefulSessionEnds`; `adapters/mcp` `TestATrickledBodyIsRefused`; `adapters/mcp` `TestAnAnswerTheClientDoesNotReadIsCut`; `adapters/mcp` `TestHowLongCloseWaits`; `cmd/guardana-gateway` `TestTheUpstreamAnswerBound`; `internal/gateway` `TestNoMoreThanMaxOpenExecutionsAreHandedOut`; `internal/gateway` `TestHoldsPastTheBoundAreRefused`; `internal/gateway` `TestOneRunHoldsNoMoreThanItsBound`; `internal/gatewayconfig` `TestTheListRefreshIsBounded`; `internal/gatewayconfig` `TestSessionIdleIsBounded`; `internal/gatewayconfig` `TestMaxSessionsIsBounded`; `internal/gatewayconfig` `TestThePollIntervalIsBoundedAndNeedsAFile`; `internal/gatewayconfig` `TestTheStopPollIntervalIsBoundedAndNeedsARoute`; `internal/gatewayconfig` `TestAPauseFileHoldsThePlanesIDs`; `internal/classify` `TestTheBoundsAreTheContracts`; `internal/healthanswer` `TestTheBoundOfAnAnswer`; `internal/pause` `TestParseHoldsEveryBound`; `internal/pause` `TestParseSignedNamesTheUpgradeAndHoldsItsBounds`; `internal/pause` `TestASnapshotAnswersForThreeIntervals`; `internal/pause` `TestTheFirstReadIsHeldToTheStartBound`; `internal/pause` `TestALaterPollIsHeldToOneInterval`; `adapters/mcp` `TestAStreamWithoutAWordIsTakenForOpenAtItsBound`; `internal/classify` `TestCheckRefusesWhatNoEnvelopeCarries`
+- fail-closed: `internal/gateway` `TestASnapshotNobodyReadBlocks`; `internal/gateway` `TestEveryUnknownPauseStateBlocksWithItsOwnCode`; `internal/gateway` `TestASinkThatRefusesTheProposalBlocksBeforeAnythingRuns`; `internal/gateway` `TestUnbuiltPipelinesBlock`; `internal/gateway/e2e` `TestAnUnconfirmedPlaneBlocksMaterialCalls`; `internal/gateway/e2e` `TestFullSpoolBlocksMaterialCallsBeforeTheirEffect`; `cmd/guardana-gateway` `TestHealthAnswers503OnEveryUnknownState`; `cmd/guardana-gateway` `TestAStartIsRefusedOnEveryUnknownCause`; `adapters/mcp` `TestStartGivesUpOnAnUpstreamThatNeverAnswers`; `adapters/mcp` `TestStartRefusesAListOverTheByteBudget`; `adapters/mcp` `TestARefreshOverTheByteBudgetDropsThatUpstreamsTools`; `adapters/mcp` `TestAReadThatIsNotLostIsNotTriedAtOnce`; `adapters/mcp` `TestALostReadCanEndAnOlderSession`; `adapters/mcp` `TestAListThatCannotBeMeasuredIsRefused`; `adapters/mcp` `TestACallTheLibraryCannotComposeIsNotSent`; `adapters/mcp` `TestABodyThatCannotBeBoundedIsRefused`; `internal/healthanswer` `TestAReadThatFailsIsNoAnswer`; `internal/pause/signedpause` `TestAPortOrAFloorThatGivesNoAnswerRefuses`; `internal/gatewayconfig` `TestTheAuthenticatorKeysRefuseWhatTheyCannotServe`; `internal/gatewayconfig` `TestApproveNeedsAnAuthorityThatCanBeAnswered`; `internal/gateway` `TestPlannedAndUndeclaredModesAreRefused`; `adapters/mcp` `TestInputRequiredIsSentOnceAndFails`; `internal/pause` `TestAPauseFileOfAnotherTenantOrProjectIsUnknown`
+- formats: Pause file; Health answer; Configuration file; Signed pause envelope
+- docs: [the MCP gateway](concepts/mcp-gateway.md); [run the gateway](guides/run-the-gateway.md); [connect an existing MCP setup](guides/connect-an-existing-mcp-setup.md); [enforcement modes](concepts/enforcement-modes.md); [MCP coverage](reference/mcp-coverage.md); [configuration](reference/configuration.md); [format versions](reference/versions.md)
+- qualification: `adapters/mcp/qualification/python-sdk-1.30.0.json`
+- limits: [the MCP gateway](#mcp-gateway)
 
 ### listener-authenticator
 
@@ -948,9 +1042,7 @@ not scanned, a base64 form with fewer than 8 characters fixed by the credential
 is not searched, and a number's integer form is compared up to 400 digits. Hex,
 another letter case, a credential split across two strings and any other
 encoding pass. An answer or a tool definition that cannot be scanned is
-withheld, and so is a whole resource, resource template or prompt list. The
-credentials come from the [gateway's](#mcp-gateway)
-`Configuration file`, a format still `experimental`.
+withheld, and so is a whole resource, resource template or prompt list.
 
 Promotion checklist:
 
@@ -996,9 +1088,15 @@ other module can import it; a tool outside this repository uses the
 [Python](#python-client) or [TypeScript](#typescript-client) client or its own.
 It speaks the receiver's `Enforcement API`, a format still `experimental`.
 
+The client reads a tool's error before it sends `complete`. An `Unwrap` that
+has not returned when the timeout passes goes on running in a goroutine of its
+own, on the error value the caller now holds. If that `Unwrap` writes to the
+error, for example to cache its cause, the caller's own use of the error at
+the same time is a data race.
+
 Promotion checklist:
 
-- adversarial: `internal/enforceclient` `TestTheReferenceClientReadsTheAnswerVectors`; `internal/enforceclient` `TestAnExecuteTheClientCannotActOnSendsNothing`; `internal/enforceclient` `TestExactOnlyRefusesARewrittenExecute`; `internal/enforceclient` `TestOnlyAnErrorThatSaysNothingElseIsNotSent`
+- adversarial: `internal/enforceclient` `TestTheReferenceClientReadsTheAnswerVectors`; `internal/enforceclient` `TestAnExecuteTheClientCannotActOnSendsNothing`; `internal/enforceclient` `TestExactOnlyRefusesARewrittenExecute`; `internal/enforceclient` `TestOnlyAnErrorThatSaysNothingElseIsNotSent`; `internal/enforceclient` `TestAnErrorThatTurnsToNotSentLeavesAnOuterCallCompleted`
 - bounds: `internal/enforceclient` `TestAnAnswerPastItsBoundIsNotRead`; `internal/enforceclient` `TestARequestIsBoundedByTheTimeout`; `internal/enforceclient` `TestAnAnswerThatSwitchesProtocolsEndsTheWait`; `internal/enforceclient` `TestNotSentIsLookedForInAtMost1024Errors`
 - fail-closed: `internal/enforceclient` `TestTheReferenceClientPassesEveryCase`; `internal/enforceclient` `TestAPlaneThatServesAnotherVersionFailsClosedAndIsNamed`; `internal/enforceclient` `TestAToolErrorCannotKeepTheCallFromItsOneComplete`
 - formats: n/a: owns no versioned format; the case and vector files under `testdata/enforce/` are read by test suites alone, and nothing shipped reads or writes them
@@ -1039,14 +1137,32 @@ The release workflow uploads the wheel and source archive to PyPI
 by trusted publishing, and its dry run to TestPyPI;
 `pip install guardana-control` installs it.
 
+An interrupt that lands inside the client after the tool returns, before or
+while the client sends the closing request, can lose that request
+([backlog B61](backlog.md)). The receiver's sweep then records the run
+abandoned. No tool runs twice. An interrupt raised by the tool or while the
+client reads what the tool returns is completed. The client speaks the
+receiver's `Enforcement API`, a format of [enforce-receiver](#enforce-receiver)
+that is still `experimental`. If a tool wrongly returns a generator or a
+coroutine, the client closes it. That close has no time bound of its own.
+An exception group or `SystemExit` raised during the close leaves as itself
+and carries no answer. A tool can still make the client abort a call in place
+of completing it. The client takes an exception whose metaclass's `mro()`
+lists `NotSent` for a `NotSent` even if the exception does not inherit from
+it. The `Result` handed back to the caller carries the status the tool gave,
+not the status the client sent. A status object that claims to equal every
+status is completed `UNKNOWN`. The returned result still compares equal to
+`SUCCESS`. The suite runs on the two pinned CPython versions, 3.11 and 3.14.
+No version between them is run.
+
 Promotion checklist:
 
-- adversarial: `clients/python/tests/test_wire.py` `Refused.test_every_refusal`; `clients/python/tests/test_transport_framing.py` `Framing.test_a_framing_a_stricter_reader_refuses_is_no_answer`; `clients/python/tests/test_trail_hostile.py` `Signatures.test_only_the_pinned_keys_signature_under_its_own_id_holds`; `clients/python/tests/test_rules_nested.py` `Unasked.test_what_a_tool_raises_is_asked_nothing`; `clients/python/tests/test_rules_nested.py` `Unasked.test_an_exception_whose_class_cannot_be_asked_is_completed`; `clients/python/tests/test_rules_nested.py` `Unasked.test_what_a_tool_returns_is_asked_nothing`
-- bounds: `clients/python/tests/test_transport.py` `Transport.test_an_answer_at_the_bound_is_read_and_one_byte_past_it_is_not`; `clients/python/tests/test_transport.py` `Transport.test_the_timeout_bounds_a_whole_request_not_each_read`; `clients/python/tests/test_trail_bounds.py` `Files.test_a_file_at_the_bound_is_read_and_one_byte_more_is_not`; `clients/python/tests/test_rules_nested.py` `Nested.test_a_group_nested_past_the_bound_leaves_as_the_outer_calls_own`; `clients/python/tests/test_rules_running.py` `Running.test_a_confirmation_that_changes_is_held_to_its_bound_as_it_is_sent`
-- fail-closed: `clients/python/tests/test_rules_returning.py` `Returning.test_an_answer_the_client_cannot_act_on_sends_nothing`; `clients/python/tests/test_rules_expiring.py` `Expiring.test_the_tool_starts_only_before_the_expiry`; `clients/python/tests/test_rules_expiring.py` `Expiring.test_a_clock_set_back_is_seen_across_a_change_of_its_zone`; `clients/python/tests/test_rules_expiring.py` `Instants.test_a_time_that_names_no_instant_is_never_sent`
+- adversarial: `clients/python/tests/test_wire.py` `Refused.test_every_refusal`; `clients/python/tests/test_transport_framing.py` `Framing.test_a_framing_a_stricter_reader_refuses_is_no_answer`; `clients/python/tests/test_trail_hostile.py` `Signatures.test_only_the_pinned_keys_signature_under_its_own_id_holds`; `clients/python/tests/test_rules_nested.py` `Unasked.test_what_a_tool_raises_is_asked_nothing`; `clients/python/tests/test_rules_nested.py` `Unasked.test_an_exception_whose_class_cannot_be_asked_is_completed`; `clients/python/tests/test_rules_nested.py` `Unasked.test_what_a_tool_returns_is_asked_nothing`; `clients/python/tests/test_trail_cases.py` `SharedSet.test_every_case_gives_its_exit_verdicts_and_faults`
+- bounds: `clients/python/tests/test_transport.py` `Transport.test_an_answer_at_the_bound_is_read_and_one_byte_past_it_is_not`; `clients/python/tests/test_transport.py` `Transport.test_the_timeout_bounds_a_whole_request_not_each_read`; `clients/python/tests/test_trail_bounds.py` `Files.test_a_file_at_the_bound_is_read_and_one_byte_more_is_not`; `clients/python/tests/test_rules_nested.py` `Nested.test_a_group_nested_past_the_bound_leaves_as_the_outer_calls_own`; `clients/python/tests/test_rules_running.py` `Running.test_a_confirmation_that_changes_is_held_to_its_bound_as_it_is_sent`; `clients/python/tests/test_rules_running.py` `Running.test_a_result_that_cannot_be_reported_is_completed_unknown`
+- fail-closed: `clients/python/tests/test_rules_returning.py` `Returning.test_an_answer_the_client_cannot_act_on_sends_nothing`; `clients/python/tests/test_rules_expiring.py` `Expiring.test_the_tool_starts_only_before_the_expiry`; `clients/python/tests/test_rules_expiring.py` `Expiring.test_a_clock_set_back_is_seen_across_a_change_of_its_zone`; `clients/python/tests/test_rules_expiring.py` `Instants.test_a_time_that_names_no_instant_is_never_sent`; `clients/python/tests/test_transport.py` `Transport.test_a_socket_nothing_listens_on_is_no_answer`
 - formats: Evidence export; Checkpoint export; Checkpoint anchor; Checkpoint envelope; Public key line
 - docs: [decide a tool of your own](guides/decide-a-tool-of-your-own.md); [sign a plane's trail](guides/sign-a-planes-trail.md)
-- qualification: n/a: it speaks to this repository's own receiver and has no upstream outside it to qualify against
+- qualification: n/a: every part it speaks to or reads is this repository's own, and it has no upstream outside it to qualify against
 - limits: [Python client](#python-client)
 
 ### typescript-client
@@ -1055,14 +1171,30 @@ Promotion checklist:
 
 On Node.js 24.19.0, `make check-typescript` runs every golden, number literal and refusal vector of `testdata/digest/`, every client case and answer vector of `testdata/enforce/`, every case of the sensor (43), notifier (55), detector (86), reaction (195) and incident (49) suites through the TypeScript runners, and the fold-table pin with three Unicode 17.0.0 code point sets pinned from Go. All five process ports are published with Go and TypeScript runners ([ADR-0099](adr/0099-process-ports-are-programs-held-to-published-suites.md)). `complete` reads each result member once into a copy it judges and sends; a result that throws as it is read is completed `UNKNOWN` once. A member that never returns when read holds the caller. What a tool throws is told apart without running its code. `make check-typescript-package` builds the npm package, installs the packed archive with no network and runs the client's test suite against its files; it publishes nothing, and the package is not published.
 
+The client cooperates and enforces nothing. The agent's own process runs it,
+and a plane reports its calls `decided, not enforced`. It speaks the
+`Enforcement API`, a format of [enforce-receiver](#enforce-receiver) that is
+still `experimental`. Other rows own the other formats it reads or writes,
+all `experimental` too: the notifier's notice lines, the source descriptor
+and observation records, the detector batch, the stop list, the reaction
+route and its lift, and the incident package.
+[reference/versions.md](reference/versions.md) names each format's owner.
+The sensor module takes a source descriptor with `schema_version` `0.1`
+alone and refuses any other version. The importer reads `0.1`, `0.2` and
+`0.3`. A returned object whose `then` accessor throws a `NotSentError` still
+aborts the call in place of completing it. The result handed back to the
+caller carries the status the tool gave, not the status the client sent.
+A status that is no declared name is completed `UNKNOWN`, and the copy
+handed back still holds the tool's own string.
+
 Promotion checklist:
 
 - adversarial: `clients/typescript/test/digest.test.ts` `the arguments are refused for what a second reader would read otherwise`; `clients/typescript/test/webhook.test.ts` `a body changed in one byte does not verify`; `clients/typescript/test/ran.test.ts` `what a tool throws is never asked what it is`; `clients/typescript/test/ran.test.ts` `complete reads each member of a result once`
-- bounds: `clients/typescript/test/client.test.ts` `an answer is read up to 262144 bytes and not one byte past`; `clients/typescript/test/client.test.ts` `an answer past the bound is refused for its size, not waited for`; `clients/typescript/test/client.test.ts` `a request is bounded by the timeout`; `clients/typescript/test/client.test.ts` `the timeout bounds a whole answer, not each part of it`; `clients/typescript/test/ran.test.ts` `a confirmation is held to 1024 bytes of UTF-8 before anything writes it`
+- bounds: `clients/typescript/test/client.test.ts` `an answer is read up to 262144 bytes and not one byte past`; `clients/typescript/test/client.test.ts` `an answer past the bound is refused for its size, not waited for`; `clients/typescript/test/client.test.ts` `a request is bounded by the timeout`; `clients/typescript/test/client.test.ts` `the timeout bounds a whole answer, not each part of it`; `clients/typescript/test/ran.test.ts` `a confirmation is held to 1024 bytes of UTF-8 before anything writes it`; `clients/typescript/test/webhook.test.ts` `a secret under 32 bytes is refused before anything else, and 32 bytes are enough`; `clients/typescript/test/webhook.test.ts` `the window holds to the millisecond on both sides of the receiver's clock`; `clients/typescript/test/detector.test.ts` `detector: the largest finding the record's bounds allow is signed, and a 33rd reference is refused`; `clients/typescript/test/reaction.test.ts` `reaction: a stop is active until its expiry and not at it`; `clients/typescript/test/incident.test.ts` `incident: a package of the most lines is read, and one line more is refused`
 - fail-closed: `clients/typescript/test/expiry.test.ts` `an EXECUTE whose expiry is absent or no time is malformed and sends nothing`; `clients/typescript/test/version.test.ts` `a plane that serves another version fails the call closed and is named`; `clients/typescript/test/ran.test.ts` `a result that throws as complete reads it is completed UNKNOWN once`
 - formats: Signed envelope
 - docs: [decide a tool of your own](guides/decide-a-tool-of-your-own.md); [notices](reference/notices.md); [detectors](reference/detectors.md); [incident packages](reference/incident.md)
-- qualification: n/a: it speaks to this repository's own receiver and has no upstream outside it to qualify against
+- qualification: n/a: every part it speaks to or reads is this repository's own, and it has no upstream outside it to qualify against
 - limits: [TypeScript client](#typescript-client)
 
 ### enforce-receiver
@@ -1304,10 +1436,7 @@ second checkpoint at a sequence it pruned, so a fork there is not kept. A
 plane whose own log refuses a sequence below its prune mark signs again only
 after `state restore` or under a new `plane_id`. The Python verifier checks only
 part of the event schema, and its evidence is its own suite under
-`make check-python`: the checklist below resolves Go tests only. The checkpoint
-log's `Segment manifest`, owned by [trail-collector](#trail-collector), is a
-format still `experimental`, and so is the [gateway's](#mcp-gateway)
-`Configuration file`, from which a plane reads `evidence.checkpoint_*`.
+`make check-python`: the checklist below resolves Go tests only.
 
 Promotion checklist:
 
@@ -1346,13 +1475,40 @@ modification times, link counts and owners as they were.
 synced before the quarantine is emptied, and is refused while a plane holds the
 spool.
 
+Under interval fsync a power loss takes what was written since the last tick.
+The start's promise holds on a disk that keeps what it reported synced. On a
+disk that does not, three losses described in [evidence and the
+spool](concepts/evidence-and-the-spool.md) end in `ErrCorrupt`. A kill after
+an acknowledgement sends the whole segment again. Delivery is at least once
+([crash points](reference/crash-points.md)). The quarantine counts against the
+spool's budget until `spool drain`, which needs the plane stopped. Only an
+append refused because its trail already holds a reservation logs the trail's
+ids with `%+v`. The plane mints the ids on the MCP path and a contract
+identifier refuses control characters; that is read from the code, and no test
+checks what the log line prints. The two-account job hands the spool whole and
+then each file in it alone to a third account, and the plane does not start. A
+seam sets the owner in the package's own tests. The tests did not cut power,
+use a disk that lies about a sync or run an older release over a segment of
+another form.
+
+Promotion checklist:
+
+- adversarial: `internal/spool` `TestABitFlipBeforeTheLastSegmentIsCorruption`; `internal/spool` `TestASegmentWithASecondNameIsNotOpened`; `internal/spool` `TestAFileOfAnotherAccountIsRefused`; `internal/spool` `TestATailThatCostsTooMuchToReadIsCorruption`; `internal/spool` `TestASegmentOfAnotherFormIsRefusedByName`; `internal/spool` `TestANameThatIsNoSegmentsIsNotCalledAForm`; `internal/spool` `TestAnEvidenceDirectoryOthersCanWriteIsRefused`; `internal/spool` `TestAnEvidenceDirectoryAnotherAccountOwnsIsRefused`; `internal/spool` `TestALinkAtTheFirstSegmentIsNeverWrittenThrough`; `internal/spool` `TestALinkAtTheLastSegmentIsNeverWrittenThrough`; `internal/spool` `TestTheSegmentOpenRefusesALink`; `internal/spool` `TestAFileOthersCanWriteIsRefused`; `internal/spool` `TestInspectNamesTheTornTailsAndCutsNeither`; `internal/spool` `TestInspectWhileASpoolHoldsTheDirectory`
+- bounds: `internal/spool` `TestTheLongestLineIsARecordAndOneByteMoreIsNot`; `internal/spool` `TestASegmentRollsOneByteShortOfTwoRecords`; `internal/spool` `TestTheBudgetCountsBytesOnDisk`; `internal/spool` `TestTheReservationIsPartOfTheBudget`; `internal/spool` `TestTheDefaultReserveIs64KiB`; `internal/spool` `TestTheDefaultCeilingIs1024OpenTrails`; `internal/spool` `TestMaxOpenTrailsBoundsWhatTheReservationsLockAway`; `internal/spool` `TestATailIsSearchedForExactly8MiB`; `internal/spool` `TestTheQuarantineTakesNoMoreThanTheAcknowledgementReleases`
+- fail-closed: `internal/spool` `TestASyncFailureUnderTheTimerRefusesEverything`; `internal/spool` `TestACutThatCannotBeForcedToDiskBreaksTheSpool`; `internal/spool` `TestAStartThatCannotForceAFileToDiskIsRefused`; `internal/spool` `TestAStartThatCannotForceAnEarlierSegmentIsRefused`; `internal/spool` `TestARemovalThatCannotBeForcedToDiskIsReported`; `internal/spool` `TestZeroValueRefusesEverything`; `cmd/guardana-gateway` `TestAFullSpoolBlocksCallsUntilTheCollectorDrainsIt`; `internal/spool` `TestOneSpoolPerDirectory`; `internal/spool` `TestUnderTheTimerTheLastSegmentEndsAtTheFirstRecordThatDoesNotCheck`; `internal/spool` `TestATornWriteEndsTheLog`; `internal/spool` `TestADrainMovesTheQuarantineIntoAFileOfItsOwnersAlone`; `internal/spool` `TestADrainStoppedBeforeTheTruncateLosesNothing`; `internal/spool` `TestADrainIsRefusedWhileASpoolIsOpen`
+- formats: Evidence spool frames
+- docs: [evidence and the spool](concepts/evidence-and-the-spool.md); [crash points](reference/crash-points.md); [failure modes](reference/failure-modes.md)
+- qualification: n/a: it stores this repository's own evidence and has no upstream outside it to qualify against
+- limits: [evidence spool](#evidence-spool)
+
 ### otel-export
 
 `adapters/otel/`, OTLP logs over HTTP in the protocol's JSON encoding on the
 standard library, pinned by a golden in `testdata/otlp/`,
 [ADR-0014](adr/0014-evidence-spool-and-sinks.md),
 [ADR-0080](adr/0080-evidence-leaves-a-plane-over-a-unix-socket-or-tls.md). It
-acknowledges only the protocol's own answer read strictly, follows no redirect,
+acknowledges a `200` or `202` whose body is empty or is the protocol's own
+answer read strictly, follows no redirect,
 refuses a plaintext `http` endpoint, writes to a `unix:///path` endpoint only
 once the socket's peer is `export.collector_uid`, retries everything else,
 quarantines what a collector refuses, and drains one run at a time;
@@ -1361,9 +1517,35 @@ quarantines what a collector refuses, and drains one run at a time;
 `adapters/otel/qualification/` holds `qualify.sh`, eight cases and a harness
 against OpenTelemetry Collector Contrib `0.167.0`. It drives the exporter over
 a real spool over loopback TLS, with authorities made for the run, and compares
-what the collector wrote with the spool's lines byte for byte. What it would
-qualify is the adapter, not the plane: no plane or plane configuration runs,
-and no result is tracked.
+what the collector wrote with the spool's lines byte for byte. The result is
+tracked in `adapters/otel/qualification/otelcol-contrib-0.167.0.json`. It names
+the commit, the case set's digest and the verdict for each of the eight cases.
+The run qualifies the adapter over loopback TLS on macOS on arm64 alone. No
+plane or plane configuration ran, and no other collector or version was run.
+
+Delivery is at least once. A request can arrive twice, with the same
+`event_id` for each record in both copies. If a collector accepts a request
+but drops one record, the exporter quarantines the whole request. It retries
+every answer but an acceptance or a `400`, `413` or `422`, a `404` included,
+without limit until the spool fills. It does not read `Retry-After`. It sends
+logs only, as uncompressed JSON. It checks an `https` endpoint against the
+system's certificate roots. No setting names a private root. The exporter's
+HTTP client follows the environment's proxy settings; that is read from the
+code and was not exercised. An empty `200` or `202` from whatever answers in
+the collector's place releases the records from the spool, so the endpoint is
+`https` or a unix socket whose peer is checked. The exporter sends checkpoint
+records in the same request form, and a collector that keeps no checkpoints
+refuses them ([reading older files](reference/reading-older-files.md)).
+
+Promotion checklist:
+
+- adversarial: `adapters/otel` `TestOnlyTheProtocolsAnswerAccepts`; `adapters/otel` `TestAnAnswerIsTheProtocolsOrItIsNotAnAnswer`; `adapters/otel` `TestARedirectIsNeverFollowed`; `adapters/otel` `TestAUnixCollectorsRedirectIsNotFollowed`; `adapters/otel` `TestACollectorOfAnotherAccountIsSentNothing`; `adapters/otel` `TestAPlaintextCollectorIsRefused`; `adapters/otel` `TestTheExportersOwnClientSendsNothingToAnUntrustedCollector`; `adapters/otel` `TestLogsNeverCarryWhatTheCollectorEchoes`; `adapters/otel` `TestLogsNeverCarryTheEndpointsSecrets`; `adapters/otel` `TestEveryRefusalHasItsInput`; `adapters/otel` `TestAReceiverReadsOneRecordTypeARequest`; `adapters/otel` `TestAUnixCollectorOfThisAccountReceivesTheRecords`
+- bounds: `adapters/otel` `TestARequestHoldsAtMostMaxBatchRecords`; `adapters/otel` `TestInFlightBoundsTheUnacknowledgedRequests`; `adapters/otel` `TestTheWaitBetweenRetriesDoublesToItsBound`; `adapters/otel` `TestATimeoutIsRetried`; `adapters/otel` `TestOnlyTheProtocolsAnswerAccepts`; `adapters/otel` `TestARefusedRecordIsIsolatedAndQuarantined`
+- fail-closed: `adapters/otel` `TestNoAnswerButAcceptancePassesARecordOver`; `adapters/otel` `TestAQuarantineThatFailsIsNotDelivered`; `adapters/otel` `TestNothingIsAcknowledgedPastABatchNotDelivered`; `adapters/otel` `TestAcknowledgementStopsAtTheFirstBatchNotDelivered`; `adapters/otel` `TestAPartialSuccessQuarantinesTheWholeRequest`; `adapters/otel` `TestAReadErrorMidBatchLosesNothing`; `adapters/otel` `TestOneRunDrainsOneReader`; `adapters/otel` `TestZeroValueAndBadOptionsRefuse`
+- formats: OTLP logs request
+- docs: [evidence and the spool](concepts/evidence-and-the-spool.md); [configuration](reference/configuration.md); [threat model](concepts/threat-model.md); [failure modes](reference/failure-modes.md)
+- qualification: `adapters/otel/qualification/otelcol-contrib-0.167.0.json`
+- limits: [OpenTelemetry export](#otel-export)
 
 ### trail-collector
 
@@ -1383,15 +1565,18 @@ and no result is tracked.
   file or every segment back with each trail's chain checked; `trail segments`
   prints the log's statistics; `guardana-gateway collect` (a unix socket,
   `--tenant`, `--project`, `--credential-file`), `trail`, `trail segments` and
-  `prune`
-- `guardana-gateway log backup` and `log restore` (`experimental`,
-  [guides/back-up-and-restore-a-log.md](guides/back-up-and-restore-a-log.md),
+  `prune` in `cmd/guardana-gateway/` with their tests
+- `guardana-gateway log backup` and `log restore`
+  ([guides/back-up-and-restore-a-log.md](guides/back-up-and-restore-a-log.md),
   [ADR-0092](adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project.md))
-  copy a stopped trail, observation or findings segment log into a new
-  directory and back, checking the copy byte for byte against what was read.
+  copy a stopped segment log of any kind (among them a trail, an observation
+  log, a findings log, a detector-findings log and a reviews log) into a new
+  directory and back, checking the copy byte for byte against what was read
+  and against the manifest. The check does not judge the records in the log.
+  The observation and findings logs' own rows stay `experimental`.
   Restore seals the live segment so a cursor taken after the backup is
-  refused, and renames without replacing; only `trail verify` detects trail tampering at rest, and only for events a
-  signed checkpoint seals.
+  refused, and renames without replacing; only `trail verify` detects trail
+  tampering at rest, and only for events a signed checkpoint seals.
 - [guides/watch-a-plane-without-a-collector.md](guides/watch-a-plane-without-a-collector.md)
 - [ADR-0020](adr/0020-a-trail-and-counters-without-a-collector.md)
 - [ADR-0072](adr/0072-the-collector-keeps-bounded-segments-of-one-project-behind-a-credential.md)
@@ -1403,6 +1588,37 @@ collector's name. `collect` and `prune` refuse a trail directory that is a
 link or whose parent another account than theirs or root may replace a name
 in, and `collect` answers a repeat of records it holds only once it has read
 each one's line back.
+
+A reader of the log judges neither a segment's owner nor its mode and takes
+a change of the same length inside a middle line of a sealed segment
+([ADR-0072](adr/0072-the-collector-keeps-bounded-segments-of-one-project-behind-a-credential.md),
+[threat model](concepts/threat-model.md)). Plain `trail` never compares
+`prev_event_digest` ([B63](backlog.md)). The two-account job hands the
+collector's trail and checkpoint directories and each file in either, live
+and sealed segments included, to another account. The collector refuses them
+and leaves them unchanged. What [B52](backlog.md) leaves open is the reader's
+side. A writer that opens a log directory lists its names before it reads the
+manifest. Beside a manifest of another major, the refusal names a file no
+writer of this build leaves in place of the version, and the writer removes
+a leftover temporary file before it judges the version ([B68](backlog.md)).
+Whoever can read the credential
+can write evidence. An event sent again after a prune has removed it is
+written again. At 10,000 sealed segments the collector answers a request
+`503` until a prune. It reads only what this repository's exporter sends
+([watch a plane without a collector](guides/watch-a-plane-without-a-collector.md)).
+A restored log's `sealed_at` comes from the restore's clock
+([back up and restore a log](guides/back-up-and-restore-a-log.md)).
+On stop, `collect` waits up to ten seconds for a request in flight.
+
+Promotion checklist:
+
+- adversarial: `adapters/otel` `TestARequestWithoutTheCredentialIsRefusedBeforeItIsRead`; `adapters/otel` `TestEveryRefusalHasItsInput`; `adapters/otel` `TestAReceivedPreviewIsRefusedNotKept`; `adapters/otel` `TestAMisspelledLineIsRefusedOverTheWire`; `adapters/otel` `TestABodyIsOneEvidenceLine`; `internal/trailfile` `TestALogTakesOnlyItsTenantsAndProjectsEvents`; `internal/trailfile` `TestARepeatWhoseSealedLineWasRewrittenIsRefused`; `internal/trailfile` `TestAnIdWithOtherContentIsRefused`; `internal/trailfile` `TestOpenRefusesWhatAnotherCouldWrite`; `internal/segmentlog` `TestAManifestThatDisagreesWithItsFilesIsRefused`; `internal/segmentlog` `TestAManifestNotSpelledAsWrittenIsRefused`; `internal/segmentlog` `TestAPrunedSegmentBackWithOtherBytesIsRefused`; `internal/segmentlog` `TestADirectoryAnotherCouldWriteIsRefused`; `internal/segmentlog` `TestABackupChangedBeforeItsCheckIsRefusedAndRemoved`; `internal/segmentlog` `TestARestoreChangedBeforeItsCheckLeavesTheDirectoryAbsent`; `internal/segmentlog` `TestARenameNeverReplacesADirectoryMadeAtItsName`; `internal/segmentlog` `TestADirectoryThatIsALinkIsRefused`; `internal/segmentlog` `TestAParentTheGroupOrOthersMayWriteIsRefused`; `internal/segmentlog` `TestAParentOfAnotherAccountIsRefused`; `cmd/guardana-gateway` `TestARestoredLogKeepsTheRulesOfTheLogBackedUp`; `cmd/guardana-gateway` `TestPruneRefusesATrailDirectoryThatIsALink`
+- bounds: `adapters/otel` `TestTheRequestBound`; `adapters/otel` `TestTheReceiverStopsReadingAtTheBound`; `adapters/otel` `TestTheWorstRecordFitsInOneRequest`; `adapters/otel` `TestAReceiverRequiresACredential`; `adapters/otel` `TestRequestsWithoutTheCredentialAreLoggedAtABoundedRate`; `internal/trailfile` `TestTheBoundsOfARead`; `internal/trailfile` `TestATailLongerThanAnyLineIsDamage`; `internal/segmentlog` `TestOpenHoldsTheBoundsToEachOther`; `internal/segmentlog` `TestALiveSegmentIsSealedBeforeItWouldPassItsBound`; `internal/segmentlog` `TestTheBudgetRefusesAndPrunesNothing`; `internal/segmentlog` `TestAPruneLiftsTheCapOnSegments`; `internal/segmentlog` `TestASealAtTheCapOfSealedSegmentsWaitsForAPrune`; `internal/segmentlog` `TestTheManifestByteBoundIsTheOneNamed`; `cmd/guardana-gateway` `TestAStopIsBoundedByATrailAnAppendHolds`
+- fail-closed: `adapters/otel` `TestASinkThatFailsReleasesNothing`; `adapters/otel` `TestABodyThatCannotBeReadIsAnswered503`; `adapters/otel` `TestAReceiverNeedsASink`; `internal/trailfile` `TestAFailedSyncReleasesNothing`; `internal/trailfile` `TestAWriterThatCannotCutBackTakesNoMore`; `internal/trailfile` `TestARefusedRepeatFailsTheLogUntilItOpensAgain`; `internal/trailfile` `TestAHoldingOfUnknownIsNeverReadAsFree`; `internal/segmentlog` `TestAHoldingThatCannotBeAskedIsUnknown`; `internal/segmentlog` `TestAManifestReplaceThatFailedAfterItsRenameFailsTheLog`; `internal/segmentlog` `TestARestoreOfATornSourceIsRefused`; `internal/segmentlog` `TestACollectorOverAFullTrailAnswers503AndReleasesNothing`
+- formats: Segment manifest
+- docs: [watch a plane without a collector](guides/watch-a-plane-without-a-collector.md); [back up and restore a log](guides/back-up-and-restore-a-log.md); [threat model](concepts/threat-model.md); [crash points](reference/crash-points.md)
+- qualification: n/a: it receives only what this repository's exporter sends and has no upstream outside it to qualify against
+- limits: [collector and trail segments](#trail-collector)
 
 ### evidence-export
 
@@ -1441,9 +1657,7 @@ one id read as a conflict, and a gap record names no tenant. A line changed
 between a cursor's two is not seen; [signed checkpoints](#trail-checkpoints)
 show that. Without `--max-bytes`, an export whose filters match little reads the
 whole file or segment. `coverage` and `trail verify` refuse a header longer than
-their line bound, which enough filter values make. A segment log's
-`Segment manifest`, owned by [trail-collector](#trail-collector), is a format
-still `experimental`.
+their line bound, which enough filter values make.
 
 Promotion checklist:
 
@@ -1658,6 +1872,37 @@ past restart only if carried into `state/` first. Forged records have no rate
 limit, and while 64 distinct closed records are under judgement a further close
 is refused and not remembered.
 
+About 32 callers at once holding the token of one `OPEN` run fill the operator
+ports the plane shares ([backlog B62](backlog.md)). While that lasts, other
+runs are refused, and approvals, the pause file and the stop list get no
+answer. Past 65,536 runs whose closed record names a signer the plane does not
+know, every open signed record is refused until the plane restarts.
+[reference/runs-closes.md](reference/runs-closes.md) states both limits under
+"Limits". A close file written but not yet forced to disk counts as carried
+for a second plane on the same directory and for the next process. A file the
+plane cannot use that it meets for the first time at `state/<id>.closed` (a
+link, a directory, a pipe or a file with mode `0666` or `0000`) counts as
+carried, and the run stays refused. Only the plane's own account can place
+such a file. If the judging of a close panics, no doubt is left behind and an
+open record put back then resolves. Callers that had joined that judging are
+refused. When the write that carries a close fails at once in a broken
+directory tree, the refusal does not give the write's reason. No test holds
+that message. The two-account job hands a signed layout's `state/` to a
+third account and no signed plane starts. An operator's account opens a
+signed run over a runs directory it owns. A plane under another account in
+the operator's group resolves the run and one outside the group does not.
+A `records/` handed to the plane's own account is refused.
+
+Promotion checklist:
+
+- adversarial: `internal/runs/signedruns` `TestForgedClosesAtTheBoundAreDroppedByOnePass`; `internal/runs/signedruns` `TestAForgedDoubtNeverEndsAGenuineOne`; `internal/runs/signedruns` `TestBothJudgesAuthenticateBeforeTheyAnswerForTheScope`; `internal/runs/signedruns` `TestBothJudgesTakeOnlyAnOperatorOfThePlanesProject`; `internal/runs` `TestAnUnsignedRecordIsRefusedInASignedLayout`; `internal/runs` `TestARecordSignedForAnotherDirectoryIsRefused`; `internal/runs` `TestTheOpenRecordPutBackAfterItsCloseIsRefused`; `internal/runs` `TestAChildSignedAfterItsParentsCarriedCloseIsRefused`; `internal/runs` `TestARecordOthersMayWriteDoesNotResolve`; `internal/runs` `TestResolveRefusesEachCauseInOrder`; `cmd/guardana-gateway` `TestAStopOfAForgedRecordIsUnread`; `cmd/guardana-gateway` `TestARunOfAnotherProjectIsRefusedOnASharedDirectory`; `adapters/mcp` `TestRefusedRunTokenIsA401BeforeTheLibrary`; `cmd/guardana-control` `TestCheckTokenAnswersBHForWhatItCannotRead`; `cmd/guardana-control` `TestCheckTokenWritesNothingAndNoSecret`; `internal/runs` `TestPruneRefusesATreeWithALiveRun`; `internal/runs` `TestPruneLeavesALiveRootWithAnExpiredChild`
+- bounds: `internal/runs` `TestClosesInDoubtAreBounded`; `internal/runs` `TestRecordsUnderJudgementLeaveOpenRunsAnswered`; `internal/runs` `TestAHundredClosesAtOnceKeepSixtyFour`; `internal/runs` `TestASettlingPassEndsAtItsBudget`; `internal/runs` `TestTheStopsOwnPassEndsAtItsBudget`; `internal/runs` `TestClosesOfUnknownSignersAreBounded`; `internal/runs` `TestOpenHoldsTheLifetimeToItsBounds`; `cmd/guardana-gateway` `TestASignedStartThatCannotReadEveryRecordRefuses`; `cmd/guardana-control` `TestRunsListStopsAtAThousand`
+- fail-closed: `internal/runs/signedruns` `TestACloseMetAtACallWithNoAuthorityIsHeldInDoubt`; `internal/runs/signedruns` `TestClosesWhoseRecordsWerePrunedAreCarried`; `internal/runs/signedruns` `TestACallerThatHangsUpDoesNotEndThePass`; `internal/runs/signedruns` `TestARunClosedByAnOperatorWhoLeftStaysRefused`; `internal/runs/signedruns` `TestAStartThatCannotJudgeACloseRefuses`; `internal/runs/signedruns` `TestAStartIsNotRefusedOverAnotherProjectsClose`; `internal/runs/signedruns` `TestARecordNoPortCanJudgeRefusesItsCall`; `internal/runs` `TestOnePassSettlesDoubtsAtATime`; `internal/runs` `TestAPassEndsAtTheFirstRecordWithNoAnswer`; `internal/runs` `TestAnAncestorsCloseNothingJudgedIsHeldInDoubt`; `internal/runs` `TestAStateFileThatIsMissingOrSpoiledIsAnError`; `internal/runs` `TestResolveOfARecordThatDoesNotDecodeIsUnreadable`; `internal/runs` `TestAJudgeThatPanicsAnswersNothing`
+- formats: n/a: the row's four formats are still `experimental`
+- docs: [runs](reference/runs.md); [closes a signed plane holds](reference/runs-closes.md); [keep two tasks apart](guides/keep-two-tasks-apart.md)
+- qualification: n/a: it keeps this repository's own records and has no upstream outside it to qualify against
+- limits: [operator runs](#operator-runs)
+
 ### run-supervision
 
 - `internal/supervise/` (a guarded tree: procedure schemas `0.1` and `0.2`, the
@@ -1846,8 +2091,7 @@ bytes; an authenticator or authorizer waits at most 30 seconds and holds at most
 256 calls in flight. A revoked key is trusted until the plane reads the newer
 roster, or until the held one expires. The statements an authenticator verifies,
 such as the `Approval answer`, are formats of their own components, most still
-`experimental`. Its `trust` keys are read from the [gateway's](#mcp-gateway)
-`Configuration file`, a format still `experimental`.
+`experimental`.
 
 Promotion checklist:
 
@@ -1964,6 +2208,30 @@ The manifest is unsigned: its hashes catch corruption, not a hostile writer of
 the backup; under `signed` both commands refuse a key the environment sets; a signed restore of a `0.1` manifest, which names no plane, says
 `plane not checked`. A backup file or directory this account may not read is
 reported as unreadable, not as changed. A raw volume restore is unsupported.
+
+A restore reads four formats that remain `experimental` in [format
+versions](reference/versions.md): `Runs directory marker and root state` and
+`Run record` of [operator-runs](#operator-runs), `Stop list` and
+`Reaction route` of [run-stop](#run-stop). The `Pause file` and
+`Configuration file` it reads are `stable`. A live stop list over its bound is
+refused as `the manifest is malformed`, and one that is a link is refused
+without its path ([B64](backlog.md)). [back up and restore a
+plane](guides/back-up-and-restore-a-plane.md#limits) holds the rest: a stop
+added after the backup is lost, an older signed file put back brings a grant
+back, and a plane started during a restore may raise a floor. No whole restore
+was run with an older release's binary. The tests restore the two backups
+0.24.0's `state backup` wrote. Those hold no run records, so no test restores
+a run record 0.24.0 wrote.
+
+Promotion checklist:
+
+- adversarial: `internal/recovery` `TestParseManifestRefuses`; `internal/recovery` `TestRestoreTakesOnlyTheBytesItVerified`; `internal/recovery` `TestABackupFileThatIsNotTheManifestsIsTampered`; `internal/recovery` `TestASignedRestoreRefusesAForeignBackup`; `internal/recovery` `TestADirectoryRestoreRefusesAForeignBackup`; `internal/recovery` `TestRestoreRefusesTwoStopHistories`; `internal/recovery` `TestSignedRestoreRefusesTwoStopListHistories`; `internal/recovery` `TestRestoreNeverLowers`; `internal/recovery` `TestParseManifestHoldsThePlaneToTheAuthority`; `internal/recovery` `TestASignedBackupNamesItsPlaneAndRestoresOnlyIntoIt`; `cmd/guardana-control` `TestStateCommandsUnderSignedTakeNoKeyFromTheEnvironment`; `cmd/guardana-control` `TestASignedRestoreOfA01ManifestSaysThePlaneWasNotChecked`; `internal/recovery` `TestAnotherMajorIsNamedWhateverItHolds`; `internal/recovery` `TestAnUnknownMemberIsNamed`
+- bounds: `internal/recovery` `TestParseManifestAtTheBounds`; `internal/recovery` `TestParseManifestAtTheByteBounds`; `internal/recovery` `TestParseManifestRefuses`; `internal/recovery` `TestAManifestCarriesTheLowestMinorOfItsMembers`
+- fail-closed: `internal/recovery` `TestRestoreRefusesBeforeWriting`; `internal/recovery` `TestRestoreRefusesAConflictBeforeWriting`; `internal/recovery` `TestRestoreRefusesWhileAPlaneHoldsALock`; `internal/recovery` `TestSignedRestoreRefusesALockItCannotTakeBeforeWriting`; `internal/recovery` `TestRestoreKilledAtEveryStepConverges`; `internal/recovery` `TestABackupFileThatCannotBeReadIsNotCalledTampered`; `internal/recovery` `TestABackupDirectoryThatCannotBeListedIsUnread`; `internal/recovery` `TestALiveStopListThatCannotBeReadIsNotCalledTheBackups`; `internal/recovery` `TestAMemoryRestoreRefusesEveryBackup`; `internal/recovery` `TestASignedBackupNeedsThePlanesID`; `internal/recovery` `TestRestoreRefusesARetiredRouteAndList`; `internal/recovery` `TestRestoreRefusesTheBackupsListUnderAReplacedRoute`
+- formats: State backup manifest
+- docs: [back up and restore a plane](guides/back-up-and-restore-a-plane.md); [back up and restore a log](guides/back-up-and-restore-a-log.md)
+- qualification: n/a: it copies this repository's own state and has no upstream outside it to qualify against
+- limits: [backup and restore of authority state](#backup-restore)
 
 ### control-plane-api
 

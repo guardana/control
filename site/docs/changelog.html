@@ -171,6 +171,20 @@ order. Upgrade planes that share a hold journal together. Read <a href="/docs/gu
 plane from 0.24</a> first for the
 changes to a plane marked <strong>Breaking</strong> below. The client entries say what
 a caller needs to change.</p>
+<p>0.25 reads the MCP configuration an agent client already has and changes it
+according to a plan the operator sees first (<code>guardana-control setup discover</code>,
+<code>plan</code>, <code>apply</code>, <code>verify</code> and <code>undo</code>, <code>experimental</code>). <code>guardana-notifier</code>
+(<code>experimental</code>) announces a held call in Slack, in a Microsoft Teams
+workflow or by mail, and the hook bridge gains a second built-in runtime
+profile, <a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a> (<code>experimental</code>).
+The TypeScript client is built as the npm package <code>@guardana/control</code>; the
+release publishes it only once the registry side is set up and says so when it
+is not. Seven components move to <code>implemented</code> under the checklist of
+ADR-0104, the MCP gateway among them, and eight formats those components own
+are <code>stable</code>. The six repairs the reviews of 0.24 wrote down, <a href="/docs/backlog">backlog</a>
+tasks B47 to B51 and B53, are closed. The project stays alpha, and 0.25
+states what the plane claims in each mode of the MCP listener, which still
+has no TLS (TLS is <code>planned</code> for 0.26).</p>
 <h3 id="added">Added</h3>
 <ul>
 <li><code>upstream.list_refresh</code> sets how often a plane reads each upstream's tool
@@ -375,12 +389,89 @@ version ran every case. A result gains <code>tree</code>, <code>cases_digest</co
 by what the product prints; they failed on correct product output before.
 The four tracked results (of <code>2.1.303</code> and <code>2.1.310</code>) are still the older
 script's, and none holds <code>runtime_version_after</code>.</li>
-<li>The 1.0 release bar names six more tasks, B47 to B51 and B53: the repairs
-that the reviews of 0.24 wrote down. A component one of them names is not
-called <code>stable</code> before it closes, and the release candidate is not cut while
-one is open
+<li>This release closes backlog tasks B47 to B51 and B53, the six repairs the
+reviews of 0.24 wrote down, each in its entry here. The 1.0 release bar
+gains one task, B54, to reopen an upstream's MCP session when it ends.
+That task stays open
 (<a href="/docs/adr/0085-the-1-0-bar-is-met-by-own-evidence-and-what-needs-outside-people-stays-not-met">ADR-0085</a>,
 amended).</li>
+<li>Seven components move from <code>experimental</code> to <code>implemented</code>: the MCP
+gateway, the evidence spool, the OpenTelemetry export, the collector and
+its trail segments, backup and restore of authority state, the Python
+client and the TypeScript client. Each carries the checklist of ADR-0104
+in its details on the <a href="/docs/status">status</a> page, where it states the
+limits known today. Eight formats those components own are <code>stable</code>: the
+segment manifest, the state backup manifest, the pause file, the health
+answer, the configuration file, the signed pause envelope, the evidence
+spool's frames and the OTLP logs request
+(<a href="/docs/reference/versions">format versions</a>).
+<a href="/docs/reference/reading-older-files">Reading older files</a> says how
+each is read across releases.</li>
+<li><code>guardana-gateway log backup</code> and <code>log restore</code> move to <code>implemented</code> with
+the collector's row. The observation log and the findings log, which the
+commands also copy, stay <code>experimental</code>
+(<a href="/docs/adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project">ADR-0092</a>,
+amended).</li>
+<li><a href="/docs/adr/0014-evidence-spool-and-sinks">ADR-0014</a>, amended, states the
+rule a later release reads the spool's frames by. The record had left it
+open.</li>
+<li><a href="/docs/adr/0114-the-mcp-boundary-is-declared-for-each-mode">ADR-0114</a>
+records what the plane claims in each mode of the MCP listener: <code>stdio</code>,
+HTTP on loopback and HTTP off loopback. Off loopback the listener speaks
+plain HTTP, and the plane claims only the decision and the record. Put a
+proxy that terminates TLS in front of it. TLS on the listener and an
+identity for an HTTP caller under <code>approvals.authority: signed</code> are
+<code>planned</code> for 0.26 (<a href="/docs/backlog">backlog</a> B66).</li>
+<li><code>operator-runs</code> and <code>approval-authority</code> stay <code>experimental</code> and now carry
+a checklist too, so the gate's own test run includes the tests of the
+repairs B48 and B51. Their details and those of the enforcement reference
+client, the Python client and the TypeScript client state the limits this
+release's reviews found.</li>
+<li>A table in a test ties each number with a unit in the details of an
+<code>implemented</code> component on the <a href="/docs/status">status</a> page to the
+constant in the code that holds it, or gives the reason no constant does.
+The page itself names no constant. <code>make quality</code> fails when the page and
+the constant differ or the table has no entry for such a number.</li>
+<li>The gate checks each qualification result a checklist names against the
+tree as it stands. Each <code>&lt;key&gt;_digest</code> must be the SHA-256 of the file
+<code>&lt;key&gt;</code> names, and <code>upstream</code> must match the pin file beside the case
+file, key for key. Every case in the case file must have been judged
+once and passed, over each transport the case file names. The plane's exit
+status must be 0 or absent. A result that no longer matches the tree
+fails <code>make quality</code> until the run is made again
+(<a href="/docs/adr/0104-a-component-is-promoted-by-a-checklist-whose-evidence-the-gate-resolves">ADR-0104</a>,
+amended). A result holds digests only of the files it names
+(<a href="/docs/backlog">backlog</a> B67).</li>
+<li><code>guardana-control state restore</code> refuses a backup manifest of another
+major naming its version and the major this build reads, whatever else
+the manifest holds. Before, a manifest of another major that also added,
+lacked or retyped a member was refused as malformed. For a version this
+build reads, the refusal of an unknown member names that member. The
+compatibility harness checks the four numbered formats that turn <code>stable</code>
+(segment manifest, state backup manifest, pause file and health answer).
+In each fixture it plants a version the reader does not read and in turn
+adds a member, drops one and changes one's type. In each case the reader
+must refuse the version.</li>
+<li>Tests in five packages now read files 0.24.0 itself wrote, kept under
+<code>testdata/upgrade-0.24</code> in each package beside the commands that wrote them
+from a build of the tag <code>v0.24.0</code>. For each authority the tests parse the
+manifest of the backup 0.24.0's <code>guardana-control state backup</code> wrote and
+restore the backup, the <code>directory</code> one with its pause file and stop list.
+They read back a trail with two sealed segments and a live one and then
+append to it, and read an observation log and twelve health answers.
+Of the 124 configuration keys 0.24.0 reads, this build reads each as it
+was or refuses it with an error naming its replacement. Tests now check
+six bounds and refusals at their edges: a signed pause body exactly at
+the bound is taken and one byte more is refused; a restore refuses a
+backup file in which one bit changed; a log refuses the write that would
+take it one byte past its byte budget; a collector over a full trail
+answers <code>503</code> and releases nothing; <code>guardana-gateway prune</code> refuses a
+trail named by a symbolic link to its directory; and the plane's own HTTP
+client does not send a refused <code>POST</code> a second time. The two backups hold
+no run records, so no test restores a run record 0.24.0 wrote. Of the
+eight formats that are <code>stable</code>, three have no file from 0.24.0 in the
+tests: the signed pause envelope, the evidence spool's frames and the
+OTLP logs request, all three held in fixtures made in this tree.</li>
 <li>The site's Markdown renderer, <code>github.com/yuin/goldmark</code>, moves from 1.8.7
 to 1.8.8. No binary or image contains it.</li>
 </ul>

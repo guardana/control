@@ -12,7 +12,7 @@ observation and supervision examine what connected sources report. The
 `planned` 1.0 target joins them with continuous observation and reactions
 within scoped authority; [control and supervision](control-and-supervision.md)
 explains that product model. This page starts with today's request path.
-The gateway that decides and enforces is `experimental`, and nothing here is a security boundary yet.
+The gateway that decides and enforces is `implemented`, and nothing here is a security boundary yet.
 What exists, component by component, is in [status.md](../status.md), and
 that page is the only inventory.
 
@@ -381,20 +381,21 @@ Sources: `ROADMAP.md`, `internal/gateway/pause.go`, `adapters/authzen/client.go`
 | `internal/evidence/` | The evidence event chain, in memory | `implemented` |
 | `internal/policy/reasons/` | The reason-code registry | `implemented` |
 | `internal/core/` | The decision kernel, [ADR-0012](../adr/0012-policy-kernel-semantics.md) | `implemented` |
-| `internal/gateway/` | The protocol-neutral enforcement pipeline, [ADR-0013](../adr/0013-mcp-interception-approvals-and-modes.md) | `experimental` |
-| `internal/spool/` | The evidence spool on disk, [ADR-0014](../adr/0014-evidence-spool-and-sinks.md) | `experimental` |
-| `internal/gatewayconfig/` | The gateway's configuration: its fields, the file reader and the loader | `experimental` |
+| `internal/gateway/` | The protocol-neutral enforcement pipeline, [ADR-0013](../adr/0013-mcp-interception-approvals-and-modes.md) | `implemented` |
+| `internal/spool/` | The evidence spool on disk, [ADR-0014](../adr/0014-evidence-spool-and-sinks.md) | `implemented` |
+| `internal/gatewayconfig/` | The gateway's configuration: its fields, the file reader and the loader | `implemented` |
 | `internal/brand/` | The product name every other package reads | `implemented` |
 | `internal/approvals/`, `internal/holdjournal/` | The approvals directory and inbox, and the plane's hold journal and ledger, [ADR-0016](../adr/0016-approval-providers-and-the-lost-hold.md), [ADR-0073](../adr/0073-an-approval-counts-only-as-the-plane-judges-it.md) | `experimental` |
-| `cmd/guardana-control/` | The `policy` commands | `implemented` |
-| `cmd/guardana-control/` | The `setup`, `approvals`, `pause`, `runs`, `observe`, `coverage`, `supervise` and `notify` commands and the `console` page | `experimental` |
-| `cmd/guardana-gateway/` | The plane: `run`, `doctor`, `collect`, `trail`, `prune`, `log`, `spool`, `scenario`, `dev` and `attempts` | `experimental` |
+| `cmd/guardana-control/` | The `policy`, `pause` and `state` commands | `implemented` |
+| `cmd/guardana-control/` | The `setup`, `approvals`, `runs`, `observe`, `coverage`, `supervise` and `notify` commands and the `console` page | `experimental` |
+| `cmd/guardana-gateway/` | The plane: `run`, `doctor`, `collect`, `trail`, `prune`, `log` and `spool` | `implemented` |
+| `cmd/guardana-gateway/` | `scenario`, `dev` and `attempts` | `experimental` |
 | `cmd/guardana-notifier/`, `adapters/notifier/` | The chat and mail notifiers | `experimental` |
 | `Makefile`, `scripts/`, `.golangci.yml` | The one quality gate | `implemented` |
 | `internal/docscheck/` | The documentation gate, run by `make docs-check` | `implemented` |
 | `internal/`, everything else | What is not intentionally public | as [status.md](../status.md) labels each component |
 | `pkg/`, the other three packages | The rest of the public Go surface | `planned` |
-| `adapters/mcp/`, `adapters/otel/` | The MCP adapter, and the OTLP exporter and collector | `experimental` |
+| `adapters/mcp/`, `adapters/otel/` | The MCP adapter, and the OTLP exporter and collector | `implemented` |
 | `adapters/authzen/` | The AuthZEN client | `implemented` |
 | `adapters/`, the rest | Other protocol and framework adapters | `planned` |
 | `internal/ingest/`, `internal/coverage/` | The importers of observations and the coverage map, [ADR-0040](../adr/0040-observations-a-record-a-log-and-one-importer.md), [ADR-0069](../adr/0069-an-egress-proxys-access-log-is-an-independent-sensor-on-a-kind-neutral-descriptor.md), [ADR-0044](../adr/0044-coverage-judges-each-plane-and-joins-only-a-whole-export.md) | `experimental` |

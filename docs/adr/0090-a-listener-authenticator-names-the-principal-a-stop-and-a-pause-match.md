@@ -9,6 +9,12 @@ listener's configuration names. Builds on
 [ADR-0066](0066-each-decision-about-authority-is-a-port.md) and
 [ADR-0089](0089-outside-signed-every-receiver-holds-its-input-to-the-planes-one-tenant-and-project.md).
 
+Amended by [ADR-0114](0114-the-mcp-boundary-is-declared-for-each-mode.md):
+it declares what the plane claims in each mode of the MCP listener (`stdio`,
+HTTP on loopback, HTTP off loopback). "The listener has no TLS setting" stays
+true in 0.25. TLS on the listener and an identity for an HTTP caller under
+`approvals.authority: signed` are scheduled for 0.26.
+
 ## Context
 
 A plane names one principal in its configuration (`listener.principal.id`).

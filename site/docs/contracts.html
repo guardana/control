@@ -165,7 +165,7 @@ committed in <a href="https://github.com/guardana/control/tree/main/api/gen/go">
 <p>This page states the rules the contract binds a receiver to, and says for each
 one whether code in this repository performs it. Decoding, validation, the
 canonical action digest and chain validation are <code>implemented</code>; the kernel
-decides, and the <code>experimental</code> gateway enforces what it decides on MCP tool
+decides, and the <code>implemented</code> gateway enforces what it decides on MCP tool
 calls. <a href="/docs/status">status.md</a> is the inventory and is the page to trust over
 this one.</p>
 <p>The key words &quot;MUST&quot;, &quot;MUST NOT&quot;, &quot;REQUIRED&quot;, &quot;SHALL&quot;, &quot;SHALL NOT&quot;, &quot;SHOULD&quot;,
@@ -834,7 +834,7 @@ path, and it is invariant 2 in <a href="https://github.com/guardana/control/blob
 <h2 id="enforcement-modes">Enforcement modes</h2>
 <p>How much authority the enforcement point exercises over a decision, as
 <code>common.proto</code> states it. The mode never changes what the matcher decides, only
-what is done about it. The <code>experimental</code> gateway runs <code>OBSERVE</code>, <code>APPROVE</code>,
+what is done about it. The <code>implemented</code> gateway runs <code>OBSERVE</code>, <code>APPROVE</code>,
 <code>ENFORCE</code> and <code>LOCKDOWN</code> and refuses <code>SHADOW</code> and <code>WARN</code> at start. What it
 refuses on its own account, such as a record it cannot write, it refuses in
 every mode (<a href="/docs/concepts/enforcement-modes">enforcement modes</a>).</p>
@@ -1135,7 +1135,7 @@ against is the golden fixtures and the rules stated beside them in
 <a href="https://github.com/guardana/control/blob/main/testdata/digest/README.md">testdata/digest/README.md</a>: five action digests,
 one arguments hash and one approval binding. Each value was reproduced, before
 it was pinned, by an independent implementation written from that page alone.
-The <code>experimental</code> TypeScript client is a maintained second implementation.
+The <code>implemented</code> TypeScript client is a maintained second implementation.
 On every pull request, CI runs the <code>check-typescript</code> target as part of
 <code>quality</code>. It checks every golden, number literal and refusal vector in
 <code>testdata/digest/</code>. Differential runs against Go found no differing digest,
@@ -1231,8 +1231,9 @@ default, and this build refuses an approval that sets it, so an approval is
 consumed by one execution.</p>
 <p>The v1 <code>Approval</code> message carries <code>action_digest</code> and <code>policy_bundle_digest</code> as
 two fields; the value above is the single value they fold into. Computing it is
-<code>implemented</code>, and the <code>experimental</code> gateway holds a request for approval,
-reads the approver's answer and compares it with the record it minted. A retry
+<code>implemented</code>, and the <code>experimental</code> <a href="/docs/status#approval-authority">approval authority</a>
+holds a request for approval, reads the approver's answer and compares it with
+the record the plane minted. A retry
 it refuses carries <code>APPROVAL_DIGEST_MISMATCH</code>, <code>APPROVAL_BUNDLE_MISMATCH</code>,
 <code>APPROVAL_EXPIRED</code>, <code>APPROVAL_ALREADY_USED</code> or <code>APPROVAL_REJECTED</code>, each of them
 a <code>DENY</code> in <a href="/docs/reference/reason-codes">reason-codes.md</a>, or

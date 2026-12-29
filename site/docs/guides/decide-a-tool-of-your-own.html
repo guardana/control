@@ -238,7 +238,7 @@ after <code>pending.retryAfter</code>.</li>
 <code>execution.expiresAt</code> is malformed; run nothing. Start no tool at or past
 <code>expiresAt</code>: send one abort with <code>ABORT_CAUSE_NOT_SENT</code> instead.</p>
 <p>An obligation you do not know is a reason to abort, never to run.</p>
-<p>In the <code>experimental</code> <a href="/docs/status#typescript-client">TypeScript client</a>,
+<p>In the <code>implemented</code> <a href="/docs/status#typescript-client">TypeScript client</a>,
 <code>Client.admit</code> leaves any returned <code>handle</code> for you to close. If it returns
 <code>abortOwed</code>, call <code>abort</code> once with that handle and cause. If it returns
 <code>authorized</code> bytes, run the tool with exactly those bytes and call <code>complete</code>
@@ -262,7 +262,7 @@ handle was issued; a new attempt is a new admit, decided anew.</p>
 <p>The fields, error codes and the strict JSON mapping are in
 <a href="/docs/contracts#the-enforcement-api">contracts.md</a>.</p>
 <h3 id="5-or-let-the-python-client-do-steps-3-and-4">5. Or let the Python client do steps 3 and 4</h3>
-<p><code>guardana_control.enforce</code> is <code>experimental</code> and has no dependencies; it needs
+<p><code>guardana_control.enforce</code> is <code>implemented</code> and has no dependencies; it needs
 Python 3.11 or later. Use the client of your plane's release.</p>
 <pre><code>pip install guardana-control
 </code></pre>

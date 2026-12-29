@@ -12,6 +12,8 @@ the exporter sends to a unix socket whose peer is `export.collector_uid`, or
 over TLS; a plaintext `http` endpoint is refused.
 
 Amended on 2026-12-28, at the end: a segment's file name carries its layout.
+The layout under `.seg` is fixed for the major, and another layout takes
+another name. With that the `Evidence spool frames` row is `stable`.
 
 ## Context
 
@@ -220,6 +222,21 @@ form is refused by name as of that form, and the open fails. A name that is no
 segment's at all is refused as a foreign file, with no word of a form. At
 start the spool forces every segment it read to disk, not the last alone.
 
+`.seg` means today's frame for the life of the major. No release of this
+major writes another layout under `.seg`. A release that writes another
+layout gives it another form in the file name and either reads `.seg` beside
+the new form for at least one minor or ships a command that carries a spool
+from `.seg` to the new form. That is the rule of
+[ADR-0105](0105-every-format-names-its-owner-its-class-and-the-rule-an-upgrade-reads-it-by.md)
+for a change of format, applied to a format whose version is its file name.
+
 `quarantine.log` is framed as a segment is. The plane appends to it and never
 deletes or rewrites it. It has one fixed name, and no code reads a form from
-that name.
+that name, so another layout under it would be cut as a torn tail. A new
+layout of the quarantine therefore takes a new file name, under the same rule
+as a segment.
+
+This record does not promise that a release before `0.25` names the form
+when it refuses a segment. No test shows it, as no such release was run.
+The lines inside a frame are wire messages and follow the wire contract's
+own rule. Nothing here changes that rule.

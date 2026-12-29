@@ -18,7 +18,7 @@ carriage return, JSON `null` or raw characters the encoder escapes gets a
 `400` response. So does a body that does not follow the plane's log-record
 encoding. `guardana-gateway trail` reads the segments and prints one line per
 request.
-Both commands are `experimental`; [status.md](../status.md) is the inventory.
+Both commands are `implemented`; [status.md](../status.md) is the inventory.
 
 ## Prerequisites
 

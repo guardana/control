@@ -4,7 +4,7 @@ Python client for the Guardana Control enforcement API. Your tool asks a
 plane before acting and reports the outcome, under the policy, approvals and
 evidence trail MCP calls get.
 
-This `experimental` client speaks `/enforce/v1/`. Planes older than 0.23
+This `implemented` client speaks `/enforce/v1/`. Planes older than 0.23
 refuse it, and the client says so. Use the client from the plane's release.
 Python 3.11 or later, no dependencies.
 

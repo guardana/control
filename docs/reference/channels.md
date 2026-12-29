@@ -7,8 +7,9 @@ covers: [internal/channel/**, adapters/mcp/**, adapters/enforce/**, internal/hoo
 
 # Channels
 
-One row per channel this project has today. Each is `experimental`; its label
-and its limits are on its row of [status.md](../status.md), linked from the
+One row per channel this project has today. The MCP gateway is `implemented`,
+and the other six are `experimental`. Each channel's label and limits are on
+its row of [status.md](../status.md), linked from the
 first column. Each detail is on its own page: what a record holds on
 [privacy](../concepts/privacy.md), what each declared path got on
 [coverage](coverage.md), and the MCP methods on

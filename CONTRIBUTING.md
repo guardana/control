@@ -1,8 +1,8 @@
 # Contributing
 
-Thank you for looking at this project. It is alpha, with an `experimental`
-gateway, so the most useful contributions right now are to the contracts, the
-tests and the decisions, not to features.
+Thank you for looking at this project. It is alpha. Until 1.0,
+[ROADMAP.md](ROADMAP.md) limits the work we take on, so the most useful
+contributions are to contracts, tests and decisions, not to features.
 
 Read [AGENTS.md](AGENTS.md) first. It is the working law of this repository and
 it is short.

@@ -2,7 +2,7 @@
 title: Reading files an older release wrote
 summary: How each class of format is read across versions, and what the reader of each format does with a file of another minor or major.
 type: reference
-covers: [internal/evidence/*.go, internal/core/codes.go, adapters/mcp/translate.go, adapters/enforce/**, internal/gateway/decisions.go, internal/gateway/journal.go, internal/trailfile/export.go, internal/coverage/*.go, internal/scenario/scenario.go, internal/supervise/*.go, cmd/guardana-control/*case*.go, internal/findinglog/**, internal/observe/version.go, internal/ingest/*/descriptor.go, internal/observelog/export.go, internal/runs/s*.go, internal/reaction/**, internal/pause/*.go, internal/approvals/record.go, internal/holdjournal/**, internal/policystate/format.go, internal/hookbridge/**, internal/enforceclient/client.go, internal/spool/frame.go, internal/gatewayconfig/**, internal/*key/**, internal/notify/state.go, internal/checkpointfile/**, internal/policy/**, internal/mcpsetup/**, internal/healthanswer/**]
+covers: [internal/evidence/*.go, internal/core/codes.go, adapters/mcp/translate.go, adapters/enforce/**, internal/trailfile/export.go, internal/coverage/*.go, internal/scenario/scenario.go, internal/supervise/*.go, cmd/guardana-control/*case*.go, internal/findinglog/**, internal/ingest/*/descriptor.go, internal/runs/s*.go, internal/reaction/**, internal/pause/*.go, internal/approvals/record.go, internal/holdjournal/**, internal/policystate/format.go, internal/hookbridge/**, internal/enforceclient/client.go, internal/spool/frame.go, internal/gatewayconfig/**, internal/*key/**, internal/notify/state.go, internal/checkpointfile/**, internal/policy/**, internal/mcpsetup/**, internal/healthanswer/**, internal/gateway/*.go, internal/observe*/**, internal/recovery/manifest.go, internal/segmentlog/manifest*.go, adapters/otel/receive*.go]
 ---
 
 # Reading files an older release wrote
@@ -35,12 +35,59 @@ The classes ([ADR-0105](../adr/0105-every-format-names-its-owner-its-class-and-t
   many there are in each server entry. `setup plan` refuses to replace an
   entry that has an unknown member, since the replacement would lose it.
 - **Health answer.** Its version is one whole number, a major with no minors.
-  While its row is `experimental`, a release may add a member inside `3`.
+  With its row `stable`, adding or removing a member or changing its meaning
+  takes `4`; `3` gains none.
   From 0.25, `guardana-gateway scenario run` reads `3`, refuses any other
   number by name and refuses by name and place any member its `3` does not
   have, including one a later release adds. In 0.17 to 0.24 it does not
   check `schema` and passes over unknown members. A newer reader reads a
   member missing from an older answer as absent, never as zero.
+- **Pause file.** Its version is one whole number. The parser reads `1` to
+  `5` and refuses a later number by name. Under `signed` a plane takes
+  nothing from an unsigned pause file, so it refuses an unsigned file of a
+  later number as not signed, without naming the number.
+  [Format versions](versions.md) lists which versions a plane starts on
+  under each authority and how `pause init`, `pause sign` and `state restore`
+  carry older files on.
+- **Signed pause envelope and configuration file.** Both are unversioned.
+  The reader refuses the whole file for an unknown key, including one a
+  later release added. Before going back, remove the keys the newer release
+  added.
+- **Segment manifest.** A trail's log has no `log_id` and uses `0.1`, while
+  an observation or findings log has a `log_id` and uses `0.2`. The reader
+  takes only those two exact strings. It refuses the whole manifest by its
+  version for any other minor or major. A trail's reader refuses a `0.2`
+  manifest. A manifest names its format in `format`. If `format` or
+  `version` is not a string, or `version` stands a second time in another
+  case, the reader refuses the manifest as malformed without naming its
+  version. A writer opening the
+  directory lists its names before it reads the manifest. If a file no
+  writer of this build leaves sits beside a manifest of another major, the
+  refusal names the file instead of the version. The writer removes a
+  leftover temporary file before it reads the manifest
+  ([backlog](../backlog.md) B68).
+- **State backup manifest.** Any `0.x` is read. A backup is written at the
+  lowest minor that holds its members, `0.1` under `directory` and `0.2`
+  under `signed`. The reader refuses an unknown member by name and another
+  major by its version. Whatever else the manifest holds, the refusal for
+  another major names its version and says which major this build reads.
+  Before 0.25 a manifest of another major that also added or lacked a
+  member was refused as malformed. A `directory` backup that 0.24 wrote as
+  `0.2` still restores.
+- **Evidence spool frames.** A frame carries no version. The segment's
+  `.seg` suffix names the layout. The reader refuses a segment of another
+  form by name and leaves the directory unchanged. Lines inside a frame
+  follow the wire message rule. After rollback, an older plane's export
+  stops at a line with an unknown member. Let the exporter deliver what
+  the spool holds before rolling back.
+- **OTLP logs request.** This project's collector accepts and ignores unknown
+  string attributes. It refuses requests with a non-string attribute, an
+  unknown log record member or an unknown record type. A collector keeping
+  no checkpoints refuses checkpoint records. A refusal returns `400`. The
+  plane tries a record three times, then moves it to the spool's quarantine
+  and goes on. Upgrade the collector before the exporter. Other projects'
+  collectors follow OTLP's own rules. Only OpenTelemetry Collector Contrib
+  `0.167.0` was run.
 - **Runs directory marker and root states, hold journal and spent ledger.**
   Any minor of major `1` is read. A spent ledger mark is written as `1.1`,
   the ledger directory's marker as `1.0`. A `1.1` mark says in `forget_after`

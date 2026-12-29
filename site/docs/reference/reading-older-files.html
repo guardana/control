@@ -186,12 +186,59 @@ members in the client's unversioned file, and the inventory shows only how
 many there are in each server entry. <code>setup plan</code> refuses to replace an
 entry that has an unknown member, since the replacement would lose it.</li>
 <li><strong>Health answer.</strong> Its version is one whole number, a major with no minors.
-While its row is <code>experimental</code>, a release may add a member inside <code>3</code>.
+With its row <code>stable</code>, adding or removing a member or changing its meaning
+takes <code>4</code>; <code>3</code> gains none.
 From 0.25, <code>guardana-gateway scenario run</code> reads <code>3</code>, refuses any other
 number by name and refuses by name and place any member its <code>3</code> does not
 have, including one a later release adds. In 0.17 to 0.24 it does not
 check <code>schema</code> and passes over unknown members. A newer reader reads a
 member missing from an older answer as absent, never as zero.</li>
+<li><strong>Pause file.</strong> Its version is one whole number. The parser reads <code>1</code> to
+<code>5</code> and refuses a later number by name. Under <code>signed</code> a plane takes
+nothing from an unsigned pause file, so it refuses an unsigned file of a
+later number as not signed, without naming the number.
+<a href="/docs/reference/versions">Format versions</a> lists which versions a plane starts on
+under each authority and how <code>pause init</code>, <code>pause sign</code> and <code>state restore</code>
+carry older files on.</li>
+<li><strong>Signed pause envelope and configuration file.</strong> Both are unversioned.
+The reader refuses the whole file for an unknown key, including one a
+later release added. Before going back, remove the keys the newer release
+added.</li>
+<li><strong>Segment manifest.</strong> A trail's log has no <code>log_id</code> and uses <code>0.1</code>, while
+an observation or findings log has a <code>log_id</code> and uses <code>0.2</code>. The reader
+takes only those two exact strings. It refuses the whole manifest by its
+version for any other minor or major. A trail's reader refuses a <code>0.2</code>
+manifest. A manifest names its format in <code>format</code>. If <code>format</code> or
+<code>version</code> is not a string, or <code>version</code> stands a second time in another
+case, the reader refuses the manifest as malformed without naming its
+version. A writer opening the
+directory lists its names before it reads the manifest. If a file no
+writer of this build leaves sits beside a manifest of another major, the
+refusal names the file instead of the version. The writer removes a
+leftover temporary file before it reads the manifest
+(<a href="/docs/backlog">backlog</a> B68).</li>
+<li><strong>State backup manifest.</strong> Any <code>0.x</code> is read. A backup is written at the
+lowest minor that holds its members, <code>0.1</code> under <code>directory</code> and <code>0.2</code>
+under <code>signed</code>. The reader refuses an unknown member by name and another
+major by its version. Whatever else the manifest holds, the refusal for
+another major names its version and says which major this build reads.
+Before 0.25 a manifest of another major that also added or lacked a
+member was refused as malformed. A <code>directory</code> backup that 0.24 wrote as
+<code>0.2</code> still restores.</li>
+<li><strong>Evidence spool frames.</strong> A frame carries no version. The segment's
+<code>.seg</code> suffix names the layout. The reader refuses a segment of another
+form by name and leaves the directory unchanged. Lines inside a frame
+follow the wire message rule. After rollback, an older plane's export
+stops at a line with an unknown member. Let the exporter deliver what
+the spool holds before rolling back.</li>
+<li><strong>OTLP logs request.</strong> This project's collector accepts and ignores unknown
+string attributes. It refuses requests with a non-string attribute, an
+unknown log record member or an unknown record type. A collector keeping
+no checkpoints refuses checkpoint records. A refusal returns <code>400</code>. The
+plane tries a record three times, then moves it to the spool's quarantine
+and goes on. Upgrade the collector before the exporter. Other projects'
+collectors follow OTLP's own rules. Only OpenTelemetry Collector Contrib
+<code>0.167.0</code> was run.</li>
 <li><strong>Runs directory marker and root states, hold journal and spent ledger.</strong>
 Any minor of major <code>1</code> is read. A spent ledger mark is written as <code>1.1</code>,
 the ledger directory's marker as <code>1.0</code>. A <code>1.1</code> mark says in <code>forget_after</code>

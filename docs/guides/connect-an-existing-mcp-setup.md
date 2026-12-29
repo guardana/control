@@ -16,7 +16,7 @@ server as the example; the profile under
 [examples/connect-a-filesystem-server](../../examples/connect-a-filesystem-server)
 was tried end to end with `@modelcontextprotocol/server-filesystem` 2026.8.31
 and the MCP inspector's command line as the client. The plane is
-`experimental` and nothing here is a security boundary
+`implemented` and nothing here is a security boundary
 ([status.md](../status.md)).
 
 ## Prerequisites

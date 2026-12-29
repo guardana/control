@@ -17,6 +17,9 @@ sealing is. ADR-0078 is amended for log backup and restore. The contents of
 `state backup` stay the same. The resumed-export test checks that the resumed
 exports together write every record exactly once.
 
+Amended on 2026-12-28, at the end: The segment manifest is `stable`. `log
+backup` and `log restore` carry the status of `trail-collector`.
+
 ## Context
 
 `observe import` appends to one file, `observations.jsonl`, and `supervise` to
@@ -133,3 +136,26 @@ when the single file sits beside them. Validation checks that `coverage` and
 `notify` refuses a mark past the log's last sealed segment and that `react`
 exits 1 on a pruned log. An export stops before a record from another project.
 The inspection purity tests cover the new readers and `log backup`.
+
+## Amendment: The segment manifest is `stable` and the collector's status covers backup and restore
+
+Dated 2026-12-28, in 0.25.
+
+The segment manifest is `stable`. `0.1` is the manifest of a log no log id
+names and `0.2` of a log a log id names. A reader reads each in its one
+spelling and refuses any other version whole. A member added, removed or
+changed in meaning takes a new version
+([ADR-0105](0105-every-format-names-its-owner-its-class-and-the-rule-an-upgrade-reads-it-by.md)).
+
+`guardana-gateway log backup` and `log restore` are part of the
+`trail-collector` row of the status page and carry its status, `implemented`.
+They no longer have an `experimental` label of their own.
+
+The two commands copy a segment log of any kind. Beside a trail they copy an
+observation log, a findings log, a detector-findings log or a reviews log.
+The components that write those other logs keep their own status. The rows
+of the observation log and the findings log stay `experimental`.
+
+The commands check the copy byte for byte and against the manifest. They do
+not judge the records inside the log, so their status says nothing about the
+formats of those records.

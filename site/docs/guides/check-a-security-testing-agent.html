@@ -4,7 +4,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>Check a security-testing agent&#39;s calls against a scope you declare · Guardana Control</title>
-<meta name="description" content="Test the policy (implemented). Check MCP calls through the plane, stop the run after four denials and compare proxy logs with the host list (experimental)."/>
+<meta name="description" content="Test the policy and check MCP calls through the plane (implemented). Stop the run after four denials and compare proxy logs with the host list (experimental)."/>
 <link rel="canonical" href="https://control.guardana.dev/docs/guides/check-a-security-testing-agent"/>
 <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)"/>
 <meta name="theme-color" content="#0A0A0A" media="(prefers-color-scheme: dark)"/>
@@ -159,7 +159,9 @@
 <main id="main" class="prose">
 <h1 id="check-a-security-testing-agents-calls-against-a-scope-you-declare">Check a security-testing agent's calls against a scope you declare</h1>
 <h2 id="when-to-use-this">When to use this</h2>
-<p>Use this guide for an authorized security test, to check calls through the plane and compare outbound hosts with your test scope (both <code>experimental</code>).</p>
+<p>Use this guide during an authorized security test to check MCP calls through
+the plane (<code>implemented</code>) and compare outbound hosts with your test scope
+(<code>experimental</code>).</p>
 <h2 id="prerequisites">Prerequisites</h2>
 <ul>
 <li>A Unix-like system, a checkout and the Go toolchain in <code>go.mod</code> for the initial build.</li>
@@ -248,7 +250,7 @@ export PATH=&#34;$WORK/bin:$PATH&#34;
 guardana-control policy test cases
 </code></pre>
 <h3 id="4-configure-the-plane-and-open-one-run">4. Configure the plane and open one run</h3>
-<p>Configure the MCP gateway (<code>experimental</code>) in <code>plane.yaml</code>. Set <code>mode</code> to <code>ENFORCE</code> and leave <code>policy.fail_open_read</code> as <code>false</code>. List servers under <code>upstreams</code>. Under <code>overrides</code>, pin each tool's fingerprint and map its target argument with <code>resource_from</code>. Use <code>/id</code> for <code>read_order</code> and <code>refund</code>. Check that each acts on the resource it names. <a href="/docs/guides/connect-an-existing-mcp-setup">Connect an existing MCP setup</a></p>
+<p>Configure the MCP gateway (<code>implemented</code>) in <code>plane.yaml</code>. Set <code>mode</code> to <code>ENFORCE</code> and leave <code>policy.fail_open_read</code> as <code>false</code>. List servers under <code>upstreams</code>. Under <code>overrides</code>, pin each tool's fingerprint and map its target argument with <code>resource_from</code>. Use <code>/id</code> for <code>read_order</code> and <code>refund</code>. Check that each acts on the resource it names. <a href="/docs/guides/connect-an-existing-mcp-setup">Connect an existing MCP setup</a></p>
 <p>Use the policy CLI (<code>implemented</code>) to create four keys, sign the tested policy and renew its freshness statement. The plane keeps the policy serial floor and refreshes the policy (both <code>implemented</code>). <a href="/docs/guides/supervise-and-stop-a-run#2-sign-the-policy">Sign the policy</a></p>
 <pre><code class="language-sh">cd &#34;$WORK&#34;
 guardana-control policy keygen --out keys/bundle
@@ -280,7 +282,7 @@ cp ../../keys/route/signing.pub state/route.pub
 guardana-control policy state init --kind route --route-id refunds state/routefloor
 guardana-control stops init --route state/route.signed.json --public-key state/route.pub state/stops
 </code></pre>
-<p>Start the collector (<code>experimental</code>) in its own terminal in <code>$WORK/examples/refund-supervision</code>.</p>
+<p>Start the collector (<code>implemented</code>) in its own terminal in <code>$WORK/examples/refund-supervision</code>.</p>
 <pre><code class="language-sh">guardana-gateway collect --listen &#34;unix://$PWD/state/collect.sock&#34; --dir trail/plane --tenant acme --project refunds \
   --credential-file state/collector.credential
 </code></pre>
@@ -288,7 +290,7 @@ guardana-control stops init --route state/route.signed.json --public-key state/r
 <pre><code class="language-sh">guardana-control runs open --project refunds --tenant acme --principal-type service --principal agent-runner --agent refund-assistant --ttl 1h state/runs
 </code></pre>
 <p><code>runs open</code> (<code>experimental</code>) prints <code>run_id</code>, <code>root</code>, <code>expires_at</code> and <code>token</code> (shown only once). Save <code>run_id</code> as <code>RUN_ID</code> and <code>token</code> as <code>TOKEN</code>.</p>
-<p>Check the configuration with <code>doctor</code> (<code>experimental</code>).</p>
+<p>Check the configuration with <code>doctor</code> (<code>implemented</code>).</p>
 <pre><code class="language-sh">export GUARDANA_CONTROL_EXPORT_HEADERS_AUTHORIZATION=&#34;Bearer $(cat state/collector.credential)&#34;
 guardana-gateway doctor --config plane.yaml
 </code></pre>
@@ -312,7 +314,7 @@ guardana-gateway run --config plane.yaml
 <p>Have the agent retry the same refund before approval expires. Approval binding (<code>implemented</code>) lets that retry run once for the exact approved action digest and policy bundle digest. <a href="/docs/status#approval-binding">Approval binding</a></p>
 <p>In the same run, have the agent call <code>read_order</code> on <code>orders</code> once each for <code>ord-2</code>, <code>ord-3</code>, <code>ord-4</code> and <code>ord-5</code>.</p>
 <h3 id="6-check-the-run-and-apply-the-stop">6. Check the run and apply the stop</h3>
-<p>Wait until every test call appears in the collector's trail (<code>experimental</code>).</p>
+<p>Wait until every test call appears in the collector's trail (<code>implemented</code>).</p>
 <pre><code class="language-sh">guardana-gateway trail trail/plane
 </code></pre>
 <p>Export the evidence (<code>implemented</code>).</p>
@@ -340,7 +342,7 @@ guardana-control supervise --procedure refund.procedure.json --runs state/runs \
 </code></pre>
 <h2 id="verify">Verify</h2>
 <ul>
-<li>For each of the four refused reads, check the trail. The kernel (<code>implemented</code>) returns <code>DENY</code> with <code>NO_MATCHING_RULE</code>, and the plane (<code>experimental</code>) blocks the call.</li>
+<li>For each of the four refused reads, check the trail. The kernel (<code>implemented</code>) returns <code>DENY</code> with <code>NO_MATCHING_RULE</code>, and the plane (<code>implemented</code>) blocks the call.</li>
 <li>With <code>max_denials</code> set to 4 in <code>refund.procedure.json</code>, <code>supervise</code> (<code>experimental</code>) reports <code>finding REPEATED_DENIAL confirmed</code> and exits 1.</li>
 <li>The stop (<code>experimental</code>) refuses the next <code>ord-1</code> read with <code>RUN_STOPPED</code> (reason code 45). <a href="/docs/status#run-stop">Stops</a></li>
 <li>If you list only <code>api.example.com</code> and the proxy logs <code>registry.example.org</code>, coverage (<code>experimental</code>) exits 1. Read the source, trust level, heartbeat, connection count and port from the row, as in this example. Treat a refused log line as an unknown connection. <a href="/docs/reference/coverage">Coverage</a></li>
