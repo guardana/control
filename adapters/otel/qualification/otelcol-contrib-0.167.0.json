@@ -1,0 +1,556 @@
+{
+  "upstream": {
+    "name": "OpenTelemetry Collector Contrib",
+    "source": "https://github.com/open-telemetry/opentelemetry-collector-releases",
+    "version": "0.167.0",
+    "commit": "6b458ff43ed600e20b4583b65b3f1743927299b0",
+    "licence": "Apache-2.0",
+    "asset": "otelcol-contrib_0.167.0_darwin_arm64.tar.gz",
+    "asset_sha256": "0b4da1f3a069c99d4c065ddead9247c8a10a85c10879b439231ff4057db1b798",
+    "binary_sha256": "659ab6e089f23835c2ebe4f3ddeb9377256e651374c2fde1eddb838d9ddf1f29"
+  },
+  "ran": {
+    "asset_sha256": "0b4da1f3a069c99d4c065ddead9247c8a10a85c10879b439231ff4057db1b798",
+    "binary_sha256": "659ab6e089f23835c2ebe4f3ddeb9377256e651374c2fde1eddb838d9ddf1f29"
+  },
+  "cases": "adapters/otel/qualification/cases.json",
+  "cases_digest": "db44297b36ceeb0285cd6e7fcbb643bb209e7a53c08f5f89404cb8cd0a21ca4c",
+  "collector_config": "adapters/otel/qualification/collector.yaml.tmpl",
+  "collector_config_digest": "956bff152dc177c97b84f049d39f0fa6637c25ca60a3ab713b169539f964b8c9",
+  "tree": "642a7506eeacea24f0f2e3bbd721e13aa72e58fd",
+  "setup": "the exporter over a real spool, its collector's trust passed through the adapter's client option; no plane ran and no plane's configuration is qualified",
+  "tls": "HTTPS on 127.0.0.1, certificates of authorities made for the run, the system's roots not used",
+  "os": "Darwin 27.0.0 arm64",
+  "go": "go1.27.5",
+  "date": "2026-12-29T09:10:11Z",
+  "results": [
+    {
+      "id": "accept",
+      "exporter": "the collector's own acceptance is read as one, the records are acknowledged, and each stored line reaches the collector's file once with its bytes and its seven attributes",
+      "expected": {
+        "steps": [
+          {
+            "acknowledged": 3,
+            "refused": 0,
+            "retried": [],
+            "min_retries": 0,
+            "statuses": [
+              200
+            ],
+            "failures": []
+          }
+        ],
+        "stored": [
+          1,
+          2,
+          3
+        ],
+        "may_repeat": false,
+        "quarantined": []
+      },
+      "observed": {
+        "steps": [
+          {
+            "acknowledged": 3,
+            "refused": 0,
+            "retried": {},
+            "exchanges": [
+              {
+                "status": 200,
+                "bytes": 21,
+                "sha256": "f56b35823a693646bf987ca07c9cbc4ff72a83b79b34595b20546b539795fdf0",
+                "text": "{\"partialSuccess\":{}}",
+                "protocol": "HTTP/2.0",
+                "tls": "TLS 1.3",
+                "times": 1
+              }
+            ]
+          }
+        ],
+        "stored": [
+          1,
+          2,
+          3
+        ],
+        "repeated": 0,
+        "quarantined": []
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "checkpoints",
+      "exporter": "each signed checkpoint reaches the collector's file once with its bytes, marked by record_type checkpoint and by no other attribute",
+      "expected": {
+        "steps": [
+          {
+            "acknowledged": 3,
+            "refused": 0,
+            "retried": null,
+            "min_retries": 0,
+            "statuses": [
+              200
+            ],
+            "failures": []
+          }
+        ],
+        "stored": [
+          1,
+          2,
+          3
+        ],
+        "may_repeat": false,
+        "quarantined": []
+      },
+      "observed": {
+        "steps": [
+          {
+            "acknowledged": 3,
+            "refused": 0,
+            "retried": {},
+            "exchanges": [
+              {
+                "status": 200,
+                "bytes": 21,
+                "sha256": "f56b35823a693646bf987ca07c9cbc4ff72a83b79b34595b20546b539795fdf0",
+                "text": "{\"partialSuccess\":{}}",
+                "protocol": "HTTP/2.0",
+                "tls": "TLS 1.3",
+                "times": 1
+              }
+            ]
+          }
+        ],
+        "stored": [
+          1,
+          2,
+          3
+        ],
+        "repeated": 0,
+        "quarantined": []
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "no-credential-then-credential",
+      "exporter": "without the token the request is sent again and nothing is acknowledged; an exporter that has it then delivers the same records from the same spool, each once",
+      "expected": {
+        "steps": [
+          {
+            "acknowledged": 0,
+            "refused": 0,
+            "retried": [
+              "auth"
+            ],
+            "min_retries": 2,
+            "statuses": [
+              401
+            ],
+            "failures": []
+          },
+          {
+            "acknowledged": 2,
+            "refused": 0,
+            "retried": [],
+            "min_retries": 0,
+            "statuses": [
+              200
+            ],
+            "failures": []
+          }
+        ],
+        "stored": [
+          1,
+          2
+        ],
+        "may_repeat": false,
+        "quarantined": []
+      },
+      "observed": {
+        "steps": [
+          {
+            "acknowledged": 0,
+            "refused": 0,
+            "retried": {
+              "auth": 2
+            },
+            "exchanges": [
+              {
+                "status": 401,
+                "bytes": 77,
+                "sha256": "27fd50cedae4406f33605a00855da9d145c0af3f7de3b889180e32a29021ed12",
+                "text": "{\"code\":16, \"message\":\"missing or empty authorization header: Authorization\"}",
+                "protocol": "HTTP/2.0",
+                "tls": "TLS 1.3",
+                "times": 2
+              }
+            ]
+          },
+          {
+            "acknowledged": 2,
+            "refused": 0,
+            "retried": {},
+            "exchanges": [
+              {
+                "status": 200,
+                "bytes": 21,
+                "sha256": "f56b35823a693646bf987ca07c9cbc4ff72a83b79b34595b20546b539795fdf0",
+                "text": "{\"partialSuccess\":{}}",
+                "protocol": "HTTP/2.0",
+                "tls": "TLS 1.3",
+                "times": 1
+              }
+            ]
+          }
+        ],
+        "stored": [
+          1,
+          2
+        ],
+        "repeated": 0,
+        "quarantined": []
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "too-large-batch",
+      "exporter": "a request over the collector's bound is refused, halved once, and each record is delivered once",
+      "expected": {
+        "steps": [
+          {
+            "acknowledged": 4,
+            "refused": 1,
+            "retried": [],
+            "min_retries": 0,
+            "statuses": [
+              200,
+              400
+            ],
+            "failures": []
+          }
+        ],
+        "stored": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "may_repeat": false,
+        "quarantined": []
+      },
+      "observed": {
+        "steps": [
+          {
+            "acknowledged": 4,
+            "refused": 1,
+            "retried": {},
+            "exchanges": [
+              {
+                "status": 400,
+                "bytes": 52,
+                "sha256": "fbd70c76251bb8854ce34b4de5f683a29d03e17f8c75df5a98ecb97176de8caf",
+                "text": "{\"code\":3, \"message\":\"http: request body too large\"}",
+                "protocol": "HTTP/2.0",
+                "tls": "TLS 1.3",
+                "times": 1
+              },
+              {
+                "status": 200,
+                "bytes": 21,
+                "sha256": "f56b35823a693646bf987ca07c9cbc4ff72a83b79b34595b20546b539795fdf0",
+                "text": "{\"partialSuccess\":{}}",
+                "protocol": "HTTP/2.0",
+                "tls": "TLS 1.3",
+                "times": 2
+              }
+            ]
+          }
+        ],
+        "stored": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "repeated": 0,
+        "quarantined": []
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "too-large-record",
+      "exporter": "a record over the collector's bound is refused three times and quarantined with its bytes, and the record after it is delivered",
+      "expected": {
+        "steps": [
+          {
+            "acknowledged": 3,
+            "refused": 3,
+            "retried": [],
+            "min_retries": 0,
+            "statuses": [
+              200,
+              400
+            ],
+            "failures": []
+          }
+        ],
+        "stored": [
+          1,
+          3
+        ],
+        "may_repeat": false,
+        "quarantined": [
+          2
+        ]
+      },
+      "observed": {
+        "steps": [
+          {
+            "acknowledged": 3,
+            "refused": 3,
+            "retried": {},
+            "exchanges": [
+              {
+                "status": 400,
+                "bytes": 52,
+                "sha256": "fbd70c76251bb8854ce34b4de5f683a29d03e17f8c75df5a98ecb97176de8caf",
+                "text": "{\"code\":3, \"message\":\"http: request body too large\"}",
+                "protocol": "HTTP/2.0",
+                "tls": "TLS 1.3",
+                "times": 3
+              },
+              {
+                "status": 200,
+                "bytes": 21,
+                "sha256": "f56b35823a693646bf987ca07c9cbc4ff72a83b79b34595b20546b539795fdf0",
+                "text": "{\"partialSuccess\":{}}",
+                "protocol": "HTTP/2.0",
+                "tls": "TLS 1.3",
+                "times": 2
+              }
+            ]
+          }
+        ],
+        "stored": [
+          1,
+          3
+        ],
+        "repeated": 0,
+        "quarantined": [
+          2
+        ]
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "overloaded",
+      "exporter": "a collector whose memory limiter refuses data answers for a while only: the request is sent again, and nothing is acknowledged or quarantined",
+      "expected": {
+        "steps": [
+          {
+            "acknowledged": 0,
+            "refused": 0,
+            "retried": [
+              "server",
+              "throttled"
+            ],
+            "min_retries": 3,
+            "statuses": null,
+            "failures": []
+          }
+        ],
+        "stored": [],
+        "may_repeat": false,
+        "quarantined": []
+      },
+      "observed": {
+        "steps": [
+          {
+            "acknowledged": 0,
+            "refused": 0,
+            "retried": {
+              "server": 3
+            },
+            "exchanges": [
+              {
+                "status": 503,
+                "bytes": 62,
+                "sha256": "16183e912d03252b6cdc8a943649ea94d270fb21ae1a7a92f6e855ace7aa9851",
+                "text": "{\"code\":14, \"message\":\"data refused due to high memory usage\"}",
+                "protocol": "HTTP/2.0",
+                "tls": "TLS 1.3",
+                "times": 3
+              }
+            ]
+          }
+        ],
+        "stored": [],
+        "repeated": 0,
+        "quarantined": []
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "untrusted-certificate",
+      "exporter": "a collector whose certificate another authority signed is sent nothing, and nothing is acknowledged",
+      "expected": {
+        "steps": [
+          {
+            "acknowledged": 0,
+            "refused": 0,
+            "retried": [
+              "transport"
+            ],
+            "min_retries": 3,
+            "statuses": [],
+            "failures": [
+              "certificate"
+            ]
+          }
+        ],
+        "stored": [],
+        "may_repeat": false,
+        "quarantined": []
+      },
+      "observed": {
+        "steps": [
+          {
+            "acknowledged": 0,
+            "refused": 0,
+            "retried": {
+              "transport": 3
+            },
+            "exchanges": [
+              {
+                "bytes": 0,
+                "failure": "certificate",
+                "times": 3
+              }
+            ]
+          }
+        ],
+        "stored": [],
+        "repeated": 0,
+        "quarantined": []
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "gone-and-back",
+      "exporter": "one run of the exporter lives through a collector that stops and starts again: nothing is lost, and a record stored twice is counted and is no failure",
+      "expected": {
+        "steps": [
+          {
+            "acknowledged": 3,
+            "refused": 0,
+            "retried": [],
+            "min_retries": 0,
+            "statuses": [
+              200
+            ],
+            "failures": []
+          },
+          {
+            "acknowledged": 0,
+            "refused": 0,
+            "retried": [
+              "transport"
+            ],
+            "min_retries": 2,
+            "statuses": [],
+            "failures": null
+          },
+          {
+            "acknowledged": 3,
+            "refused": 0,
+            "retried": [
+              "transport"
+            ],
+            "min_retries": 0,
+            "statuses": [
+              200
+            ],
+            "failures": null
+          }
+        ],
+        "stored": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "may_repeat": true,
+        "quarantined": []
+      },
+      "observed": {
+        "steps": [
+          {
+            "acknowledged": 3,
+            "refused": 0,
+            "retried": {},
+            "exchanges": [
+              {
+                "status": 200,
+                "bytes": 21,
+                "sha256": "f56b35823a693646bf987ca07c9cbc4ff72a83b79b34595b20546b539795fdf0",
+                "text": "{\"partialSuccess\":{}}",
+                "protocol": "HTTP/2.0",
+                "tls": "TLS 1.3",
+                "times": 1
+              }
+            ]
+          },
+          {
+            "acknowledged": 0,
+            "refused": 0,
+            "retried": {
+              "transport": 2
+            },
+            "exchanges": [
+              {
+                "bytes": 0,
+                "failure": "connection",
+                "times": 2
+              }
+            ]
+          },
+          {
+            "acknowledged": 3,
+            "refused": 0,
+            "retried": {
+              "transport": 1
+            },
+            "exchanges": [
+              {
+                "bytes": 0,
+                "failure": "connection",
+                "times": 1
+              },
+              {
+                "status": 200,
+                "bytes": 21,
+                "sha256": "f56b35823a693646bf987ca07c9cbc4ff72a83b79b34595b20546b539795fdf0",
+                "text": "{\"partialSuccess\":{}}",
+                "protocol": "HTTP/2.0",
+                "tls": "TLS 1.3",
+                "times": 1
+              }
+            ]
+          }
+        ],
+        "stored": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "repeated": 0,
+        "quarantined": []
+      },
+      "verdict": "pass"
+    }
+  ]
+}

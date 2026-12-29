@@ -1,0 +1,502 @@
+{
+  "upstream": {
+    "client_name": "mcp",
+    "client_source": "https://github.com/modelcontextprotocol/python-sdk",
+    "client_version": "1.30.0",
+    "client_licence": "MIT",
+    "client_asset": "mcp-1.30.0-py3-none-any.whl",
+    "client_asset_sha256": "666edb5009503e1047c9d60346a756f94b261f05cc2625f23d41c728ffc484d0",
+    "client_lock": "examples/connect-a-filesystem-server/client/uv.lock",
+    "server_name": "@modelcontextprotocol/server-filesystem",
+    "server_source": "https://github.com/modelcontextprotocol/servers",
+    "server_version": "2026.8.31",
+    "server_licence": "MIT and Apache-2.0",
+    "server_asset": "server-filesystem-2026.8.31.tgz",
+    "server_asset_integrity": "sha512-kKaFkyAh6oipvc9+EAbJ552JafnMnOq5nzmzWkp1jJdBhTAAGpmIpWihUG1+rfNhmEFM98gUZDdCHCDD4v6a7Q==",
+    "server_lock": "examples/connect-a-filesystem-server/package-lock.json"
+  },
+  "cases": "adapters/mcp/qualification/cases.json",
+  "cases_digest": "d0167394d028f817131a3a3418fc96db44069955d08d60ffe03012a6a2f2f098",
+  "tree": "642a7506eeacea24f0f2e3bbd721e13aa72e58fd",
+  "transports": [
+    "http",
+    "stdio"
+  ],
+  "os": "Darwin 27.0.0",
+  "go": "go1.27.5",
+  "node": "24.19.0",
+  "python": "3.14.7",
+  "date": "2026-12-29T09:10:29Z",
+  "results": [
+    {
+      "id": "list",
+      "transport": "http",
+      "expected": [
+        {
+          "protocol": "2025-11-25",
+          "tools": [
+            "create_directory",
+            "directory_tree",
+            "edit_file",
+            "get_file_info",
+            "list_allowed_directories",
+            "list_directory",
+            "list_directory_with_sizes",
+            "move_file",
+            "read_file",
+            "read_media_file",
+            "read_multiple_files",
+            "read_text_file",
+            "search_files",
+            "write_file"
+          ]
+        }
+      ],
+      "observed": [
+        {
+          "protocol": "2025-11-25",
+          "tools": [
+            "create_directory",
+            "directory_tree",
+            "edit_file",
+            "get_file_info",
+            "list_allowed_directories",
+            "list_directory",
+            "list_directory_with_sizes",
+            "move_file",
+            "read_file",
+            "read_media_file",
+            "read_multiple_files",
+            "read_text_file",
+            "search_files",
+            "write_file"
+          ]
+        }
+      ],
+      "verdict": "pass"
+    },
+    {
+      "id": "allow",
+      "transport": "http",
+      "expected": [
+        {
+          "answer": "",
+          "approval_id": "",
+          "is_error": false,
+          "reason_code": "",
+          "reason_codes": [],
+          "text": "read through the plane\n"
+        }
+      ],
+      "observed": [
+        {
+          "answer": "",
+          "approval_id": "",
+          "is_error": false,
+          "reason_code": "",
+          "reason_codes": [],
+          "text": "read through the plane\n"
+        }
+      ],
+      "verdict": "pass"
+    },
+    {
+      "id": "block",
+      "transport": "http",
+      "expected": [
+        {
+          "answer": "blocked",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [
+            "REQUIRED_FIELD_ABSENT"
+          ],
+          "text": "REQUIRED_FIELD_ABSENT"
+        },
+        {
+          "answer": "pending",
+          "approval_id": "@APPROVAL@",
+          "is_error": true,
+          "reason_code": "APPROVAL_PENDING",
+          "reason_codes": [],
+          "text": "APPROVAL_PENDING"
+        },
+        "APPROVAL_STATE_PENDING",
+        {
+          "answer": "blocked",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [
+            "APPROVAL_REJECTED"
+          ],
+          "text": "APPROVAL_REJECTED"
+        },
+        null
+      ],
+      "observed": [
+        {
+          "answer": "blocked",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [
+            "REQUIRED_FIELD_ABSENT"
+          ],
+          "text": "REQUIRED_FIELD_ABSENT"
+        },
+        {
+          "answer": "pending",
+          "approval_id": "@APPROVAL@",
+          "is_error": true,
+          "reason_code": "APPROVAL_PENDING",
+          "reason_codes": [],
+          "text": "APPROVAL_PENDING"
+        },
+        "APPROVAL_STATE_PENDING",
+        {
+          "answer": "blocked",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [
+            "APPROVAL_REJECTED"
+          ],
+          "text": "APPROVAL_REJECTED"
+        },
+        null
+      ],
+      "verdict": "pass"
+    },
+    {
+      "id": "hold-then-approve",
+      "transport": "http",
+      "expected": [
+        {
+          "answer": "pending",
+          "approval_id": "@APPROVAL@",
+          "is_error": true,
+          "reason_code": "APPROVAL_PENDING",
+          "reason_codes": [],
+          "text": "APPROVAL_PENDING"
+        },
+        null,
+        "APPROVAL_STATE_PENDING",
+        {
+          "answer": "",
+          "approval_id": "",
+          "is_error": false,
+          "reason_code": "",
+          "reason_codes": [],
+          "text": "Successfully wrote to @SHARE@/written.txt"
+        },
+        "written once",
+        {
+          "answer": "blocked",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [
+            "APPROVAL_ALREADY_USED"
+          ],
+          "text": "APPROVAL_ALREADY_USED"
+        },
+        "replaced by hand"
+      ],
+      "observed": [
+        {
+          "answer": "pending",
+          "approval_id": "@APPROVAL@",
+          "is_error": true,
+          "reason_code": "APPROVAL_PENDING",
+          "reason_codes": [],
+          "text": "APPROVAL_PENDING"
+        },
+        null,
+        "APPROVAL_STATE_PENDING",
+        {
+          "answer": "",
+          "approval_id": "",
+          "is_error": false,
+          "reason_code": "",
+          "reason_codes": [],
+          "text": "Successfully wrote to @SHARE@/written.txt"
+        },
+        "written once",
+        {
+          "answer": "blocked",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [
+            "APPROVAL_ALREADY_USED"
+          ],
+          "text": "APPROVAL_ALREADY_USED"
+        },
+        "replaced by hand"
+      ],
+      "verdict": "pass"
+    },
+    {
+      "id": "upstream-refusal",
+      "transport": "http",
+      "expected": [
+        {
+          "answer": "",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [],
+          "text": "Access denied - path outside allowed directories: @WORK@/outside.txt not in @WORK@/share"
+        }
+      ],
+      "observed": [
+        {
+          "answer": "",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [],
+          "text": "Access denied - path outside allowed directories: @WORK@/outside.txt not in @WORK@/share"
+        }
+      ],
+      "verdict": "pass"
+    },
+    {
+      "id": "list",
+      "transport": "stdio",
+      "expected": [
+        {
+          "protocol": "2025-11-25",
+          "tools": [
+            "create_directory",
+            "directory_tree",
+            "edit_file",
+            "get_file_info",
+            "list_allowed_directories",
+            "list_directory",
+            "list_directory_with_sizes",
+            "move_file",
+            "read_file",
+            "read_media_file",
+            "read_multiple_files",
+            "read_text_file",
+            "search_files",
+            "write_file"
+          ]
+        }
+      ],
+      "observed": [
+        {
+          "protocol": "2025-11-25",
+          "tools": [
+            "create_directory",
+            "directory_tree",
+            "edit_file",
+            "get_file_info",
+            "list_allowed_directories",
+            "list_directory",
+            "list_directory_with_sizes",
+            "move_file",
+            "read_file",
+            "read_media_file",
+            "read_multiple_files",
+            "read_text_file",
+            "search_files",
+            "write_file"
+          ]
+        }
+      ],
+      "verdict": "pass"
+    },
+    {
+      "id": "allow",
+      "transport": "stdio",
+      "expected": [
+        {
+          "answer": "",
+          "approval_id": "",
+          "is_error": false,
+          "reason_code": "",
+          "reason_codes": [],
+          "text": "read through the plane\n"
+        }
+      ],
+      "observed": [
+        {
+          "answer": "",
+          "approval_id": "",
+          "is_error": false,
+          "reason_code": "",
+          "reason_codes": [],
+          "text": "read through the plane\n"
+        }
+      ],
+      "verdict": "pass"
+    },
+    {
+      "id": "block",
+      "transport": "stdio",
+      "expected": [
+        {
+          "answer": "blocked",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [
+            "REQUIRED_FIELD_ABSENT"
+          ],
+          "text": "REQUIRED_FIELD_ABSENT"
+        },
+        {
+          "answer": "pending",
+          "approval_id": "@APPROVAL@",
+          "is_error": true,
+          "reason_code": "APPROVAL_PENDING",
+          "reason_codes": [],
+          "text": "APPROVAL_PENDING"
+        },
+        "APPROVAL_STATE_PENDING",
+        {
+          "answer": "blocked",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [
+            "APPROVAL_REJECTED"
+          ],
+          "text": "APPROVAL_REJECTED"
+        },
+        null
+      ],
+      "observed": [
+        {
+          "answer": "blocked",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [
+            "REQUIRED_FIELD_ABSENT"
+          ],
+          "text": "REQUIRED_FIELD_ABSENT"
+        },
+        {
+          "answer": "pending",
+          "approval_id": "@APPROVAL@",
+          "is_error": true,
+          "reason_code": "APPROVAL_PENDING",
+          "reason_codes": [],
+          "text": "APPROVAL_PENDING"
+        },
+        "APPROVAL_STATE_PENDING",
+        {
+          "answer": "blocked",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [
+            "APPROVAL_REJECTED"
+          ],
+          "text": "APPROVAL_REJECTED"
+        },
+        null
+      ],
+      "verdict": "pass"
+    },
+    {
+      "id": "hold-then-approve",
+      "transport": "stdio",
+      "expected": [
+        {
+          "answer": "pending",
+          "approval_id": "@APPROVAL@",
+          "is_error": true,
+          "reason_code": "APPROVAL_PENDING",
+          "reason_codes": [],
+          "text": "APPROVAL_PENDING"
+        },
+        null,
+        "APPROVAL_STATE_PENDING",
+        {
+          "answer": "",
+          "approval_id": "",
+          "is_error": false,
+          "reason_code": "",
+          "reason_codes": [],
+          "text": "Successfully wrote to @SHARE@/written.txt"
+        },
+        "written once",
+        {
+          "answer": "blocked",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [
+            "APPROVAL_ALREADY_USED"
+          ],
+          "text": "APPROVAL_ALREADY_USED"
+        },
+        "replaced by hand"
+      ],
+      "observed": [
+        {
+          "answer": "pending",
+          "approval_id": "@APPROVAL@",
+          "is_error": true,
+          "reason_code": "APPROVAL_PENDING",
+          "reason_codes": [],
+          "text": "APPROVAL_PENDING"
+        },
+        null,
+        "APPROVAL_STATE_PENDING",
+        {
+          "answer": "",
+          "approval_id": "",
+          "is_error": false,
+          "reason_code": "",
+          "reason_codes": [],
+          "text": "Successfully wrote to @SHARE@/written.txt"
+        },
+        "written once",
+        {
+          "answer": "blocked",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [
+            "APPROVAL_ALREADY_USED"
+          ],
+          "text": "APPROVAL_ALREADY_USED"
+        },
+        "replaced by hand"
+      ],
+      "verdict": "pass"
+    },
+    {
+      "id": "upstream-refusal",
+      "transport": "stdio",
+      "expected": [
+        {
+          "answer": "",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [],
+          "text": "Access denied - path outside allowed directories: @WORK@/outside.txt not in @WORK@/share"
+        }
+      ],
+      "observed": [
+        {
+          "answer": "",
+          "approval_id": "",
+          "is_error": true,
+          "reason_code": "",
+          "reason_codes": [],
+          "text": "Access denied - path outside allowed directories: @WORK@/outside.txt not in @WORK@/share"
+        }
+      ],
+      "verdict": "pass"
+    }
+  ]
+}
