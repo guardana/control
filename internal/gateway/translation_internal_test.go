@@ -115,6 +115,11 @@ func wrapOnce(alone bool, err error, op byte) (bool, error) {
 	return alone, &contract.ValidationError{Field: "f", Err: err}
 }
 
+// maxText bounds the text of the error a fuzz input builds. A validation
+// error quotes its cause, so the text doubles with each one nested, and a
+// formatting wrap renders all of it.
+const maxText = 4096
+
 // FuzzUnclassifiedOnly builds an error from ops, one wrap per byte around a
 // leaf the first byte names, and keeps its own account of whether the result
 // is the sentinel on a chain of single wraps.
@@ -126,6 +131,9 @@ func FuzzUnclassifiedOnly(f *testing.F) {
 		alone, err := leafOf(ops[0])
 		for _, op := range ops[1:] {
 			alone, err = wrapOnce(alone, err, op)
+			if len(err.Error()) > maxText {
+				return
+			}
 		}
 		if got := unclassifiedOnly(err); got != alone {
 			t.Fatalf("ops %v: unclassifiedOnly(%v) = %v, want %v", ops, err, got, alone)
