@@ -1,6 +1,6 @@
 {
   "name": "@guardana/control",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "description": "Client of the plane's enforcement API for Node.js, with its action digest and readers of the plane's signed and versioned formats. No dependencies.",
   "license": "Apache-2.0",
   "homepage": "https://control.guardana.dev",

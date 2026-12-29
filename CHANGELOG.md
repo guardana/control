@@ -11,6 +11,8 @@ verify one.
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-30
+
 The wire contract is unchanged, so a plane and its clients upgrade in any
 order. Upgrade planes that share a hold journal together. Read [upgrade a
 plane from 0.24](docs/guides/upgrade-a-plane-from-0-24.md) first for the
@@ -5140,7 +5142,8 @@ yet.
   independence of this project from Guardana
   ([ADR-0024](docs/adr/0024-control-and-guardana-are-independent.md)).
 
-[Unreleased]: https://github.com/guardana/control/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/guardana/control/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/guardana/control/releases/tag/v0.25.0
 [0.24.0]: https://github.com/guardana/control/releases/tag/v0.24.0
 [0.23.0]: https://github.com/guardana/control/releases/tag/v0.23.0
 [0.22.0]: https://github.com/guardana/control/releases/tag/v0.22.0
