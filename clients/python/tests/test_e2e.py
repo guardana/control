@@ -86,23 +86,26 @@ def values(output: str) -> dict[str, str]:
 
 
 def built_commands(directory: Path) -> tuple[Path, Path]:
-    """The plane and the command: the two executables directory holds.
+    """The plane and the command among the executables directory holds.
 
-    The plane is the one named *-gateway and the command is the other, so
-    that neither is found by the product's name. Any other holding is a
-    ValueError that names the executables.
+    The plane is the one named *-gateway and the command is the one named
+    neither that nor *-notifier, so that neither is found by the product's
+    name. One *-notifier may stand beside them and is passed over. Any other
+    holding is a ValueError that names the executables.
     """
     found = sorted(
         entry for entry in directory.iterdir() if entry.is_file() and os.access(entry, os.X_OK)
     )
     planes = [entry for entry in found if entry.name.endswith("-gateway")]
-    others = [entry for entry in found if entry not in planes]
-    if len(planes) != 1 or len(others) != 1:
+    notifiers = [entry for entry in found if entry.name.endswith("-notifier")]
+    commands = [entry for entry in found if entry not in planes and entry not in notifiers]
+    if len(planes) != 1 or len(commands) != 1 or len(notifiers) > 1:
         names = ", ".join(entry.name for entry in found) or "none"
         raise ValueError(
-            f"{directory} holds the executables {names}; want two, one of them named *-gateway"
+            f"{directory} holds the executables {names}; want one named *-gateway, one named"
+            " neither that nor *-notifier, and at most one named *-notifier"
         )
-    return planes[0], others[0]
+    return planes[0], commands[0]
 
 
 class Plane(unittest.TestCase):
@@ -126,7 +129,7 @@ class Plane(unittest.TestCase):
 
     def run_to_end(self, command: Path, *arguments: str) -> str:
         """What a command printed; anything but a clean exit fails the test."""
-        # Every command run here is one of the two the gate built and named.
+        # Every command run here is one of the two taken from the gate's build.
         done = subprocess.run(  # noqa: S603
             [str(command), *arguments],
             cwd=self.dir,
@@ -444,6 +447,9 @@ class Commands(unittest.TestCase):
             (("acme-gateway", "acme-plane"), "acme-gateway", "acme-plane"),
             (("z-gateway", "a"), "z-gateway", "a"),
             (("a-gateway", "z"), "a-gateway", "z"),
+            (("acme-control", "acme-gateway", "acme-notifier"), "acme-gateway", "acme-control"),
+            (("a-notifier", "b", "c-gateway"), "c-gateway", "b"),
+            (("a-gateway", "b-notifier", "c"), "a-gateway", "c"),
         ):
             with self.subTest(commands=commands):
                 directory = self.holding(*commands)
@@ -454,6 +460,16 @@ class Commands(unittest.TestCase):
     def test_what_cannot_be_run_is_no_command(self) -> None:
         directory = self.holding(
             "acme-gateway", "acme", files=("notes-gateway", "notes"), directories=("old-gateway",)
+        )
+        self.assertEqual(
+            built_commands(directory), (directory / "acme-gateway", directory / "acme")
+        )
+        directory = self.holding(
+            "acme-gateway",
+            "acme",
+            "acme-notifier",
+            files=("notes-notifier",),
+            directories=("old-notifier",),
         )
         self.assertEqual(
             built_commands(directory), (directory / "acme-gateway", directory / "acme")
@@ -477,6 +493,29 @@ class Commands(unittest.TestCase):
                 (),
                 "the executables a-gateway, b-gateway, c",
             ),
+            (("a-notifier",), (), "the executables a-notifier"),
+            (("a-gateway", "a-notifier"), (), "the executables a-gateway, a-notifier"),
+            (("a", "a-notifier"), (), "the executables a, a-notifier"),
+            (
+                ("a-gateway", "a-notifier", "b-notifier"),
+                (),
+                "the executables a-gateway, a-notifier, b-notifier",
+            ),
+            (
+                ("a", "a-gateway", "a-notifier", "b-notifier"),
+                (),
+                "the executables a, a-gateway, a-notifier, b-notifier",
+            ),
+            (
+                ("a", "a-gateway", "a-notifier", "b"),
+                (),
+                "the executables a, a-gateway, a-notifier, b",
+            ),
+            (
+                ("a", "a-gateway", "a-notifier", "b-gateway"),
+                (),
+                "the executables a, a-gateway, a-notifier, b-gateway",
+            ),
         ):
             with self.subTest(commands=commands, files=files):
                 directory = self.holding(*commands, files=files)
@@ -484,5 +523,6 @@ class Commands(unittest.TestCase):
                     built_commands(directory)
                 self.assertEqual(
                     str(raised.exception),
-                    f"{directory} holds {said}; want two, one of them named *-gateway",
+                    f"{directory} holds {said}; want one named *-gateway, one named"
+                    " neither that nor *-notifier, and at most one named *-notifier",
                 )

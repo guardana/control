@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -39,13 +40,84 @@ func serve(ctx context.Context, path, tokenPath string, stdout, stderr io.Writer
 	if err != nil {
 		return fail(stderr, "run", err)
 	}
-	warnReadableHeaders(stderr, cfg)
-	warnMissingRequestID(stderr, "run", cfg)
+	printConfigWarnings(stderr, brand.Gateway+": run: ", configWarningsOf(cfg))
 	p, err := startPlane(ctx, cfg, stderr, tokenPath)
 	if err != nil {
 		return fail(stderr, "run", err)
 	}
 	return p.serveStarted(ctx, stdout, stderr)
+}
+
+// configWarning is one risk a plane's configuration may take: the key that
+// takes it, and the texts of it for a configuration, by run and doctor and by
+// dev and attempts run. A nil one has nothing to say there.
+type configWarning struct {
+	key       string
+	run, demo func(cfg *gatewayconfig.Config) []string
+}
+
+// configWarnings is every warning about a configuration that the commands
+// share. A nil side is a risk its commands already name on a line of their
+// own, one the plane they start cannot take, or one of the file a plane serves
+// from, which a demo's is not.
+var configWarnings = []configWarning{
+	{gatewayconfig.HeadersPrefix, credentialRisks(gatewayconfig.HeadersPrefix, useCredentialFile), credentialRisks(gatewayconfig.HeadersPrefix, closeTheFile)},
+	same(gatewayconfig.PDPHeadersPrefix, credentialRisks(gatewayconfig.PDPHeadersPrefix, closeTheFile)),
+	same(gatewayconfig.PDPProxyKey, credentialRisks(gatewayconfig.PDPProxyKey, closeTheFile)),
+	{gatewayconfig.ExportEndpointKey, credentialRisks(gatewayconfig.ExportEndpointKey, closeTheFile), nil},
+	same(gatewayconfig.UpstreamsPrefix, credentialRisks(gatewayconfig.UpstreamsPrefix, closeTheFile)),
+	{configurationFile, listedFileRisk, nil},
+	{gatewayconfig.HeadersPrefix + gatewayconfig.AuthorizationHeader, missingCredentialRisk, nil},
+	{"policy.fail_open_read", nil, openReadRisk},
+	same("pdp.allow_plaintext", plaintextRisk),
+	same("pdp.allow_missing_request_id", missingRequestIDRisk),
+	same("listener.address", plainListenerRisk),
+	same("upstreams.N.endpoint", plainUpstreamRisk),
+}
+
+// same is a warning every command words alike.
+func same(key string, risks func(cfg *gatewayconfig.Config) []string) configWarning {
+	return configWarning{key: key, run: risks, demo: risks}
+}
+
+// configWarningsOf is what run and doctor warn of in cfg, in the list's order.
+func configWarningsOf(cfg *gatewayconfig.Config) []string {
+	var warnings []string
+	for _, w := range configWarnings {
+		warnings = appendRisks(warnings, w.run, cfg)
+	}
+	return warnings
+}
+
+// demoWarningsOf is what dev and attempts run warn of in cfg, the
+// configuration of a plane made from in, in the list's order. A key dev set
+// itself for a silent decision point is not the demo's risk.
+func demoWarningsOf(cfg *gatewayconfig.Config, in devInputs) []string {
+	var warnings []string
+	for _, w := range configWarnings {
+		if !in.silent || !slices.Contains(silentSet, w.key) {
+			warnings = appendRisks(warnings, w.demo, cfg)
+		}
+	}
+	return warnings
+}
+
+func appendRisks(warnings []string, risks func(cfg *gatewayconfig.Config) []string, cfg *gatewayconfig.Config) []string {
+	if risks == nil {
+		return warnings
+	}
+	for _, risk := range risks(cfg) {
+		warnings = append(warnings, "warning: "+risk)
+	}
+	return warnings
+}
+
+// printConfigWarnings writes each warning to w on a line that begins with
+// prefix.
+func printConfigWarnings(w io.Writer, prefix string, warnings []string) {
+	for _, warning := range warnings {
+		writeLine(w, oneLine(prefix+warning))
+	}
 }
 
 // serveStarted settles what an earlier plane left and serves p, which is

@@ -19,7 +19,16 @@ import (
 // site's own origin, and in its text when that text is the page's title, or
 // in an index row the title and the page's own summary. The name a profile is
 // checked for is its id up to the first hyphen, so this file spells none.
-const profilesDir = "internal/hookbridge/profiles/"
+//
+// The agent clients whose MCP configuration the setup commands read are named
+// in one table and on one page. A runtime that is also such a client may be
+// named in that directory, on that page and on the page's generated copy.
+const (
+	profilesDir = "internal/hookbridge/profiles/"
+	clientsDir  = "internal/mcpsetup/clients/"
+	clientsPage = "docs/reference/mcp-clients.md"
+	clientsSite = "site/docs/reference/mcp-clients.html"
+)
 
 var (
 	mdLink    = regexp.MustCompile(`\[([^\]]*)\]\(([^)\s]+)\)`)
@@ -185,6 +194,12 @@ func (n runtimeName) unlinkedSite(line string) string {
 	})
 }
 
+// admits reports whether the rule lets file name the runtime anywhere in it.
+func (n runtimeName) admits(file string) bool {
+	return strings.HasPrefix(file, n.dir) || file == n.page || file == n.site ||
+		strings.HasPrefix(file, clientsDir) || file == clientsPage || file == clientsSite
+}
+
 // runtimeNameProblems names every file and line among files that names a
 // built-in profile's runtime where the rule does not let it.
 func runtimeNameProblems(fsys fs.FS, files []string) ([]string, error) {
@@ -195,7 +210,7 @@ func runtimeNameProblems(fsys fs.FS, files []string) ([]string, error) {
 	var problems []string
 	for _, rel := range files {
 		for _, n := range names {
-			if strings.HasPrefix(rel, n.dir) || rel == n.page || rel == n.site {
+			if n.admits(rel) {
 				continue
 			}
 			if strings.Contains(strings.ToLower(rel), n.term) {

@@ -40,7 +40,8 @@ func (v DiscoveryVerdict) String() string {
 const unverified = "; signed_metadata is not verified"
 
 // Report is what CheckDiscovery found. Detail is in this client's words and
-// quotes nothing of the document.
+// quotes nothing of the document; of its headers it quotes only the start of a
+// Content-Encoding.
 type Report struct {
 	Verdict DiscoveryVerdict
 	Detail  string
@@ -65,13 +66,17 @@ func (c *Client) CheckDiscovery(ctx context.Context) Report {
 		return report(DiscoveryUnknown, "the metadata request could not be built")
 	}
 	req.Header.Set("Accept", "application/json")
-	resp, err := c.http.Do(req)
+	req.Header.Set("Accept-Encoding", "identity")
+	resp, release, err := c.send(req)
 	if err != nil {
 		return report(DiscoveryUnknown, "the metadata could not be fetched")
 	}
-	defer resp.Body.Close() //nolint:errcheck // the document is read; nothing to lose on close
+	defer release()
 	if resp.StatusCode != http.StatusOK || !isJSON(resp.Header.Values("Content-Type")) {
 		return report(DiscoveryUnknown, "the metadata answer is not a 200 of JSON")
+	}
+	if name, encoded := namedEncoding(resp.Header); encoded {
+		return report(DiscoveryUnknown, "the metadata answer names a content encoding, "+name+", and none is read")
 	}
 	text, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswerBytes+1))
 	if err != nil || ctx.Err() != nil || len(text) > maxAnswerBytes {

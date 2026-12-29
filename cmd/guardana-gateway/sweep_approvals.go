@@ -40,10 +40,10 @@ func (p *plane) sweepApprovals(ctx context.Context) {
 }
 
 // sweepStores forgets, at now, the approval records that expired and then the
-// ledger marks older than one approval lifetime whose approvals no journal
-// entry names. ALREADY_USED rests on a live record and a spent mark together,
-// and a mark is written after its record's request, so a mark this forgets
-// speaks only for a record expired at now; the close of a hold rests on its
+// ledger marks whose approvals have expired and no journal entry names.
+// ALREADY_USED rests on a live record and a spent mark together, and a mark is
+// kept until its approval expires, so a mark this forgets speaks only for a
+// record expired at now; the close of a hold rests on its
 // mark however old, so a mark an entry names stays.
 // A pass whose records sweep failed leaves the marks and the inbox for the
 // next one, so no mark goes while the records beside it are unread. Last go the
@@ -65,8 +65,8 @@ func (p *plane) sweepStores(ctx context.Context, now time.Time) {
 	}
 }
 
-// forgetMarks forgets, at now, the ledger marks older than one approval
-// lifetime whose approvals no journal entry names. A pass that cannot finish is
+// forgetMarks forgets, at now, the ledger marks whose approvals have expired
+// and no journal entry names. A pass that cannot finish is
 // counted and logged and stops nothing: a mark kept only refuses.
 func (p *plane) forgetMarks(ctx context.Context, now time.Time) {
 	n, err := p.pipeline.PruneLedger(ctx, now)
@@ -138,9 +138,10 @@ func (c *sweepCounts) counters() map[string]any {
 
 var _ gateway.LedgerPruner = (*spentLedger)(nil)
 
-// Prune forgets the marks of the ledger beside the journal written before
-// before that no entry of the journal names, in the pipeline's vocabulary.
-func (l *spentLedger) Prune(ctx context.Context, before time.Time) (int, error) {
-	n, err := l.ledger.Prune(ctx, before)
+// Prune forgets the marks of the ledger beside the journal whose approvals'
+// life is over at now and that no entry of the journal names, in the
+// pipeline's vocabulary.
+func (l *spentLedger) Prune(ctx context.Context, now time.Time, lifetime time.Duration) (int, error) {
+	n, err := l.ledger.Prune(ctx, now, lifetime)
 	return n, ledgerError(err)
 }

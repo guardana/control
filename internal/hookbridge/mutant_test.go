@@ -52,6 +52,7 @@ func TestEveryMutantFailsTheSuite(t *testing.T) {
 		{"reports the authorized bytes as sent", reportsAuthorized},
 		{"aborts in post", abortsInPost},
 		{"decodes the event leniently", decodesLeniently},
+		{"reports an unknown completion as a success", reportsUnknownAsSuccess},
 	} {
 		t.Run(m.name, func(t *testing.T) {
 			var caught []string
@@ -115,6 +116,19 @@ func reportsAuthorized() impl {
 			ev.Input = in
 		}
 		mu.Unlock()
+		return hookbridge.Post(ctx, p, ev, c, s, token)
+	}
+	return b
+}
+
+// reportsUnknownAsSuccess takes a completion that cannot say how the call
+// ended for one that says it ended well.
+func reportsUnknownAsSuccess() impl {
+	b := reference()
+	b.post = func(ctx context.Context, p *hookbridge.Profile, ev hookbridge.Event, c hookbridge.Client, s *hookbridge.Store, token string) hookbridge.PostOutcome {
+		if ev.Phase == hookbridge.PhaseCompleteUnknown {
+			ev.Phase = hookbridge.PhaseComplete
+		}
 		return hookbridge.Post(ctx, p, ev, c, s, token)
 	}
 	return b

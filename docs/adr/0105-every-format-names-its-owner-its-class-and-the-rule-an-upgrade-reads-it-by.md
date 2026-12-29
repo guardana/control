@@ -15,6 +15,11 @@ contracts and to the checkpoint anchor.
 Amended on 2026-12-24, at the end: a file whose header names one version for
 all its lines is read as a single document.
 
+Amended on 2026-12-26, at the end: a version written as one whole number is a
+major with no minors. On 2026-12-28 the amendment gained the rule that the
+setup commands pass over unknown members of an agent client's own file and
+the paragraph on the health answer's row.
+
 ## Context
 
 [versions.md](../reference/versions.md) lists about 50 formats. It records the
@@ -170,3 +175,54 @@ binds any major: a later `0.x` adds only optional members.
 
 `internal/formatcompat` runs both exports' fixtures through each reader in
 the tree and refuses a later minor's added member and another major by name.
+
+## Amendment: a version written as one whole number is a major with no minors
+
+Dated 2026-12-26, in 0.25, with the rule that the setup commands pass over
+unknown members and the paragraph on the health answer's row added on
+2026-12-28. Decision 2 writes a numbered version as
+`major.minor`. Three formats in [versions.md](../reference/versions.md) write
+one whole number instead: the pause file, the health answer and the `notify`
+state directory. Each such number is a major that has no minors. Once the
+format's row is `stable`, a member added, removed or changed in meaning takes
+the next number, and nothing is added inside a number. A reader names the
+numbers it reads, reads each by that number's own members, and refuses any
+other with an error naming it, as decision 2 has it refuse another major.
+
+Under decision 3, while the format's row is `experimental`, a release may
+add a member inside a number.
+
+The rule is decision 2's, read for a format that never had a second part; no
+exception is added. Writing these versions as `N.0` instead would change
+three live formats for their spelling alone, and a build of an earlier release
+would then refuse a file it can read today.
+
+For the pause file and the `notify` state directory the tree keeps, under
+`testdata/formats/`, a file of every number a reader takes and one of the
+next number, and `internal/formatcompat` fails when a reader refuses the
+first kind or reads the second.
+
+The health answer's row is `experimental` while its owner, the gateway, is
+labelled `experimental`, and turns `stable` in the change that labels the
+gateway `implemented`. Only a row whose owner is labelled
+`implemented` can be `stable`. Under the `experimental` label, schema `3`
+gained members in `0.20`, `0.21` and `0.24`. In `0.25.0` it gains
+`runs.signed.closes_signer_unknown_now` and stays `3`. The scenario runner
+in `0.24` passed over a member it did not know. The reader added in `0.25`
+refuses by name any member its schema `3` does not have, including one a
+later release adds. A newer reader reads a member missing from an older
+answer as absent, never as zero. Once the row is `stable`, a member added,
+removed or changed in meaning takes `4`.
+
+The scenario runner read the health answer without checking `schema`. It now
+reads through `internal/healthanswer`, which judges `schema` before any other
+member. The tree keeps a file of `3` and one of `4` under
+`testdata/formats/health-answer/`.
+
+Decision 2's rule that a reader refuses unknown keys in an unversioned format
+is a rule for files this project owns. The readers of the four kind-named files
+the setup commands write refuse unknown members. In an agent client's own
+unversioned MCP configuration file the setup commands pass over unknown members
+in the file and in a server's entry, where they count them and print none, but
+`setup plan` refuses an unknown member in the one entry it would replace since
+the new entry would lose it.

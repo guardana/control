@@ -24,9 +24,9 @@ const cacheScopePrivate = "private"
 // Bounds on what the adapter reads from one upstream list and keeps of the
 // lists it shaped: an upstream decides how long its list is, and the list
 // timeout alone would let one that never ends be read, and kept, for as long
-// as it lasts. maxListBytes counts
-// the encoded items of every page together; the decoded list can take tens of
-// times that in memory, which nothing here bounds.
+// as it lasts. maxListBytes counts the encoded items and cursors of every page
+// together; the decoded list can take tens of times that in memory, which
+// nothing here bounds.
 const (
 	maxListPages   = 100
 	maxListEntries = 10000
@@ -66,8 +66,9 @@ var metaKeyVerdict = brandMeta + "verdict"
 const markDecidedPerCall = "DECIDED_PER_CALL"
 
 // readAll reads a paginated list page by page and refuses one longer than
-// maxListPages pages, maxListEntries entries or maxListBytes bytes of items,
-// before it keeps the page that passes the bound.
+// maxListPages pages, maxListEntries entries or maxListBytes bytes of items
+// and cursors, before it keeps the page that passes the bound or sends its
+// cursor.
 func readAll[T any](ctx context.Context, page func(ctx context.Context, cursor string) ([]T, string, error)) ([]T, error) {
 	var out []T
 	cursor, size := "", 0
@@ -83,20 +84,31 @@ func readAll[T any](ctx context.Context, page func(ctx context.Context, cursor s
 			return nil, fmt.Errorf("%w: more than %d entries", ErrListBound, maxListEntries)
 		}
 		for i := range items {
-			n, err := jsonBytes(items[i])
-			if err != nil {
-				return nil, fmt.Errorf("mcp: measure a listed item: %w", err)
+			if size, err = weigh(size, items[i]); err != nil {
+				return nil, err
 			}
-			if size += n; size > maxListBytes {
-				return nil, fmt.Errorf("%w: more than %d bytes", ErrListBound, maxListBytes)
-			}
+		}
+		if next == "" {
+			return append(out, items...), nil
+		}
+		if size, err = weigh(size, next); err != nil {
+			return nil, err
 		}
 		out = append(out, items...)
-		if next == "" {
-			return out, nil
-		}
 		cursor = next
 	}
+}
+
+// weigh is size with v's JSON added, refused past maxListBytes.
+func weigh(size int, v any) (int, error) {
+	n, err := jsonBytes(v)
+	if err != nil {
+		return 0, fmt.Errorf("mcp: measure a listed item: %w", err)
+	}
+	if size += n; size > maxListBytes {
+		return 0, fmt.Errorf("%w: more than %d bytes", ErrListBound, maxListBytes)
+	}
+	return size, nil
 }
 
 // jsonBytes is the size of v's JSON with the characters json.Marshal always

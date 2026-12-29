@@ -17,6 +17,9 @@ const errSecondSend Error = "a second send for one admitted call"
 // under, so that whatever path in the library sends, one send leaves.
 type sendState struct {
 	sent atomic.Bool
+	// composed, when set, is called once the library has composed the call from
+	// the definition it was lent, before anything is sent.
+	composed func()
 	// upstream is the result as the upstream gave it, when the library was
 	// handed a copy with its cache lifetime cleared.
 	upstream mcp.Result
@@ -69,6 +72,9 @@ func sendAdmitted(ctx context.Context, next mcp.MethodHandler, method string, re
 	st, _ := ctx.Value(sendKey{}).(*sendState)
 	if st == nil || st.sent.Swap(true) {
 		return nil, errSecondSend
+	}
+	if st.composed != nil {
+		st.composed()
 	}
 	res, err := next(ctx, method, req)
 	var werr *jsonrpc.Error

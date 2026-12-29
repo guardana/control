@@ -95,8 +95,10 @@ ok      configuration <tree>/doctor.yaml parses, 24 key(s) set, the rest at thei
        list.ttl                     1m0s                     (default)
        upstream.call_timeout        30s                      (default)
        upstream.list_timeout        10s                      (default)
+       upstream.list_refresh        5m0s                     (default)
        listener.origins.0           http://localhost:5173
        upstreams.0                  orders -> http://127.0.0.1:1/mcp
+       warning: export: no value in export.headers.Authorization and no export.authorization_file, so the export carries no credential and the collector may refuse it
 ok      mode          OBSERVE needs observe_request, observe_result from the adapter; list shaping none
 ok      listener.authenticator none: every call is listener.principal.id's, agent-runner
 ok      policy        bundle gateway-fixture version 2026-09-20.1 serial 1 verifies under key k1, digest sha256:0766ec8e242e7e98c0b9a2513c830762cbae6b3dbd1bffba33f2cf59b74d9e1e, staleness budget 10m0s; a statement under key f1 issued <time> confirms it until <time>; the floor holds no serial yet; policy.fail_open_read false, so a read fails closed while the policy is unavailable
@@ -110,7 +112,6 @@ ok      operators.authorizer not read: approvals.authority is memory, which auth
 ok      pause         disabled: pause.file is not set, so no call can be paused without a restart
 ok      runs          local: one run per principal and agent, kept in memory, so a new process starts clean (ADR-0021)
 ok      reaction      disabled: reaction.route is not set, so no finding stops a run
-       warning: export: no value in export.headers.Authorization and no export.authorization_file, so the export carries no credential and the collector may refuse it
 ok      export        OTLP/HTTP JSON logs over TLS to https://127.0.0.1:4318/v1/logs, 0 header(s), at most 128 record(s) per request, 4 in flight
 ok      secrets       upstream answers are scanned for 0 configured value(s); 0 value(s) shorter than 8 bytes are not
 ok      seams         the mcp adapter declares observe_request, observe_result, enforcement_inline, see_resource_ids, which covers what OBSERVE needs; at most 128 held and 256 open, an approval lasts 15m0s and a retry is asked for after 30s

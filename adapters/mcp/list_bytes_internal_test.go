@@ -25,6 +25,10 @@ func listPages[T any](pages ...[]T) func(context.Context, string) ([]T, string, 
 	}
 }
 
+// more is the size of the cursor listPages gives between two pages, which
+// takes its own part of the budget.
+const more = len(`"more"`)
+
 // quoted is a string whose JSON is n bytes, quotes included.
 func quoted(n int) string { return strings.Repeat("a", n-2) }
 
@@ -39,8 +43,8 @@ func TestReadAllBoundsBytes(t *testing.T) {
 		"one item a byte over":                  {[][]string{{quoted(budget + 1)}}, true},
 		"two items of one page at the budget":   {[][]string{{quoted(budget / 2), quoted(budget / 2)}}, false},
 		"two items of one page a byte over":     {[][]string{{quoted(budget / 2), quoted(budget/2 + 1)}}, true},
-		"two pages at the budget":               {[][]string{{quoted(budget / 2)}, {quoted(budget / 2)}}, false},
-		"two pages a byte over together":        {[][]string{{quoted(budget / 2)}, {quoted(budget/2 + 1)}}, true},
+		"two pages at the budget":               {[][]string{{quoted(budget / 2)}, {quoted(budget/2 - more)}}, false},
+		"two pages a byte over together":        {[][]string{{quoted(budget / 2)}, {quoted(budget/2 - more + 1)}}, true},
 		"HTML at the budget":                    {[][]string{{strings.Repeat("<>&", (budget-2)/3)}}, false},
 		"HTML over the budget":                  {[][]string{{strings.Repeat("<", budget-1)}}, true},
 		"line separators at the budget":         {[][]string{{strings.Repeat("\u2028\u2029", (budget-2)/6)}}, false},

@@ -46,15 +46,15 @@ func (s *Spool) load() error {
 	return nil
 }
 
-// syncRead forces to disk the files whose bytes the first pass took for the
-// log's and no sync is known to cover: a process that died before its own left
-// records only the page cache holds, and the cut of a torn tail is not on disk
-// yet either. Every segment before the last was synced before the next was
-// named.
+// syncRead forces to disk every file whose bytes the first pass took for the
+// log's: a process that died before its own sync left records only the page
+// cache holds, and the cut of a torn tail is not on disk yet either. The
+// segments before the last are no exception: nothing on disk says the sync
+// that should have preceded the next one's name happened, and a power loss
+// that tears one of them leaves a log no later start opens.
 func (s *Spool) syncRead() error {
-	if n := len(s.segments); n > 0 {
-		last := s.segments[n-1]
-		if err := s.syncFile(last.name, last.what(), last.info); err != nil {
+	for _, seg := range s.segments {
+		if err := s.syncFile(seg.name, seg.what(), seg.info); err != nil {
 			return err
 		}
 	}
@@ -97,8 +97,8 @@ func (s *Spool) read() (fileSizes, error) {
 // entries are sorted by name and the names are zero-padded. The quarantine
 // and the lock file are the spool's too, the directory NestedDir another
 // log's and the regular files NestedCursor and NestedCursorTemp its
-// exporter's; anything else there
-// is refused. Each segment and the quarantine keep the file their entry
+// exporter's; anything else there is refused, a segment of another form by the
+// name of that form. Each segment and the quarantine keep the file their entry
 // names, which every later open has to find again.
 func (s *Spool) listSegments() error {
 	entries, err := s.readDir()
@@ -107,7 +107,6 @@ func (s *Spool) listSegments() error {
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		m := segmentName.FindStringSubmatch(name)
 		switch {
 		case name == NestedDir && entry.IsDir():
 			continue
@@ -122,19 +121,25 @@ func (s *Spool) listSegments() error {
 			continue
 		case lockFile != "" && name == lockFile, name == NestedCursor, name == NestedCursorTemp:
 			continue
-		case m == nil:
-			return fmt.Errorf("%w: %q", ErrForeignFile, name)
 		}
-		if err := s.addSegment(name, m[1]); err != nil {
+		if err := s.addSegment(name); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// addSegment adds the segment of entry name, whose sequence number spells.
-func (s *Spool) addSegment(name, number string) error {
-	seq, err := strconv.ParseUint(number, 10, 64)
+// addSegment adds the segment of entry name, refusing a name that is no
+// segment's and a segment of another form.
+func (s *Spool) addSegment(name string) error {
+	m := segmentName.FindStringSubmatch(name)
+	switch {
+	case m == nil:
+		return fmt.Errorf("%w: %q", ErrForeignFile, name)
+	case m[2] != segmentForm:
+		return errForm(m[1], m[2])
+	}
+	seq, err := strconv.ParseUint(m[1], 10, 64)
 	if err != nil {
 		return fmt.Errorf("%w: %q", ErrForeignFile, name)
 	}

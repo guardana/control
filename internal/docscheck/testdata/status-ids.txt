@@ -62,3 +62,4 @@ website
 controlled-attempts
 listener-authenticator
 trail-checkpoints
+chat-mail-notifiers

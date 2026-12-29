@@ -1,10 +1,9 @@
 {
   "kind": "hook-profile/v1alpha2",
-  "id": "neutral",
+  "id": "neutral-v1alpha2",
   "events": {
     "BeforeTool": "admit",
-    "AfterTool": "complete",
-    "AfterToolFailed": "complete-failure"
+    "AfterTool": "complete-unknown"
   },
   "members": {
     "event": "event",
@@ -12,18 +11,18 @@
     "input": "input",
     "call_id": "call",
     "session_id": "session",
-    "interrupt": "interrupted"
+    "review": "review_only"
   },
   "reply": {"strategy": "exit-code", "block_exit_code": 2, "problem_exit_code": 1},
   "hook_timeout_seconds": 30,
   "max_event_bytes": 4096,
   "claims": {
-    "runtime": {"name": "Neutral Runner", "tested_versions": ["1.0.0"], "backed_by": ["admit-plain"]},
+    "runtime": {"name": "Neutral Runner", "tested_versions": [], "backed_by": []},
     "fail_closed": {"setting": "on_hook_failure=block", "min_version": "1.0.0", "backed_by": []},
-    "pending": {"value": "deny-with-reason", "backed_by": ["pending"]},
-    "call_id": {"value": true, "backed_by": ["admit-plain", "complete-plain"]},
+    "pending": {"value": "deny-with-reason", "backed_by": []},
+    "call_id": {"value": true, "backed_by": []},
     "tools_seen": {"value": ["refund", "read_file"], "backed_by": []},
-    "bypasses": [{"text": "a process the tool starts is not seen", "backed_by": []}],
+    "bypasses": [{"text": "a failed call sends no completion", "backed_by": []}],
     "page": "docs/reference/neutral.md"
   }
 }

@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"time"
 
 	"github.com/guardana/control/adapters/authzen"
-	"github.com/guardana/control/internal/brand"
 	"github.com/guardana/control/internal/gateway"
 	"github.com/guardana/control/internal/gatewayconfig"
 )
@@ -42,22 +40,33 @@ func pdpOptions(cfg *gatewayconfig.Config) authzen.Options {
 	}
 }
 
-// missingRequestIDWarning names the risk of reading an answer that returns no
-// request identifier, and is empty while the setting is off.
-func missingRequestIDWarning(cfg *gatewayconfig.Config) string {
-	if !cfg.PDP.AllowMissingRequestID {
-		return ""
+// openReadRisk names the risk of a read that runs while the policy is
+// unavailable, and is empty while the setting is off.
+func openReadRisk(cfg *gatewayconfig.Config) []string {
+	if !cfg.Policy.FailOpenRead {
+		return nil
 	}
-	return "warning: pdp.allow_missing_request_id is true: an answer that returns no X-Request-ID is read, " +
-		"so only the connection each question opens for itself ties an answer to its question"
+	return []string{"policy.fail_open_read is true: outside LOCKDOWN, a read the rules would allow runs while the policy is unavailable"}
 }
 
-// warnMissingRequestID writes the warning to stderr as that of command, which
-// starts a plane.
-func warnMissingRequestID(stderr io.Writer, command string, cfg *gatewayconfig.Config) {
-	if warning := missingRequestIDWarning(cfg); warning != "" {
-		writeLine(stderr, brand.Gateway+": "+command+": "+warning)
+// plaintextRisk names the risk of a decision point asked over http, and is
+// empty while the setting is off.
+func plaintextRisk(cfg *gatewayconfig.Config) []string {
+	if !cfg.PDP.AllowPlaintext {
+		return nil
 	}
+	return []string{"pdp.allow_plaintext is true: an http decision point is asked in the clear on its loopback address, " +
+		"so whoever answers at that address, or sits on the path to it, can forge an answer"}
+}
+
+// missingRequestIDRisk names the risk of reading an answer that returns no
+// request identifier, and is empty while the setting is off.
+func missingRequestIDRisk(cfg *gatewayconfig.Config) []string {
+	if !cfg.PDP.AllowMissingRequestID {
+		return nil
+	}
+	return []string{"pdp.allow_missing_request_id is true: an answer that returns no X-Request-ID is read, " +
+		"so only the connection each question opens for itself ties an answer to its question"}
 }
 
 // withDecisionPoint sets the pipeline's three decision point fields together,

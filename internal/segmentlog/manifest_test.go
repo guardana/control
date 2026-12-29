@@ -106,15 +106,90 @@ func TestAManifestNotSpelledAsWrittenIsRefused(t *testing.T) {
 	if m, err := decodeManifest([]byte(pruned)); err != nil || m.segs[0].State != StatePruned || m.segs[0].File != "" {
 		t.Errorf("a pruned segment: %v %+v", err, m.segs)
 	}
-	if _, err := decodeManifest([]byte(strings.Repeat(" ", MaxManifestBytes+1))); !errors.Is(err, ErrManifest) {
-		t.Errorf("a manifest over the bound: %v", err)
-	}
 	empty := `{"format":"` + brand.OTelNamespace + `.segments","version":"0.1","tenant_id":"t1","project_id":"p1","dropped":%s,"segments":[]}` + "\n"
 	if _, err := decodeManifest([]byte(fmt.Sprintf(empty, "1099511627776"))); err != nil {
 		t.Errorf("2^40 segments dropped: %v, want read", err)
 	}
 	if _, err := decodeManifest([]byte(fmt.Sprintf(empty, "1099511627777"))); !errors.Is(err, ErrManifest) {
 		t.Errorf("one past 2^40 segments dropped: %v, want ErrManifest", err)
+	}
+}
+
+// TestTheManifestByteBoundIsTheOneNamed: a manifest file one byte over 4 MiB
+// is refused naming the bound, and 4 MiB of the same bytes, which no reader
+// takes either, is refused for what they hold.
+func TestTheManifestByteBoundIsTheOneNamed(t *testing.T) {
+	const named = "over 4194304 bytes"
+	cfg := sealedLog(t)
+	for size, wantNamed := range map[int]bool{4194304: false, 4194305: true} {
+		writeIn(t, cfg.Dir, ManifestName, strings.Repeat(" ", size))
+		_, err := inspectAt(cfg.Dir, cfg.MaxLineBytes)
+		if !errors.Is(err, ErrManifest) {
+			t.Fatalf("%d bytes: %v, want ErrManifest", size, err)
+		}
+		if got := strings.Contains(err.Error(), named); got != wantNamed {
+			t.Errorf("%d bytes: %v; naming the bound is %t, want %t", size, err, got, wantNamed)
+		}
+	}
+}
+
+// TestARefusalPrintsABoundedPartOfTheManifest: each place a refusal repeats
+// what the manifest holds, given 1 MiB there, is refused as it was in an
+// error under 1 KiB that still names what was refused.
+func TestARefusalPrintsABoundedPartOfTheManifest(t *testing.T) {
+	long := strings.Repeat("9", 1<<20)
+	cases := map[string]struct {
+		old, new, names string
+		want            error
+	}{
+		"a format":             {brand.OTelNamespace + `.segments`, long, `format "999`, ErrVersion},
+		"a version":            {`"version":"0.1"`, `"version":"` + long + `"`, `version "999`, ErrVersion},
+		"a version, its end":   {`"version":"0.1"`, `"version":"` + long + `"`, `999", this build reads`, ErrVersion},
+		"a version of escapes": {`"version":"0.1"`, `"version":"` + strings.Repeat(`\u0000`, 1<<18) + `"`, `version "\x00`, ErrVersion},
+		"an unknown member":    {`"tenant_id":"t1"`, `"tenant_id":"t1","` + long + `":1`, `unknown field "999`, ErrManifest},
+		"a number":             {`"dropped":0`, `"dropped":` + long, `number 999`, ErrManifest},
+		"a state":              {`"state":"sealed"`, `"state":"` + long + `"`, `state "999`, ErrManifest},
+		"a time":               {`2027-01-15T08:00:00Z`, long, `sealed_at: `, ErrManifest},
+		"a time's fraction":    {`2027-01-15T08:00:00Z`, `2027-01-15T08:00:00.` + long + `Z`, `is not UTC to the second`, ErrManifest},
+	}
+	for name, c := range cases {
+		raw := strings.Replace(manifestText, c.old, c.new, 1)
+		if raw == manifestText {
+			t.Fatalf("%s: the change is not in the fixture", name)
+		}
+		_, err := decodeManifest([]byte(raw))
+		if !errors.Is(err, c.want) {
+			t.Errorf("%s: an error that is not %v", name, c.want)
+			continue
+		}
+		text := err.Error()
+		if len(text) >= 1<<10 {
+			t.Errorf("%s: an error of %d bytes, want under 1024", name, len(text))
+		}
+		if !strings.Contains(text, c.names) {
+			t.Errorf("%s: the error does not hold %q", name, c.names)
+		}
+	}
+}
+
+// TestARefusalIsCutPastItsBoundAlone: a refusal of 512 bytes is printed whole
+// and one of 513 with its middle cut out, never through a character, and
+// either is still the refusal it was.
+func TestARefusalIsCutPastItsBoundAlone(t *testing.T) {
+	a, b := strings.Repeat("a", 256), strings.Repeat("b", 256)
+	for name, c := range map[string]struct{ text, want string }{
+		"512 bytes":                 {a + b, a + b},
+		"513 bytes":                 {a + "x" + b, a + "..." + b},
+		"a character at either cut": {a[1:] + "\u00e9" + "\u00e9" + b[1:], a[1:] + "..." + b[1:]},
+	} {
+		whole := errors.New(c.text)
+		cut := clippedError{whole}
+		if got := cut.Error(); got != c.want {
+			t.Errorf("%s: printed as %q, want %q", name, got, c.want)
+		}
+		if !errors.Is(cut, whole) {
+			t.Errorf("%s: the cut refusal is no longer the one it cuts", name)
+		}
 	}
 }
 

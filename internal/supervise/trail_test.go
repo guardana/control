@@ -92,6 +92,9 @@ func approvedThenFailed() []*controlv1.Event {
 		} else {
 			ev.ExecutionId = "r1-x"
 		}
+		if kind == controlv1.EventKind_EVENT_KIND_ACTION_FAILED {
+			ev.Payload = resultPayload("r1", controlv1.ResultStatus_RESULT_STATUS_FAILURE, "")
+		}
 		evs = append(evs, ev)
 		prev = id
 	}

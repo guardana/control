@@ -95,10 +95,10 @@ func minorOf(version *string) (uint64, error) {
 	if version == nil {
 		return 0, errors.New("the header names no version")
 	}
-	major, minor, ok := versionOf(*version)
+	major, minor, ok := headerVersionOf(*version)
 	switch {
 	case !ok:
-		return 0, errors.New("the header's version is not MAJOR.MINOR")
+		return 0, errors.New("the header's version is not MAJOR.MINOR, each a plain decimal of at most 9 digits with no leading zero")
 	case major != exportMajor:
 		return 0, fmt.Errorf("the header's version is of major %d, and this reader reads major %d", major, exportMajor)
 	}
@@ -161,6 +161,21 @@ func (q *headerQuery) facts(source string) header {
 		h.filtered = q.Request != nil || q.Run != nil || q.Tenant != nil || q.Project != nil || q.Kind != nil
 	}
 	return h
+}
+
+// headerVersionOf reads a header's version by the export format's rule, which
+// is narrower than the wire contracts' for an event: each part is a plain
+// decimal of at most 9 digits with no leading zero.
+func headerVersionOf(version string) (major, minor uint64, ok bool) {
+	a, b, _ := strings.Cut(version, ".")
+	if !plainPart(a) || !plainPart(b) {
+		return 0, 0, false
+	}
+	return versionOf(version)
+}
+
+func plainPart(s string) bool {
+	return len(s) <= 9 && (s == "0" || !strings.HasPrefix(s, "0"))
 }
 
 // majorOf reads MAJOR.MINOR as the wire contracts spell a version: two

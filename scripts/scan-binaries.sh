@@ -4,7 +4,8 @@
 # fails on any known vulnerability, on a binary it could not scan and on a
 # scan that examined nothing. Binary mode reads the module versions and
 # symbols a binary holds and runs nothing, so a binary built for another
-# system or architecture scans on this one.
+# system or architecture scans on this one. It fails as well on an archive's
+# binary that is not what the dist directory's metadata.json says was built.
 #
 #   archives  every .tar.gz goreleaser wrote into the dist directory, each
 #             extracted apart, and every Go binary inside it, which must be
@@ -13,12 +14,18 @@
 #             binary or no Go binary of a command's name under cmd/ where
 #             goreleaser puts it (at the archive's top, or under bin/ in the
 #             directory of the archive's name), a name holding a newline or
-#             a tab, and an ELF or Mach-O file go cannot read all fail
+#             a tab, and an ELF or Mach-O file go cannot read all fail;
+#             every binary must carry metadata.json's commit as vcs.revision
+#             with vcs.modified=false, and each command's binary built for
+#             this machine's platform is run and must print metadata.json's
+#             version, which the build information does not hold; no binary
+#             for this platform fails
 #   image     for each platform named, the binary the image's entrypoint
 #             names, copied out of a container created and never started; a
 #             reference by digest must name an index whose platforms are
 #             exactly those named, and is pulled for each; any other
-#             reference must already be in the local Docker daemon
+#             reference must already be in the local Docker daemon; its
+#             revision is printed and not judged
 #
 # Each binary gets one line of what its build information says, then its
 # verdict. The vulnerability database's time and the scanner's version are
@@ -35,6 +42,14 @@ _SCAN_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
 die() {
   printf 'scan-binaries: %s\n' "$*" >&2
   exit 1
+}
+
+# brand_const <name>: the string internal/brand/brand.go gives that constant.
+brand_const() {
+  local value
+  value="$(sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\([^\"]*\)\".*\$/\1/p" "${root}/internal/brand/brand.go")"
+  [[ -n "${value}" && "${value}" != *$'\n'* ]] || die "internal/brand/brand.go gives $1 no single value"
+  printf '%s' "${value}"
 }
 
 usage="usage: scripts/scan-binaries.sh archives <dist directory> | image <reference> <os/arch>..."
@@ -120,6 +135,21 @@ case "${mode}" in
       done <<<"${commands}"
     done
     [[ ${archives} -gt 0 ]] || die "${dist} holds no .tar.gz archive"
+    meta="${dist}/metadata.json"
+    [[ -f "${meta}" ]] || die "${dist} holds no metadata.json to say what it was built from"
+    command -v jq >/dev/null 2>&1 || die "jq is not on PATH, so ${meta} cannot be read"
+    built="$(jq -er '.commit | strings' "${meta}")" && [[ "${built}" =~ ^[0-9a-f]{40}$ ]] ||
+      die "${meta} names no full commit id"
+    version="$(jq -er '.version | strings' "${meta}")" && [[ "${version}" =~ ^[0-9A-Za-z][0-9A-Za-z.+_-]*$ ]] ||
+      die "${meta} names no version of one word"
+    host="$(go env GOHOSTOS)/$(go env GOHOSTARCH)"
+    [[ "${host}" =~ ^[a-z0-9]+/[a-z0-9]+$ ]] || die "go names this machine's platform as '${host}'"
+    product="$(brand_const Name)" || exit 1
+    cli="$(brand_const CLI)" || exit 1
+    notifier="$(brand_const Notifier)" || exit 1
+    for command in "${cli}" "${notifier}"; do
+      grep -Fxq -e "${command}" <<<"${commands}" || die "internal/brand/brand.go names ${command}, which is no command under cmd/"
+    done
     source_text="${archives} archives"
     [[ ${archives} -eq 1 ]] && source_text="1 archive"
     ;;
@@ -214,7 +244,36 @@ scanner="$(field scanner_version)" || exit 1
 [[ "${db}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$ ]] || die "govulncheck names the database's time as '${db}'"
 [[ "${scanner}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]] || die "govulncheck names its version as '${scanner}'"
 
+# wrong <text>: one thing wrong with the binary the loop is at, which counts as
+# one failure however many are.
+wrong() {
+  printf 'scan-binaries: %s: %s\n' "${label}" "$1" >&2
+  bad=1
+}
+
+# ask_version: runs the binary the loop is at and holds the first line it
+# prints to the one a build of that version prints.
+ask_version() {
+  local name="${path##*/}" said rc=0
+  local line="${name} ${version} (${product})"
+  local -a how=(--version)
+  # The command line gives the product's name and no name of its own.
+  [[ "${name}" != "${cli}" ]] || line="${product} ${version}"
+  # The notifier takes a first argument for the service to send to, so it says
+  # its version when it has none, and only to a standard input that brings no
+  # notice: a terminal or the null device.
+  [[ "${name}" != "${notifier}" ]] || how=()
+  said="$(cd "${work}" && env -i PATH=/usr/bin:/bin HOME="${work}" "${path}" ${how[@]+"${how[@]}"} </dev/null)" || rc=$?
+  if [[ ${rc} -ne 0 ]]; then
+    wrong "exited ${rc} when asked its version"
+    return
+  fi
+  said="${said%%$'\n'*}"
+  [[ "${said}" == "${line}" ]] || wrong "prints \"${said}\", not \"${line}\""
+}
+
 failed=0
+asked=0
 gos=""
 # The list is read from fd 3, so a command in the loop that reads its standard
 # input cannot swallow the binaries after it.
@@ -222,7 +281,7 @@ while IFS=$'\t' read -r label path want <&3; do
   facts="$(go version -m "${path}")" || die "${label}: the build information could not be read"
   gover="${facts%%$'\n'*}"
   gover="${gover##*: }"
-  goos="" goarch="" mod="" rev=""
+  goos="" goarch="" mod="" rev="" modified="" bad=0
   # A tab is whitespace to read, so the line's leading tab is dropped.
   while IFS=$'\t' read -r kind a b _; do
     case "${kind}" in
@@ -232,6 +291,7 @@ while IFS=$'\t' read -r label path want <&3; do
           GOOS=*) goos="${a#GOOS=}" ;;
           GOARCH=*) goarch="${a#GOARCH=}" ;;
           vcs.revision=*) rev="${a#vcs.revision=}" ;;
+          vcs.modified=*) modified="${a#vcs.modified=}" ;;
         esac
         ;;
     esac
@@ -240,24 +300,38 @@ while IFS=$'\t' read -r label path want <&3; do
   printf 'scan-binaries: %s: %s, %s, %s, vcs.revision %s\n' \
     "${label}" "${platform}" "${gover}" "${mod:-no main module}" "${rev:-none}"
   if [[ "${platform}" != "${want}" ]]; then
-    printf 'scan-binaries: %s: built for %s, not %s\n' "${label}" "${platform}" "${want}" >&2
-    failed=$((failed + 1))
+    wrong "built for ${platform}, not ${want}"
+    failed=$((failed + bad))
     continue
   fi
   [[ " ${gos} " == *" ${gover} "* ]] || gos="${gos:+${gos} }${gover}"
+  if [[ "${mode}" == archives ]]; then
+    [[ "${rev}" == "${built}" ]] || wrong "vcs.revision is ${rev:-none}, not ${built}"
+    [[ "${modified}" == false ]] || wrong "vcs.modified is ${modified:-none}, not false"
+    # Only a command is asked: the demo's victim has no version to print.
+    if [[ "${want}" == "${host}" ]] && grep -Fxq -e "${path##*/}" <<<"${commands}"; then
+      asked=$((asked + 1))
+      ask_version
+    fi
+  fi
 
   rc=0
   out="$(cd "${root}" && go tool govulncheck -mode=binary "${path}" 2>&1)" || rc=$?
   if [[ ${rc} -ne 0 ]]; then
     printf '%s\n' "${out}" >&2
-    printf 'scan-binaries: %s: govulncheck exited %d\n' "${label}" "${rc}" >&2
-    failed=$((failed + 1))
+    wrong "govulncheck exited ${rc}"
   fi
+  failed=$((failed + bad))
 done 3<"${list}"
 
 [[ ${failed} -eq 0 ]] ||
-  die "${failed} of ${binaries} binaries from ${source_text} have a known vulnerability or could not be scanned (vulnerability database of ${db}, govulncheck@${scanner})"
+  die "${failed} of ${binaries} binaries from ${source_text} have a known vulnerability, could not be scanned or were not built as named (vulnerability database of ${db}, govulncheck@${scanner})"
+facts_text=""
+if [[ "${mode}" == archives ]]; then
+  [[ ${asked} -gt 0 ]] || die "no binary is for ${host}, so none could be asked its version"
+  facts_text=", built from ${built}, ${asked} of them asked on ${host} and version ${version}"
+fi
 noun=binaries
 [[ ${binaries} -eq 1 ]] && noun=binary
-printf 'scan-binaries: %d %s from %s, %s, vulnerability database of %s, govulncheck@%s, no known vulnerability\n' \
-  "${binaries}" "${noun}" "${source_text}" "${gos// /, }" "${db}" "${scanner}"
+printf 'scan-binaries: %d %s from %s, %s%s, vulnerability database of %s, govulncheck@%s, no known vulnerability\n' \
+  "${binaries}" "${noun}" "${source_text}" "${gos// /, }" "${facts_text}" "${db}" "${scanner}"

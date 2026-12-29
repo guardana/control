@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -159,6 +166,8 @@ for the project's own evidence at 1.0,
 <a href="/docs/adr/0066-each-decision-about-authority-is-a-port">ADR-0066</a> for authority
 decisions as ports, and <a href="/docs/adr/0008-branching-and-release-policy">ADR-0008</a> for
 branching and release policy.</p>
+<p>Amended on 2026-12-27, at the end: a checklist may name a test of the Python
+or the TypeScript client, judged where that client's suite runs.</p>
 <h2 id="context">Context</h2>
 <p><a href="/docs/status">docs/status.md</a> marks a component <code>implemented</code> when it exists
 and a command in the repository exercises it, <code>experimental</code> when it exists
@@ -263,6 +272,55 @@ and closed release-bar items. New features are excluded from those counts.</p>
 Tests for the report's evidence flag cover skipped, failed, absent and
 subtest-only evidence tests. The report checks whether the named test ran and
 passed. Review checks whether it asserts the claim.</p>
+<h2 id="amendment-a-clients-own-test-is-evidence-judged-where-its-suite-runs">Amendment: a client's own test is evidence, judged where its suite runs</h2>
+<p>Dated 2026-12-27, in 0.25. The decision takes a test only as a Go test of the
+root module, so a client in another language could name none of its own. The
+<code>adversarial</code>, <code>bounds</code> and <code>fail-closed</code> items may now also name a test of
+one of two suites, as its file and its name:</p>
+<ul>
+<li><code>clients/python/tests/</code>, for example <code>clients/python/tests/test_wire.py</code>
+with <code>Refused.test_every_refusal</code>: a class, a dot and a method.</li>
+<li><code>clients/typescript/test/</code>, a file ending in <code>.test.ts</code> with the name the
+test is given. A name holding a semicolon and a space, a backquote, a double
+quote or a backslash does not read.</li>
+</ul>
+<p>One item may name Go tests and client tests together.</p>
+<p><code>internal/docscheck</code> requires the file to exist, the details to cite it or a
+directory above it, and the file to declare the test exactly once: a method of
+that class, or a call of <code>test</code> with that name at the start of a line. A test
+made from a fixture is declared nowhere by its name and is no evidence, as a
+Go subtest is none. This is a match of lines and proves no run.</p>
+<p><code>make check-python</code> and <code>make check-typescript</code> prove the run. Each suite's
+runner writes one line per test into a new file, in a directory the check
+makes and removes, and the same check judges that file against the status
+page before it passes. Python is judged on each interpreter the check runs.
+The check fails when:</p>
+<ul>
+<li>a named test is absent, is there twice, or came to anything but a pass; a
+Python test with a failed or skipped subtest, or whose body never runs, is
+no pass;</li>
+<li>any other test of the suite did not pass, or no test ran;</li>
+<li>the file is of another suite or runtime, has no header or no trailer, holds
+a line it does not know, or counts other than its own lines or the runner's
+verdict;</li>
+<li>the runner wrote no file, or the page's checklists do not read;</li>
+<li>the page names no test of that suite.</li>
+</ul>
+<p>A TypeScript subtest is left out of the file, so that its name cannot stand
+for a test that is gone, and the runner's verdict counts it. A subtest
+anywhere in that suite therefore fails the check.</p>
+<p>For a named test that did not pass, the check prints <code>EVIDENCE NOT PASSED</code>
+with the test and the reason. <code>make test</code> cannot judge these tests: it prints
+how many the page names and the target that judges them. <code>make quality</code> runs
+both targets, and a test in <code>internal/docscheck</code> fails if either leaves it or
+its script stops judging.</p>
+<p>The limit stated for Go holds here too. A client's tests report to the process
+that writes the results, so a test could write a pass it did not earn. Review
+of the test code is what catches that.</p>
+<p><code>TestEvidenceGateRefusesWhatProvesNothing</code> and
+<code>TestSummarizeClientRefusesWhatDidNotPass</code> plant one case per refusal, and
+<code>make check-python-probe</code> and <code>make check-typescript-probe</code> run the checks
+over staged pages, suites and runners that each have to be refused.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0104-a-component-is-promoted-by-a-checklist-whose-evidence-the-gate-resolves.md">docs/adr/0104-a-component-is-promoted-by-a-checklist-whose-evidence-the-gate-resolves.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -285,6 +343,7 @@ passed. Review checks whether it asserts the claim.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -297,6 +356,7 @@ passed. Review checks whether it asserts the claim.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -323,6 +383,7 @@ passed. Review checks whether it asserts the claim.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -335,9 +396,12 @@ passed. Review checks whether it asserts the claim.</p>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -346,6 +410,7 @@ passed. Review checks whether it asserts the claim.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

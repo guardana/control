@@ -70,10 +70,11 @@ func leaveHeldAs(t *testing.T, p *plane, req, appr string, requested time.Time) 
 	return binding
 }
 
-// spendAt marks approval appr of req spent at a time of the case's choosing.
+// spendAt marks approval appr of req spent at a time of the case's choosing,
+// under an approval that lives one lifetime from then.
 func spendAt(t *testing.T, p *plane, binding approval.Binding, req, appr string, at time.Time) {
 	t.Helper()
-	if _, err := planeLedger(p.holds).Spend(context.Background(), binding, req, appr, "approver-1", at); err != nil {
+	if _, err := planeLedger(p.holds).Spend(context.Background(), binding, req, appr, "approver-1", at.Add(leftTTL), at); err != nil {
 		t.Fatalf("spending %s: %v", appr, err)
 	}
 }

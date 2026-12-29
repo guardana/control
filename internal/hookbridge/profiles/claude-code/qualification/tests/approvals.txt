@@ -1,0 +1,39 @@
+2 records in /plane/approvals
+a plane holds this directory
+the readable fields below come from a projection and are not bound to the
+action digest beside them: the binding is over the authorized argument
+bytes, which no record holds
+whether a retry spent an approved record is the plane's own record and
+is not in this directory
+
+approval A1B2C3D4E5F6G7H8J9K0L1M2N3
+  state          APPROVAL_STATE_PENDING
+  request        req-a1b2c3d4e5f6g7h8j9k0l1m2n3
+  action digest  sha256:a11641647189a89e5363f7c2346ca97d74c1954f4a3e97953bd6dab9f84230ea
+  bundle digest  sha256:2222222222222222222222222222222222222222222222222222222222222222
+  expires        2026-01-02T03:04:05Z
+  principal      user-1
+  agent          agent-1
+  action         refund
+  upstream       payments
+  resource       payment pay-9
+  effect class   EFFECT_CLASS_TRANSACT
+  rule ids       rule-a, rule-b
+  requested      2026-01-02T03:04:05Z
+
+approval D1B2C3D4E5F6G7H8J9K0L1M2N3
+  state          APPROVAL_STATE_APPROVED
+  request        req-d1b2c3d4e5f6g7h8j9k0l1m2n3
+  action digest  sha256:a11641647189a89e5363f7c2346ca97d74c1954f4a3e97953bd6dab9f84230ea
+  bundle digest  sha256:2222222222222222222222222222222222222222222222222222222222222222
+  expires        2026-01-02T03:04:05Z
+  answered by    duty-officer
+  answered at    2026-01-02T03:04:05Z
+  principal      user-1
+  agent          agent-1
+  action         refund
+  upstream       payments
+  resource       payment pay-9
+  effect class   EFFECT_CLASS_TRANSACT
+  rule ids       rule-a, rule-b
+  requested      2026-01-02T03:04:05Z

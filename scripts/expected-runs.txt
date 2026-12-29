@@ -1,12 +1,17 @@
 # The tests the "Two accounts" job must run and pass, read by
-# scripts/check-runs.go: a test named here that skipped, failed, did not build
-# or never ran fails the job, and so does a list that names none (ADR-0081).
-# One entry per line, "<import path> <test name>", one space between the two,
-# a top-level test only. scripts/two-accounts.sh runs each one alone, as root,
-# beside the accounts GUARDANA_TEST_OTHER_UID and GUARDANA_TEST_THIRD_UID name;
-# the root tests of scripts/expected-skips.txt are here too. internal/docscheck
-# refuses a list that leaves out a top-level test of a twoaccounts file or a
-# test skipped as needing root, or names any other.
+# scripts/check-runs.go: a test named here that skipped, failed, did not build,
+# never ran or ran twice fails the job, and so does a test or subtest that ran
+# and is not named here, and a list that names none (ADR-0081).
+# One entry per line, "<import path> <test name>", one space between the two.
+# A test that runs subtests has a line of its own and one per subtest,
+# "<import path> <test name>/<subtest name>", the name as go test prints it,
+# with an underscore for each space. scripts/two-accounts.sh runs each test,
+# with all of its subtests, as root, beside the accounts GUARDANA_TEST_OTHER_UID
+# and GUARDANA_TEST_THIRD_UID name; the root tests of scripts/expected-skips.txt
+# are here too. internal/docscheck refuses a list that leaves out a top-level
+# test of a twoaccounts file or a test skipped as needing root, names any other,
+# names no subtest of a test that calls t.Run, or names a subtest and not its
+# test.
 github.com/guardana/control/cmd/guardana-control TestAnOperatorsSignedRunIsTakenByAPlaneInItsGroup
 github.com/guardana/control/cmd/guardana-control TestASetgidRunsDirectoryGivesItsGroupToTheRecords
 github.com/guardana/control/cmd/guardana-control TestASetgidRunsDirectoryOutsideTheOperatorsGroupsIsRefused
@@ -15,19 +20,54 @@ github.com/guardana/control/cmd/guardana-control TestReactUnderASignedRouteRunsA
 github.com/guardana/control/cmd/guardana-control TestASignedStopListIsReadByAPlaneInTheWritersGroup
 github.com/guardana/control/cmd/guardana-control TestTheUpgradeGuidesSignedStepsRunOnTwoAccounts
 github.com/guardana/control/cmd/guardana-control TestNotifyReadsHeldCallsOnlyFromAnAccountThatCannotApprove
+github.com/guardana/control/cmd/guardana-control TestANoticeOfAHeldCallApprovesNothing
+github.com/guardana/control/cmd/guardana-control TestANoticeOfAHeldCallApprovesNothing/slack
+github.com/guardana/control/cmd/guardana-control TestANoticeOfAHeldCallApprovesNothing/teams
+github.com/guardana/control/cmd/guardana-control TestANoticeOfAHeldCallApprovesNothing/mail
 github.com/guardana/control/cmd/guardana-control TestIsolationAHookStoreCompletesOnlyItsOwnAccountsCall
 github.com/guardana/control/cmd/guardana-control TestIsolationAStoreOfAnotherAccountIsNotWritten
+github.com/guardana/control/cmd/guardana-control TestIsolationAStoreOfAnotherAccountIsNotWritten/the_detector_floor_as_its_own_account
+github.com/guardana/control/cmd/guardana-control TestIsolationAStoreOfAnotherAccountIsNotWritten/the_detector_floor_as_root
+github.com/guardana/control/cmd/guardana-control TestIsolationAStoreOfAnotherAccountIsNotWritten/the_finding_log_as_its_own_account
+github.com/guardana/control/cmd/guardana-control TestIsolationAStoreOfAnotherAccountIsNotWritten/the_finding_log_as_root
+github.com/guardana/control/cmd/guardana-control TestIsolationAStoreOfAnotherAccountIsNotWritten/the_notify_state_as_its_own_account
+github.com/guardana/control/cmd/guardana-control TestIsolationAStoreOfAnotherAccountIsNotWritten/the_notify_state_as_root
+github.com/guardana/control/cmd/guardana-control TestIsolationAStoreOfAnotherAccountIsNotWritten/the_observation_log_as_its_own_account
+github.com/guardana/control/cmd/guardana-control TestIsolationAStoreOfAnotherAccountIsNotWritten/the_observation_log_as_root
+github.com/guardana/control/cmd/guardana-control TestIsolationAStoreOfAnotherAccountIsNotWritten/the_review_log_as_its_own_account
+github.com/guardana/control/cmd/guardana-control TestIsolationAStoreOfAnotherAccountIsNotWritten/the_review_log_as_root
 github.com/guardana/control/cmd/guardana-control TestIsolationAReadableManifestOfAnotherAccountStopsItsLogsWriter
+github.com/guardana/control/cmd/guardana-control TestIsolationAReadableManifestOfAnotherAccountStopsItsLogsWriter/the_observation_log
+github.com/guardana/control/cmd/guardana-control TestIsolationAReadableManifestOfAnotherAccountStopsItsLogsWriter/the_finding_log
+github.com/guardana/control/cmd/guardana-control TestIsolationAReadableManifestOfAnotherAccountStopsItsLogsWriter/the_review_log
 github.com/guardana/control/cmd/guardana-control TestIsolationABackupAnotherAccountHoldsRestoresOnlyWhatItsManifestNames
+github.com/guardana/control/cmd/guardana-control TestIsolationABackupAnotherAccountHoldsRestoresOnlyWhatItsManifestNames/the_plane's_account
+github.com/guardana/control/cmd/guardana-control TestIsolationABackupAnotherAccountHoldsRestoresOnlyWhatItsManifestNames/root
+github.com/guardana/control/cmd/guardana-control TestIsolationALogIsReadByTheAccountsItsOwnerLetsIn
+github.com/guardana/control/cmd/guardana-control TestIsolationALogIsReadByTheAccountsItsOwnerLetsIn/supervise
+github.com/guardana/control/cmd/guardana-control TestIsolationALogIsReadByTheAccountsItsOwnerLetsIn/findings_export
+github.com/guardana/control/cmd/guardana-control TestIsolationAReaderTakesAnObservationItsOwnerChanged
+github.com/guardana/control/cmd/guardana-control TestIsolationAConsolePageAnswersNoAccountWithoutItsSession
 github.com/guardana/control/cmd/guardana-gateway TestTheHealthSocketAnswersTheNamedAccountAndClosesAThird
 github.com/guardana/control/cmd/guardana-gateway TestTheHealthSocketOfThePlaneAloneTakesNoOtherConnection
 github.com/guardana/control/cmd/guardana-gateway TestADirectoryTheNamedAccountCannotSearchKeepsItOutAndDoctorSaysSo
 github.com/guardana/control/cmd/guardana-gateway TestASignedStartAsThePlanesAccountJudgesRealOwnership
+github.com/guardana/control/cmd/guardana-gateway TestASignedStartAsThePlanesAccountJudgesRealOwnership/the_configuration_file
+github.com/guardana/control/cmd/guardana-gateway TestASignedStartAsThePlanesAccountJudgesRealOwnership/trust.root_public_key
+github.com/guardana/control/cmd/guardana-gateway TestASignedStartAsThePlanesAccountJudgesRealOwnership/trust.roster
+github.com/guardana/control/cmd/guardana-gateway TestASignedStartAsThePlanesAccountJudgesRealOwnership/pause.file
+github.com/guardana/control/cmd/guardana-gateway TestASignedStartAsThePlanesAccountJudgesRealOwnership/reaction.route
+github.com/guardana/control/cmd/guardana-gateway TestASignedStartAsThePlanesAccountJudgesRealOwnership/reaction.stops
+github.com/guardana/control/cmd/guardana-gateway TestASignedStartAsThePlanesAccountJudgesRealOwnership/runs.dir
 github.com/guardana/control/cmd/guardana-gateway TestTheExportSocketSendsOnlyToTheCollectorsAccount
 github.com/guardana/control/cmd/guardana-gateway TestAPauseTheOperatorRewritesIsReadByThePlaneInItsGroup
 github.com/guardana/control/cmd/guardana-gateway TestAnOperatorsAnswerFiledFromItsOwnAccountRunsThePlanesHeldCall
 github.com/guardana/control/cmd/guardana-gateway TestIsolationASpoolOrFloorOfAnotherAccountOpensNoPlane
+github.com/guardana/control/cmd/guardana-gateway TestIsolationASpoolOrFloorOfAnotherAccountOpensNoPlane/the_plane's_account
+github.com/guardana/control/cmd/guardana-gateway TestIsolationASpoolOrFloorOfAnotherAccountOpensNoPlane/root
 github.com/guardana/control/cmd/guardana-gateway TestIsolationAnApprovalsInboxOrJournalDirectoryOfAnotherAccountOpensNoPlane
+github.com/guardana/control/cmd/guardana-gateway TestIsolationAnApprovalsInboxOrJournalDirectoryOfAnotherAccountOpensNoPlane/the_plane's_account
+github.com/guardana/control/cmd/guardana-gateway TestIsolationAnApprovalsInboxOrJournalDirectoryOfAnotherAccountOpensNoPlane/root
 github.com/guardana/control/cmd/guardana-gateway TestIsolationTheEnforcementSocketAdmitsItsOwnAccountAlone
 github.com/guardana/control/cmd/guardana-gateway TestIsolationNoEnforcementSocketInAnotherAccountsDirectory
 github.com/guardana/control/cmd/guardana-gateway TestIsolationAnAnswerOfAnotherProjectsOperatorLeavesTheHold
@@ -35,9 +75,25 @@ github.com/guardana/control/cmd/guardana-gateway TestIsolationAnAccountWithoutAG
 github.com/guardana/control/cmd/guardana-gateway TestIsolationAPauseOfAnotherProjectsOperatorTakesNoEffect
 github.com/guardana/control/cmd/guardana-gateway TestIsolationARunOfAnotherProjectsOperatorResolvesNoToken
 github.com/guardana/control/cmd/guardana-gateway TestIsolationAStopListOfAnotherProjectsOperatorStartsNoPlane
+github.com/guardana/control/cmd/guardana-gateway TestIsolationACollectWritesNoTrailOfAnotherAccount
+github.com/guardana/control/cmd/guardana-gateway TestIsolationACollectWritesNoTrailOfAnotherAccount/a_third_account
+github.com/guardana/control/cmd/guardana-gateway TestIsolationACollectWritesNoTrailOfAnotherAccount/root
+github.com/guardana/control/cmd/guardana-gateway TestIsolationARunsStateOfAnotherAccountStartsNoSignedPlane
+github.com/guardana/control/cmd/guardana-gateway TestIsolationARunsStateOfAnotherAccountStartsNoSignedPlane/the_plane's_account
+github.com/guardana/control/cmd/guardana-gateway TestIsolationARunsStateOfAnotherAccountStartsNoSignedPlane/root
+github.com/guardana/control/cmd/guardana-gateway TestIsolationATrailIsReadByTheAccountsItsOwnerLetsIn
+github.com/guardana/control/cmd/guardana-gateway TestIsolationAReaderTakesASealedTrailByItsShapeAlone
+github.com/guardana/control/cmd/guardana-gateway TestIsolationAReaderTakesASealedTrailByItsShapeAlone/the_link_to_the_event_before_it
+github.com/guardana/control/cmd/guardana-gateway TestIsolationAReaderTakesASealedTrailByItsShapeAlone/the_time_it_says
+github.com/guardana/control/cmd/guardana-gateway TestIsolationATCPListenerAnswersAnyAccount
+github.com/guardana/control/cmd/guardana-gateway TestIsolationATCPListenerUnderRunsAsksForAToken
+github.com/guardana/control/internal/approvals/inbox TestThePruneRemovesALeftoverAnotherAccountOwns
 github.com/guardana/control/internal/files TestReadOwnedRefusesAFileOfAnotherAccount
 github.com/guardana/control/internal/gatewayconfig TestAConfigurationGivenAwayIsRefused
+github.com/guardana/control/internal/gatewayconfig TestARealReadOnlyMountIsTakenUntilItIsWritable
 github.com/guardana/control/internal/holdjournal TestAnEntryAnotherAccountOwnsIsNotRead
 github.com/guardana/control/internal/policykey TestReadPrivateRefusesAKeyOfAnotherAccount
 github.com/guardana/control/internal/reviewlog TestALogAnotherAccountOwnsIsRefused
+github.com/guardana/control/internal/reviewlog TestALogAnotherAccountOwnsIsRefused/the_directory
+github.com/guardana/control/internal/reviewlog TestALogAnotherAccountOwnsIsRefused/the_live_file
 github.com/guardana/control/internal/trailfile TestOpenRefusesAFileAnotherAccountOwns

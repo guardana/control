@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings" aria-current="page">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -320,9 +327,10 @@ passes another variable and fails if it is unset. <code>notify</code> kills the 
 process group on timeout (default 30 s) and on exit. <code>--format notice</code> switches
 record lines to notices. <code>--webhook</code> posts them, and <code>--held</code> adds held calls
 (<a href="/docs/reference/notices">notices.md</a>). With <code>--held</code>, a failing findings source does not
-stop the held calls, and the run exits <code>1</code> unless a delivery mark failed to
-reach disk or the run was interrupted. In either case, the held line says <code>held: not judged</code>. <code>notify</code> exits <code>1</code> for a stopped plane and <code>2</code> for a refused
-<code>--held</code> account. The held line prints <code>held: N answered, N expired, N gone, left alone</code>, or <code>held: not judged</code> if held calls were not judged.</p>
+stop the held calls unless a delivery mark failed to reach disk or the run
+was interrupted; the run exits <code>1</code>. <code>notify</code> exits <code>1</code> for a stopped plane
+and <code>2</code> for a refused <code>--held</code> account. The held line prints
+<code>held: N answered, N expired, N gone, left alone</code>, or <code>held: not judged</code>.</p>
 <p><code>notify</code> keys deliveries by finding id and verdict. It marks delivery only
 after the program reads the whole line and exits <code>0</code>. It retries failures and
 repeats deliveries left unmarked by a crash. Receivers drop keys they have seen.
@@ -338,12 +346,14 @@ A new log needs an empty <code>--state</code> directory and <code>--init</code>.
 through. <code>notify</code> updates it only after a run without errors or failed
 deliveries. If any segment past the mark was pruned, it prints <code>pruned: &lt;n&gt; segment(s) of the log, whose alerts were not read</code> and exits <code>1</code>. A new state
 counts all pruned segments. If the mark exceeds the last sealed segment,
-<code>notify</code> exits <code>2</code> without printing or delivering anything. Restart with a
-new, empty <code>--state</code> directory and <code>--init</code> to deliver every alert again.</p>
-<p><code>notify</code> also exits <code>1</code> after a failed delivery, an interrupt, an unclosed write
-that no writer holds, or a run that stops after a program ran. If it refuses
-the state, log or <code>--env</code> before any program runs, it exits <code>2</code> without
-printing. Otherwise it exits <code>0</code>.</p>
+<code>notify</code> exits <code>2</code> without delivering. Restart with a new, empty <code>--state</code>
+directory and <code>--init</code> to deliver every alert again.</p>
+<p><code>notify</code> also exits <code>1</code> after failed delivery, an interrupt, an unclosed write
+no writer holds, or stopping after a program ran. Refusing state, log or
+<code>--env</code> before delivery, it exits <code>2</code> with empty stdout and says why on stderr
+(counting waiting log alerts when the delivered list is full and no held call
+was judged). Otherwise it exits <code>0</code>. Reaching delivery, <code>notify</code> <a href="/docs/reference/notices">counts
+undelivered log alerts</a>, if any, on stdout.</p>
 <h2 id="findings-export">findings export</h2>
 <pre><code>guardana-control findings export --findings &lt;dir&gt; [--after &lt;cursor&gt;] [--limit &lt;n&gt;]
     [--max-bytes &lt;n&gt;]
@@ -395,6 +405,7 @@ the export.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -407,6 +418,7 @@ the export.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -433,6 +445,7 @@ the export.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -445,9 +458,12 @@ the export.</p>
 <li><a href="/docs/reference/findings" aria-current="page">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -456,6 +472,7 @@ the export.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

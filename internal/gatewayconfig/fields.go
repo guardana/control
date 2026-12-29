@@ -177,6 +177,7 @@ var configFields = []field[Config]{
 
 	durationField("upstream.call_timeout", "30s", func(c *Config) *time.Duration { return &c.Upstream.CallTimeout }),
 	durationField("upstream.list_timeout", "10s", func(c *Config) *time.Duration { return &c.Upstream.ListTimeout }),
+	durationField("upstream.list_refresh", "5m", func(c *Config) *time.Duration { return &c.Upstream.ListRefresh }),
 }
 
 // upstreamFields is every key of one entry of the upstreams sequence.

@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -166,6 +173,8 @@ holds an empty <code>&lt;id&gt;.seen</code> for each child the plane admitted, a
 without one is refused once its parent's close is carried.</p>
 <p>Amended on 2026-12-24, below: a closed record nobody could judge is held as a
 close in doubt.</p>
+<p>Amended on 2026-12-28, below: a doubt keeps its record, and the callers of
+one closed record share one judging.</p>
 <h2 id="context">Context</h2>
 <p>Under ADR-0034 write access to the runs directory is the authority to open
 and to close a run, and the plane's own account owns that directory. Under
@@ -276,10 +285,13 @@ operator ports give no answer: the record was refused as <code>unreadable</code>
 close was written, and the run's open record, put back, was taken at the
 next call.</p>
 <ul>
-<li>A record that names another tenant or project is refused before the
-operator ports are asked, so it costs no lookup.</li>
-<li>A record that says closed is judged under a context its caller cannot
-end. A caller that hangs up leaves no close unjudged.</li>
+<li>Both judges authenticate a record before they compare its tenant and
+project, so a record of another tenant or project costs a lookup. While
+the ports give no answer it is refused for its scope, said to be unproven,
+and raises no doubt.</li>
+<li>A record that says closed and finds a place is judged once for all its
+callers under a context its first caller cannot end. One that finds no
+place is refused as <code>unreadable</code> without being judged.</li>
 <li>At a call, a closed record the ports could not answer for is refused as
 <code>unreadable</code> and its run's close is held in doubt, in the plane's memory
 and never in <code>state/</code>: <code>state/</code> keeps only a close an operator's signature
@@ -287,48 +299,64 @@ made, and writing this one would let whoever writes <code>records/</code> close 
 for good while the authority is away. The walk over a child's ancestors
 holds a closed ancestor the same way.</li>
 <li>While a run's close is in doubt, its open record and every child the plane
-never admitted below it are refused as closed. The doubt ends when the
-plane takes a closed record of that run, which it then carries, or when a
-closed record of it fails only because its signer may not operate there,
-which is carried as before. An open record never ends it, since it may be
-the one put back.</li>
+never admitted below it are refused as closed. The plane carries a closed
+record it takes of that run, or one that fails only because its signer
+may not operate there, and the doubt ends. A record proven forged ends
+only the doubt it raised. When a doubt's record has a signer the roster
+does not name, the run stays refused until the plane takes a closed
+record of it or restarts. An open record never ends a doubt, since it may
+be the one put back.</li>
 <li>An open record is checked against the doubt, then the closes held
 unwritten, then <code>state/</code>. A close moves that way, each step written before
 the last is undone, so one that moves meanwhile is met at one of them.</li>
-<li>At a start, a closed record the ports could not answer for refuses the
-start, naming the run, unless <code>state/</code> already holds that run's close; a
-close in <code>state/</code> that cannot be read refuses the start too.</li>
-<li>The closes in doubt count toward the same bound of 64 as the closes held
-unwritten. At the bound the plane asks the ports again for each one in
-doubt before it refuses, and then refuses every signed resolve.</li>
+<li>A start asks the ports about records of other tenants and projects too.
+After the first record without an answer it asks about no more. If a
+closed record of the plane's own tenant and project is among those left
+without an answer, it refuses the start, naming the run, unless <code>state/</code>
+already holds that run's close. A close in <code>state/</code> that cannot be read
+refuses the start too.</li>
+<li>The closes in doubt and the closed records under judgement count toward
+the same bound of 64 as the closes held unwritten. At the bound the plane
+makes one pass over the doubts unless one is under way. The pass ends at
+the first record without an answer, at five seconds or at the plane's
+stop. With 64 closes still held unwritten or in doubt the plane refuses
+every signed resolve. With 64 held unwritten or in doubt and under
+judgement together it refuses a further closed record as <code>unreadable</code>.</li>
 <li><code>/healthz</code> shows under <code>runs.signed</code> <code>closes_in_doubt</code>, each close the
 plane came to hold in doubt, <code>closes_in_doubt_now</code>, those it holds still,
-and <code>refused_close_in_doubt</code>, each call refused for one.</li>
+<code>refused_close_in_doubt</code>, each call refused for one, and
+<code>closes_signer_unknown_now</code>, the runs still refused because a close once
+in doubt has a signer the roster does not name.</li>
 </ul>
 <p>Limits, stated and not closed in 0.24:</p>
 <ul>
-<li>A restart loses every doubt. A put-back between two starts is then taken,
-as is one after any close <code>state/</code> did not take.</li>
+<li>At its stop the plane asks once more, for at most five seconds. If a
+doubt or a run whose signer the roster does not name remains, the stop
+returns an error saying how many and naming the runs, at most 64 of each
+kind. A restart loses every doubt left. A put-back between two starts is
+then taken, as is one after any close <code>state/</code> did not take.</li>
 <li>Whoever may write <code>records/</code> can, while the ports give no answer, put a
-forged closed record over a run; its calls are then refused until the
-ports answer and a closed record of it is read again, or the plane
-restarts. That account can end a run anyway by removing its record.</li>
-<li>A port that is busy counts as one that gave no answer. The roster ports
-take sixteen lookups at once by default, so a burst past that can leave a genuine
-closed record in doubt until the next call reads it.</li>
-<li>The bound can fill without sixty-four runs to close. Seventeen or more
-callers at once that present forged closed records keep the ports busy and
-each leaves a doubt; and a doubt whose record <code>runs prune</code> then removes is
-never read again. Either way the plane refuses every signed resolve until
-it is restarted, and <code>closes_in_doubt_now</code> shows the count before it gets
-there. The repair is planned: a doubt keeps the digest of the record it
-came from, is dropped once that record is judged not an operator's, and
-stops counting when its record is gone.</li>
+forged closed record over a run. At a later call that meets the run or a
+never admitted child, or at the bound, a pass judges the copy the plane
+kept unless another pass is under way. Once the ports answer, proof of
+the forgery ends that doubt, while a signer the roster does not name
+leaves the run refused. That account can end a run anyway by removing its
+record.</li>
+<li>A closed record waits for a slot at a busy operator port within the port
+timeout. If the time runs out without an answer, the close is held in
+doubt.</li>
+<li>The bound can fill with 64 different closed records of one run, and
+<code>closes_in_doubt_now</code> shows how many closes the plane holds in doubt. A
+doubt keeps the record it came from and is settled from that copy even
+after <code>runs prune</code> removes the file: it is dropped once that record is
+proven forged, while a signer the roster does not name leaves the run
+refused.</li>
 <li>A close signed by a roster key that never held <code>operate</code> in the project
 is carried, exactly as one whose signer lost it. The key's holder needs
 write access to <code>records/</code>, and with it could remove the record.</li>
-<li>While a closed ancestor is being judged, a caller that hung up still
-counts as one of the resolves admitted.</li>
+<li>While a closed ancestor is being judged, its record counts toward the
+bound even if the first caller hung up. A caller waiting for that
+judgement is let go when it hangs up.</li>
 </ul>
 <p>Rejected: writing the unjudged close into <code>state/</code>. It errs toward closed,
 but it turns an account's write access into an operator's act that nobody
@@ -336,9 +364,139 @@ verified, and nothing in <code>state/</code> would ever undo it.</p>
 <p><code>internal/runs</code> tests the doubt at a call, at a start and in the ancestor
 walk, the order of the three reads against a close that moves, the bound
 with the second question to the ports, a doubt dropped when its closed
-record is taken, and the start that goes on over a close <code>state/</code> holds;
-<code>internal/runs/signedruns</code> tests the scope compared before the ports and a
-settle under the caller's context; <code>cmd/guardana-gateway</code> tests the counts.</p>
+record is taken, and the start that goes on over a close <code>state/</code> holds.
+<code>internal/runs/signedruns</code> tests both judges comparing the scope after the
+signature and a pass that goes on when its caller hangs up.
+<code>cmd/guardana-gateway</code> tests the counts.</p>
+<h2 id="amendment-a-doubt-keeps-its-record-and-one-closed-record-takes-one-place">Amendment: a doubt keeps its record and one closed record takes one place</h2>
+<p>Dated 2026-12-28, in 0.25. The amendment above left a doubt to be settled
+by a later read of a closed record of the run. <code>runs prune</code> could remove
+the record before that read, and because a doubt kept no copy of the record
+that raised it, a doubt raised by a forged record could not be dropped once
+the ports answered. A place in the bound of 64 belonged to each signed
+resolve under way, so 64 calls at once with one closed run's token had the
+plane refuse every other signed run.</p>
+<ul>
+<li>The plane keeps the record that raised a doubt, keyed by the run id and
+the SHA-256 of the file. It judges the copy it kept, so it carries a
+genuine close even after <code>runs prune</code> removes the record. This replaces
+the plan to stop counting a doubt once its record is gone.</li>
+<li>At the next call that meets the run or a child the plane never admitted
+below it, and at the bound, the plane makes a pass over the doubts unless
+one is under way. Only one pass runs at a time. A caller that hangs up
+does not end it. Five seconds, the first record the ports cannot answer
+for or the plane's stop ends it. What it settled stays settled.</li>
+<li>A record is proven forged when the roster names the key the record names
+and the signature is not that key's. The plane drops only the doubt that
+record raised, never one a genuine record of the same run raised.</li>
+<li>When a doubt's record has a signer the roster does not name, that close
+cannot be told from one by an operator who left the roster since. The run
+stays refused until a closed record of it is taken or the plane restarts,
+and takes no room in the 64.</li>
+<li>The roster contract stays. A close by a key the roster does not name ends
+no run, and a close by an operator who has since left the roster, which
+no plane carried into <code>state/</code> before that, does not hold past a restart.
+A close by such a key first read while the ports answer ends no run.
+After a restart a record once in doubt is judged afresh.</li>
+<li>Both judges authenticate before they compare the scope. A record of
+another tenant or project costs a lookup. While the ports give no answer
+it is refused for its scope, said to be unproven, and raises no doubt.
+A start authenticates foreign records too. After the first record without
+an answer it asks the ports about no more. If a closed record of the
+plane's own tenant and project is among those left without an answer, it
+refuses the start unless <code>state/</code> holds its close.</li>
+<li>One distinct closed record under judgement takes one place, by run id
+and file digest. All its callers share one judging. The first caller
+cannot end it by hanging up. A caller waiting for it is let go when it
+hangs up. Only a refusal is shared.</li>
+<li>The close counts from the time the record takes a place. While it is
+judged, the run's open record and a child the plane never admitted below
+it are refused as closed. A genuine close is carried whoever presents it,
+though a caller whose identity is not the run's is told only <code>identity</code>.
+The plane carries an ancestor's genuine close before it checks the tree,
+and the child is still refused even in a broken tree.</li>
+<li>The closes held unwritten or in doubt and the closed records under
+judgement count toward the same bound of 64. Open runs take no place and
+are refused only when 64 closes are held unwritten or in doubt. When
+those held and those under judgement reach 64 together, a further closed
+record is refused as <code>unreadable</code> and that call does not take its close.</li>
+<li>A closed record waits for an operator-port slot within the port timeout.
+Such calls hold at most half a port's slots, so they alone never keep
+approvals, the pause file, the stop list or an open record from the ports.</li>
+<li><code>/healthz</code> shows under <code>runs.signed</code> <code>closes_signer_unknown_now</code>, the
+runs refused at this moment because a close once in doubt has a signer
+the roster does not name. The schema stays <code>3</code>.</li>
+<li>At its stop the plane ends any pass under way and makes its own pass,
+for at most five seconds. If a doubt or a run whose signer the roster
+does not name remains, the stop returns an error saying how many and
+naming the runs, at most 64 of each kind. The gateway's shutdown reports
+a failure.</li>
+</ul>
+<p>Limits, stated and not closed in 0.25:</p>
+<ul>
+<li>A restart forgets every doubt. A close in doubt the ports never judged
+before the plane stopped is lost with it. When a close once in doubt
+leaves a run refused because its signer left the roster, and that
+operator returns to the roster, the run stays refused, but its close is
+not written until its closed record is read again. If the plane restarts
+first with the open record in place, the run resolves.</li>
+<li>Whoever may write <code>records/</code> while the ports give no answer can, with a
+record signed by a key in no roster, keep the runs it names refused, as
+that account can by removing their records. The plane keeps at most
+65,536 such runs. Past that it refuses every open signed record until it
+restarts.</li>
+<li>With 64 distinct closed records under judgement a further close is
+refused as <code>unreadable</code> and not remembered. Its open record, put back,
+resolves even during the flood. Tokens of 64 really closed runs suffice
+to fill the places, and the put-back needs write access to <code>records/</code>.
+Differing files of one run each take a place, so one run can fill the
+bound of 64.</li>
+<li>Nothing limits the rate of forged records or caps the calls waiting on
+one judging. With each forged judging taking two seconds, a genuine close
+was refused for 5.9 to 7.9 seconds at 64 to 100 forged records, with no
+upper bound found.</li>
+<li>A closed record already in doubt, presented again, counts twice toward
+the 64, once as the doubt and once as the record under judgement. It
+counts twice while it is judged and until what the answer says of its
+close is kept, unless the doubt is settled sooner. The double count only
+refuses more.</li>
+<li>When closes held unwritten or in doubt and records under judgement reach
+64 together, with doubts present, an open run's call may run the settling
+pass itself, for up to five seconds. A call made while another call's
+pass is under way can be refused once as in doubt.</li>
+<li>The share of the slots does not limit callers that do not wait. Enough
+calls at once on open runs still keep the ports busy, and other runs are
+then refused as <code>unreadable</code>. If half a port's slots are held by lookups
+that never return, no closed record is judged through that port until one
+does, and those closes are held in doubt. A port with one slot reserves
+nothing; the gateway always uses 16.</li>
+</ul>
+<p>Rejected: taking a place only after the record is read, which is small but
+still counts calls and refuses children from about 72 callers; and giving
+each run k places, since 64/k closed tokens starve everyone again and k is
+a policy number, whereas one shared place refuses nobody. Also rejected:
+answering <code>closed</code> from <code>state/</code> without judging, which changes two causes,
+does nothing for forged closes and is weak alone; and sharing the answer
+over an open record, which shares an allow, whereas a shared refusal grants
+nothing. Also rejected: keeping callers waiting for a shared judging after
+their own end, which lets hung-up calls pile up in an outage; and dropping
+a doubt when the roster does not name its signer, which would let the open
+record of a run closed by an operator who left resolve.</p>
+<p><code>internal/runs</code> tests one judging shared by a record's callers, a caller
+that leaves it, the open record and a never admitted child refused while a
+close is judged, a close carried whoever presents it, and an ancestor's
+close carried in a broken tree. It tests 64 records under judgement beside
+open runs that resolve, and 100 closes at once without an answer (64 in
+doubt and 36 refused). It also tests one pass at a time, a pass ended at
+five seconds or at the first record without an answer, the stop's own pass,
+and the runs its error names. <code>internal/runs/signedruns</code> tests both judges
+authenticating before they compare the scope, a doubt dropped on proof of
+forgery without ending a genuine one, a close carried after its record was
+pruned, an operator who left the roster and one named again, and a pass
+that goes on when its caller hangs up. It tests callers past the slots that
+raise no doubt, and a flood of up to 180 callers over one, 20 and 100
+closed runs in which every other run resolves. <code>internal/operators</code> tests
+that waiting callers leave half the slots.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0076-a-signed-plane-takes-a-run-only-from-an-operators-signature.md">docs/adr/0076-a-signed-plane-takes-a-run-only-from-an-operators-signature.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -361,6 +519,7 @@ settle under the caller's context; <code>cmd/guardana-gateway</code> tests the c
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -373,6 +532,7 @@ settle under the caller's context; <code>cmd/guardana-gateway</code> tests the c
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -399,6 +559,7 @@ settle under the caller's context; <code>cmd/guardana-gateway</code> tests the c
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -411,9 +572,12 @@ settle under the caller's context; <code>cmd/guardana-gateway</code> tests the c
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -422,6 +586,7 @@ settle under the caller's context; <code>cmd/guardana-gateway</code> tests the c
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

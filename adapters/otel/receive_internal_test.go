@@ -2,6 +2,7 @@ package otel
 
 import (
 	"bytes"
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +13,69 @@ import (
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/evidence"
 	"github.com/guardana/control/internal/evidence/evidencetest"
+	"github.com/guardana/control/internal/formatseeds"
 )
+
+var update = flag.Bool("update", false, "rewrite the fixtures of the logs request from what this tree's exporter writes")
+
+// requestsWritten is the request the exporter sends for the events of
+// testdata/otlp and the one it sends for the checkpoint envelope's fixture.
+func requestsWritten(t *testing.T, testdata string) (events, checkpoints []byte) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(testdata, "otlp", "events.jsonl")) //nolint:gosec // G304: a fixture of this repository
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []evidence.Line
+	for stored := range bytes.Lines(raw) {
+		line, err := evidence.ParseLine(bytes.TrimSuffix(stored, []byte("\n")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, line)
+	}
+	events, err = encode(lines)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envelope, err := os.ReadFile(filepath.Join(testdata, "formats", "checkpoint-envelope", "read.json")) //nolint:gosec // G304: a fixture of this repository
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkpoints, err = encodeCheckpoints([][]byte{bytes.TrimSuffix(envelope, []byte("\n"))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return events, checkpoints
+}
+
+// The logs request's fixtures are the bytes the exporter sends, and the same
+// with a member the receiver does not know in one log record.
+// go test ./adapters/otel -run TheExporterWrites -update makes them again.
+func TestTheRequestFixturesAreWhatTheExporterWrites(t *testing.T) {
+	testdata := filepath.Join("..", "..", "testdata")
+	events, checkpoints := requestsWritten(t, testdata)
+	const member = `"severityNumber"`
+	for name, want := range map[string][]byte{
+		"read/evidence.json":               events,
+		"read/checkpoints.json":            checkpoints,
+		"refuse-key-note/evidence.json":    bytes.Replace(events, []byte(member), []byte(`"note":"x",`+member), 1),
+		"refuse-key-note/checkpoints.json": checkpoints,
+	} {
+		file := filepath.Join(testdata, "formats", "otlp-logs-request", filepath.FromSlash(name))
+		if *update {
+			if err := os.MkdirAll(filepath.Dir(file), 0o750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(file, want, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got, err := os.ReadFile(file); err != nil || !bytes.Equal(got, want) { //nolint:gosec // G304: a fixture of this repository
+			t.Errorf("%s holds %s, %v; the exporter writes %s", name, got, err, want)
+		}
+	}
+}
 
 // TestTheWorstRecordFitsInOneRequest: a record at the line bound whose
 // identifier encoding/json escapes the most, as the exporter sends it alone,
@@ -64,6 +127,9 @@ func FuzzReadRequest(f *testing.F) {
 	f.Add([]byte(`{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{"stringValue":"{\"eventId\":\"e\"}"},"severityNumber":9}]}]}]}`))
 	f.Add([]byte(`{"resource_logs":[]}`))
 	f.Add([]byte(`{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{"stringValue":"\ud800"}}]}]}]}`))
+	for _, b := range formatseeds.Files(f, "otlp-logs-request") {
+		f.Add(b)
+	}
 	f.Fuzz(func(t *testing.T, body []byte) {
 		lines, err := ReadRequest(body)
 		if err != nil {

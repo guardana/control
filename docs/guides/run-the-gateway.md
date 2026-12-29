@@ -135,7 +135,8 @@ guardana-gateway doctor --config gateway.yaml
 per check through the first it cannot make. The `policy` line
 fails for a statement missing, expired, dated ahead or naming another bundle,
 or a bundle below its floor, which it never raises; like `run`'s first
-line, it names `policy.fail_open_read`. It prints unclassified tools and
+line, it names `policy.fail_open_read`. Under the settings stand the
+[warnings](../reference/configuration.md) `run` also prints on stderr. It prints unclassified tools and
 their fingerprints for step 5. `doctor` writes nothing; access(2)
 misses MAC path rules, FUSE without `default_permissions`, full disks and
 setuid.

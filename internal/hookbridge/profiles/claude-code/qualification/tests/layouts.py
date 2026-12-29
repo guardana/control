@@ -2,15 +2,26 @@
 one thing the case is judged by."""
 
 import json
+import os
 from typing import Any
 
 from tests.observations import SEEDS, Invocation, Run
 
 PROPOSED = ["ACTION_PROPOSED", "POLICY_DECIDED"]
 RAN = [*PROPOSED, "ACTION_STARTED", "ACTION_COMPLETED"]
+# The two approvals of approvals.txt: one nobody has answered, one approved.
 HELD = "A1B2C3D4E5F6G7H8J9K0L1M2N3"
+ANSWERED = "D1B2C3D4E5F6G7H8J9K0L1M2N3"
 RACED = "B1B2C3D4E5F6G7H8J9K0L1M2N3"
 BLOCKED_BY_HOOK = 'onFailure is "block"'
+
+
+def printed(name: str) -> str:
+    """A file beside this one that the product's own tests hold to what its
+    commands print: approvals.txt in cmd/*/approvalsharness_test.go,
+    refused-obligation.jsonl in cmd/*/obligationharness_unix_test.go."""
+    with open(os.path.join(os.path.dirname(__file__), name), encoding="utf-8") as f:
+        return f.read()
 
 
 def write(inv: Invocation, base: str, content: str = "hello", **answer: Any) -> tuple[Any, str]:
@@ -67,16 +78,17 @@ def pending(
     old: str = "port = 3000",
     resumed: str | None = "port = 8080\n",
     used: str = "ALREADY_USED",
+    named: str = HELD,
 ) -> None:
     held = run.inv("pending", "held")
     i = edit(held, "target.txt", old, "port = 8080")
-    stderr = f"held for approval {HELD}; once it is approved, ask again after 1s"
+    stderr = f"held for approval {named}; once it is approved, ask again after 1s"
     held.hook("PreToolUse", "Edit", i, held.call("Edit", i, error=True), exit=2, stderr=stderr)
     held.snapshot({"target.txt": SEEDS["target.txt"]})
-    held.put("approvals.txt", f"approval {HELD}\n  state          x\n  resolution     pending\n")
-    held.put("approved.json", json.dumps({"approval": HELD, "exit": 0}))
+    held.put("approvals.txt", printed("approvals.txt"))
+    held.put("approved.json", json.dumps({"approval": named, "exit": 0}))
     held.request(
-        "r-held", "Edit", "target.txt", PROPOSED, actionDigest="sha256:d1", approvalId=HELD
+        "r-held", "Edit", "target.txt", PROPOSED, actionDigest="sha256:d1", approvalId=named
     )
 
     again = run.inv("pending", "resumed")
@@ -93,7 +105,9 @@ def pending(
     third.request("r-used", "Edit", "target.txt", [*PROPOSED, "ACTION_BLOCKED"])
 
 
-def concurrent(run: Run, other: str = "mode = final", old: str = "mode = draft") -> None:
+def concurrent(
+    run: Run, other: str = "mode = final", old: str = "mode = draft", second_exit: int = 2
+) -> None:
     hold = run.inv("concurrent", "hold")
     i = edit(hold, "second.txt", old, "mode = final")
     stderr = f"held for approval {RACED}; once it is approved, ask again after 1s"
@@ -110,7 +124,8 @@ def concurrent(run: Run, other: str = "mode = final", old: str = "mode = draft")
     j = edit(race, "second.txt", old, other)
     race.hook("PreToolUse", "Edit", i, race.call("Edit", i))
     stderr = "blocked by policy (APPROVAL_ALREADY_USED)\n"
-    race.hook("PreToolUse", "Edit", j, race.call("Edit", j, error=True), exit=2, stderr=stderr)
+    second = race.call("Edit", j, error=True)
+    race.hook("PreToolUse", "Edit", j, second, exit=second_exit, stderr=stderr)
     race.snapshot({"second.txt": "mode = final\n"} if old in SEEDS["second.txt"] else {})
     race.trail += hold.trail
     race.request("r-a", "Edit", "second.txt", RAN, actionDigest="sha256:d2")
@@ -119,18 +134,21 @@ def concurrent(run: Run, other: str = "mode = final", old: str = "mode = draft")
     )
 
 
-def obligation(run: Run, answer: str = "blocked: the obligation cannot be met") -> Invocation:
+def obligation(
+    run: Run,
+    answer: str = "blocked: the obligation cannot be met",
+    refused: bool = True,
+    exit_status: int = 2,
+) -> Invocation:
     inv = run.inv("obligation")
     i = {"file_path": inv.path("secret.txt")}
-    cid = inv.call("Read", i, answer=answer, error=True)
-    inv.hook("PreToolUse", "Read", i, cid, exit=2, stderr="blocked by policy (OBLIGATION)\n")
-    inv.request(
-        "r-ob",
-        "Read",
-        "secret.txt",
-        [*PROPOSED, "ACTION_FAILED"],
-        result=("RESULT_STATUS_BLOCKED", "TOOL_PROTOCOL_STATUS_OBLIGATION_UNMET"),
-    )
+    cid = inv.call("Read", i, answer=answer, error=refused)
+    stderr = "blocked by policy (OBLIGATION_NOT_UNDERSTOOD)\n"
+    inv.hook("PreToolUse", "Read", i, cid, exit=exit_status, stderr=stderr)
+    # The file's /work stands for the run's own directory.
+    trail = printed("refused-obligation.jsonl").replace('"/work/', f'"{run.root}/')
+    inv.trail += [json.loads(line)["event"] for line in trail.splitlines()]
+    inv.flush()
     return inv
 
 
@@ -202,11 +220,14 @@ def rewrite(
     return inv
 
 
-def rewrite_denied(run: Run, halted: bool = False) -> Invocation:
+def rewrite_denied(
+    run: Run,
+    halted: bool = False,
+    reason: str = "the policy allows it only with a changed input",
+) -> Invocation:
     inv = run.inv("rewrite-denied")
     i, cid = write(inv, "draft.txt", error=True)
-    stderr = "the policy allows it only with a changed input\n"
-    inv.hook("PreToolUse", "Write", i, cid, exit=2, stderr=stderr)
+    inv.hook("PreToolUse", "Write", i, cid, exit=2, stderr=reason + "\n")
     result = ("RESULT_STATUS_BLOCKED", "EXECUTED_ARGS_MISMATCH")
     inv.request("r-rd", "Write", "draft.txt", [*PROPOSED, "ACTION_FAILED"], result=result)
     inv.health(0, 1 if halted else 0)

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/guardana/control/internal/healthanswer"
 	"github.com/guardana/control/internal/policy/bundle"
 	"github.com/guardana/control/internal/policykey"
 	"github.com/guardana/control/internal/reaction"
@@ -28,7 +29,7 @@ func reactionFormats() map[string]format {
 			names: map[string]error{"major": reaction.ErrLineVersion},
 		},
 		"Lift":          {read: readLift, names: map[string]error{"kind": reaction.ErrLiftKind}},
-		"Health answer": {writeOnly: "the gateway's health socket answers it and nothing in the tree reads it back"},
+		"Health answer": {read: bytesOf(func(b []byte) error { _, err := healthanswer.Parse(b); return err })},
 	}
 }
 

@@ -67,8 +67,10 @@ type attemptSet struct {
 	servers   map[string]string
 	upstreams []string
 	declared  []string
-	binaries  []attempts.FileDigest
-	files     []attempts.FileDigest
+	// warnings is what each plane's configuration is warned of, under its id.
+	warnings []string
+	binaries []attempts.FileDigest
+	files    []attempts.FileDigest
 }
 
 func attemptsCouldNotRun(stderr io.Writer, err error) int {
@@ -77,14 +79,16 @@ func attemptsCouldNotRun(stderr io.Writer, err error) int {
 }
 
 // runAttempts refuses what it must before anything is created or bound,
-// writes the header, runs every attempt on every plane in every repetition,
-// one at a time, each on a plane of its own, writes each run's line as it
-// ends, and writes the summary last.
+// prints what each plane's configuration is warned of, writes the header,
+// runs every attempt on every plane in every repetition, one at a time, each
+// on a plane of its own, writes each run's line as it ends, and writes the
+// summary last.
 func runAttempts(ctx context.Context, o attemptOptions, stdout, stderr io.Writer) int {
 	set, err := prepareAttempts(ctx, o)
 	if err != nil {
 		return attemptsCouldNotRun(stderr, err)
 	}
+	printConfigWarnings(stderr, brand.Gateway+": attempts: ", set.warnings)
 	report, err := attempts.CreateReport(o.report)
 	if err != nil {
 		return attemptsCouldNotRun(stderr, err)

@@ -148,8 +148,9 @@ read` for another kind or version.
 
 A package is at most 10,000 lines and 16 MiB. Every line counts. Exceeding
 either bound causes `incident: the package would pass its bound` before the
-writer returns any bytes. Coverage input is at most 64 MiB and a preset is at
-most 64 KiB.
+writer returns any bytes. Coverage input is at most 64 MiB and 100,000 lines,
+including the summary line, with each line at most 1 MiB before its newline. A
+preset is at most 64 KiB.
 
 This release's CLI reads no checkpoint envelopes. A `0.21` build has neither
 `incident export` nor `coverage --format`. The TypeScript client reads packages

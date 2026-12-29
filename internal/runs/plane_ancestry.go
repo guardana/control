@@ -32,22 +32,43 @@ func (p *Plane) parentStands(ctx context.Context, rec Record, carry func(id stri
 	return p.ancestorsStand(ctx, rec, carry)
 }
 
+// settleAbove has the closes in doubt judged of the ancestors ancestorsStand
+// would meet, and returns the carries that failed. It takes their records at
+// their word, since a wrong one only has another run's doubt judged early,
+// and runs without admitting, which every child's call waits for.
+func (p *Plane) settleAbove(ctx context.Context, rec Record) error {
+	if doubts, _ := p.uncarried.doubtCounts(); doubts == 0 {
+		return nil
+	}
+	var errs []error
+	for range maxAncestry {
+		if seen, err := p.marked(rec.ID + seenSuffix); err != nil || seen {
+			break
+		}
+		id := rec.Parent
+		errs = append(errs, p.settleDoubts(ctx, id))
+		if closed, doubted, err := p.readClose(id); err != nil || closed || doubted || id == rec.Root {
+			break
+		}
+		stored, err := p.d.readStored(id)
+		if err != nil || stored.Record.Parent == "" {
+			break
+		}
+		rec = stored.Record
+	}
+	return errors.Join(errs...)
+}
+
 // ancestorsStand walks up from rec's parent until it finds an ancestor the
 // plane admitted, or the root, refusing at the first ancestor whose close is
 // carried or in doubt. Between the two it reads each ancestor's record as
 // Resolve reads one, so a run put back above a refused child cannot vouch for
-// a grandchild. It reads an ancestor's close in notReplayed's order.
+// a grandchild.
 func (p *Plane) ancestorsStand(ctx context.Context, rec Record, carry func(id string) error) error {
 	id := rec.Parent
 	for range maxAncestry {
-		doubted := p.uncarried.doubted(id)
-		switch closed, err := p.closeCarried(id); {
-		case err != nil:
+		if err := p.refuseClosed(id, p.parentClosed, nil); err != nil {
 			return err
-		case closed:
-			return p.parentClosed(id)
-		case doubted:
-			return p.inDoubt(id)
 		}
 		if id == rec.Root {
 			return nil
@@ -91,15 +112,15 @@ func (p *Plane) ancestor(ctx context.Context, id, root string, carry func(id str
 		p.counts.refused(err)
 		return "", fmt.Errorf("the ancestor %s: %w", id, err)
 	}
-	if err := p.take(ctx, stored); err != nil {
-		return "", fmt.Errorf("the ancestor %s: %w", id, p.keepClose(stored.Record, err, carry))
+	refused, unwritten := p.meet(ctx, stored, carry)
+	if refused != nil {
+		return "", fmt.Errorf("the ancestor %s: %w", id, refused)
 	}
 	if rec := stored.Record; rec.Root != root || rec.Parent == "" {
 		return "", fmt.Errorf("%w: %s is not under %s", ErrTreeBroken, id, root)
 	}
 	if stored.Record.Closed() {
-		err := carry(id)
-		return "", errors.Join(p.parentClosed(id), err)
+		return "", errors.Join(p.parentClosed(id), unwritten)
 	}
 	return stored.Record.Parent, nil
 }

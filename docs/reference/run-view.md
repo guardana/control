@@ -37,6 +37,24 @@ marked "order not told". A source's report is placed by its
 source's time and marked "the source's clock, not ordered against the
 planes'": its place beside a plane call says nothing of which came first.
 
+A plane closes every started call that did not succeed with `ACTION_FAILED`
+and a result status; for a coherent chain ending there, this page and two
+other readers report that status as follows (except that this page says
+`failed` at any status when the arguments sent differ from those authorized).
+
+| Result status | This page | [Evidence report example](../guides/read-the-evidence-from-a-program.md) | `guardana-control setup verify` |
+| --- | --- | --- | --- |
+| `FAILURE` | `failed` | `failed` | `failed` |
+| `TIMEOUT` | `failed` | `uncertain` | `uncertain` |
+| `CANCELLED` | `failed` | `unknown` | `uncertain` |
+| `UNKNOWN` | `outcome unknown` | `uncertain` | `uncertain` |
+| `BLOCKED`, nothing sent | `failed` | `aborted` | `failed` |
+| no result | `outcome unknown` | `unknown` | `uncertain` |
+
+For a timeout or a cancelled call this page says `failed` because the
+caller gave the call up and the step gave the run no result to go on
+from, though the call may have taken effect.
+
 ## Marks
 
 Each mark is a shape and a line style as well as a colour, and its label is

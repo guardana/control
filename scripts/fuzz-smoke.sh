@@ -7,7 +7,7 @@
 # writes nothing: that is the part `make quality` runs (fuzz-list), since the
 # seeds already run in its test targets.
 #
-# Not read-only on failure: `go test -fuzz` writes the minimized failing input
+# Not read-only on failure: `go test -fuzz` writes the failing input it finds
 # to <package>/testdata/fuzz/<FuzzName>/ inside the working tree, and the go
 # command has no flag to send it elsewhere. The failure message below names
 # the directory so the file is not found later by surprise.
@@ -267,14 +267,48 @@ fi
 # fuzzing passes go test too, one can point the engine at another target, and
 # one can cut the fuzz time. A TestMain that prints such a report, such names
 # and such a time itself still passes; that is left to review.
+#
+# Minimizing holds a worker for up to a minute an input by default, longer than
+# a brief run, so it gets one execution and the time goes to fuzzing.
+#
+# stalled_awk prints where the engine stood still: a report two seconds or more
+# after the count of executions, the baseline's included, last rose, which
+# spares a slow target, whose count rises, and a last report that falls a
+# moment after the one before it. A time it cannot read is an error.
+# shellcheck disable=SC2016 # $0 is awk's record, not the shell's
+stalled_awk='
+function seconds(t,   total, unit) {
+  total = 0
+  while (match(t, /^[0-9]+[hms]/)) {
+    unit = substr(t, RLENGTH, 1)
+    total += substr(t, 1, RLENGTH - 1) * (unit == "h" ? 3600 : unit == "m" ? 60 : 1)
+    t = substr(t, RLENGTH + 1)
+  }
+  return total
+}
+BEGIN { count = 0; rose = "0s" }
+/^fuzz: elapsed: / {
+  at = $3
+  sub(/,$/, "", at)
+  if (at !~ /^([0-9]+h)?([0-9]+m)?[0-9]+s$/) exit 1
+  now = count
+  if ($4 == "execs:") now = $5
+  else if ($7 ~ /^[0-9]+\/[0-9]+$/) { now = $7; sub(/\/.*/, "", now) }
+  if (now + 0 > count + 0) { count = now; rose = at; next }
+  if (seconds(at) - seconds(rose) >= 2) {
+    printf "%s execution(s) at %s and %s at %s\n", count, rose, now, at
+    exit
+  }
+}
+'
 log="$(mktemp)"
 trap 'rm -f "${log}"' EXIT
 for target in "${targets[@]}"; do
   read -r mod pkg name <<<"${target}"
   shown="$(shown_package "${mod}" "${pkg}")"
   printf 'fuzz-smoke: %s %s for %s\n' "${shown}" "${name}" "${duration}"
-  if ! go -C "${mod}" test "${pkg}" -v -run '^$' -fuzz "^${name}\$" -fuzztime "${duration}" 2>&1 | tee "${log}"; then
-    printf 'fuzz-smoke: %s failed; the minimized input is now in the working tree at %s/testdata/fuzz/%s/ - keep it as a regression seed or delete it\n' \
+  if ! go -C "${mod}" test "${pkg}" -v -run '^$' -fuzz "^${name}\$" -fuzztime "${duration}" -fuzzminimizetime 1x 2>&1 | tee "${log}"; then
+    printf 'fuzz-smoke: %s failed; any failing input the engine found is now in the working tree, not minimized, at %s/testdata/fuzz/%s/ - keep it as a regression seed or delete it\n' \
       "${name}" "${shown}" "${name}" >&2
     exit 1
   fi
@@ -294,6 +328,15 @@ for target in "${targets[@]}"; do
   if [[ ! "${took}" =~ ^[0-9]+$ ]] || ((100 * 10#${took} < 9 * want_ms)); then
     printf 'fuzz-smoke: %s %s passed after %s of the %s asked for; refusing to count a cut fuzz run as run\n' \
       "${shown}" "${name}" "$(grep -F -- "--- PASS: ${name} (" "${log}" | sed -E 's/.*\((.*)\)$/\1/' | head -n 1)" "${duration}" >&2
+    exit 1
+  fi
+  stalled="$(awk "${stalled_awk}" "${log}")" || {
+    printf 'fuzz-smoke: cannot read the reports of %s %s; refusing to count it as run\n' "${shown}" "${name}" >&2
+    exit 1
+  }
+  if [[ -n "${stalled}" ]]; then
+    printf 'fuzz-smoke: %s %s: the fuzzing engine stood still, %s; refusing to count it as run\n' \
+      "${shown}" "${name}" "${stalled}" >&2
     exit 1
   fi
 done

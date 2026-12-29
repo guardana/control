@@ -166,21 +166,21 @@ func TestASignedManifestNamingNoPlaneIsRefusedPast01(t *testing.T) {
 }
 
 // TestADirectoryBackupNamesNoPlane: outside signed the manifest names no
-// plane at 0.2, and a 0.1 manifest restores as before, with nothing said of
-// a plane.
+// plane and is of 0.1, and one of 0.2 restores too, with nothing said of a
+// plane.
 func TestADirectoryBackupNamesNoPlane(t *testing.T) {
 	_, dir, _ := backedUp(t)
 	raw, err := os.ReadFile(filepath.Join(dir, recovery.ManifestName)) //nolint:gosec // G304: the test's own backup
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(raw), "plane_id") || !strings.Contains(string(raw), version02) {
+	if strings.Contains(string(raw), "plane_id") || !strings.Contains(string(raw), version01) {
 		t.Fatalf("the directory manifest:\n%s", raw)
 	}
-	for _, version := range []string{version02, version01} {
+	for _, version := range []string{version01, version02} {
 		p, dir, _ := backedUp(t)
-		if version != version02 {
-			editManifest(t, dir, func(s string) string { return strings.Replace(s, version02, version, 1) })
+		if version != version01 {
+			editManifest(t, dir, func(s string) string { return strings.Replace(s, version01, version, 1) })
 		}
 		if report, err := recovery.Restore(t.Context(), p.cfg, dir, restoreAt); err != nil || report.PlaneNotChecked {
 			t.Errorf("a directory restore of %s = %+v, %v", version, report, err)

@@ -22,14 +22,9 @@ func judgeRecord(ctx context.Context, sr SignedRecord, records string, j Judge) 
 	return j.Judge(ctx, sr)
 }
 
-// take judges a record of the signed layout and counts the answer. One that
-// says closed is judged under a context its caller cannot end, or each call
-// hung up would leave a close in doubt; a port that is busy or late still
-// gives no answer, and the caller holds that close in doubt.
-func (p *Plane) take(ctx context.Context, sr SignedRecord) error {
-	if sr.Record.Closed() {
-		ctx = context.WithoutCancel(ctx)
-	}
+// judged judges a record of the signed layout under ctx and counts the answer.
+// A call that keeps the close of a closed one goes through meetClosed.
+func (p *Plane) judged(ctx context.Context, sr SignedRecord) error {
 	if _, err := judgeRecord(ctx, sr, p.records, p.judge); err != nil {
 		p.counts.refused(err)
 		return err
@@ -40,29 +35,19 @@ func (p *Plane) take(ctx context.Context, sr SignedRecord) error {
 
 // notReplayed refuses, with ErrReplayed, an open record of a run whose close
 // state/ holds or the handle failed to carry, and with ErrCloseInDoubt one of
-// a run whose close the handle holds in doubt. It is nil off a signed layout
-// and for a closed record. It reads the doubt, then the held closes, then
-// state/, the way a close moves, each step written before the last is undone,
-// so a close that moves meanwhile is met at one of them.
-func (p *Plane) notReplayed(rec Record) error {
+// a run whose close the handle holds in doubt once settle, nil for none, had
+// the records kept of it judged. It is nil off a signed layout and for a
+// closed record.
+func (p *Plane) notReplayed(rec Record, settle func(id string) error) error {
 	if !p.signed || rec.Closed() {
 		return nil
 	}
-	doubted := p.uncarried.doubted(rec.ID)
-	if p.uncarried.has(rec.ID) {
-		p.counts.refused(ErrReplayed)
-		return fmt.Errorf("%w: %s, whose close was not carried", ErrReplayed, rec.ID)
-	}
-	switch closed, err := p.marked(rec.ID + closedSuffix); {
-	case err != nil:
-		return fmt.Errorf("the close of %s: %w", rec.ID, err)
-	case !closed && doubted:
-		return p.inDoubt(rec.ID)
-	case !closed:
-		return nil
-	}
+	return p.refuseClosed(rec.ID, p.replayed, settle)
+}
+
+func (p *Plane) replayed(id string) error {
 	p.counts.refused(ErrReplayed)
-	return fmt.Errorf("%w: %s", ErrReplayed, rec.ID)
+	return fmt.Errorf("%w: %s", ErrReplayed, id)
 }
 
 // closesAnyway reports whether a closed record the judge refused still
@@ -82,7 +67,11 @@ func closesAnyway(rec Record, err error) bool {
 func (p *Plane) carry(id string) error {
 	p.uncarried.writing.Lock()
 	defer p.uncarried.writing.Unlock()
-	if err := p.st.createEmpty(id + closedSuffix); err != nil {
+	made, err := p.st.makeEmpty(id + closedSuffix)
+	if err == nil && !made && p.uncarried.has(id) {
+		err = p.st.forceFound(id + closedSuffix)
+	}
+	if err != nil {
 		p.uncarried.add(id)
 		p.counts.add("carry_failed")
 		return fmt.Errorf("the close of %s was not carried: %w", id, err)
@@ -95,8 +84,8 @@ func (p *Plane) carry(id string) error {
 // maxUncarried is the most closes a plane holds that state/ did not take or
 // that are in doubt. Holding one more could fail, and a close forgotten would
 // let the run's open record count again, so at the bound the plane refuses
-// every signed resolve, counting with the closes held each resolve admitted,
-// which may hold one.
+// every signed resolve. A closed record under judgement may add one, so with
+// those counted too the bound refuses a further closed record, and no other.
 const maxUncarried = 64
 
 // writeHeld writes into state/ every close the handle holds, dropping each
@@ -108,7 +97,7 @@ func (p *Plane) writeHeld() error {
 	defer p.uncarried.writing.Unlock()
 	var errs []error
 	for _, id := range p.uncarried.list() {
-		if err := p.st.createEmpty(id + closedSuffix); err != nil {
+		if err := p.st.forceEmpty(id + closedSuffix); err != nil {
 			p.counts.add("carry_failed")
 			errs = append(errs, fmt.Errorf("the close of %s was not carried: %w", id, err))
 			continue
@@ -119,65 +108,46 @@ func (p *Plane) writeHeld() error {
 	return errors.Join(errs...)
 }
 
-// ready writes the held closes and admits one resolve, refusing with
-// ErrUncarried while the closes held, those in doubt and the resolves
-// admitted reach maxUncarried. There it first asks the judge again for the
-// ones in doubt, which no refused resolve could settle. The resolve calls the
-// func it returns when it ends.
-func (p *Plane) ready(ctx context.Context) (func(), error) {
+// ready writes the held closes before a signed resolve and refuses it with
+// ErrUncarried while the closes held and those in doubt reach maxUncarried.
+// Once these and the records under judgement reach it together, it first has
+// the ones in doubt settled, which no refused resolve could do, unless another
+// call is at it.
+func (p *Plane) ready(ctx context.Context) error {
 	err := p.writeHeld()
-	n, ok := p.uncarried.admit(maxUncarried)
-	if !ok {
-		err = errors.Join(err, p.settleDoubts(ctx))
-		n, ok = p.uncarried.admit(maxUncarried)
+	held, judging := p.uncarried.places()
+	if held+judging >= maxUncarried {
+		err = errors.Join(err, p.settleDoubts(ctx, ""))
+		held, _ = p.uncarried.places()
 	}
-	if !ok {
-		return nil, errors.Join(fmt.Errorf("%w: %d held", ErrUncarried, n), err)
+	if held >= maxUncarried {
+		return errors.Join(fmt.Errorf("%w: %d held", ErrUncarried, held), err)
 	}
-	return p.uncarried.done, nil
+	return nil
 }
 
-// closeSet is the run ids whose close state/ did not take and, apart, those
-// whose close is in doubt, safe for concurrent use, with the resolves
-// admitted that may each add one. No id is in both.
+// closeSet is the run ids whose close state/ did not take and, apart, the
+// closed records nothing could judge, each in doubt, and the runs of those
+// since judged as of a signer the roster does not name, safe for concurrent
+// use, with the closed records under judgement, each of which may add one. No
+// run is in the first and in the second or the third.
 type closeSet struct {
-	mu       sync.Mutex
-	ids      map[string]bool
-	doubts   map[string]bool
-	admitted int
+	mu      sync.Mutex
+	ids     map[string]bool
+	doubts  map[doubtKey]SignedRecord
+	unowned map[string]bool
+	judging map[doubtKey]*judging
+	// forgot is set once unowned had no room for a run.
+	forgot bool
 	// writing makes a close's write and the set's change one step, so a
 	// write that finds another's file half made never drops the id.
 	writing sync.Mutex
-}
-
-// admit counts one more resolve and reports true, or the ids held and false
-// where they and the resolves counted already reach bound.
-func (c *closeSet) admit(bound int) (int, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if n := len(c.ids) + len(c.doubts); n+c.admitted >= bound {
-		return n, false
-	}
-	c.admitted++
-	return 0, true
-}
-
-func (c *closeSet) done() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.admitted--
 }
 
 func (c *closeSet) remove(id string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.ids, id)
-}
-
-func (c *closeSet) size() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return len(c.ids)
 }
 
 func (c *closeSet) list() []string {
@@ -197,7 +167,7 @@ func (c *closeSet) add(id string) {
 		c.ids = map[string]bool{}
 	}
 	c.ids[id] = true
-	delete(c.doubts, id)
+	c.endDoubts(id)
 }
 
 func (c *closeSet) has(id string) bool {
@@ -238,16 +208,39 @@ func (d *dir) makeEmpty(name string) (bool, error) {
 	case err != nil:
 		return false, err
 	}
-	err = errors.Join(syncFile(f, name), f.Close())
-	if err == nil {
-		err = syncMade(d, name)
-	}
-	return true, err
+	return true, d.force(f, name)
 }
 
-// syncFile forces the file made at name to disk, and syncMade then the
-// directory d. They are variables so that a test can fail either step for
-// one name.
+// forceEmpty is createEmpty for a name an earlier try may have left without
+// forcing it to disk: a file it finds there is forced as one it made is.
+func (d *dir) forceEmpty(name string) error {
+	made, err := d.makeEmpty(name)
+	if made || err != nil {
+		return err
+	}
+	return d.forceFound(name)
+}
+
+// forceFound forces the file at name to disk, and then the directory.
+func (d *dir) forceFound(name string) error {
+	f, err := d.openRegular(name, os.O_RDONLY)
+	if err != nil {
+		return err
+	}
+	return d.force(f, name)
+}
+
+// force closes f, the file at name, once it and then the directory are on
+// disk.
+func (d *dir) force(f *os.File, name string) error {
+	if err := errors.Join(syncFile(f, name), f.Close()); err != nil {
+		return err
+	}
+	return syncMade(d, name)
+}
+
+// syncFile forces the file at name to disk, and syncMade then the directory d.
+// They are variables so that a test can fail either step for one name.
 var (
 	syncFile = func(f *os.File, _ string) error { return f.Sync() }
 	syncMade = func(d *dir, _ string) error { return d.syncDir() }
@@ -278,8 +271,9 @@ type Survey struct {
 // cannot write, one the handle held among them, stops the read with an error
 // naming the run, which a serving plane does not start past, and so does a
 // closed record whose close state/ does not hold and whose judge could not
-// answer for it. A layout holding more records than bound is ErrCarryBound
-// once the first bound are carried.
+// answer for it. After the first record without an answer the ports are asked
+// about none, and each of those counts as unanswered too. A layout holding more
+// records than bound is ErrCarryBound once the first bound are carried.
 func (p *Plane) CarryCloses(ctx context.Context, bound int, now time.Time) (Survey, error) {
 	return p.survey(ctx, bound, now, true)
 }
@@ -315,8 +309,10 @@ func (p *Plane) survey(ctx context.Context, bound int, now time.Time, carry bool
 	if !out.Complete {
 		ids = ids[:bound]
 	}
+	asking, stopAsking := context.WithCancel(ctx)
+	defer stopAsking()
 	for _, id := range ids {
-		if err := p.surveyOne(ctx, id, now, carry, &out); err != nil {
+		if err := p.surveyOne(asking, stopAsking, id, now, carry, &out); err != nil {
 			return out, err
 		}
 	}
@@ -337,8 +333,10 @@ func (d *dir) recordIDs() ([]string, error) {
 
 // surveyOne judges the record of id and counts it into out, carrying its
 // close where carry; the error is a close it could not carry, or could not
-// judge where state/ does not hold it.
-func (p *Plane) surveyOne(ctx context.Context, id string, now time.Time, carry bool, out *Survey) error {
+// judge where state/ does not hold it. The first record without an answer
+// calls stopAsking, which ends ctx: silent ports are waited for once, not for
+// each record.
+func (p *Plane) surveyOne(ctx context.Context, stopAsking func(), id string, now time.Time, carry bool, out *Survey) error {
 	out.Records++
 	stored, err := p.d.readStored(id)
 	var by SignedBy
@@ -346,17 +344,17 @@ func (p *Plane) surveyOne(ctx context.Context, id string, now time.Time, carry b
 		by, err = judgeRecord(ctx, stored, p.records, p.judge)
 	}
 	if err == nil {
-		err = p.notReplayed(stored.Record)
+		err = p.notReplayed(stored.Record, nil)
 	}
 	if err != nil {
 		out.Refused[recordCause(err)]++
-		switch {
-		case carry && closesAnyway(stored.Record, err):
-			return p.carryCounted(id, out)
-		case carry && unjudgedClose(stored.Record, err):
-			return p.closeAtStake(id, err)
+		if Unanswered(err) {
+			stopAsking()
 		}
-		return nil
+		if !carry {
+			return nil
+		}
+		return p.surveyRefused(id, stored, err, out)
 	}
 	out.Signers[by.Subject]++
 	rec := stored.Record
@@ -370,6 +368,18 @@ func (p *Plane) surveyOne(ctx context.Context, id string, now time.Time, carry b
 		out.Expired++
 	default:
 		out.Open++
+	}
+	return nil
+}
+
+// surveyRefused does what a start does with the close of id that stored, a
+// record refused with err and maybe not read, may tell of.
+func (p *Plane) surveyRefused(id string, stored SignedRecord, err error, out *Survey) error {
+	switch {
+	case closesAnyway(stored.Record, err):
+		return p.carryCounted(id, out)
+	case unjudgedClose(stored.Record, err):
+		return p.closeAtStake(stored, err)
 	}
 	return nil
 }
@@ -440,17 +450,20 @@ func (c *signedCounts) refused(err error) { c.add("refused_" + recordCause(err))
 // from zero: records judged and taken, refused by cause, closes carried,
 // carries that failed and closes it came to hold in doubt, and beside them
 // closes_in_doubt_now, how many of those are in doubt still, which count
-// toward maxUncarried. It is nil off a signed layout.
+// toward maxUncarried, and closes_signer_unknown_now, how many runs it refuses
+// for a close that was in doubt and whose signer the roster does not name,
+// which do not. Two closed records of one run count as two in doubt. It is nil
+// off a signed layout.
 func (p *Plane) SignedCounts() map[string]uint64 {
 	if !p.Signed() || p.counts == nil {
 		return nil
 	}
 	p.counts.mu.Lock()
 	defer p.counts.mu.Unlock()
-	out := make(map[string]uint64, len(p.counts.n)+1)
+	out := make(map[string]uint64, len(p.counts.n)+2)
 	for k, v := range p.counts.n {
 		out[k] = v
 	}
-	out["closes_in_doubt_now"] = uint64(len(p.uncarried.doubtList()))
+	out["closes_in_doubt_now"], out["closes_signer_unknown_now"] = p.uncarried.doubtCounts()
 	return out
 }

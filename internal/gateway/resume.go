@@ -108,7 +108,7 @@ func (c *call) try(own *heldRequest, binding approval.Binding, r *resumption) (D
 // taker closes the held trail and the resume goes on, so this call is held
 // anew as an identical call after that close would be.
 func (c *call) closeUnlessSpent(own *heldRequest, binding approval.Binding, r *resumption, closing func() (Disposition, bool)) (Disposition, bool) {
-	res, err := c.p.cfg.Ledger.Settle(c.ctx, binding, own.approval.GetRequestId(), own.approval.GetApprovalId(), c.now)
+	res, err := c.p.cfg.Ledger.Settle(c.ctx, binding, own.approval.GetRequestId(), own.approval.GetApprovalId(), own.expires, c.now)
 	switch {
 	case errors.Is(err, ErrApprovalConsumed) && res == ResolutionConsumed:
 		r.consumed = true
@@ -158,7 +158,7 @@ func (c *call) spend(own *heldRequest, binding approval.Binding, a *controlv1.Ap
 		})
 	}
 	res, err := c.p.cfg.Ledger.Spend(c.ctx, binding,
-		own.approval.GetRequestId(), own.approval.GetApprovalId(), proof, c.now)
+		own.approval.GetRequestId(), own.approval.GetApprovalId(), proof, own.expires, c.now)
 	switch {
 	case err == nil && res == ResolutionConsumed:
 		return c.resumeApproved(own, a), true

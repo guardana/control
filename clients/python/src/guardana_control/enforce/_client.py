@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-import contextlib
 import inspect
 import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
+from types import CoroutineType, GeneratorType
 from typing import NoReturn
 
 from . import _ops
+from ._result import carried, instant, is_a, plain_text, told, type_name
 from ._transport import Transport, TransportError
 from ._types import (
     BLOCK,
@@ -37,10 +38,6 @@ from ._types import (
 from ._wire import WireError
 
 _TOKEN = re.compile(r"[\x20-\x7e]+")
-_RESULT_HASH = re.compile(r"(sha256:[0-9a-f]{64})?")
-# The receiver's bound on a confirmation.
-_CONFIRMATION_BYTES = 1024
-_DECLARED = (Status.SUCCESS, Status.FAILURE, Status.TIMEOUT, Status.CANCELLED, Status.UNKNOWN)
 _NOTHING = Answer(outcome=BLOCK, decision=None, held=None, ran=False, result=None, ending="")
 _FAILURES = (_ops.RefusalError, WireError, TransportError)
 
@@ -71,18 +68,8 @@ def _is_gone(gone: Callable[[], object] | None) -> bool:
         return True
 
 
-def _encodable(text: object) -> bool:
-    if not isinstance(text, str):
-        return False
-    try:
-        text.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
-
-
 def _refuse_before_admit(tool: object, arguments: object, run: object) -> None:
-    if not _encodable(tool):
+    if plain_text(tool) is None:
         raise TypeError("tool must be a string that UTF-8 can carry")
     if not isinstance(arguments, bytes):
         raise TypeError("arguments must be bytes")
@@ -97,55 +84,20 @@ def _refuse_before_admit(tool: object, arguments: object, run: object) -> None:
             raise TypeError("run must return a Result or None, not a coroutine or a generator")
 
 
-def _aware(at: object) -> bool:
-    """Whether at is a time that can be told in UTC; a zone may fail to say its offset."""
-    if not isinstance(at, datetime):
-        return False
-    try:
-        if at.utcoffset() is None:
-            return False
-        at.astimezone(UTC)
-    except Exception:
-        return False
-    return True
+def _close(returned: object) -> BaseException | None:
+    """Closes what a tool wrongly returned, so that nothing warns of it later.
 
-
-def _misreported(returned: object) -> str:
-    """Why what the tool returned cannot be reported, or nothing."""
-    if not isinstance(returned, Result):
-        return f"the tool returned {type(returned).__name__}, not a Result or None"
-    for name in ("result_hash", "side_effect_confirmation"):
-        if not _encodable(getattr(returned, name)):
-            return f"the tool's Result.{name} is not a string that UTF-8 can carry"
-    if not _RESULT_HASH.fullmatch(returned.result_hash):
-        return "the tool's Result.result_hash is not empty or sha256: and 64 lower-case hex digits"
-    if len(returned.side_effect_confirmation.encode("utf-8")) > _CONFIRMATION_BYTES:
-        return f"the tool's Result.side_effect_confirmation is over {_CONFIRMATION_BYTES} bytes"
-    for name in ("started_at", "ended_at"):
-        if getattr(returned, name) is not None and not _aware(getattr(returned, name)):
-            return f"the tool's Result.{name} is not an aware datetime"
-    return ""
-
-
-def _report(told: Result, started: datetime, ended: datetime) -> tuple[_ops.Report, Result]:
-    """What a complete says of the tool's result, and that result with its times filled in."""
-    started, ended = told.started_at or started, told.ended_at or ended
-    declared = isinstance(told.status, str) and told.status in _DECLARED
-    report = _ops.Report(
-        told.status if declared else Status.UNKNOWN,
-        started,
-        ended,
-        told.result_hash,
-        told.side_effect_confirmation,
-    )
-    return report, replace(told, started_at=started, ended_at=ended)
-
-
-def _close(returned: object) -> None:
-    """Closes what a tool wrongly returned, so that nothing warns of it later."""
-    if inspect.iscoroutine(returned) or inspect.isgenerator(returned):
-        with contextlib.suppress(Exception):
+    Closing runs the tool's code. An interrupt that raises is returned, not
+    raised: contextlib.suppress would call a method of a group of exceptions.
+    """
+    if is_a(returned, CoroutineType) or is_a(returned, GeneratorType):
+        try:
             returned.close()
+        except Exception:
+            return None
+        except BaseException as interrupt:
+            return interrupt
+    return None
 
 
 @dataclass
@@ -154,23 +106,18 @@ class _Run:
 
     It is filled as the run goes, so that whatever is raised on the way
     leaves a complete that can be sent: request is written before the tool
-    is entered and written again as more is known. fault is what the tool
-    raised; problem says why what it returned cannot be reported.
+    is entered and written again as more is known. unsent is the NotSent the
+    tool raised, fault anything else it raised; problem says why what it
+    returned cannot be reported.
     """
 
     request: bytes = b""
     entered: bool = False
     returned: object = None
     result: Result | None = None
+    unsent: NotSent | None = None
     fault: BaseException | None = None
     problem: str = ""
-
-
-def _own(fault: BaseException | None) -> bool:
-    """Whether fault is an exception of this module or a group of exceptions holding one."""
-    if isinstance(fault, ExceptionGroup):
-        return fault.subgroup(EnforceError) is not None
-    return isinstance(fault, EnforceError)
 
 
 def _leaving(ran: _Run, raised: BaseException | None, answer: Answer) -> BaseException | None:
@@ -179,20 +126,23 @@ def _leaving(ran: _Run, raised: BaseException | None, answer: Answer) -> BaseExc
     An interrupt comes before the tool's own exception, and that before a
     BadResult for what the tool returned. An exception of this module carries
     the answer of the call that raised it, so one the tool raised, alone or
-    in a group of exceptions, leaves as a ToolRaised with this call's. A group
-    that holds an interrupt is one, and leaves as raised.
+    in a group of exceptions, leaves as a ToolRaised with this call's. So does
+    an exception that could become one as it leaves.
     """
-    if raised is not None and not isinstance(raised, Exception):
-        return raised
-    if _own(ran.fault):
-        own = ToolRaised(f"the tool ran and raised {type(ran.fault).__name__}", answer)
-        own.__cause__ = ran.fault
+    interrupted = raised is not None and not is_a(raised, Exception)
+    fault = raised if interrupted else ran.fault
+    if fault is not None:
+        name = carried(fault)
+        if not name:
+            return fault
+        own = ToolRaised(f"the tool ran and raised {name}", answer)
+        own.__cause__ = fault
         return own
-    if ran.fault is not None:
-        return ran.fault
     if raised is None and not ran.problem:
         return None
-    text = ran.problem or f"what the tool returned cannot be reported: {raised!r}"
+    text = ran.problem or (
+        f"what the tool returned cannot be reported: reading it raised {type_name(raised)}"
+    )
     bad = BadResult(text, answer)
     bad.__cause__ = raised
     return bad
@@ -240,8 +190,8 @@ class Client:
         self._clock = clock or _now
 
     def _instant(self) -> datetime:
-        now = self._clock()
-        if not _aware(now):
+        now = instant(self._clock())
+        if now is None:
             raise TypeError("the clock must return an aware datetime")
         return now
 
@@ -258,9 +208,12 @@ class Client:
         run gets exactly the authorized bytes, which differ from arguments
         when a rule rewrote them. It raises NotSent only when it knows the
         bytes never left; any other exception is reported as UNKNOWN and
-        raised again, one of this module's or a group of exceptions that
-        holds one as the cause of a ToolRaised. A return that is neither a Result nor None, or
-        a Result that cannot be reported, is reported as UNKNOWN and raises
+        raised again. One of this module's, a group of exceptions that holds
+        one, a group nested too deep to tell, or one whose metaclass defines
+        __subclasscheck__, as abc.ABCMeta does, is the cause of a ToolRaised.
+        A Result is read once: answer.result is that reading as a plain
+        Result, its times in UTC. A return that is neither a Result nor None,
+        or a Result that cannot be reported, is reported as UNKNOWN and raises
         BadResult. gone is read before admit and before the tool, and
         anything but False ends the call there. An execution at or past its
         expiry is aborted instead of run: the clock is read with the answer
@@ -314,8 +267,8 @@ class Client:
             raised = exc
         if not ran.entered:
             self._abort(admitted, cause or _ops.NOT_SENT, answer, interrupt=raised)
-        if isinstance(ran.fault, NotSent):
-            self._abort(admitted, _ops.NOT_SENT, answer, interrupt=raised, said=ran.fault)
+        if ran.unsent is not None:
+            self._abort(admitted, _ops.NOT_SENT, answer, interrupt=raised, said=ran.unsent)
         return self._complete(answer, ran, raised)
 
     def _run(
@@ -339,10 +292,11 @@ class Client:
         ran.entered = True
         try:
             ran.returned = run(sent)
+        except NotSent as exc:
+            ran.unsent = exc
+            return
         except BaseException as exc:
             ran.fault = exc
-            if isinstance(exc, NotSent):
-                return
         try:
             ended = self._instant()
         except Exception:
@@ -351,12 +305,9 @@ class Client:
         ran.request = _ops.completion(handle, sent, _ops.Report(Status.UNKNOWN, started, ended))
         if ran.fault is not None:
             return
-        told = Result() if ran.returned is None else ran.returned
-        ran.problem = _misreported(told)
-        if isinstance(told, Result) and not ran.problem:
-            report, result = _report(told, started, ended)
-            ran.request = _ops.completion(handle, sent, report)
-            ran.result = result
+        result, report, ran.problem = told(ran.returned, started, ended)
+        ran.request = _ops.completion(handle, sent, report)
+        ran.result = result
 
     def _abort(
         self,
@@ -415,15 +366,15 @@ class Client:
         except _FAILURES as exc:
             failure = _failure(exc, answer)
         finally:
-            _close(ran.returned)
+            closing = _close(ran.returned)
         answer = replace(answer, ending=RECORDED) if failure is None else failure.answer
-        fault = _leaving(ran, raised, answer)
+        fault = _leaving(ran, closing if raised is None else raised, answer)
         if fault is None:
             if failure is None:
                 return answer
             raise failure
         # The tool's own exception leaves only over a recorded complete; an
         # interrupt leaves whatever became of the record.
-        if failure is None or not isinstance(fault, Exception):
+        if failure is None or not is_a(fault, Exception):
             raise fault
         raise failure from fault

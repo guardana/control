@@ -10,6 +10,9 @@ Amends ADR-0071 on how a plane reads its roster, and
 [ADR-0016](0016-approval-providers-and-the-lost-hold.md) on a journal entry of
 another project.
 
+Amended on 2026-12-28, at the end: how long a plane keeps a spent-approval
+mark and when it takes a run record's word for its tenant and project.
+
 ## Context
 
 A plane holds every file and answer it accepts to its one tenant and project,
@@ -84,12 +87,12 @@ lets one project act as the other; each lets it get in the other's way.
 - A signed plane's start counts every project's records toward its bound of
   65,536.
 - Entries of another project still fill the journal's `approvals.max_records`
-  for new holds, which fails closed, and a plane that opens the journal
-  removes spent-approval marks older than its own lifetime, another plane's
-  included, since a mark names no project.
-- `/healthz` and `doctor` take a run record's tenant and project from the
-  record before anything authenticates it, so a forged record that names
-  another project is listed as a stop no plane here holds, not as unread.
+  for new holds, which fails closed. A plane that sweeps the journal judges
+  only spent-approval marks of version `1.0`, left by an earlier release, by
+  its own `approvals.ttl`, another plane's included.
+- On a layout that is not signed nothing authenticates a run record, so
+  `/healthz` and `doctor` still take the record's word for its tenant and
+  project.
 
 One directory per project avoids all of them, and remains what the guides set
 up.
@@ -127,3 +130,22 @@ roster attack each other's holds, pauses, runs and stops in
 required job of
 [ADR-0081](0081-tests-that-need-a-second-account-run-in-a-required-job.md),
 under two real accounts.
+
+## Amendment: a mark keeps its own lifetime and a signed record is judged before its scope
+
+Dated 2026-12-28, in 0.25. Whichever plane sweeps the spent ledger keeps a
+mark until its own approval expires or until the approval was given up,
+whichever comes later. Only a mark of version `1.0`, left by an earlier
+release, is judged by the sweeping plane's `approvals.ttl`. ADR-0016's
+amendment of `0.25.0` gives the rule in full.
+
+On a signed layout the judge authenticates a run record before it compares
+the tenant and project. Only then do `/healthz` and `doctor` take them from
+the record. A forged record that names another project is listed as unread.
+Only a record an operator signed for another project is listed as a stop no
+plane here holds. While the operator ports give no answer, a record that
+names another project is unread too.
+
+A stop list and a pause file each have at most three seconds to look up
+their runs. Every run after the first the operator ports did not answer for
+is reported as unread.

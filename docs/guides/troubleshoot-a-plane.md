@@ -172,3 +172,30 @@ guardana-gateway doctor --config gateway.yaml
 or refused key, and `trust` names the path and why, or, once it passes, the
 roster's id and serial. [Which account owns what](set-up-signed-operators.md#which-account-owns-what)
 lists the layout that passes.
+
+## `doctor` answers `unknown` for `approvals`
+
+**Symptom.** `approvals` counts unreadable entries (`no ledger mark is
+forgotten while one stands`), or `/healthz` counts `marks_failed` in
+`approvals.sweep` and logs show `the sweep of ledger marks stopped early`.
+
+**Cause.** An entry in `approvals.hold_journal_dir` this build cannot read may
+name any approval; at `approvals.max_records`,
+[approved calls block](../reference/crash-points.md#an-approved-call).
+
+**Show it.** Stop the plane.
+
+```
+guardana-gateway doctor --config gateway.yaml
+```
+
+`doctor` neither locks nor writes, naming up to three files (kind, cause),
+counting others:
+
+- `wrong owner or mode`: check who wrote it first; restore the plane's account
+  as owner and set `0600`.
+- `newer version or unknown member`: never move it out; start the release that
+  wrote it.
+- `too large`: raise `approvals.max_record_bytes`.
+- `damaged`: stop the plane, move it out, restart; its trail stays open.
+- `another cause`: clear the named cause and rerun `doctor`.

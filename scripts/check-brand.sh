@@ -75,6 +75,7 @@ allowlisted() {
 name="$(brand_const Name)"
 slug="$(brand_const Slug)"
 gateway="$(brand_const Gateway)"
+notifier="$(brand_const Notifier)"
 otel="$(brand_const OTelNamespace)"
 env_prefix="$(brand_const EnvPrefix)"
 # The trailing underscore is dropped so a full variable name is caught as well
@@ -86,7 +87,7 @@ env_stem="${env_prefix%_}"
 # still rewritten by the rename, they are just not something this guard can
 # usefully forbid.
 pattern="$(ere_escape "${name}")|$(ere_escape "${slug}")|$(ere_escape "${gateway}")"
-pattern="${pattern}|$(ere_escape "${otel}")|$(ere_escape "${env_stem}")"
+pattern="${pattern}|$(ere_escape "${notifier}")|$(ere_escape "${otel}")|$(ere_escape "${env_stem}")"
 
 entries=()
 while IFS= read -r line || [[ -n "${line}" ]]; do

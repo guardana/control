@@ -20,6 +20,9 @@ const (
 	// ledgerMarkerFile says the ledger directory is a ledger.
 	ledgerMarkerFile = "ledger.meta"
 	ledgerMarkerKind = "spent_ledger"
+	// ledgerMarkerSchemaVersion is the ledger directory's layout, which no
+	// version of a mark changes.
+	ledgerMarkerSchemaVersion = "1.0"
 )
 
 // Ledger is the plane's mark that it spent an approval or gave it up, kept in
@@ -264,7 +267,7 @@ func (l *Ledger) readMarker() error {
 }
 
 func (l *Ledger) writeMarker() error {
-	raw, err := json.Marshal(journalMarker{SchemaVersion: LedgerSchemaVersion, Kind: ledgerMarkerKind})
+	raw, err := json.Marshal(journalMarker{SchemaVersion: ledgerMarkerSchemaVersion, Kind: ledgerMarkerKind})
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrNotAJournal, err)
 	}
@@ -275,8 +278,11 @@ func (l *Ledger) writeMarker() error {
 }
 
 // begin holds the journal's mutex for one ledger call and judges both
-// directories; the caller unlocks.
-func (l *Ledger) begin(ctx context.Context, now time.Time) error {
+// directories; the caller unlocks. It refuses the call where a mark whose name
+// begins with one of prefixes may stand, before any name is read: a name that
+// is absent, or that cannot be looked at, says nothing of what a power loss
+// leaves.
+func (l *Ledger) begin(ctx context.Context, now time.Time, prefixes ...string) error {
 	if l == nil || l.j == nil {
 		return ErrClosed
 	}
@@ -287,7 +293,7 @@ func (l *Ledger) begin(ctx context.Context, now time.Time) error {
 		return err
 	}
 	l.j.mu.Lock()
-	if err := l.judge(); err != nil {
+	if err := errors.Join(l.refuseLoose(prefixes), l.judge()); err != nil {
 		l.j.mu.Unlock()
 		return err
 	}
@@ -295,18 +301,19 @@ func (l *Ledger) begin(ctx context.Context, now time.Time) error {
 }
 
 // Spend marks approval appr of request req under b consumed at now, with
-// proof. It answers nil when this call made the mark, ErrSpent when the mark
-// was there already, ErrSettled when the approval is marked not resumed, and
-// ErrTooManyEntries at the bound. An error wrapping ErrMaybeRecorded is a
-// mark that may stand: the caller runs nothing on it, and until the ledger is
-// opened again or a prune forgets the mark, a call that finds its name and any
-// lookup of its binding are refused the same way. A spend or a settle that finds
-// no such name makes its own mark.
-func (l *Ledger) Spend(ctx context.Context, b approval.Binding, req, appr, proof string, now time.Time) error {
-	if err := checkMarkNames(b, req, appr); err != nil {
+// proof. expires is that approval's own expiry, which the mark is kept until,
+// whoever minted it: a spend at or past it is refused. It answers nil when this
+// call made the mark, ErrSpent when the mark was there already, ErrSettled when
+// the approval is marked not resumed, and ErrTooManyEntries at the bound. An
+// error wrapping ErrMaybeRecorded is a mark that may stand: the caller runs
+// nothing on it, and until the ledger is opened again, or a prune finds the mark
+// and forgets it, a call for that approval and any lookup of its binding are
+// refused the same way, whether or not the mark's name can be read.
+func (l *Ledger) Spend(ctx context.Context, b approval.Binding, req, appr, proof string, expires, now time.Time) error {
+	if err := checkMarked(b, req, appr, expires); err != nil {
 		return err
 	}
-	if err := l.begin(ctx, now); err != nil {
+	if err := l.begin(ctx, now, markStem(b, req, appr)); err != nil {
 		return err
 	}
 	defer l.j.mu.Unlock()
@@ -318,18 +325,21 @@ func (l *Ledger) Spend(ctx context.Context, b approval.Binding, req, appr, proof
 	case m == MarkNotResumed:
 		return ErrSettled
 	}
-	return l.mark(LedgerEntry{Mark: MarkConsumed, Binding: b, RequestID: req, ApprovalID: appr, Proof: proof, Written: now})
+	return l.mark(LedgerEntry{
+		Mark: MarkConsumed, Binding: b, RequestID: req, ApprovalID: appr, Proof: proof, Written: now, ForgetAfter: expires,
+	})
 }
 
-// Settle marks approval appr of request req under b not resumed at now. It
-// answers nil when the mark is made now or was made before, and ErrSpent when
-// the approval is marked consumed: that mark is proof of an execution and
-// nothing writes over it.
-func (l *Ledger) Settle(ctx context.Context, b approval.Binding, req, appr string, now time.Time) error {
-	if err := checkMarkNames(b, req, appr); err != nil {
+// Settle marks approval appr of request req under b not resumed at now. The
+// mark is kept until expires, that approval's own expiry, or until now where
+// the approval is given up after it. It answers nil when the mark is made now
+// or was made before, and ErrSpent when the approval is marked consumed: that
+// mark is proof of an execution and nothing writes over it.
+func (l *Ledger) Settle(ctx context.Context, b approval.Binding, req, appr string, expires, now time.Time) error {
+	if err := checkMarked(b, req, appr, expires); err != nil {
 		return err
 	}
-	if err := l.begin(ctx, now); err != nil {
+	if err := l.begin(ctx, now, markStem(b, req, appr)); err != nil {
 		return err
 	}
 	defer l.j.mu.Unlock()
@@ -341,12 +351,28 @@ func (l *Ledger) Settle(ctx context.Context, b approval.Binding, req, appr strin
 	case m == MarkNotResumed:
 		return nil
 	}
-	return l.mark(LedgerEntry{Mark: MarkNotResumed, Binding: b, RequestID: req, ApprovalID: appr, Written: now})
+	kept := expires
+	if kept.Before(now) {
+		kept = now
+	}
+	return l.mark(LedgerEntry{Mark: MarkNotResumed, Binding: b, RequestID: req, ApprovalID: appr, Written: now, ForgetAfter: kept})
+}
+
+// checkMarked refuses a call that names no approval within its bounds, or no
+// expiry of it: a mark that could not say how long it is kept is never made.
+func checkMarked(b approval.Binding, req, appr string, expires time.Time) error {
+	if err := checkMarkNames(b, req, appr); err != nil {
+		return err
+	}
+	if expires.IsZero() {
+		return fmt.Errorf("%w: no expiry of the approval", ErrLedgerEntry)
+	}
+	return nil
 }
 
 // markOf is the mark of one approval, the consumed one first, read from the
-// names alone: only this process writes them, under the lock. It answers no
-// mark a power loss could still take.
+// names alone: only this process writes them, under the lock. The caller began
+// with the marks' stem, so none of them is one a power loss could still take.
 func (l *Ledger) markOf(b approval.Binding, req, appr string) (Mark, error) {
 	for _, m := range []Mark{MarkConsumed, MarkNotResumed} {
 		name := markName(b, req, appr, m)
@@ -359,27 +385,23 @@ func (l *Ledger) markOf(b approval.Binding, req, appr string) (Mark, error) {
 		case !info.Mode().IsRegular():
 			return MarkUnknown, fmt.Errorf("%w: the ledger's mark of %q is not a regular file", ErrForeignFile, cause(req))
 		}
-		if err := l.refuseLoose(name); err != nil {
-			return MarkUnknown, err
-		}
 		return m, nil
 	}
 	return MarkUnknown, nil
 }
 
-// refuseLoose refuses an answer from a mark whose name begins with prefix and
-// may not be on disk.
-func (l *Ledger) refuseLoose(prefix string) error {
+// refuseLoose refuses an answer that rests on a mark whose name begins with one
+// of prefixes and may not be on disk.
+func (l *Ledger) refuseLoose(prefixes []string) error {
 	for name, why := range l.loose {
-		if strings.HasPrefix(name, prefix) {
+		if slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(name, p) }) {
 			return fmt.Errorf("the ledger answers from this mark once it is opened again: %w", why)
 		}
 	}
 	return nil
 }
 
-// mark files e under its name, which markOf found free. A name that turns out
-// to exist is then this create's own link, answered as if it were another's.
+// mark files e under its name, which markOf found free.
 func (l *Ledger) mark(e LedgerEntry) error {
 	e.SchemaVersion = LedgerSchemaVersion
 	body, err := encodeMark(e, l.j.opts.maxEntryBytes)
@@ -390,10 +412,7 @@ func (l *Ledger) mark(e LedgerEntry) error {
 		return fmt.Errorf("%w: the ledger holds %d marks, limit %d", ErrTooManyEntries, l.entries, l.j.opts.maxEntries)
 	}
 	name := markName(e.Binding, e.RequestID, e.ApprovalID, e.Mark)
-	err = l.create(name, body)
-	if errors.Is(err, errExists) {
-		err = fmt.Errorf("%w: %w", ErrMaybeRecorded, err)
-	}
+	err = l.createOwn(name, body)
 	switch {
 	case err == nil:
 		l.entries++
@@ -412,14 +431,11 @@ func (l *Ledger) Lookup(ctx context.Context, b approval.Binding, now time.Time) 
 	if b == "" || len(b) > MaxLedgerBindingBytes {
 		return nil, fmt.Errorf("%w: a binding of %d bytes, limit %d", ErrLedgerEntry, len(b), MaxLedgerBindingBytes)
 	}
-	if err := l.begin(ctx, now); err != nil {
+	prefix := bindingPrefix(b)
+	if err := l.begin(ctx, now, prefix); err != nil {
 		return nil, err
 	}
 	defer l.j.mu.Unlock()
-	prefix := bindingPrefix(b)
-	if err := l.refuseLoose(prefix); err != nil {
-		return nil, err
-	}
 	names, _, err := l.list()
 	if err != nil {
 		return nil, err

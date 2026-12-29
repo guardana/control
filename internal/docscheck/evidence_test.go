@@ -134,6 +134,11 @@ func (in evidenceInput) testItemProblems(r componentRow, b testreport.Checklist,
 				add(item, "%s %s: %s", t.Dir, t.Name, p)
 			}
 		}
+		for _, t := range item.ClientTests {
+			for _, p := range clientTestProblems(in.fsys, cited, t) {
+				add(item, "%s %s: %s", t.File, t.Name, p)
+			}
+		}
 	}
 }
 

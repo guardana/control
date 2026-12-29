@@ -87,6 +87,7 @@ var refusals = map[string]error{
 	"no-session":       hookbridge.ErrNoSession,
 	"no-input":         hookbridge.ErrNoInput,
 	"input-not-object": hookbridge.ErrInputNotObject,
+	"review":           hookbridge.ErrReviewOnly,
 }
 
 var closings = map[string]controlv1.EventKind{"completed": kindDone, "failed": kindFailed}

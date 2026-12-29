@@ -6,7 +6,8 @@ import (
 	"strings"
 
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
-	"github.com/guardana/control/internal/approvals"
+	"github.com/guardana/control/internal/approvalid"
+	"github.com/guardana/control/internal/notice"
 )
 
 // MaxDeliveredBytes bounds the delivered list: a list past it is refused,
@@ -23,7 +24,7 @@ type keyRule struct {
 
 var (
 	findingKeys = keyRule{valid: validKey, maxLine: len(keyLine("fnd-" + strings.Repeat("0", 32) + ":" + longestVerdict()))}
-	heldKeys    = keyRule{valid: validHeldKey, maxLine: len(keyLine(HeldKey(strings.Repeat("A", approvals.MaxApprovalIDBytes))))}
+	heldKeys    = keyRule{valid: validHeldKey, maxLine: len(keyLine(HeldKey(strings.Repeat("A", approvalid.MaxBytes))))}
 )
 
 // key is a delivery's key: the finding's id and its verdict's name, which a
@@ -101,21 +102,11 @@ func validKey(k string) bool {
 // directory could name a record by, then ":held".
 func validHeldKey(k string) bool {
 	id, ok := strings.CutSuffix(k, ":"+SourceHeld)
-	return ok && approvals.CheckApprovalID(id) == nil
+	return ok && approvalid.Check(id) == nil
 }
 
 // lowerHex reports whether s is n lowercase hex digits.
-func lowerHex(s string, n int) bool {
-	if len(s) != n {
-		return false
-	}
-	for _, c := range []byte(s) {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
-}
+func lowerHex(s string, n int) bool { return notice.LowerHex(s, n) }
 
 func longestVerdict() string {
 	longest := ""

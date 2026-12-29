@@ -5,6 +5,7 @@ package inbox_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
@@ -274,17 +275,46 @@ func TestThePruneRemovesOnlyStaleAnswersOfNoLiveHold(t *testing.T) {
 	}
 }
 
+// TestAPruneOfNoLifetimeRemovesNothing: under a lifetime of zero or less a name
+// a writer made just now would count as stale, so the prune is refused whole;
+// one nanosecond is a lifetime.
+func TestAPruneOfNoLifetimeRemovesNothing(t *testing.T) {
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	dir := inboxDir(t, 0o750)
+	names := []string{"GONE1.alice.answer", "tmp.ABCDEFGHIJKLMNOPQRSTUVWXYZ.part"}
+	for _, name := range names {
+		put(t, dir, name, nil)
+		if err := os.Chtimes(filepath.Join(dir, name), now.Add(-time.Nanosecond), now.Add(-time.Nanosecond)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in := openInbox(t, dir)
+	none := func(string) bool { return false }
+	for _, ttl := range []time.Duration{0, -time.Nanosecond} {
+		if got, err := in.Prune(context.Background(), now, ttl, none); !errors.Is(err, inbox.ErrPruneLifetime) || got != (inbox.Pruned{}) {
+			t.Errorf("a lifetime of %s: %+v, %v; want ErrPruneLifetime", ttl, got, err)
+		}
+	}
+	expectNames(t, dir, names...)
+	if got, err := in.Prune(context.Background(), now, time.Nanosecond, none); err != nil || got != (inbox.Pruned{Removed: 2}) {
+		t.Errorf("a lifetime of one nanosecond: %+v, %v; want both removed", got, err)
+	}
+}
+
 // TestAnUnlinkThePruneMayNotMakeIsCountedAndStopsNothing: in a directory the
-// plane may not write, a stale answer is counted refused and left.
+// plane may not write, a stale answer and a stale leftover are each counted refused
+// and left.
 func TestAnUnlinkThePruneMayNotMakeIsCountedAndStopsNothing(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root removes a file of a directory it may not write")
 	}
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	dir := inboxDir(t, 0o750)
-	put(t, dir, "GONE1.alice.answer", answerFile(t, "GONE1"))
-	if err := os.Chtimes(filepath.Join(dir, "GONE1.alice.answer"), now.Add(-time.Hour), now.Add(-time.Hour)); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"GONE1.alice.answer", "tmp.ABCDEFGHIJKLMNOPQRSTUVWXYZ.part"} {
+		put(t, dir, name, answerFile(t, "GONE1"))
+		if err := os.Chtimes(filepath.Join(dir, name), now.Add(-time.Hour), now.Add(-time.Hour)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	in := openInbox(t, dir)
 	if err := os.Chmod(dir, 0o550); err != nil { //nolint:gosec // G302: a directory the plane may not write is the case
@@ -292,8 +322,8 @@ func TestAnUnlinkThePruneMayNotMakeIsCountedAndStopsNothing(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) }) //nolint:gosec // G302: gives the temp dir back to its cleanup
 	got, err := in.Prune(context.Background(), now, 15*time.Minute, func(string) bool { return false })
-	if err != nil || got != (inbox.Pruned{Refused: 1}) || in.Counts()[inbox.InboxUnremoved] != 1 {
-		t.Errorf("a refused unlink: %+v, %v, counts %v", got, err, in.Counts())
+	if err != nil || got != (inbox.Pruned{Refused: 2}) || in.Counts()[inbox.InboxUnremoved] != 2 {
+		t.Errorf("two refused unlinks: %+v, %v, counts %v", got, err, in.Counts())
 	}
 }
 
@@ -338,24 +368,31 @@ func TestThePlaneTakesAnswersOnlyFromAnInboxItOwns(t *testing.T) {
 }
 
 // TestThePruneRemovesNothingFromAnInboxItDoesNotOwn: a stale answer of no
-// live hold, which the kernel would let this account unlink from another
-// account's sticky directory, stays, and the prune says why.
+// live hold and a stale leftover, which the kernel would let this account
+// unlink from another account's sticky directory, stay, and the prune says why.
 func TestThePruneRemovesNothingFromAnInboxItDoesNotOwn(t *testing.T) {
 	dir := foreignSticky(t)
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	id := fmt.Sprintf("PRUNE%d", os.Getpid())
 	name := filepath.Join(dir, id+".alice.answer")
-	put(t, dir, id+".alice.answer", answerFile(t, id))
-	t.Cleanup(func() { _ = os.Remove(name) })
-	if err := os.Chtimes(name, now.Add(-time.Hour), now.Add(-time.Hour)); err != nil {
-		t.Fatal(err)
+	leftover := filepath.Join(dir, "tmp."+rand.Text()+".part")
+	for _, path := range []string{name, leftover} {
+		if err := os.WriteFile(path, answerFile(t, id), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Remove(path) })
+		if err := os.Chtimes(path, now.Add(-time.Hour), now.Add(-time.Hour)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	in := openInbox(t, dir)
 	got, err := in.Prune(context.Background(), now, 15*time.Minute, func(string) bool { return false })
 	if !errors.Is(err, inbox.ErrInboxOwner) || got != (inbox.Pruned{}) {
 		t.Errorf("a prune of another account's inbox: %+v, %v; want nothing removed and ErrInboxOwner", got, err)
 	}
-	if _, err := os.Lstat(name); err != nil {
-		t.Errorf("the prune unlinked %s from another account's inbox: %v", name, err)
+	for _, path := range []string{name, leftover} {
+		if _, err := os.Lstat(path); err != nil {
+			t.Errorf("the prune unlinked %s from another account's inbox: %v", path, err)
+		}
 	}
 }

@@ -123,6 +123,19 @@ jobs:
           echo "${bin}" >>"$GITHUB_PATH"
           "${bin}/uv" python install --no-config --no-bin "${CLIENT_PYTHON_FLOOR_VERSION}" "${CLIENT_PYTHON_VERSION}"
 
+      - name: Install Node.js
+        # As in ci.yml: npm beside the pinned node, from the one archive the
+        # digest is of.
+        run: |
+          archive="node-v${NODE_VERSION}-linux-x64"
+          curl -fsSL --retry 3 --retry-connrefused -o "${RUNNER_TEMP}/node.tar.xz" \
+            "https://nodejs.org/dist/v${NODE_VERSION}/${archive}.tar.xz"
+          printf '%s  %s\n' "${NODE_SHA256}" "${RUNNER_TEMP}/node.tar.xz" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/node"
+          tar -xJf "${RUNNER_TEMP}/node.tar.xz" -C "${RUNNER_TEMP}/node" --strip-components=1 \
+            "${archive}/bin/node" "${archive}/bin/npm" "${archive}/lib/node_modules/npm"
+          echo "${RUNNER_TEMP}/node/bin" >>"$GITHUB_PATH"
+
       - name: Build the client's snapshot
         id: client
         # The version the tag would give the client, which the release commit
@@ -160,6 +173,20 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 7
+
+      - name: Build the npm package
+        # The archive the tag's run would publish, built and checked, then left
+        # here: npm has no test registry to send it to.
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          have="$(jq -er .version scripts/typescript/manifest.json)"
+          if [[ "${VERSION}" != "v${have}" ]]; then
+            echo "the npm package's manifest says ${have}, not ${VERSION#v}; the release commit sets it" >&2
+            exit 1
+          fi
+          scripts/build-typescript-dist.sh "${RUNNER_TEMP}/npm"
+          scripts/publish-typescript-dist.sh --list "${RUNNER_TEMP}/npm"
 
       - name: Build the snapshot
         # --parallelism=1 keeps the order of the binaries in each archive, and
@@ -242,6 +269,9 @@ jobs:
     outputs:
       client-version: ${{ steps.client.outputs.version }}
       client-files: ${{ steps.client.outputs.files }}
+      npm: ${{ steps.npm.outputs.publish }}
+      npm-version: ${{ steps.package.outputs.version }}
+      npm-file: ${{ steps.package.outputs.file }}
     env:
       # The repository .goreleaser.yaml's kos section pushes to.
       IMAGE: ghcr.io/guardana/control-gateway
@@ -324,12 +354,18 @@ jobs:
           echo "${bin}" >>"$GITHUB_PATH"
           "${bin}/uv" python install --no-config --no-bin "${CLIENT_PYTHON_FLOOR_VERSION}" "${CLIENT_PYTHON_VERSION}"
 
-      - name: Log in to the container registry
-        # With the job's own token, scoped by packages: write above. ko, cosign,
-        # the attest action and gh read the credential docker stores.
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: printf '%s' "${GITHUB_TOKEN}" | docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
+      - name: Install Node.js
+        # As in ci.yml: npm beside the pinned node, from the one archive the
+        # digest is of.
+        run: |
+          archive="node-v${NODE_VERSION}-linux-x64"
+          curl -fsSL --retry 3 --retry-connrefused -o "${RUNNER_TEMP}/node.tar.xz" \
+            "https://nodejs.org/dist/v${NODE_VERSION}/${archive}.tar.xz"
+          printf '%s  %s\n' "${NODE_SHA256}" "${RUNNER_TEMP}/node.tar.xz" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/node"
+          tar -xJf "${RUNNER_TEMP}/node.tar.xz" -C "${RUNNER_TEMP}/node" --strip-components=1 \
+            "${archive}/bin/node" "${archive}/bin/npm" "${archive}/lib/node_modules/npm"
+          echo "${RUNNER_TEMP}/node/bin" >>"$GITHUB_PATH"
 
       - name: Extract the release notes
         # Fails when CHANGELOG.md has no dated, non-empty section for the tag,
@@ -345,6 +381,40 @@ jobs:
           fi
           if grep -qF '<!--' "${notes}"; then
             echo "the notes for ${GITHUB_REF_NAME} hold an HTML comment (<!--), which could hide text" >&2
+            exit 1
+          fi
+
+      - name: Read whether npm trusts this workflow
+        id: npm
+        # npm holds the trust, not the tree, so a maintainer sets the variable
+        # once it is there. It grants nothing: npm refuses a job it does not
+        # trust. Without it the npm job is left out, and the release says so.
+        env:
+          NPM_TRUSTED_PUBLISHER: ${{ vars.NPM_TRUSTED_PUBLISHER }}
+        run: |
+          case "${NPM_TRUSTED_PUBLISHER}" in
+            ready) echo "publish=true" >>"${GITHUB_OUTPUT}" ;;
+            "")
+              said="The TypeScript client's npm package is not published: the registry side is not set up (RELEASING.md, npm)."
+              echo "::notice title=npm::${said}"
+              echo "${said}" >>"${GITHUB_STEP_SUMMARY}"
+              echo "publish=false" >>"${GITHUB_OUTPUT}"
+              ;;
+            *)
+              # Its value is not printed: a line of it could be a command to
+              # the runner.
+              echo "the variable NPM_TRUSTED_PUBLISHER is neither ready nor empty; set it to ready or delete it" >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Check the npm package's version
+        # Before anything is built. The release commit sets the version, and
+        # the build holds it to the newest dated section of the changelog.
+        run: |
+          have="$(jq -er .version scripts/typescript/manifest.json)"
+          if [[ "${GITHUB_REF_NAME}" != "v${have}" ]]; then
+            echo "the npm package's manifest says ${have}, not ${GITHUB_REF_NAME#v}; the release commit sets it" >&2
             exit 1
           fi
 
@@ -384,6 +454,40 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 30
+
+      - name: Build the npm package
+        id: package
+        run: |
+          scripts/build-typescript-dist.sh "${RUNNER_TEMP}/npm"
+          file="$(scripts/publish-typescript-dist.sh --list "${RUNNER_TEMP}/npm")"
+          echo "version=${GITHUB_REF_NAME#v}" >>"${GITHUB_OUTPUT}"
+          echo "file=${file}" >>"${GITHUB_OUTPUT}"
+
+      - name: Attest the npm package
+        # Straight after the build, as the Python client's files are.
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/npm/*
+
+      - name: Keep the npm package
+        # For the npm job, which runs only once the release is published and
+        # can be run again alone.
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm
+          path: ${{ runner.temp }}/npm/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
+      - name: Log in to the container registry
+        # With the job's own token, scoped by packages: write above. ko, cosign,
+        # the attest action and gh read the credential docker stores under HOME.
+        # What the clients' builds install and run could read it too, so it is
+        # stored once they are done.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: printf '%s' "${GITHUB_TOKEN}" | docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
 
       - name: Draft the release
         id: draft
@@ -690,6 +794,7 @@ jobs:
         run: |
           identity="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}"
           for f in "${RUNNER_TEMP}"/python/*; do
+            [[ -f "${f}" ]] || { echo "no file matches ${f}" >&2; exit 1; }
             gh attestation verify "${f}" --repo "${GITHUB_REPOSITORY}" \
               --cert-identity "${identity}" \
               --source-ref "${GITHUB_REF}" --source-digest "${GITHUB_SHA}" \
@@ -757,6 +862,7 @@ jobs:
         run: |
           identity="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}"
           for f in "${RUNNER_TEMP}"/python/*; do
+            [[ -f "${f}" ]] || { echo "no file matches ${f}" >&2; exit 1; }
             gh attestation verify "${f}" --repo "${GITHUB_REPOSITORY}" \
               --cert-identity "${identity}" \
               --source-ref "${GITHUB_REF}" --source-digest "${GITHUB_SHA}" \
@@ -780,3 +886,82 @@ jobs:
           VERSION: ${{ needs.release.outputs.client-version }}
           FILES: ${{ needs.release.outputs.client-files }}
         run: scripts/publish-python-dist.sh "${RUNNER_TEMP}/python" pypi "${VERSION}" "${FILES}"
+
+  npm:
+    name: Publish the TypeScript client to npm
+    needs: release
+    # The release job says why when this job is left out.
+    if: needs.release.outputs.npm == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # npm's trusted publisher names this file and the npm environment, which
+    # admits v* tags and waits for a maintainer again; nothing the release job
+    # runs can mint a token npm takes. It runs once the release is published;
+    # failed, it can be run again alone, since its gate check judges the
+    # released commit, not main's head.
+    environment: npm
+    permissions:
+      contents: read
+      attestations: read # Verify the archive: reads its provenance
+      id-token: write # Upload: npm takes this job's identity in place of a token, and signs the package's provenance with it
+      actions: read # Check the gate again: reads CI's and Security's runs of the tagged commit
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Load pinned tool versions
+        # A name allowlist, not a shape filter. See ci.yml for the reasoning.
+        run: |
+          grep -E '^[A-Z][A-Z0-9_]*_VERSION=v?[0-9][A-Za-z0-9._+-]*$|^[A-Z][A-Z0-9_]*_SHA256=[0-9a-f]{64}$' \
+            scripts/tool-versions.env >>"$GITHUB_ENV"
+
+      - name: Install Node.js
+        # As in ci.yml: npm beside the pinned node, from the one archive the
+        # digest is of.
+        run: |
+          archive="node-v${NODE_VERSION}-linux-x64"
+          curl -fsSL --retry 3 --retry-connrefused -o "${RUNNER_TEMP}/node.tar.xz" \
+            "https://nodejs.org/dist/v${NODE_VERSION}/${archive}.tar.xz"
+          printf '%s  %s\n' "${NODE_SHA256}" "${RUNNER_TEMP}/node.tar.xz" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/node"
+          tar -xJf "${RUNNER_TEMP}/node.tar.xz" -C "${RUNNER_TEMP}/node" --strip-components=1 \
+            "${archive}/bin/node" "${archive}/bin/npm" "${archive}/lib/node_modules/npm"
+          echo "${RUNNER_TEMP}/node/bin" >>"$GITHUB_PATH"
+
+      - name: Fetch the npm package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm
+          path: ${{ runner.temp }}/npm
+
+      - name: Verify the archive
+        # An artifact can be written by any job of this run, so what is
+        # published is what the release job built and attested.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          identity="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}"
+          for f in "${RUNNER_TEMP}"/npm/*; do
+            [[ -f "${f}" ]] || { echo "no file matches ${f}" >&2; exit 1; }
+            gh attestation verify "${f}" --repo "${GITHUB_REPOSITORY}" \
+              --cert-identity "${identity}" \
+              --source-ref "${GITHUB_REF}" --source-digest "${GITHUB_SHA}" \
+              --deny-self-hosted-runners
+          done
+
+      - name: Check the gate again
+        # As in the index job: the wait for an approval can be long, a version
+        # is not taken back, and the token stays in this step.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-gate-runs.sh --released "${GITHUB_SHA}"
+
+      - name: Upload
+        # The version and the digests come from the step that built the
+        # archive, which no later tool of that job could change.
+        env:
+          VERSION: ${{ needs.release.outputs.npm-version }}
+          FILE: ${{ needs.release.outputs.npm-file }}
+        run: scripts/publish-typescript-dist.sh "${RUNNER_TEMP}/npm" npm "${VERSION}" "${FILE}"

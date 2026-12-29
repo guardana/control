@@ -36,10 +36,22 @@ var evidenceTree = fstest.MapFS{
 	"internal/a/nested/go.mod":   fixtureFile("module example.com/nested\n"),
 	"internal/a/nested/n_test.go": fixtureFile("package nested\n\nimport \"testing\"\n\n" +
 		"func TestNested(t *testing.T) {}\n"),
-	"internal/other/o_test.go":          fixtureFile("package other\n\nimport \"testing\"\n\nfunc TestElsewhere(t *testing.T) {}\n"),
-	"internal/a/testdata/x/x_test.go":   fixtureFile("package x\n\nimport \"testing\"\n\nfunc TestLeftOut(t *testing.T) {}\n"),
-	"internal/a/_hidden/h_test.go":      fixtureFile("package h\n\nimport \"testing\"\n\nfunc TestLeftOut(t *testing.T) {}\n"),
-	"internal/a/.dot/d_test.go":         fixtureFile("package d\n\nimport \"testing\"\n\nfunc TestLeftOut(t *testing.T) {}\n"),
+	"internal/other/o_test.go":        fixtureFile("package other\n\nimport \"testing\"\n\nfunc TestElsewhere(t *testing.T) {}\n"),
+	"internal/a/testdata/x/x_test.go": fixtureFile("package x\n\nimport \"testing\"\n\nfunc TestLeftOut(t *testing.T) {}\n"),
+	"internal/a/_hidden/h_test.go":    fixtureFile("package h\n\nimport \"testing\"\n\nfunc TestLeftOut(t *testing.T) {}\n"),
+	"internal/a/.dot/d_test.go":       fixtureFile("package d\n\nimport \"testing\"\n\nfunc TestLeftOut(t *testing.T) {}\n"),
+	"clients/python/tests/test_a.py": fixtureFile("import unittest\n\n\n" +
+		"def test_loose(self) -> None:\n    pass\n\n\n" +
+		"class First(unittest.TestCase):\n    def test_held(self) -> None:\n        pass\n\n" +
+		"    # def test_commented(self) -> None:\n    async def test_awaited(self) -> None:\n        pass\n\n" +
+		"    def test_twice(self) -> None:\n        pass\n\n    def test_twice(self) -> None:\n        pass\n\n\n" +
+		"def make() -> None:\n    def test_inner(self) -> None:\n        pass\n\n\n" +
+		"class Second(unittest.TestCase):\n    def test_held_by_second(self) -> None:\n        pass\n\n\n" +
+		"for name in (\"made\",):\n    setattr(Second, f\"test_{name}\", lambda self: None)\n"),
+	"clients/typescript/test/a.test.ts": fixtureFile("test(\"a bound, held\", () => {});\n" +
+		"// test(\"commented out\", () => {});\ntest.skip(\"skipped where it stands\", () => {});\n" +
+		"test(\"twice\", () => {});\ntest(\"twice\", () => {});\n" +
+		"for (const id of [\"one\"]) {\n  test(`case ${id}`, () => {});\n  test(\"made in a loop\", () => {});\n}\n"),
 	"testdata/qualify/good.json":        fixtureFile(`{"cases_digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "tree": "0123456789abcdef0123456789abcdef01234567"}`),
 	"testdata/qualify/nodigest.json":    fixtureFile(`{"tree": "0123456789abcdef0123456789abcdef01234567"}`),
 	"testdata/qualify/notree.json":      fixtureFile(`{"cases_digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}`),
@@ -47,6 +59,11 @@ var evidenceTree = fstest.MapFS{
 	"testdata/qualify/uppertree.json":   fixtureFile(`{"cases_digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "tree": "0123456789ABCDEF0123456789ABCDEF01234567"}`),
 	"testdata/qualify/text.txt":         fixtureFile("cases_digest tree\n"),
 }
+
+const (
+	heldPython     = "`clients/python/tests/test_a.py` `First.test_held`"
+	heldTypeScript = "`clients/typescript/test/a.test.ts` `a bound, held`"
+)
 
 const evidencePage = `## Details
 
@@ -154,7 +171,9 @@ func TestEvidenceGateAcceptsCorrectEvidence(t *testing.T) {
 	for name, edits := range map[string][][2]string{
 		"a root page and a limit on another page": {{"[a](guides/a.md)", "[r](../README.md)"}, {"[the limits](#row-a)", "[the limits](guides/a.md#part)"}},
 		"a commented heading before the block":    {{"holds it.\n\nPromotion checklist:", "holds it.\n\n<!--\n### stray\n-->\n<!-- ### row-p -->\nPromotion checklist:"}},
-		"a cited file and a test it declares":     {{"`internal/a/` holds it.", "`internal/a/a_test.go` holds it."}, {"; `internal/a` `TestOnUnix`; `internal/a` `TestOnBoth`", ""}},
+		"tests of both clients beside a Go test": {{"holds it.", "holds it, with `clients/python/` and `clients/typescript/test/a.test.ts`."},
+			{"`internal/a` `TestBound`", "`internal/a` `TestBound`; " + heldPython + "; " + heldTypeScript}},
+		"a cited file and a test it declares": {{"`internal/a/` holds it.", "`internal/a/a_test.go` holds it."}, {"; `internal/a` `TestOnUnix`; `internal/a` `TestOnBoth`", ""}},
 	} {
 		f := newEvidenceFixture()
 		for _, e := range edits {
@@ -227,6 +246,24 @@ func TestEvidenceGateRefusesWhatProvesNothing(t *testing.T) {
 		{"an adversarial n/a outside the Project group that states no bound",
 			edit("- adversarial: `internal/a` `TestRefuses`; `internal/a` `TestOnUnix`; `internal/a` `TestOnBoth`", "- adversarial: n/a: the component states no bound"),
 			`"row-a" adversarial: n/a is allowed only in the Project group`},
+		{"a Python test that was renamed", client("clients/python/tests/test_a.py", "First.test_renamed"),
+			"clients/python/tests/test_a.py First.test_renamed: the file does not declare it"},
+		{"a Python test of another class", client("clients/python/tests/test_a.py", "First.test_held_by_second"), "First.test_held_by_second: the file does not declare it"},
+		{"a Python test commented out", client("clients/python/tests/test_a.py", "First.test_commented"), "the file does not declare it"},
+		{"a Python test whose body never runs", client("clients/python/tests/test_a.py", "First.test_awaited"), "the file does not declare it"},
+		{"a Python test outside every class", client("clients/python/tests/test_a.py", "First.test_loose"), "the file does not declare it"},
+		{"a function inside another, below the class", client("clients/python/tests/test_a.py", "First.test_inner"), "the file does not declare it"},
+		{"a Python test made from a fixture", client("clients/python/tests/test_a.py", "Second.test_made"), "the file does not declare it"},
+		{"a Python test declared twice", client("clients/python/tests/test_a.py", "First.test_twice"), "the file declares it 2 times"},
+		{"a TypeScript test that was renamed", client("clients/typescript/test/a.test.ts", "a bound, renamed"), "a bound, renamed: the file does not declare it"},
+		{"a TypeScript test commented out", client("clients/typescript/test/a.test.ts", "commented out"), "the file does not declare it"},
+		{"a TypeScript test skipped where it stands", client("clients/typescript/test/a.test.ts", "skipped where it stands"), "the file does not declare it"},
+		{"a TypeScript test made from a fixture", client("clients/typescript/test/a.test.ts", "case one"), "the file does not declare it"},
+		{"a TypeScript test made in a loop", client("clients/typescript/test/a.test.ts", "made in a loop"), "the file does not declare it"},
+		{"a TypeScript test declared twice", client("clients/typescript/test/a.test.ts", "twice"), "the file declares it 2 times"},
+		{"a client's test file that does not exist", client("clients/python/tests/test_gone.py", "First.test_held"), "clients/python/tests/test_gone.py First.test_held: the file does not exist"},
+		{"a file outside the clients' suites", client("clients/python/src/test_a.py", "First.test_held"), "nor `<file>` `<test>` of a client's suite"},
+		{"a client's test the details do not cite", edit(bound, heldPython), "First.test_held: the details cite neither its directory nor clients/python/tests/test_a.py (they cite internal/a)"},
 		{"an n/a reason of three words", edit("- formats: n/a: it owns no versioned format", "- formats: n/a: owns no format"),
 			`row-p: formats: the n/a reason "owns no format" has fewer than 4 words`},
 		{"a format the versions page lacks", edit("- formats: Wire messages", "- formats: Lost messages"),
@@ -266,6 +303,15 @@ func TestEvidenceGateRefusesWhatProvesNothing(t *testing.T) {
 
 func edit(old, repl string) func(*testing.T, *evidenceFixture) {
 	return func(t *testing.T, f *evidenceFixture) { f.replace(t, old, repl) }
+}
+
+// client names a test of a client's suite as the row's bound, and cites both
+// clients in its details.
+func client(file, name string) func(*testing.T, *evidenceFixture) {
+	return func(t *testing.T, f *evidenceFixture) {
+		f.replace(t, "holds it.", "holds it, with `clients/python/` and `clients/typescript/`.")
+		f.replace(t, "`internal/a` `TestBound`", "`"+file+"` `"+name+"`")
+	}
 }
 
 func skip(test string) func(*testing.T, *evidenceFixture) {

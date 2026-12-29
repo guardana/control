@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"maps"
@@ -172,7 +173,7 @@ func TestTheLedgerForgetsAfterItsOpenOnlyWhatOutlivedTheApprovalLifetime(t *test
 	}
 	now := time.Now()
 	for req, at := range map[string]time.Time{"req-old": now.Add(-ttl - time.Minute), "req-live": now.Add(-ttl + time.Minute)} {
-		if err := ledger.Spend(context.Background(), b, req, "apr-"+req, "duty-officer", at); err != nil {
+		if err := ledger.Spend(context.Background(), b, req, "apr-"+req, "duty-officer", at.Add(ttl), at); err != nil {
 			t.Fatalf("Spend %s: %v", req, err)
 		}
 	}
@@ -244,4 +245,98 @@ func TestASettledHoldIsNoLongerOfferedToAnApprover(t *testing.T) {
 	if s := p.pipeline.Stats(); s.UnheldRecords != 0 {
 		t.Errorf("Stats().UnheldRecords = %d, want 0: the record was forgotten", s.UnheldRecords)
 	}
+}
+
+// markBody is the body of the one mark with suffix in tr's ledger, past its
+// sixteen bytes of frame.
+func markBody(t *testing.T, tr tree, suffix string) map[string]string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(tr.dir, holdsDir, "ledger", "*"+suffix))
+	if err != nil || len(paths) != 1 {
+		t.Fatalf("the ledger holds the marks %v, %v; want one %s", paths, err, suffix)
+	}
+	raw, err := os.ReadFile(paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body map[string]string
+	if err := json.Unmarshal(raw[16:], &body); err != nil {
+		t.Fatalf("reading %s: %v", paths[0], err)
+	}
+	return body
+}
+
+// expectKept holds a mark's body to being one of version 1.1, written and kept
+// until the two times.
+func expectKept(t *testing.T, body map[string]string, written, until time.Time) {
+	t.Helper()
+	spell := func(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.999999999Z") }
+	if body["schema_version"] != "1.1" || body["written"] != spell(written) || body["forget_after"] != spell(until) {
+		t.Errorf("the mark is %v, want version 1.1, written %s and kept until %s", body, spell(written), spell(until))
+	}
+}
+
+// TestAPlaneOfAShorterLifetimeForgetsNoLiveMark: a plane whose approvals.ttl is
+// an hour spends an approval five minutes after it was asked for, and the mark is
+// kept until that approval expires, not for an hour from the spend. A plane of
+// fifteen minutes that shares the journal sweeps it half an hour on. The first
+// plane comes back and refuses the identical call as already used, where with the
+// mark forgotten a second approval would run it again.
+func TestAPlaneOfAShorterLifetimeForgetsNoLiveMark(t *testing.T) {
+	tr, first := holdingPlane(t, fileProviderOf(t), time.Hour)
+	asked := time.Now().Truncate(time.Second)
+	clock := &handClock{now: asked}
+	withClock(t, first, clock.Now)
+	held := admitTransfer(t, first, "req-hold-1")
+	if held.Action != core.AwaitApproval {
+		t.Fatalf("the first call is %v, want a hold: %v", held.Action, held.Decision.GetReasonCodes())
+	}
+	answerFromAt(t, filepath.Join(tr.dir, recordsDir), held.Pending.ApprovalID, true, asked)
+	// Inside the age the tree lets a policy statement reach.
+	clock.advance(5 * time.Minute)
+	resumed := admitTransfer(t, first, "req-hold-2")
+	if resumed.Action != core.Execute {
+		t.Fatalf("the approved retry is %v, want an execution: %v", resumed.Action, resumed.Decision.GetReasonCodes())
+	}
+	closeExecution(t, first, resumed)
+	expectKept(t, markBody(t, tr, ".consumed"), asked.Add(5*time.Minute), asked.Add(time.Hour))
+	if err := first.close(); err != nil {
+		t.Fatal(err)
+	}
+
+	setEnv(t, "approvals.ttl", "15m")
+	other := tr.plane(t)
+	other.forgetMarks(context.Background(), asked.Add(40*time.Minute))
+	if err := other.close(); err != nil {
+		t.Fatal(err)
+	}
+
+	setEnv(t, "approvals.ttl", "1h")
+	back := tr.plane(t)
+	used := admitTransfer(t, back, "req-hold-3")
+	if used.Action != core.Block || !slices.Contains(used.Decision.GetReasonCodes(), "APPROVAL_ALREADY_USED") {
+		t.Errorf("the identical call is %v with %v, want APPROVAL_ALREADY_USED", used.Action, used.Decision.GetReasonCodes())
+	}
+	back.forgetMarks(context.Background(), asked.Add(time.Hour+time.Nanosecond))
+	if left, err := filepath.Glob(filepath.Join(tr.dir, holdsDir, "ledger", "*.consumed")); err != nil || len(left) != 0 {
+		t.Errorf("past the approval's expiry the ledger holds %v, %v; want no spent mark", left, err)
+	}
+}
+
+// TestAReconciledHoldIsMarkedForTheLifeItsOwnPlaneGaveIt: a plane of a quarter
+// of an hour closes a hold that a plane of a longer lifetime left, and gives its
+// approval up for as long as that approval lives.
+func TestAReconciledHoldIsMarkedForTheLifeItsOwnPlaneGaveIt(t *testing.T) {
+	tr := newTree(t)
+	records, holds := tr.fileProvider(t)
+	expires := time.Now().Add(50 * time.Minute)
+	lostHold(t, records, holds, expires)
+	setEnv(t, "approvals.ttl", "15m")
+	p := tr.plane(t)
+	now := time.Now()
+	withClock(t, p, func() time.Time { return now })
+	if r := p.pipeline.Reconcile(context.Background()); r.Closed != 1 {
+		t.Fatalf("the reconciliation settled %+v, want the lost hold closed", r)
+	}
+	expectKept(t, markBody(t, tr, ".not-resumed"), now, expires)
 }

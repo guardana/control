@@ -141,3 +141,55 @@ test("the descriptor is refused naming the member the importer names", () => {
   assert.equal(read((s) => s.replace("}", ',"kind":"x"}')), "descriptor");
   assert.equal(read(() => "[]"), "descriptor");
 });
+
+// refusal is the text of the refusal of the descriptor whose schema_version
+// member has the JSON value given, or no such member for undefined.
+function refusal(version: string | undefined): string {
+  const member = version === undefined ? "" : `"schema_version":${version},`;
+  try {
+    readDescriptor(encodeUtf8(DESCRIPTOR.replace('"schema_version":"0.1",', member)));
+  } catch (e) {
+    assert.ok(e instanceof DescriptorRefusal, String(e));
+    assert.equal(e.member, "schema_version");
+    return e.message;
+  }
+  return "read";
+}
+
+test("a descriptor of another version is refused naming the version it found", () => {
+  assert.equal(refusal('"0.1"'), "read");
+  assert.equal(refusal('"1.0"'), 'descriptor refused: "schema_version": found "1.0", want 0.1');
+  assert.equal(refusal('"0.2"'), 'descriptor refused: "schema_version": found "0.2", want 0.1');
+  assert.equal(refusal('"0.1 "'), 'descriptor refused: "schema_version": found "0.1 ", want 0.1');
+  assert.equal(refusal('""'), 'descriptor refused: "schema_version": absent, want 0.1');
+  assert.equal(refusal(undefined), 'descriptor refused: "schema_version": absent, want 0.1');
+});
+
+test("a refused version is quoted up to 16 bytes, and its refusal is at most 164 characters", () => {
+  const cut = (shown: string) => `descriptor refused: "schema_version": found "${shown}" (truncated), want 0.1`;
+  assert.equal(refusal('"1234567890.12345"'), 'descriptor refused: "schema_version": found "1234567890.12345", want 0.1');
+  assert.equal(refusal('"1234567890.123456"'), cut("1234567890.12345"));
+  assert.equal(refusal(`"${"9".repeat(10000)}"`), cut("9999999999999999"));
+  // Bytes are counted, and a character that would pass the bound is left out whole.
+  assert.equal(refusal(`"${"é".repeat(9)}"`), cut("\\u00e9".repeat(8)));
+  assert.equal(refusal(`"123456789012345é"`), cut("123456789012345"));
+  assert.equal(refusal(`"1234567890123\u{1f600}"`), cut("1234567890123"));
+  assert.equal(refusal(`"${"\\u0007".repeat(10000)}"`).length, 164);
+});
+
+test("a refused version prints as one quoted line of ASCII", () => {
+  const found = (shown: string) => `descriptor refused: "schema_version": found "${shown}", want 0.1`;
+  assert.equal(refusal('"1.0\\nread"'), found("1.0\\nread"));
+  assert.equal(refusal('"1.0\\", want 1"'), found('1.0\\", want 1'));
+  assert.equal(refusal('"1\\\\"'), found("1\\\\"));
+  assert.equal(refusal('"\\u001b[31m1.0"'), found("\\u001b[31m1.0"));
+  assert.equal(refusal('"1.0\\u007f\\u009b\\u2028\\u202e"'), found("1.0\\u007f\\u009b\\u2028\\u202e"));
+});
+
+test("a version that is not a string is refused without being printed", () => {
+  assert.equal(refusal("1.0"), 'descriptor refused: "schema_version": not a string');
+  assert.equal(refusal("true"), 'descriptor refused: "schema_version": not a string');
+  assert.equal(refusal('{"major":"1.0"}'), 'descriptor refused: "schema_version": not a string');
+  assert.equal(refusal('["1.0"]'), 'descriptor refused: "schema_version": not a string');
+  assert.equal(refusal("null"), 'descriptor refused: "schema_version": null');
+});

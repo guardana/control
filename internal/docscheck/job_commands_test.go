@@ -8,21 +8,82 @@ import (
 	"testing"
 )
 
-// requiredJobCommands is the script of the step that does a required job's
-// work, by the check the job reports, as runText reads it from the workflow.
-// The quality job's own command is ciGateCommand.
-var requiredJobCommands = map[string]string{
-	"External MCP client": "env -u MAKEFLAGS -u GNUMAKEFLAGS -u MFLAGS make -f Makefile check-mcp-client GO=go",
-	"Two accounts": `|
-sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin twoacct-other
-sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin twoacct-third
-GUARDANA_TEST_OTHER_UID="$(id -u twoacct-other)"
-GUARDANA_TEST_THIRD_UID="$(id -u twoacct-third)"
-export GUARDANA_TEST_OTHER_UID GUARDANA_TEST_THIRD_UID
-scripts/two-accounts.sh`,
-	"Offline archive": `>-
-env -u MAKEFLAGS -u GNUMAKEFLAGS -u MFLAGS
-make -f Makefile check-offline-archive check-offline-archive-probe GO=go`,
+// pinnedStep is a step a required job must hold: its script as runText reads
+// it, or its action without the commit it is pinned to, and every line its env
+// and its with hold, as the workflow writes them.
+type pinnedStep struct {
+	run  string
+	uses string
+	env  []string
+	with []string
+}
+
+func (p pinnedStep) String() string {
+	if p.uses != "" {
+		return fmt.Sprintf("use exactly %q", p.uses)
+	}
+	if lines := strings.Split(p.run, "\n"); len(lines) > 1 {
+		return fmt.Sprintf("run exactly the pinned script of %d lines from %q", len(lines)-1, lines[1])
+	}
+	return fmt.Sprintf("run exactly %q", p.run)
+}
+
+// in returns the place of each of the steps that do the pinned work, whatever
+// else they carry.
+func (p pinnedStep) in(steps []*yamlNode) []int {
+	if p.uses == "" {
+		return stepsRunning(steps, p.run)
+	}
+	var found []int
+	for i, step := range steps {
+		if slices.ContainsFunc(step.children("uses"), func(uses *yamlNode) bool {
+			action, _, _ := strings.Cut(uses.value, "@")
+			return action == p.uses
+		}) {
+			found = append(found, i)
+		}
+	}
+	return found
+}
+
+// problems refuses a key of step the pin does not name, and an env or a with
+// that is not the pinned one.
+func (p pinnedStep) problems(step *yamlNode, where string) []string {
+	allowed := slices.Clone(ciStepKeys)
+	if p.uses != "" {
+		allowed = []string{"name", "uses"}
+	}
+	var problems []string
+	for _, mapping := range []struct {
+		key  string
+		want []string
+	}{{"env", p.env}, {"with", p.with}} {
+		if len(mapping.want) == 0 {
+			continue
+		}
+		allowed = append(allowed, mapping.key)
+		if got := mappingLines(step, mapping.key); !slices.Equal(got, slices.Sorted(slices.Values(mapping.want))) {
+			problems = append(problems, fmt.Sprintf("%s has %s %q, want exactly %q", where, mapping.key, got, mapping.want))
+		}
+	}
+	return append(keyProblems(step, allowed, where), problems...)
+}
+
+// mappingLines is what step holds under key, sorted: each entry as the
+// workflow writes it, and a value beside the key itself, which only a flow
+// mapping, an expression or an alias has.
+func mappingLines(step *yamlNode, key string) []string {
+	var lines []string
+	for _, mapping := range step.children(key) {
+		if mapping.value != "" {
+			lines = append(lines, mapping.value)
+		}
+		for _, entry := range mapping.kids {
+			lines = append(lines, strings.TrimSuffix(entry.text(), "\n"))
+		}
+	}
+	slices.Sort(lines)
+	return lines
 }
 
 // runText is a run key's script as the workflow writes it: a plain scalar, or
@@ -62,19 +123,40 @@ func stepsOf(job *yamlNode) []*yamlNode {
 // commandProblems refuses a job that does not run command in exactly one step
 // of its own, a step that carries a name beside it and nothing else.
 func commandProblems(where string, job *yamlNode, command string) []string {
-	steps := stepsOf(job)
-	found := stepsRunning(steps, command)
-	if len(found) != 1 {
-		return []string{fmt.Sprintf("%s has %d steps that run exactly %q, want 1", where, len(found), command)}
-	}
-	return keyProblems(steps[found[0]], ciStepKeys, fmt.Sprintf("%s: the step that runs %q", where, command))
+	return pinnedStepProblems(where, job, []pinnedStep{{run: command}})
 }
 
-// requiredCommandProblems holds each check commands names to the list of
-// required checks, and the one job that reports it to its command.
-func requiredCommandProblems(commands map[string]string, checks []string, jobs map[string][]workflowJob) []string {
+// pinnedStepProblems refuses a job that does not hold each pinned step once,
+// as pinned and in the pins' order.
+func pinnedStepProblems(where string, job *yamlNode, pins []pinnedStep) []string {
 	var problems []string
-	for _, check := range slices.Sorted(maps.Keys(commands)) {
+	steps := stepsOf(job)
+	last := -1
+	for _, pin := range pins {
+		found := pin.in(steps)
+		if len(found) != 1 {
+			problems = append(problems, fmt.Sprintf("%s has %d steps that %s, want 1", where, len(found), pin))
+			continue
+		}
+		if found[0] < last {
+			problems = append(problems, fmt.Sprintf("%s has the step that must %s before the one pinned ahead of it", where, pin))
+		}
+		last = found[0]
+		problems = append(problems, pin.problems(steps[found[0]], fmt.Sprintf("%s: the step that must %s", where, pin))...)
+	}
+	return problems
+}
+
+// requiredPinProblems holds the pinned checks and the required ones to be the
+// same set, and the one job that reports each to its pinned steps.
+func requiredPinProblems(pins map[string][]pinnedStep, checks []string, jobs map[string][]workflowJob) []string {
+	var problems []string
+	for _, check := range checks {
+		if len(pins[check]) == 0 {
+			problems = append(problems, fmt.Sprintf("the required check %q has no pinned step", check))
+		}
+	}
+	for _, check := range slices.Sorted(maps.Keys(pins)) {
 		if !slices.Contains(checks, check) {
 			problems = append(problems, fmt.Sprintf("%q is not a required check", check))
 		}
@@ -83,7 +165,7 @@ func requiredCommandProblems(commands map[string]string, checks []string, jobs m
 			continue
 		}
 		job := jobs[check][0]
-		problems = append(problems, commandProblems(fmt.Sprintf("%s: the job of %q", job.file, check), job.node, commands[check])...)
+		problems = append(problems, pinnedStepProblems(fmt.Sprintf("%s: the job of %q", job.file, check), job.node, pins[check])...)
 	}
 	return problems
 }
@@ -91,7 +173,7 @@ func requiredCommandProblems(commands map[string]string, checks []string, jobs m
 // TestTheRequiredJobsRunTheirCommands: a required check says nothing unless
 // its job runs what the check is named for and takes its exit status.
 func TestTheRequiredJobsRunTheirCommands(t *testing.T) {
-	for _, p := range requiredCommandProblems(requiredJobCommands, requiredChecks(t), repositoryJobs(t)) {
+	for _, p := range requiredPinProblems(requiredPins, requiredChecks(t), repositoryJobs(t)) {
 		t.Error(p)
 	}
 }
@@ -106,8 +188,11 @@ func TestAJobThatDropsItsCommandIsCaught(t *testing.T) {
 		return plantedJobs(t, strings.Replace(plantedWorkflow, plain, step, 1)+tail)
 	}
 	commands := map[string]string{plain: "make check", block: "|\nprepare\n  deeper\ncheck"}
+	pinned := func(command string) map[string][]pinnedStep {
+		return map[string][]pinnedStep{"Gate": {{run: command}}}
+	}
 	for step, command := range commands {
-		if got := requiredCommandProblems(map[string]string{"Gate": command}, []string{"Gate"}, planted(step)); len(got) != 0 {
+		if got := requiredPinProblems(pinned(command), []string{"Gate"}, planted(step)); len(got) != 0 {
 			t.Errorf("the command as pinned: %q, want none", got)
 		}
 	}
@@ -124,16 +209,16 @@ func TestAJobThatDropsItsCommandIsCaught(t *testing.T) {
 		"a line less":                 {block, strings.Replace(block, "          prepare\n", "", 1), "has 0 steps"},
 		"another kind of block":       {block, strings.Replace(block, "|", ">", 1), "has 0 steps"},
 	} {
-		got := requiredCommandProblems(map[string]string{"Gate": commands[c.pinned]}, []string{"Gate"}, planted(c.step))
+		got := requiredPinProblems(pinned(commands[c.pinned]), []string{"Gate"}, planted(c.step))
 		if len(got) != 1 || !strings.Contains(got[0], c.want) {
 			t.Errorf("%s: %q, want one problem holding %q", name, got, c.want)
 		}
 	}
-	pin := map[string]string{"Gate": "make check"}
-	if got := requiredCommandProblems(pin, nil, planted(plain)); len(got) != 1 || !strings.Contains(got[0], "is not a required check") {
+	pin := pinned("make check")
+	if got := requiredPinProblems(pin, nil, planted(plain)); len(got) != 1 || !strings.Contains(got[0], "is not a required check") {
 		t.Errorf("a check no longer required: %q, want one problem", got)
 	}
-	if got := requiredCommandProblems(pin, []string{"Gate"}, nil); len(got) != 1 || !strings.Contains(got[0], "0 jobs report") {
+	if got := requiredPinProblems(pin, []string{"Gate"}, nil); len(got) != 1 || !strings.Contains(got[0], "0 jobs report") {
 		t.Errorf("no job of the name: %q, want one problem", got)
 	}
 }

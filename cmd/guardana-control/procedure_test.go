@@ -23,23 +23,23 @@ func TestProcedureLintPrintsWhatTheProcedureConfigures(t *testing.T) {
 			"rule: REPEATED_DENIAL version 2, may stop\n" +
 			"rule: STEP_OUTSIDE_PROCEDURE version 1, may stop\n" +
 			"rule: DEADLINE_EXCEEDED version 2, never stops\n" +
-			"rule: REQUIRED_STEP_SKIPPED version 1, never stops\n" +
-			"rule: STEP_OUT_OF_ORDER version 2, never stops\n" +
-			"rule: CONTINUED_AFTER_FAILURE version 2, never stops\n"},
+			"rule: REQUIRED_STEP_SKIPPED version 2, never stops\n" +
+			"rule: STEP_OUT_OF_ORDER version 3, never stops\n" +
+			"rule: CONTINUED_AFTER_FAILURE version 3, never stops\n"},
 		{"refund-0.2.json", "schema_version: 0.2\nprocedure_id: refund\nversion: 2\n" +
 			"digest: 3bdccd18fb0503f6168a59a8bae712b9b37be7e4435f796b111be409f7d59dd6\n" +
 			"children: inherit\n" +
 			"rule: REPEATED_DENIAL version 2, may stop\n" +
 			"rule: STEP_OUTSIDE_PROCEDURE version 1, may stop\n" +
 			"rule: DEADLINE_EXCEEDED version 2, never stops\n" +
-			"rule: REQUIRED_STEP_SKIPPED version 1, never stops\n" +
-			"rule: STEP_OUT_OF_ORDER version 2, never stops\n" +
-			"rule: CONTINUED_AFTER_FAILURE version 2, never stops\n" +
+			"rule: REQUIRED_STEP_SKIPPED version 2, never stops\n" +
+			"rule: STEP_OUT_OF_ORDER version 3, never stops\n" +
+			"rule: CONTINUED_AFTER_FAILURE version 3, never stops\n" +
 			"rule: RESOURCE_OUTSIDE_RUN version 1, may stop\n" +
 			"rule: DENIED_ACTION_RETRIED_ARGUMENTS version 2, never stops\n" +
 			"rule: DENIED_ACTION_RETRIED_RESOURCE version 2, never stops\n" +
 			"rule: DENIED_ACTION_RETRIED_AROUND version 1, never stops\n" +
-			"rule: EXCEPTION_TAKEN version 1, never stops\n"},
+			"rule: EXCEPTION_TAKEN version 2, never stops\n"},
 	} {
 		code, stdout, stderr := invoke(t, "procedure", "lint", filepath.Join(procedureDir, c.file))
 		if code != exitOK || stdout != c.want || stderr != "" {

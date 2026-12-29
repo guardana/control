@@ -42,7 +42,7 @@ type fakeLedger struct {
 	blankSettle         bool
 }
 
-func (l *fakeLedger) Spend(ctx context.Context, b approval.Binding, req, appr, proof string, now time.Time) (gateway.Resolution, error) {
+func (l *fakeLedger) Spend(ctx context.Context, b approval.Binding, req, appr, proof string, expires, now time.Time) (gateway.Resolution, error) {
 	l.mu.Lock()
 	l.spends++
 	l.spentBinding = b
@@ -55,7 +55,7 @@ func (l *fakeLedger) Spend(ctx context.Context, b approval.Binding, req, appr, p
 	if fail != nil {
 		return gateway.ResolutionUnspecified, fail
 	}
-	res, err := l.MemoryLedger.Spend(ctx, b, req, appr, proof, now)
+	res, err := l.MemoryLedger.Spend(ctx, b, req, appr, proof, expires, now)
 	if then != nil {
 		then()
 	}
@@ -65,7 +65,7 @@ func (l *fakeLedger) Spend(ctx context.Context, b approval.Binding, req, appr, p
 	return res, err
 }
 
-func (l *fakeLedger) Settle(ctx context.Context, b approval.Binding, req, appr string, now time.Time) (gateway.Resolution, error) {
+func (l *fakeLedger) Settle(ctx context.Context, b approval.Binding, req, appr string, expires, now time.Time) (gateway.Resolution, error) {
 	l.mu.Lock()
 	l.settles++
 	fail, then, blank := l.settleErr, l.afterSettle, l.blankSettle
@@ -77,7 +77,7 @@ func (l *fakeLedger) Settle(ctx context.Context, b approval.Binding, req, appr s
 		}
 		return gateway.ResolutionUnspecified, fail
 	}
-	res, err := l.MemoryLedger.Settle(ctx, b, req, appr, now)
+	res, err := l.MemoryLedger.Settle(ctx, b, req, appr, expires, now)
 	if then != nil {
 		then()
 	}
@@ -146,12 +146,12 @@ func TestARecordThisPlaneDoesNotHoldIsReadAndNeverSpent(t *testing.T) {
 	}{
 		{"no mark", nil, false, false, 1},
 		{"settled", func(t *testing.T, l *fakeLedger, a *controlv1.Approval) {
-			if _, err := l.MemoryLedger.Settle(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), base()); err != nil {
+			if _, err := l.MemoryLedger.Settle(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), base().Add(10*time.Minute), base()); err != nil {
 				t.Fatal(err)
 			}
 		}, false, false, 0},
 		{"spent", func(t *testing.T, l *fakeLedger, a *controlv1.Approval) {
-			if _, err := l.MemoryLedger.Spend(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), "alice", base()); err != nil {
+			if _, err := l.MemoryLedger.Spend(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), "alice", base().Add(10*time.Minute), base()); err != nil {
 				t.Fatal(err)
 			}
 		}, true, false, 0},
@@ -306,7 +306,7 @@ func TestALedgerThatFailsAfterItsWriteNeverRunsTheCallTwice(t *testing.T) {
 // ledger may do.
 type vagueLedger struct{ gateway.MemoryLedger }
 
-func (*vagueLedger) Spend(context.Context, approval.Binding, string, string, string, time.Time) (gateway.Resolution, error) {
+func (*vagueLedger) Spend(context.Context, approval.Binding, string, string, string, time.Time, time.Time) (gateway.Resolution, error) {
 	return gateway.ResolutionUnspecified, nil
 }
 
@@ -360,7 +360,7 @@ func TestAnApprovalSpentElsewhereIsNotClosedAsExpired(t *testing.T) {
 		t.Fatalf("Answer: %v", err)
 	}
 	a := approvalOfHold(t, f.MemoryApprovals, first)
-	if _, err := ledger.MemoryLedger.Spend(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), "alice", base()); err != nil {
+	if _, err := ledger.MemoryLedger.Spend(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), "alice", base().Add(10*time.Minute), base()); err != nil {
 		t.Fatal(err)
 	}
 	reportExpired(f)
@@ -372,7 +372,7 @@ func TestAnApprovalSpentElsewhereIsNotClosedAsExpired(t *testing.T) {
 // no ledger may do.
 type vagueSettler struct{ gateway.MemoryLedger }
 
-func (*vagueSettler) Settle(context.Context, approval.Binding, string, string, time.Time) (gateway.Resolution, error) {
+func (*vagueSettler) Settle(context.Context, approval.Binding, string, string, time.Time, time.Time) (gateway.Resolution, error) {
 	return gateway.ResolutionUnspecified, nil
 }
 

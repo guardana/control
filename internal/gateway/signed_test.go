@@ -384,7 +384,7 @@ func TestASpentLostHoldClosesFromItsMark(t *testing.T) {
 		r := newAuthorityRig(t, gateway.AuthoritySigned, "")
 		r.box.file(r.requested.GetApprovalId(), signedBy(t, "alice", answerTo(r.requested, approvals.DecisionApprove, nil)))
 		if spent {
-			if _, err := r.h.ledger.Spend(context.Background(), bindingOfHeld(t, r.requested), "req-1", r.requested.GetApprovalId(), "authn:roster/roster-a:alice", base().Add(time.Minute)); err != nil {
+			if _, err := r.h.ledger.Spend(context.Background(), bindingOfHeld(t, r.requested), "req-1", r.requested.GetApprovalId(), "authn:roster/roster-a:alice", base().Add(10*time.Minute), base().Add(time.Minute)); err != nil {
 				t.Fatal(err)
 			}
 		}

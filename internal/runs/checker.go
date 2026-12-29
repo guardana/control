@@ -150,7 +150,7 @@ func (c *Checker) standing(ctx context.Context, stored SignedRecord) *Refusal {
 	if rec.Closed() {
 		return refuse(CauseClosed, nil)
 	}
-	if err := p.notReplayed(rec); err != nil {
+	if err := p.notReplayed(rec, nil); err != nil {
 		return closedOrUnreadable(err)
 	}
 	if err := p.parentStands(ctx, rec, carryNothing); err != nil {

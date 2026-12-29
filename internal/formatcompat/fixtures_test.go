@@ -53,7 +53,7 @@ func registry(t *testing.T) map[string]format {
 	all := map[string]format{}
 	for _, part := range []map[string]format{
 		policyFormats(), trailFormats(), authorityFormats(), runFormats(),
-		observeFormats(), supervisionFormats(), reactionFormats(), unversionedFormats(),
+		observeFormats(), supervisionFormats(), reactionFormats(), setupFormats(), unversionedFormats(),
 	} {
 		for name, f := range part {
 			if _, twice := all[name]; twice {

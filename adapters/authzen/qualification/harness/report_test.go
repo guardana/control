@@ -6,8 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -27,6 +30,14 @@ const fixtureCases = `{
 `
 
 const fixtureDigest = "7be91d907f8b50ee34a61cfbb30da64a4510c383fb10f4ae30d98ce624dec370"
+
+// The binaries a fixture run ran, and their sha256 taken with shasum.
+const (
+	fixtureTopazd       = "topazd\n"
+	fixtureTopaz        = "topaz\n"
+	fixtureTopazdDigest = "1264b7146703ec7d49fa26ef3635b8d001707540c3c086f5f2e08e10a0a81f45"
+	fixtureTopazDigest  = "278cd9b58382fd6493a1cc983a3f169eda4b3b708d490f092a102c7d38c5c5ef"
+)
 
 const fixtureTree = "0123456789abcdef0123456789abcdef01234567"
 
@@ -71,7 +82,8 @@ func reportArgs(t *testing.T, out string, more ...string) []string {
 		"cases.json": fixtureCases,
 		"live.jsonl": `{"id":"allow","observed":{"outcome":"allowed","control_setting_off":"answer refused"}}` + "\n",
 		"upstream.txt": "name=n\nsource=s\nversion=1\ncommit=c\nlicence=l\nasset=a.zip\nasset_sha256=" + digest +
-			"\ntopazd_sha256=" + digest + "\ntopaz_sha256=" + digest + "\n",
+			"\ntopazd_sha256=" + fixtureTopazdDigest + "\ntopaz_sha256=" + fixtureTopazDigest + "\n",
+		"topazd": fixtureTopazd, "topaz": fixtureTopaz,
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)
@@ -79,7 +91,7 @@ func reportArgs(t *testing.T, out string, more ...string) []string {
 	}
 	return append([]string{"report", "-cases", filepath.Join(dir, "cases.json"), "-cases-name", "cases.json",
 		"-observed", filepath.Join(dir, "live.jsonl"), "-upstream", filepath.Join(dir, "upstream.txt"),
-		"-tree", fixtureTree, "-os", "test", "-out", out}, more...)
+		"-binaries", dir, "-tree", fixtureTree, "-os", "test", "-out", out}, more...)
 }
 
 // TestReportNeedsThePlanesExit: a caller that does not say how the plane
@@ -129,6 +141,146 @@ func TestTheResultNamesWhatRan(t *testing.T) {
 	if len(got.Results) != 3 || got.Results[0].Verdict != "pass" || got.Results[0].Observed == nil ||
 		got.Results[0].Observed.Control != "answer refused" || got.Results[1].Verdict != "unknown" {
 		t.Errorf("the result holds %+v", got.Results)
+	}
+}
+
+// TestTheResultNamesTheGoAndTheBinaries: the digests are those of the files
+// that ran.
+func TestTheResultNamesTheGoAndTheBinaries(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "result.json")
+	var stdout, stderr bytes.Buffer
+	if status := run(context.Background(), reportArgs(t, out, "-plane-exit", "none"), &stdout, &stderr); status != 3 {
+		t.Fatalf("status %d, want 3: %s", status, stderr.String())
+	}
+	raw, err := os.ReadFile(filepath.Clean(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Go  string            `json:"go"`
+		Ran map[string]string `json:"ran"`
+	}
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"topazd_sha256": fixtureTopazdDigest, "topaz_sha256": fixtureTopazDigest}
+	if got.Go != runtime.Version() || !maps.Equal(got.Ran, want) {
+		t.Errorf("the result names go %q and binaries %v, want %q and %v", got.Go, got.Ran, runtime.Version(), want)
+	}
+}
+
+// TestReportRefusesABinaryThatIsNotThePinnedOne: what ran is hashed, not taken
+// from upstream.txt, and one that differs or is missing leaves no result.
+func TestReportRefusesABinaryThatIsNotThePinnedOne(t *testing.T) {
+	for _, name := range []string{"topazd", "topaz"} {
+		for _, missing := range []bool{false, true} {
+			out := filepath.Join(t.TempDir(), "result.json")
+			args := reportArgs(t, out, "-plane-exit", "none")
+			path := filepath.Join(args[slices.Index(args, "-binaries")+1], name)
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			if !missing {
+				if err := os.WriteFile(path, []byte("another\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var stdout, stderr bytes.Buffer
+			if status := run(context.Background(), args, &stdout, &stderr); status != 2 || !strings.Contains(stderr.String(), name) {
+				t.Errorf("%s, missing %v: status %d, stderr %q; want 2 and the binary named", name, missing, status, stderr.String())
+			}
+			if _, err := os.Lstat(out); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("%s, missing %v: a result was written: %v", name, missing, err)
+			}
+		}
+	}
+}
+
+// TestReportWritesNoResultItCannotPrint: a run whose verdicts reached nobody
+// ends with 2, which says no result was left.
+func TestReportWritesNoResultItCannotPrint(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "result.json")
+	var stderr bytes.Buffer
+	if status := run(context.Background(), reportArgs(t, out, "-plane-exit", "none"), noWriter{}, &stderr); status != 2 {
+		t.Errorf("status %d, want 2", status)
+	}
+	if _, err := os.Lstat(out); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a result was written: %v", err)
+	}
+}
+
+type noWriter struct{}
+
+func (noWriter) Write([]byte) (int, error) { return 0, errors.New("closed") }
+
+// TestAResultNeverReplacesAnything: a file at the path keeps its bytes, and a
+// link is not followed, whether or not it leads anywhere.
+func TestAResultNeverReplacesAnything(t *testing.T) {
+	dir := t.TempDir()
+	path := func(name string) string { return filepath.Join(dir, name) }
+	if err := os.WriteFile(path("file"), []byte("earlier"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, target := range map[string]string{"live": "file", "dangling": "absent"} {
+		if err := os.Symlink(path(target), path(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"file", "live", "dangling"} {
+		var stdout, stderr bytes.Buffer
+		if status := run(context.Background(), reportArgs(t, path(name), "-plane-exit", "none"), &stdout, &stderr); status != 2 || !strings.Contains(stderr.String(), "file exists") {
+			t.Errorf("%s: status %d, stderr %q; want 2 and that something is there", name, status, stderr.String())
+		}
+	}
+	if raw, err := os.ReadFile(path("file")); err != nil || string(raw) != "earlier" {
+		t.Errorf("the earlier file holds %q, %v", raw, err)
+	}
+	if _, err := os.Lstat(path("absent")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the link was followed: %v", err)
+	}
+}
+
+// openForReading is a new empty file at path that refuses a write.
+func openForReading(t *testing.T, path string) *os.File {
+	t.Helper()
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(filepath.Clean(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// TestAResultThatCannotBeWrittenIsTakenAway: a write that fails leaves no part
+// of a result.
+func TestAResultThatCannotBeWrittenIsTakenAway(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "result.json")
+	if err := fillResult(openForReading(t, path), []byte("{}")); err == nil {
+		t.Error("a write to a file open for reading succeeded")
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("part of a result is left: %v", err)
+	}
+}
+
+// TestAFailedWriteTakesNoOtherFileAway: another file took the path before the
+// write failed, and stays.
+func TestAFailedWriteTakesNoOtherFileAway(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "result.json")
+	f := openForReading(t, path)
+	if err := os.Rename(path, path+".moved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("another's"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := fillResult(f, []byte("{}")); err == nil {
+		t.Error("a write to a file open for reading succeeded")
+	}
+	if raw, err := os.ReadFile(filepath.Clean(path)); err != nil || string(raw) != "another's" {
+		t.Errorf("the other file holds %q, %v", raw, err)
 	}
 }
 

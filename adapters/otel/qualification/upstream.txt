@@ -1,0 +1,8 @@
+name=OpenTelemetry Collector Contrib
+source=https://github.com/open-telemetry/opentelemetry-collector-releases
+version=0.167.0
+commit=6b458ff43ed600e20b4583b65b3f1743927299b0
+licence=Apache-2.0
+asset=otelcol-contrib_0.167.0_darwin_arm64.tar.gz
+asset_sha256=0b4da1f3a069c99d4c065ddead9247c8a10a85c10879b439231ff4057db1b798
+binary_sha256=659ab6e089f23835c2ebe4f3ddeb9377256e651374c2fde1eddb838d9ddf1f29

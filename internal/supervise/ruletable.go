@@ -44,14 +44,14 @@ var ruleTable = [...]ruleRow{
 	{RuleRepeatedDenial, "2", true, true, false, bothSchemas},
 	{RuleStepOutsideProcedure, "1", true, true, true, bothSchemas},
 	{RuleDeadlineExceeded, "2", false, false, false, bothSchemas},
-	{RuleRequiredStepSkipped, "1", false, false, true, bothSchemas},
-	{RuleStepOutOfOrder, "2", false, false, true, bothSchemas},
-	{RuleContinuedAfterFailure, "2", false, false, true, bothSchemas},
+	{RuleRequiredStepSkipped, "2", false, false, true, bothSchemas},
+	{RuleStepOutOfOrder, "3", false, false, true, bothSchemas},
+	{RuleContinuedAfterFailure, "3", false, false, true, bothSchemas},
 	{RuleResourceOutsideRun, "1", true, true, false, []string{ProcedureSchema02}},
 	{RuleDeniedActionRetriedArguments, "2", false, false, false, []string{ProcedureSchema02}},
 	{RuleDeniedActionRetriedResource, "2", false, false, false, []string{ProcedureSchema02}},
 	{RuleDeniedActionRetriedAround, "1", false, false, false, []string{ProcedureSchema02}},
-	{RuleExceptionTaken, "1", true, false, false, []string{ProcedureSchema02}},
+	{RuleExceptionTaken, "2", true, false, false, []string{ProcedureSchema02}},
 }
 
 var ruleIDs = RuleIDsOf(ProcedureSchema01)

@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -190,7 +197,7 @@ host and its key. It is not a security boundary.</li>
 <li>What to download: the
 <a href="https://github.com/guardana/control/releases">latest release</a>'s demo
 archive runs the demo with no Go and no model key, its platform archive holds
-<code>guardana-gateway</code> and <code>guardana-control</code>, and the image
+<code>guardana-gateway</code>, <code>guardana-control</code> and <code>guardana-notifier</code>, and the image
 <code>ghcr.io/guardana/control-gateway</code> holds the gateway. <a href="/docs/get-started/try-the-demo">The
 tutorial</a> starts there.</li>
 </ul>
@@ -377,7 +384,7 @@ already holds a package doc and a test holds nothing that decides.</li>
 <td>hook-bridge</td>
 <td>Coding-agent hook integration</td>
 <td><code>experimental</code></td>
-<td>Admits a coding agent's tool calls through the enforcement API from the runtime's own hooks, with one built-in runtime profile exercised on two releases. <a href="#hook-bridge">details</a></td>
+<td>Admits a coding agent's tool calls through the enforcement API from the runtime's own hooks, with two built-in runtime profiles, one exercised on two releases and one on none. <a href="#hook-bridge">details</a></td>
 </tr>
 <tr>
 <td>connect-filesystem</td>
@@ -388,8 +395,8 @@ already holds a package doc and a test holds nothing that decides.</li>
 <tr>
 <td>mcp-config-preview</td>
 <td>Preview, apply and undo an existing MCP configuration</td>
-<td><code>planned</code></td>
-<td>Previewing, applying and undoing a change to an existing MCP configuration; no command is built. <a href="#mcp-config-preview">details</a></td>
+<td><code>experimental</code></td>
+<td><code>setup</code> lists MCP servers in client files, plans, applies and undoes a change to one entry, and reports an allowed call and a refused or held one from exported evidence. <a href="#mcp-config-preview">details</a></td>
 </tr>
 <tr>
 <td>tool-definition-review</td>
@@ -407,13 +414,19 @@ already holds a package doc and a test holds nothing that decides.</li>
 <td>framework-clients</td>
 <td>Framework SDKs and clients in more languages</td>
 <td><code>planned</code></td>
-<td>Clients of the enforcement API in more languages, and framework SDKs, for which no framework is chosen. <a href="#framework-clients">details</a></td>
+<td>LangGraph is chosen for the <a href="/docs/backlog">B11</a> framework integration, and no further language is chosen for enforcement API clients; neither is built. <a href="#framework-clients">details</a></td>
+</tr>
+<tr>
+<td>chat-mail-notifiers</td>
+<td>Chat and mail notifiers</td>
+<td><code>experimental</code></td>
+<td><code>guardana-notifier</code> sends one notice to Slack, a Microsoft Teams workflow or a mail server, and was tested against local stand-ins only. <a href="#chat-mail-notifiers">details</a></td>
 </tr>
 <tr>
 <td>more-channels</td>
-<td>More notifiers and channels</td>
+<td>More channels</td>
 <td><code>planned</code></td>
-<td>Chat and mail notifiers, and channels beyond MCP, the enforcement API, its hook bridge and the trace, egress access-log and host process sensors. <a href="#more-channels">details</a></td>
+<td>Channels beyond MCP, the enforcement API, its hook bridge and the trace, egress access-log and host process sensors. <a href="#more-channels">details</a></td>
 </tr>
 </tbody>
 </table>
@@ -836,7 +849,7 @@ read an allow rule matches still runs.</p>
 and its one parser, the derived key id, the bundle file, and the freshness
 statement's file), <code>internal/files/</code> (create without replacing,
 replace, bounded read of a regular file), <code>internal/keytext/</code> (the withholding
-and quoting both binaries and the approvals page print through, which reads no
+and quoting all three binaries and the approvals page print through, which reads no
 key), <a href="/docs/adr/0018-keys-and-bundles-on-disk">ADR-0018</a>. <code>policy keygen</code> and
 <code>policy sign</code> write them and the gateway parses <code>policy.public_key</code> through the
 same package.</p>
@@ -958,9 +971,12 @@ bounds below. <code>internal/gateway/</code> asks only when the answer can chang
 decision. <code>cmd/guardana-gateway</code> configures the client from the <code>pdp.</code> keys,
 checks the decision point's published metadata in <code>doctor</code> and counts the asks
 on <code>/healthz</code>.</p>
-<p>An answer's body is read up to 64 KiB of decoded bytes, and its headers are
-bounded too. Published metadata longer than 64 KiB leaves the check in
-<code>doctor</code> unknown. An answer has to declare its content type once, as JSON. An ask
+<p>Every question and the metadata request send <code>Accept-Encoding: identity</code>, and
+the transport decodes nothing. An answer's body is read up to 64 KiB (longer is
+refused), its headers are bounded too, and any <code>Content-Encoding</code> (<code>identity</code>
+included) is refused before the body is read. Published metadata past 64 KiB or
+naming an encoding leaves the check in <code>doctor</code> unknown, quoting at most 32
+bytes of the encoding's name. An answer has to declare its content type once, as JSON. An ask
 ends at <code>pdp.timeout</code>, and an ask past <code>pdp.max_in_flight</code> is unavailable at
 once. No redirect is followed, and a proxy named in the environment is not
 used. An answer has to return the question's <code>X-Request-ID</code> once, under that
@@ -1009,12 +1025,29 @@ decision point over plaintext; the adapter's own tests exercise TLS against
 roots the test supplies.</li>
 <li>With <code>pdp.allow_missing_request_id</code> off, the identifier is looked for in the
 header of the answer itself, not in its trailer or in an interim answer.</li>
-<li>The 64 KiB bound counts decoded bytes, and the client accepts a gzip answer.
-Compressed bytes that decode to nothing have no bound of their own: 64 MiB
-of them ahead of a small allow are read, and the allow counts. Only
-<code>pdp.timeout</code> ends such a read. The metadata <code>doctor</code> reads is read the same
-way (<a href="/docs/backlog">backlog B53</a>).</li>
-<li>No test holds the header bound at its edge.</li>
+<li>A <code>Content-Encoding</code> in a trailer or interim (<code>1xx</code>) answer, folded into
+another header's value or under another spelling such as <code>Content_Encoding</code>
+is not looked for: the answer is read as plain and nothing is decoded. Frames
+and chunk headers sit outside the 64 KiB, and a body ending at connection
+close reads as whole since a cut there cannot be told.</li>
+<li>Over HTTP/1.1 the status line, headers and blank line take at most 65,536
+bytes on the wire; over HTTP/2 the bound is on the header list, with 320
+bytes for the transport on top. Each interim answer has a header bound of its
+own.</li>
+<li>A connection attempt has a limit of <code>pdp.timeout</code> plus one second from its
+start; a late connection serves a later question only within that limit, and
+never with <code>pdp.allow_missing_request_id</code> on. <code>pdp.timeout</code> has to be longer
+than a new connection takes, TLS handshake and proxy included.</li>
+<li>Over HTTP/1.1 connections never exceed <code>pdp.max_in_flight</code>, and a stalled
+attempt holds a place for <code>pdp.timeout</code> plus one second; while every place is
+held, questions end as <code>PDP_TIMEOUT</code> without reaching the decision point.
+Over HTTP/2 that bound does not hold: a decision point allowing few streams
+and stopping answers can cost one connection per question, each kept about 90
+seconds.</li>
+<li>A protocol switch (<code>101</code>) is no answer and closes the connection at once.</li>
+<li>Bytes sent after an answer reach standard error quoted through the HTTP
+library's logger, at most one read buffer (about 4 KiB) per answer, outside
+the plane's logger and <code>log.level</code>.</li>
 </ul>
 <p>With <code>pdp.allow_missing_request_id</code> on, only the connection ties an answer to
 its question:</p>
@@ -1043,28 +1076,41 @@ unreadable one or an allow that carries a context member: in the case that
 lists one as informational, Topaz returned an empty <code>context</code>. With the setting
 off, the client refused each live answer to a question, since Topaz returns no
 identifier.</p>
-<p>The harness trusts the shell it runs in. It hashes the two Topaz binaries before
-the build and runs them later by path. Another Go root, toolchain or module
-cache builds other code, and the result file names no Go version. The user's
-git configuration, <code>PATH</code>, <code>CDPATH</code> and <code>BASH_ENV</code> shape the export and the
-tools, and the export follows the repository's attributes and replacement
-references. The script that runs is the working tree's, and a file or link that
-appears at <code>--out</code> during a run is written over. This run was started as
-ADR-0110 asks while those stay open: with Go 1.27.5, from an environment
-emptied but for a named list of variables and with an empty home directory, by
-the script's absolute path, on a tree with no changed path, with
+<p><code>adapters/authzen/qualification/qualify.sh</code> reads itself whole at start against
+the commit, refuses uncommitted changes, and restarts with only a named list of
+variables, a new home directory and a new build cache. Code and cases come from
+a commit export whose bytes must form the commit's tree before the build and as
+the run ends. The script runs <code>go mod verify</code>, copies <code>topazd</code> and <code>topaz</code> into
+a new work directory against their pinned SHA-256 digests, hashes the four
+built binaries once built, and hashes all six before each start and as the run
+ends. <code>--out</code> is required: anything there at start is refused, anything
+appearing there later is not overwritten, and a run that cannot be made leaves
+no result.</p>
+<p>A result names the Go version, the digests of both Topaz copies started and
+each answer's content encoding; the archive digest and upstream commit are
+copied unchecked from the pin file. The script still trusts tools on <code>PATH</code>,
+preloaded libraries, the cached Go toolchain, the module cache from
+<code>go mod verify</code> through the build, the caller's working directory and open
+descriptors, and the work directory's observations, logs and configurations. A
+change undone between two comparisons goes unseen, and only the port and a live
+process id tie answers to Topaz.</p>
+<p>The tracked <code>adapters/authzen/qualification/topaz-0.33.31.json</code> is a run of the
+older script and names no Go version or digest of what ran. That run was
+started as ADR-0110 asked before its amendment, with Go 1.27.5, from an
+environment emptied but for a named list of variables and with an empty home
+directory, by the script's absolute path, on a tree with no changed path, with
 <code>go mod verify</code> passing, and on copies of the two binaries that hashed the same
-after the run as before it. The result file records none of that.
-<a href="/docs/backlog">Backlog B49</a> and <a href="/docs/backlog">B53</a> have to close before the
-component is called <code>stable</code>.</p>
+after the run as before it. The result file records none of that. <a href="/docs/backlog">Backlog
+B49</a> and <a href="/docs/backlog">B53</a> have to close before the component is
+called <code>stable</code>.</p>
 <p>The adapter writes no file. No test below runs under a second account, so what
 <a href="/docs/backlog">backlog B52</a> leaves open is not covered here. The <code>pdp.</code> keys are
 read from the <a href="#mcp-gateway">gateway's</a> <code>Configuration file</code>. That format is
 still <code>experimental</code>.</p>
 <p>Promotion checklist:</p>
 <ul>
-<li>adversarial: <code>adapters/authzen</code> <code>TestAnswers</code>; <code>adapters/authzen</code> <code>TestOnlyStatus200IsAnAnswer</code>; <code>adapters/authzen</code> <code>TestRequestIDIsReturned</code>; <code>adapters/authzen</code> <code>TestOnlyAnAbsentRequestIDIsReadUnderTheSetting</code>; <code>adapters/authzen</code> <code>TestEverySpellingOfARequestIDIsJudged</code>; <code>adapters/authzen</code> <code>TestNewRefuses</code>; <code>adapters/authzen</code> <code>TestContentTypeIsJSON</code>; <code>adapters/authzen</code> <code>TestContentTypeIsDeclaredOnce</code>; <code>adapters/authzen</code> <code>TestProxyFromTheEnvironmentIsNotUsed</code>; <code>internal/policy/match</code> <code>TestCompileRefusesExternalOffDeny</code>; <code>internal/core</code> <code>TestTheAnswerNeverGrants</code>; <code>internal/gateway/e2e</code> <code>TestAHeldRequestTheDecisionPointNowDeniesDoesNotRun</code></li>
-<li>bounds: <code>adapters/authzen</code> <code>TestAnswerSizeIsBounded</code>; <code>adapters/authzen</code> <code>TestResponseHeadersAreBounded</code>; <code>adapters/authzen</code> <code>TestDeadline</code>; <code>adapters/authzen</code> <code>TestInFlightBound</code>; <code>adapters/authzen</code> <code>TestQuestionsUnderTheSettingNeverShareAConnection</code>; <code>adapters/authzen</code> <code>TestSixteenInterimAnswersAreReadAndNoMore</code>; <code>adapters/authzen</code> <code>TestMetadataSizeIsBounded</code>; <code>cmd/guardana-gateway</code> <code>TestAnAskPastTheConfiguredTimeoutIsATimeout</code>; <code>cmd/guardana-gateway</code> <code>TestAnAskAnsweredWithinTheConfiguredTimeoutIsAllowed</code>; <code>cmd/guardana-gateway</code> <code>TestTheBoundOnAsksInFlightIsTheConfiguredOne</code></li>
+<li>adversarial: <code>adapters/authzen</code> <code>TestAnswers</code>; <code>adapters/authzen</code> <code>TestOnlyStatus200IsAnAnswer</code>; <code>adapters/authzen</code> <code>TestRequestIDIsReturned</code>; <code>adapters/authzen</code> <code>TestOnlyAnAbsentRequestIDIsReadUnderTheSetting</code>; <code>adapters/authzen</code> <code>TestEverySpellingOfARequestIDIsJudged</code>; <code>adapters/authzen</code> <code>TestNewRefuses</code>; <code>adapters/authzen</code> <code>TestContentTypeIsJSON</code>; <code>adapters/authzen</code> <code>TestContentTypeIsDeclaredOnce</code>; <code>adapters/authzen</code> <code>TestProxyFromTheEnvironmentIsNotUsed</code>; <code>internal/policy/match</code> <code>TestCompileRefusesExternalOffDeny</code>; <code>internal/core</code> <code>TestTheAnswerNeverGrants</code>; <code>internal/gateway/e2e</code> <code>TestAHeldRequestTheDecisionPointNowDeniesDoesNotRun</code>; <code>adapters/authzen</code> <code>TestAnAnswerThatNamesAnEncodingIsRefused</code>; <code>adapters/authzen</code> <code>TestAnEncodedBodyIsNeverRead</code>; <code>adapters/authzen</code> <code>TestEveryRequestAsksForNoEncoding</code></li>
+<li>bounds: <code>adapters/authzen</code> <code>TestAnswerSizeIsBounded</code>; <code>adapters/authzen</code> <code>TestResponseHeadersAreBounded</code>; <code>adapters/authzen</code> <code>TestDeadline</code>; <code>adapters/authzen</code> <code>TestInFlightBound</code>; <code>adapters/authzen</code> <code>TestQuestionsUnderTheSettingNeverShareAConnection</code>; <code>adapters/authzen</code> <code>TestSixteenInterimAnswersAreReadAndNoMore</code>; <code>adapters/authzen</code> <code>TestMetadataSizeIsBounded</code>; <code>cmd/guardana-gateway</code> <code>TestAnAskPastTheConfiguredTimeoutIsATimeout</code>; <code>cmd/guardana-gateway</code> <code>TestAnAskAnsweredWithinTheConfiguredTimeoutIsAllowed</code>; <code>cmd/guardana-gateway</code> <code>TestTheBoundOnAsksInFlightIsTheConfiguredOne</code>; <code>adapters/authzen</code> <code>TestTheHeaderBoundAtItsEdge</code></li>
 <li>fail-closed: <code>adapters/authzen</code> <code>TestTransportFailureIsUnavailable</code>; <code>adapters/authzen</code> <code>TestAnAnswerPastTheDeadlineIsATimeout</code>; <code>adapters/authzen</code> <code>TestNoQuestionWithoutIdentifiers</code>; <code>adapters/authzen</code> <code>TestCheckDiscoveryUnreachable</code>; <code>internal/core</code> <code>TestSilenceBlocksEveryEffectClass</code>; <code>internal/gateway</code> <code>TestSilenceBlocksEveryEffectClassUnderEnforce</code>; <code>internal/gateway</code> <code>TestAPolicyThatReadsAnAnswerNobodyGivesBlocks</code>; <code>internal/gateway/e2e</code> <code>TestTheDecisionPointsAnswerPerEffectClass</code>; <code>cmd/guardana-gateway</code> <code>TestAWrongOrAbsentDecisionPointBlocksOnARunningPlane</code></li>
 <li>formats: n/a: owns no versioned format; the question's mapping is fixed by ADR-0017 and the goldens under <code>adapters/authzen/testdata/</code>, and neither a question nor an answer carries a version</li>
 <li>docs: <a href="/docs/guides/let-a-decision-point-veto">let a decision point veto calls</a>; <a href="/docs/concepts/how-a-call-is-decided">how a call is decided</a>; <a href="/docs/concepts/threat-model">threat model</a>; <a href="/docs/reference/failure-modes">failure modes</a></li>
@@ -1106,8 +1152,12 @@ beside it the ledger of the approvals the plane spent or gave up on), the
 <code>internal/gateway/</code>, <code>approvals list</code>, <code>approve</code> and <code>reject</code> in
 <code>cmd/guardana-control/</code>, which sign an answer with <code>--key</code> and file it in the
 inbox under <code>signed</code> and refuse a claim for a signed hold, a sweep in
-<code>cmd/guardana-gateway/</code> that forgets expired records, and ledger marks older
-than <code>approvals.ttl</code> that no journal entry names, every quarter of it while
+<code>cmd/guardana-gateway/</code> that forgets expired records, and ledger marks whose
+approval no journal entry names once their time passes (<code>1.1</code> carries the
+approval's expiry or later give-up time; <code>1.0</code> uses the sweeping plane's
+<code>approvals.ttl</code> from write time, so a shorter <code>approvals.ttl</code> forgets no
+shared live <code>1.1</code> mark), every quarter of <code>approvals.ttl</code> (at most once a
+second) while
 the plane serves, and counts a sweep that fails in <code>/healthz</code>, and <code>console</code>, a page on <code>127.0.0.1</code> that
 lists, approves, rejects and pauses through the same directory and pause file
 (<code>internal/console/</code>, <a href="/docs/reference/console">reference/console.md</a>,
@@ -1167,7 +1217,13 @@ ties it to <code>approvals.max_held</code>, and at the bound every spend is bloc
 <code>INDETERMINATE</code>. While a hold journal entry cannot be read no mark is
 forgotten, so a ledger reaches that bound whatever its marks' age, until an
 operator removes the entry
-(<a href="/docs/reference/crash-points#an-approved-call">crash points</a>). Under <code>signed</code>, a restart over a hold given up live on a
+(<a href="/docs/reference/crash-points#an-approved-call">crash points</a>). <code>doctor</code> states
+that no mark is forgotten while one stands, counts unreadable entries, names up
+to three files with the cause and prints what ends each kind. A clock that
+jumps ahead forgets marks of live approvals. A mark timed far in the future is
+accepted and takes room under the bound. A mark that never landed blocks its
+approval until the ledger reopens. An unreadable mark refuses the start with no
+remedy printed. Under <code>signed</code>, a restart over a hold given up live on a
 rejection beside a valid approval records that approval and closes
 <code>APPROVAL_NOT_RESUMED</code> if the rejection's signer lost the project grant. If
 the signer is off the roster, the close records no answer and is
@@ -1231,6 +1287,9 @@ plane's account and <code>health.socket_uid</code>, the peer read by <code>inter
 on Linux and macOS, <code>GET /metrics</code> in the Prometheus text format from
 <code>internal/metrics</code>, whose names <a href="/docs/reference/metrics">reference/metrics.md</a>
 is rendered from, and <code>GET /brand</code>)</li>
+<li><code>internal/healthanswer/</code> (the health answer's one reader: schema <code>3</code> by
+its own members, any other schema refused by name, at most 1 MiB), used
+by <code>scenario run</code></li>
 <li><code>internal/gatewayconfig/</code> (the configuration file, its <code>GUARDANA_CONTROL_*</code>
 variables and the field table
 <a href="/docs/reference/configuration">reference/configuration.md</a> is rendered from;
@@ -1278,6 +1337,25 @@ plane vouches for it, says per entry in <code>/healthz</code> and <code>doctor</
 covers all, some or none of the plane's calls, and cannot name a tenant;
 elicitation, multi-round requests (an upstream's <code>input_required</code>, which ends
 the call failed) and the Tasks extension are <code>planned</code>.</p>
+<p>Each upstream's tool list is reread every <code>upstream.list_refresh</code> (<code>5m</code> by
+default, <code>10s</code> to <code>24h</code>, zero refused), on a change notice and, on protocol
+<code>2026-07-28</code>, when the notice stream opens and at once when a closed stream
+cannot reopen. An unannounced change can stay in force for one list refresh
+period plus the tries of an unanswered read. An unanswered read is tried three
+times before removing that upstream's tools and retrying after 1 second,
+doubling each time up to 1 minute or <code>upstream.list_refresh</code>, whichever is
+shorter; a list the adapter cannot hold takes the
+tools away with no second try.</p>
+<p>An ended upstream session is not reopened until the gateway restarts. On
+protocol <code>2025-11-25</code> a list answer cut short, still arriving at the list
+timeout or returning a plain <code>404</code> ends the session: that upstream's tools are
+gone and calls to them are refused as unclassified until restart. On stdio the
+list timeout does not bound a request the child does not take, leaving held
+tools in force with no failure counted.</p>
+<p>The listener has no TLS. Off loopback the plane claims the decision and the
+record of a call, not confidentiality, integrity in transit or who called.
+<code>run</code> and <code>doctor</code> warn of this and of an upstream reached over <code>http</code> off
+loopback.</p>
 <h3 id="listener-authenticator">listener-authenticator</h3>
 <ul>
 <li><code>internal/listenerauth/</code> (the <code>Authenticator</code> port with states <code>unavailable</code>,
@@ -1359,9 +1437,16 @@ lets a client other than the Go reference refuse what the reference reads).</p>
 receiver that answers from the files; the receiver in <code>adapters/enforce/</code>
 (<a href="#enforce-receiver">row below</a>) runs the same contract.</p>
 <p>An answer is read up to 262144 bytes, and each request ends at the client's
-timeout, save one a peer answers with <code>101</code> and then holds: neither the timeout
-nor the caller's context ends that wait. Whatever the client cannot read, reach
-or act on runs no tool.</p>
+timeout at the latest. An answer of <code>101</code> ends the wait at once as a transport
+error.
+Whatever the client cannot read, reach or act on runs no tool.</p>
+<p>A tool that failed with bytes that never left reports <code>ErrNotSent</code>, aborting
+the call instead of completing it. The client looks for that value alone,
+wrapped or joined with nothing else, across at most 1024 errors within its
+timeout, asking no error whether it is <code>ErrNotSent</code>. A panic, loop or stall
+while unwrapping leaves the call completed <code>UNKNOWN</code> once; that wait can delay
+the complete by up to the timeout and leave the run abandoned near expiry. A
+stack overflow while unwrapping ends the process.</p>
 <p>The client cooperates: it proves nothing about a tool called without it, and a
 plane reports its calls <code>decided, not enforced</code>. It is under <code>internal/</code>, so no
 other module can import it; a tool outside this repository uses the
@@ -1369,9 +1454,9 @@ other module can import it; a tool outside this repository uses the
 It speaks the receiver's <code>Enforcement API</code>, a format still <code>experimental</code>.</p>
 <p>Promotion checklist:</p>
 <ul>
-<li>adversarial: <code>internal/enforceclient</code> <code>TestTheReferenceClientReadsTheAnswerVectors</code>; <code>internal/enforceclient</code> <code>TestAnExecuteTheClientCannotActOnSendsNothing</code>; <code>internal/enforceclient</code> <code>TestExactOnlyRefusesARewrittenExecute</code></li>
-<li>bounds: <code>internal/enforceclient</code> <code>TestAnAnswerPastItsBoundIsNotRead</code>; <code>internal/enforceclient</code> <code>TestARequestIsBoundedByTheTimeout</code></li>
-<li>fail-closed: <code>internal/enforceclient</code> <code>TestTheReferenceClientPassesEveryCase</code>; <code>internal/enforceclient</code> <code>TestAPlaneThatServesAnotherVersionFailsClosedAndIsNamed</code></li>
+<li>adversarial: <code>internal/enforceclient</code> <code>TestTheReferenceClientReadsTheAnswerVectors</code>; <code>internal/enforceclient</code> <code>TestAnExecuteTheClientCannotActOnSendsNothing</code>; <code>internal/enforceclient</code> <code>TestExactOnlyRefusesARewrittenExecute</code>; <code>internal/enforceclient</code> <code>TestOnlyAnErrorThatSaysNothingElseIsNotSent</code></li>
+<li>bounds: <code>internal/enforceclient</code> <code>TestAnAnswerPastItsBoundIsNotRead</code>; <code>internal/enforceclient</code> <code>TestARequestIsBoundedByTheTimeout</code>; <code>internal/enforceclient</code> <code>TestAnAnswerThatSwitchesProtocolsEndsTheWait</code>; <code>internal/enforceclient</code> <code>TestNotSentIsLookedForInAtMost1024Errors</code></li>
+<li>fail-closed: <code>internal/enforceclient</code> <code>TestTheReferenceClientPassesEveryCase</code>; <code>internal/enforceclient</code> <code>TestAPlaneThatServesAnotherVersionFailsClosedAndIsNamed</code>; <code>internal/enforceclient</code> <code>TestAToolErrorCannotKeepTheCallFromItsOneComplete</code></li>
 <li>formats: n/a: owns no versioned format; the case and vector files under <code>testdata/enforce/</code> are read by test suites alone, and nothing shipped reads or writes them</li>
 <li>docs: <a href="/docs/contracts#the-enforcement-api">contracts</a>; <a href="/docs/guides/decide-a-tool-of-your-own">decide a tool of your own</a></li>
 <li>qualification: n/a: it speaks to this repository's own receiver and has no upstream outside it to qualify against</li>
@@ -1396,13 +1481,39 @@ It uses the standard library alone. Its output and exit statuses match
 versions. It checks only part of the event schema. It was written from <a href="/docs/spec/trail-verification">trail
 verification</a>.</p>
 <p>It cooperates: a plane reports its calls <code>decided, not enforced</code>. No <code>asyncio</code>
-entry point. It judges a clock set back correctly only on a UTC clock, its
-default. The release workflow uploads the wheel and source archive to PyPI
+entry point. The client converts times to plain UTC before comparing or sending
+them, so it sees a clock set back across a change of zone. It never sends a
+time that names no instant.
+The client reads each <code>Result</code> member once before judging any, sends what it
+judges and returns a plain <code>Result</code>. A result it cannot report is completed
+<code>UNKNOWN</code>. It identifies what a tool raises or returns by its real type without
+asking it. A tool's own member or time zone that loops holds the caller's thread.
+The release workflow uploads the wheel and source archive to PyPI
 by trusted publishing, and its dry run to TestPyPI;
 <code>pip install guardana-control</code> installs it.</p>
+<p>Promotion checklist:</p>
+<ul>
+<li>adversarial: <code>clients/python/tests/test_wire.py</code> <code>Refused.test_every_refusal</code>; <code>clients/python/tests/test_transport_framing.py</code> <code>Framing.test_a_framing_a_stricter_reader_refuses_is_no_answer</code>; <code>clients/python/tests/test_trail_hostile.py</code> <code>Signatures.test_only_the_pinned_keys_signature_under_its_own_id_holds</code>; <code>clients/python/tests/test_rules_nested.py</code> <code>Unasked.test_what_a_tool_raises_is_asked_nothing</code>; <code>clients/python/tests/test_rules_nested.py</code> <code>Unasked.test_an_exception_whose_class_cannot_be_asked_is_completed</code>; <code>clients/python/tests/test_rules_nested.py</code> <code>Unasked.test_what_a_tool_returns_is_asked_nothing</code></li>
+<li>bounds: <code>clients/python/tests/test_transport.py</code> <code>Transport.test_an_answer_at_the_bound_is_read_and_one_byte_past_it_is_not</code>; <code>clients/python/tests/test_transport.py</code> <code>Transport.test_the_timeout_bounds_a_whole_request_not_each_read</code>; <code>clients/python/tests/test_trail_bounds.py</code> <code>Files.test_a_file_at_the_bound_is_read_and_one_byte_more_is_not</code>; <code>clients/python/tests/test_rules_nested.py</code> <code>Nested.test_a_group_nested_past_the_bound_leaves_as_the_outer_calls_own</code>; <code>clients/python/tests/test_rules_running.py</code> <code>Running.test_a_confirmation_that_changes_is_held_to_its_bound_as_it_is_sent</code></li>
+<li>fail-closed: <code>clients/python/tests/test_rules_returning.py</code> <code>Returning.test_an_answer_the_client_cannot_act_on_sends_nothing</code>; <code>clients/python/tests/test_rules_expiring.py</code> <code>Expiring.test_the_tool_starts_only_before_the_expiry</code>; <code>clients/python/tests/test_rules_expiring.py</code> <code>Expiring.test_a_clock_set_back_is_seen_across_a_change_of_its_zone</code>; <code>clients/python/tests/test_rules_expiring.py</code> <code>Instants.test_a_time_that_names_no_instant_is_never_sent</code></li>
+<li>formats: Evidence export; Checkpoint export; Checkpoint anchor; Checkpoint envelope; Public key line</li>
+<li>docs: <a href="/docs/guides/decide-a-tool-of-your-own">decide a tool of your own</a>; <a href="/docs/guides/sign-a-planes-trail">sign a plane's trail</a></li>
+<li>qualification: n/a: it speaks to this repository's own receiver and has no upstream outside it to qualify against</li>
+<li>limits: <a href="#python-client">Python client</a></li>
+</ul>
 <h3 id="typescript-client">typescript-client</h3>
 <p><code>clients/typescript/</code> (outside the Go module, beside <code>clients/python/</code>, no dependencies; computes <code>digest_v1</code>, the arguments hash and the approval binding; over the plane's Unix socket, one call admits, runs the tool on <code>EXECUTE</code> with only authorized bytes, and closes with one <code>complete</code> or <code>abort</code>). It also reads <code>notifier/v1alpha1</code> notice lines, naming the member a refusal names and refusing an unknown kind or source. <code>checkPost</code> checks one signed webhook post without keeping state: a secret of at least 32 bytes, <code>X-Notice-Timestamp</code> within 300 s of the caller's clock, one <code>v1=</code> HMAC-SHA256 signature compared in constant time, then the notice; the receiver drops a repeat by its notice id. The sensor module reads a source descriptor, derives the observation id the importer requires and builds <code>observation-records</code> lines from ended spans, refusing a line under the importer's reason names. The detector module builds <code>detector-batch/v1alpha1</code> DSSE envelopes for authority-signed descriptors, signed over the PAE, and refuses a batch under the importer's refusal names. It neither signs nor verifies descriptors. The stop-list judge checks <code>4.0</code> lists against <code>reaction-route/v1alpha4</code> routes and <code>3.0</code> lists against operator-signed <code>reaction-route/v1alpha3</code> routes through an operators voucher, with lifts and both floors. The incident reader reads <code>incident-package/v1alpha1</code> packages and states each input. <a href="/docs/adr/0098-a-typescript-client-checks-the-digest-and-the-enforcement-api-with-no-dependency">ADR-0098</a>.</p>
-<p>On Node.js 24.19.0, <code>make check-typescript</code> runs every golden, number literal and refusal vector of <code>testdata/digest/</code>, every client case and answer vector of <code>testdata/enforce/</code>, every case of the sensor (43), notifier (55), detector (86), reaction (195) and incident (49) suites through the TypeScript runners, and the fold-table pin with three Unicode 17.0.0 code point sets pinned from Go. All five process ports are published with Go and TypeScript runners (<a href="/docs/adr/0099-process-ports-are-programs-held-to-published-suites">ADR-0099</a>). The client's <code>complete</code> reads the result object it is given more than once, so a caller gives it a plain one.</p>
+<p>On Node.js 24.19.0, <code>make check-typescript</code> runs every golden, number literal and refusal vector of <code>testdata/digest/</code>, every client case and answer vector of <code>testdata/enforce/</code>, every case of the sensor (43), notifier (55), detector (86), reaction (195) and incident (49) suites through the TypeScript runners, and the fold-table pin with three Unicode 17.0.0 code point sets pinned from Go. All five process ports are published with Go and TypeScript runners (<a href="/docs/adr/0099-process-ports-are-programs-held-to-published-suites">ADR-0099</a>). <code>complete</code> reads each result member once into a copy it judges and sends; a result that throws as it is read is completed <code>UNKNOWN</code> once. A member that never returns when read holds the caller. What a tool throws is told apart without running its code. <code>make check-typescript-package</code> builds the npm package, installs the packed archive with no network and runs the client's test suite against its files; it publishes nothing, and the package is not published.</p>
+<p>Promotion checklist:</p>
+<ul>
+<li>adversarial: <code>clients/typescript/test/digest.test.ts</code> <code>the arguments are refused for what a second reader would read otherwise</code>; <code>clients/typescript/test/webhook.test.ts</code> <code>a body changed in one byte does not verify</code>; <code>clients/typescript/test/ran.test.ts</code> <code>what a tool throws is never asked what it is</code>; <code>clients/typescript/test/ran.test.ts</code> <code>complete reads each member of a result once</code></li>
+<li>bounds: <code>clients/typescript/test/client.test.ts</code> <code>an answer is read up to 262144 bytes and not one byte past</code>; <code>clients/typescript/test/client.test.ts</code> <code>an answer past the bound is refused for its size, not waited for</code>; <code>clients/typescript/test/client.test.ts</code> <code>a request is bounded by the timeout</code>; <code>clients/typescript/test/client.test.ts</code> <code>the timeout bounds a whole answer, not each part of it</code>; <code>clients/typescript/test/ran.test.ts</code> <code>a confirmation is held to 1024 bytes of UTF-8 before anything writes it</code></li>
+<li>fail-closed: <code>clients/typescript/test/expiry.test.ts</code> <code>an EXECUTE whose expiry is absent or no time is malformed and sends nothing</code>; <code>clients/typescript/test/version.test.ts</code> <code>a plane that serves another version fails the call closed and is named</code>; <code>clients/typescript/test/ran.test.ts</code> <code>a result that throws as complete reads it is completed UNKNOWN once</code></li>
+<li>formats: Signed envelope</li>
+<li>docs: <a href="/docs/guides/decide-a-tool-of-your-own">decide a tool of your own</a>; <a href="/docs/reference/notices">notices</a>; <a href="/docs/reference/detectors">detectors</a>; <a href="/docs/reference/incident">incident packages</a></li>
+<li>qualification: n/a: it speaks to this repository's own receiver and has no upstream outside it to qualify against</li>
+<li>limits: <a href="#typescript-client">TypeScript client</a></li>
+</ul>
 <h3 id="enforce-receiver">enforce-receiver</h3>
 <ul>
 <li><code>adapters/enforce/</code> (<code>admit</code>, <code>complete</code> and <code>abort</code> on a Unix socket created
@@ -1415,7 +1526,8 @@ never from what the client says about the call; single-use 128-bit handles
 that expire and are abandoned by a sweep; a bound on the executions one run
 holds open; a rewrite that moves the decided resource, and in every mode a
 call whose envelope the contract refuses for anything but an unnamed tool,
-aborted and answered <code>BLOCK</code>; a <code>complete</code> whose <code>resultHash</code> is not
+both blocked by the pipeline before anything is handed out, <code>admit</code>
+answered <code>BLOCK</code>; a <code>complete</code> whose <code>resultHash</code> is not
 <code>sha256:</code> and 64 lower-case hex digits, refused as malformed)</li>
 <li><code>internal/adapterkit/</code> and <code>internal/classify/</code> (shared with <code>adapters/mcp/</code>)</li>
 <li><code>testdata/enforce/receiver/</code> (the receiver cases, each with a negative
@@ -1449,11 +1561,19 @@ tool hooks admit each call through the enforcement API and report it by value;
 the admit only restricts (silence or a block status), authorized bytes other
 than the proposed ones or an obligation left for the bridge to apply are denied,
 a held call is denied with its approval named. One built-in profile,
-<a href="/docs/reference/claude-code-hooks">for one runtime</a>, decided with failure gaps:
-its fixtures are written from the runtime's documentation and run through the
-bridge against a plane in <code>make test</code>. The profile's headless results
-against a plane on two releases are in its <code>qualification/</code> directory. The disabled-hooks case on <code>2.1.310</code> is <code>unknown</code>
-because the run lacked a positive control. The profile's page lists its gaps.</p>
+<a href="/docs/reference/claude-code-hooks">for one runtime</a>, decided with failure gaps,
+takes fixtures from the runtime's documentation and runs them through the
+bridge against a plane in <code>make test</code>. Its <code>qualification/</code> directory holds
+headless results against a plane on two releases; the disabled-hooks case on
+<code>2.1.310</code> is <code>unknown</code> because the run lacked a positive control.</p>
+<p>The second built-in profile, <a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a>,
+is <code>hook-profile/v1alpha2</code>, decided, with failure gaps, and has run on no
+release with no <code>qualification/</code> directory. Hand-built fixtures from published
+input schemas run through the bridge against a plane in <code>make test</code>, testing
+the bridge, not the runtime. That runtime's completion reports no outcome, so
+every completed call is recorded with an unknown outcome. Its patch tool is
+classed <code>EXECUTE</code> because no file path reaches policy, so a <code>WRITE</code> rule never
+sees a patch. Each profile's page lists its gaps.</p>
 <h3 id="connect-filesystem">connect-filesystem</h3>
 <p><code>examples/connect-a-filesystem-server/</code>,
 <a href="/docs/guides/connect-an-existing-mcp-setup">guides/connect-an-existing-mcp-setup.md</a>.
@@ -1465,14 +1585,40 @@ and a definition another version changes is unclassified.
 <code>make check-mcp-client</code>, the CI job &quot;External MCP client&quot;
 (<a href="/docs/adr/0057-an-external-mcp-client-runs-the-guide-on-every-pull-request">ADR-0057</a>),
 runs the guide with that version from the example's lockfile and the MCP
-project's Python SDK 1.30.0 over HTTP: 14 tools classified, a read, a write
-held, approved and run once, a reuse and a rejection refused, the report read;
-over stdio it runs in no test.</p>
+project's Python SDK 1.30.0. Every case runs twice: over HTTP, and over stdio
+with the plane started as the client's own child. The listing holds the 14
+classified tools. An allowed read returns; a read the server itself refuses
+comes back as the server's error. A write naming no resource and a rejected
+write are blocked. A held write runs once after approval and cannot reuse it.
+The trail's report is read. No policy <code>DENY</code> is exercised.
+Over HTTP the check uses <code>setup discover</code>, <code>plan</code>
+and <code>apply</code> to point the client's project file at the plane, makes its calls
+through the changed file, runs <code>setup verify</code> and restores the original file
+byte for byte with <code>setup undo</code>, while over stdio it uses no <code>setup</code>.</p>
 <p>The three-user trial <code>docs/backlog.md</code> asks of B06 has not run.</p>
 <h3 id="mcp-config-preview">mcp-config-preview</h3>
-<p><a href="/docs/backlog">backlog B23</a>,
-<a href="/docs/adoption-and-incident-workflows#b23-preview-an-existing-mcp-setup">adoption requirements</a>;
-no command built.</p>
+<p><code>internal/mcpsetup/</code>, <code>cmd/guardana-control/setup*.go</code>,
+<a href="/docs/reference/mcp-setup">reference/mcp-setup.md</a>,
+<a href="/docs/reference/mcp-clients">reference/mcp-clients.md</a>,
+<a href="/docs/guides/connect-an-existing-mcp-setup">guides/connect-an-existing-mcp-setup.md</a>,
+<a href="/docs/adr/0113-a-clients-file-is-changed-by-a-plan-one-server-entry-at-a-time">ADR-0113</a>,
+<a href="/docs/backlog">backlog B23</a>.</p>
+<p><code>setup discover</code> lists the MCP servers in three agent clients' files.
+<code>setup plan</code> plans a change to one server's entry. Both write nothing and
+start nothing. <code>setup apply</code> first makes a backup only the owner can read,
+then changes that entry and keeps every other byte of the file. If killed,
+<code>apply</code> leaves the old file or the new one. A second <code>apply</code> writes nothing.
+<code>setup undo</code> puts the file back but refuses a file edited after the change.
+No command prints a credential from a client's file.</p>
+<p><code>setup verify</code> sends no call. From an evidence export it counts a call that was
+allowed and ran and one to a tool classified as changing something, refused or
+held, both under a mode that enforces.</p>
+<p><code>apply</code> changes only one agent client's project file and routes to a plane with
+exactly one upstream and no <code>runs.dir</code>. No agent client has been run against
+it. The evidence names the principal but does not say which program made the
+call. <code>setup verify</code> names a cut-short export as a gap and can still report
+<code>shown</code>. See <a href="/docs/reference/mcp-setup#limits">mcp-setup.md, Limits</a> for the
+other limits. No new user has tried <code>setup</code>. B23 asks for three.</p>
 <h3 id="tool-definition-review">tool-definition-review</h3>
 <p><a href="/docs/backlog">backlog B25</a>,
 <a href="/docs/adoption-and-incident-workflows#b25-review-tool-definition-changes">adoption requirements</a>;
@@ -1483,11 +1629,31 @@ or review workflow is built.</p>
 <h3 id="framework-clients">framework-clients</h3>
 <p>a client in another language under <code>clients/</code>, as
 <a href="/docs/adr/0053-a-python-client-of-the-enforcement-api-in-this-repository">ADR-0053</a>
-lays out; framework SDKs: none chosen, <a href="/docs/roadmap">ROADMAP.md</a>.</p>
+lays out; for framework SDKs, the maintainer chose LangGraph as the one
+framework integration of <a href="/docs/backlog">backlog B11</a>, still <code>planned</code> with
+nothing built (<a href="/docs/roadmap">ROADMAP.md</a>).</p>
+<h3 id="chat-mail-notifiers">chat-mail-notifiers</h3>
+<p><code>cmd/guardana-notifier/</code>, <code>adapters/notifier/</code>, <code>internal/notifiersuite/</code>
+with <code>scripts/check-notifier.go</code>,
+<a href="/docs/reference/notifiers">reference/notifiers.md</a>,
+<a href="/docs/guides/send-notices-to-chat-or-mail">guides/send-notices-to-chat-or-mail.md</a>,
+ADR-0112.</p>
+<p><code>notify --format notice</code> starts <code>guardana-notifier</code> once per notice. It exits
+<code>0</code> when the service took the message, <code>1</code> when it was tried and is not known
+to be taken, <code>2</code> when nothing was sent. <code>notify</code> marks a notice on <code>0</code> alone.</p>
+<p>On every platform a release builds for, the binary links none of the packages
+that file, sign or judge an approval's answer, or that pause or stop a run, and
+the gateway links no notifier.</p>
+<p>Under two real accounts, <code>notify --held</code> for each of the three services is
+refused as the plane's account and sends nothing; as the operator's it sends
+the finding and the held call, the approvals directory keeps its bytes, modes
+and owners, and the call is still pending. The test is listed for the CI job
+&quot;Two accounts&quot;.</p>
+<p>Its limits are in <a href="/docs/reference/notifiers#limits">Limits</a>.</p>
+<p>Blocks promotion: <code>qualification</code>: no run against Slack, Microsoft Teams or a mail provider is recorded; <code>formats</code>: it reads <code>notifier/v1alpha1</code>, an <code>experimental</code> format whose owner stays <a href="#run-supervision">run-supervision</a>.</p>
 <h3 id="more-channels">more-channels</h3>
-<p>notifiers <code>internal/notify/</code>, channels <code>adapters/</code>,
-<a href="/docs/adr/0039-many-channels-into-one-core">ADR-0039</a>,
-<a href="/docs/adr/0045-one-run-is-supervised-against-its-procedure">ADR-0045</a>.</p>
+<p>channels <code>adapters/</code>,
+<a href="/docs/adr/0039-many-channels-into-one-core">ADR-0039</a>.</p>
 <h3 id="evidence-chain">evidence-chain</h3>
 <p><code>internal/evidence/</code>, with the order check and the quoting rule in
 <code>internal/trailchain/</code>. Builder, chain validation and a JSONL codec. A <code>Sink</code>
@@ -1577,6 +1743,9 @@ cuts a torn tail and refuses damage before it; under interval fsync it cuts the
 last segment at its first record that does not check), the <code>Sink</code> seam in
 <code>internal/evidence/</code> with a memory sink for tests,
 <a href="/docs/adr/0014-evidence-spool-and-sinks">ADR-0014</a>.</p>
+<p>A segment of a form this release does not read is refused by name, and nothing
+is changed. A start forces every segment it read and the directory to disk; a
+start that cannot is refused.</p>
 <p>Its own tests and a crash-safety property cover it, and <code>cmd/guardana-gateway</code>
 wires it as the plane's sink. <code>spool.Inspect</code> reads a spool without changing it,
 reporting a torn tail and a holder; <code>doctor</code> alone reads through it and writes
@@ -1596,6 +1765,12 @@ refuses a plaintext <code>http</code> endpoint, writes to a <code>unix:///path</
 once the socket's peer is <code>export.collector_uid</code>, retries everything else,
 quarantines what a collector refuses, and drains one run at a time;
 <code>cmd/guardana-gateway</code> runs it.</p>
+<p><code>adapters/otel/qualification/</code> holds <code>qualify.sh</code>, eight cases and a harness
+against OpenTelemetry Collector Contrib <code>0.167.0</code>. It drives the exporter over
+a real spool over loopback TLS, with authorities made for the run, and compares
+what the collector wrote with the spool's lines byte for byte. What it would
+qualify is the adapter, not the plane: no plane or plane configuration runs,
+and no result is tracked.</p>
 <h3 id="trail-collector">trail-collector</h3>
 <ul>
 <li><code>adapters/otel/</code> also reads what the exporter sends, strictly, answers only
@@ -1847,6 +2022,25 @@ call passed the listener still runs that call; <code>dev</code> and scenarios se
 runs only. A signed plane refuses to start, and <code>doctor</code> fails, while
 <code>records/</code> holds more than the 65,536 records a start reads to carry their
 closes, until <code>runs prune</code> archives the expired trees.</p>
+<p>Under <code>signed</code>, while the operator ports give no answer, a plane holds a close
+in doubt in memory without writing <code>state/</code>, refusing the open record until it
+takes a closed record of the run or proves the doubt forged; it also holds an
+unwritten close and writes it once <code>state/</code> takes it. Both share 64 places with
+closed records under judgement (one per distinct record whatever the call
+count, none for open runs): at 64 held every signed run's calls are refused,
+and when records under judgement fill the bound only a further closed record is
+refused. A close in doubt whose signer the roster does not name keeps that run
+refused until the plane takes a closed record of the run or restarts
+(<a href="/docs/reference/runs-closes">Closes a signed plane holds</a>).</p>
+<p>A restart forgets unjudged closes in doubt: at stop the plane asks the ports
+once more for up to five seconds, reports in its error how many it forgets, and
+after restart takes an open record put back. While the ports give no answer, a
+<code>records/</code> writer can block a run with a forged close until a close is taken or
+the plane restarts, and can end a run anyway by removing its record. A key off
+the roster closes nothing, and a stop by an operator who left the roster holds
+past restart only if carried into <code>state/</code> first. Forged records have no rate
+limit, and while 64 distinct closed records are under judgement a further close
+is refused and not remembered.</p>
 <h3 id="run-supervision">run-supervision</h3>
 <ul>
 <li><code>internal/supervise/</code> (a guarded tree: procedure schemas <code>0.1</code> and <code>0.2</code>, the
@@ -1858,6 +2052,8 @@ one table of the rules, six under <code>0.1</code> and eleven under <code>0.2</c
 <li><code>internal/findinglog/</code> (the log of segments, and its export with a cursor)</li>
 <li><code>internal/notify/</code>, <code>supervise</code>, <code>notify</code>, <code>findings export</code>, <code>procedure lint</code>
 and <code>procedure test</code> in <code>cmd/guardana-control/</code></li>
+<li><code>internal/notifiersuite/</code> and <code>scripts/check-notifier.go</code> (a notifier program
+held to the port's cases against a local stand-in)</li>
 <li><code>testdata/procedure/</code>, the contract <code>guardana.control.finding.v1</code></li>
 <li><code>examples/refund-supervision/</code></li>
 <li><code>internal/runview/</code> (one run as a static page, <code>supervise --view</code>)</li>
@@ -1879,11 +2075,16 @@ root or a child (<a href="#run-stop">row below</a>). A finding resting on what a
 reported is suspected at most, and so is a deadline or a retry, which compares
 two events' times no event ties to one plane
 (<a href="/docs/adr/0088-a-verdict-that-compares-two-events-times-is-at-most-suspected">ADR-0088</a>); a skipped step is never confirmed; the report
-names each source not read, never heard or silent. <code>notify</code> gives its program
+names each source not read, never heard or silent. A call whose recorded end
+states no outcome is not a failed step (a timeout or cancelled call still is):
+a step after it is <code>INDETERMINATE</code>, and an exception needing a failed step is
+not taken. <code>notify</code> gives its program
 only <code>PATH</code>, <code>HOME</code>, <code>LANG</code>, <code>LC_ALL</code>, <code>TMPDIR</code>, <code>USER</code> and each variable
 <code>--env</code> names. With <code>--format notice</code> or <code>--webhook</code> it sends
 <code>notifier/v1alpha1</code> notices instead; the port is published with conformance
 runners in Go and TypeScript (<a href="/docs/reference/notices">notices.md</a>).</p>
+<p><code>notify</code> prints how many alerts of the log it has not delivered, or that this
+is not known.</p>
 <p><code>supervise</code> reads up to four egress sources declaring
 <code>CALLER_BASIS_AUTHENTICATED</code> and <code>TRUST_INDEPENDENT</code> and mapping a status. It
 joins by caller, tenant, project, status and the run's window. It counts
@@ -2087,8 +2288,9 @@ demo's manifest at one repetition starts fourteen.</p>
 <code>cmd/guardana-control/</code>,
 <a href="/docs/guides/back-up-and-restore-a-plane">guides/back-up-and-restore-a-plane.md</a>,
 <a href="/docs/adr/0078-a-restore-only-raises">ADR-0078</a>. A backup copies the floors, the
-runs, the pause file and the stop list under a manifest <code>0.2</code>, which under
-<code>signed</code> names the plane a restore must be, never the spool, the hold journal,
+runs, the pause file and the stop list under manifest <code>0.1</code> for <code>directory</code>
+(naming no plane) or <code>0.2</code> for <code>signed</code> (naming the plane a restore must be),
+never the spool, the hold journal,
 the approvals store or a key; a restore reads only the bytes it verified, holds
 the spool's and the journal's locks, checks every class before it writes, raises
 every floor to the higher of the two, stamps a plane floor at the restore time,
@@ -2108,7 +2310,8 @@ plane's tenant and project. Outside <code>signed</code>, it refuses a <code>1.0<
 <code>reaction-route/v1alpha1</code> route before writing.</p>
 <p>The manifest is unsigned: its hashes catch corruption, not a hostile writer of
 the backup; under <code>signed</code> both commands refuse a key the environment sets; a signed restore of a <code>0.1</code> manifest, which names no plane, says
-<code>plane not checked</code>. A raw volume restore is unsupported.</p>
+<code>plane not checked</code>. A backup file or directory this account may not read is
+reported as unreadable, not as changed. A raw volume restore is unsupported.</p>
 <h3 id="control-plane-api">control-plane-api</h3>
 <p><code>internal/controlapi/</code>, <a href="/docs/adr/0009-open-core-boundary">ADR-0009</a>.</p>
 <h3 id="storage">storage</h3>
@@ -2160,6 +2363,16 @@ page and block to its generator
 names the pages a change makes suspect. <code>internal/formatcompat/</code> fails unless
 every row of <code>docs/reference/versions.md</code> has fixtures and each reader reads
 and refuses them as planted.</p>
+<p>Every check <code>scripts/lib/github-settings.sh</code> requires is pinned to the steps
+that do its work and the checkout they read by exact script or action, <code>env</code>
+and <code>with</code>; a required check without a pin or a pin without a required check
+fails. &quot;Dependency review&quot; asks GitHub for the difference and pins no checkout.
+A job's other steps are not judged: an earlier
+write to <code>$GITHUB_ENV</code> or a file a pinned step reads can change its result.</p>
+<p>A checklist item may name Python or TypeScript client tests beside Go tests;
+<code>make check-python</code> and <code>make check-typescript</code> fail when a named test of their
+client did not run and pass. <code>make test</code> does not judge client tests and prints
+how many it leaves to them.</p>
 <p>Promotion checklist:</p>
 <ul>
 <li>adversarial: <code>internal/testreport</code> <code>TestSummarizeRefusesWhatDoesNotProveAPass</code>; <code>internal/docscheck</code> <code>TestEvidenceGateRefusesWhatProvesNothing</code>; <code>internal/formatcompat</code> <code>TestFixturesReadAndRefuse</code></li>
@@ -2205,15 +2418,17 @@ against the commit its version tag names in that action's repository
 and the job &quot;Two accounts&quot;, which runs the tests <code>scripts/expected-runs.txt</code>
 names as root beside two accounts it makes, the health socket's peers, the
 export socket's collector, a signed start's placement and an operator's signed
-runs directory under real ownership among them, and fails unless each of them
-passed, a required check as <code>scripts/lib/github-settings.sh</code> declares it once
+runs directory under real ownership among them, and fails unless each listed
+test and subtest ran once and passed and no unlisted test or subtest ran, a
+required check as <code>scripts/lib/github-settings.sh</code> declares it once
 the maintainer applies those settings
 (<a href="/docs/adr/0081-tests-that-need-a-second-account-run-in-a-required-job">ADR-0081</a>),
 and the job &quot;Offline archive&quot;, which runs the demo's workflows and a plane's
 own from the built binaries in a network namespace with the loopback alone,
 after proving that isolation from the inside, then one visible failure for
-each of a decision point, a collector, an HTTP upstream and a webhook (a
-<code>pdp.proxy</code> is not tried), and beside it a control that must die at the proof
+each of a decision point, a proxy to one, a collector, an HTTP upstream, a
+webhook and a chat service (a working <code>pdp.proxy</code> is not tried), and beside it
+a control that must die at the proof
 where the network is up (<code>scripts/check-offline-archive.sh</code>); it fails unless
 exactly its listed steps passed, and is declared a required check the same
 way;
@@ -2224,11 +2439,22 @@ repository's supply chain, and <code>nightly.yml</code> runs the race tests with
 processor busy on Linux and macOS each night (<code>scripts/test-race-loaded.sh</code>) and
 fuzzes every fuzz target on Linux (<code>make fuzz-smoke</code>), opening an issue when a
 night is red.</p>
-<p>The two-account job does not hand another account the collector's trail
-directory, the checkpoint log, a sealed segment or a runs directory's <code>state/</code>,
-and asks from a second account for nothing the log readers open and for no
-listener on TCP, the console page among them. It counts top-level tests, so a
-subtest that never ran does not fail it. The offline job shows the archives' workflows on
+<p>The issue distinguishes a job that never got a runner, called not measured,
+from one cancelled after it started; either keeps the night red.</p>
+<p>The two-account job hands another account the collector's trail and checkpoint
+directories, each file in either (live and sealed segments included) and a
+signed layout's <code>state/</code>; the command that would write or open them refuses and
+leaves them unchanged. From a second account it asks for a trail, an
+observation log and a findings log: none is read outside the owner's group, and
+once group read is granted a reader takes the log and judges neither owner nor
+mode (<a href="/docs/concepts/threat-model">threat model</a>). From a third account it
+reaches both TCP listeners and the console page: MCP and health answer any
+local account, MCP with a runs directory asks for a run's token, and the
+console page
+answers <code>401</code> without its session.
+The job also mounts a directory read-only and holds the plane's check of its
+own files to it (not verified in CI).
+The offline job shows the archives' workflows on
 Linux alone: on macOS the same steps run with the network up and say so. What
 a kill leaves at each point of an approved call, a run, the spool, a segmented
 log and a floor, and the test that shows it, is in
@@ -2255,7 +2481,7 @@ runs in the <code>release</code> environment, and the job that uploads the Pytho
 PyPI in <code>pypi</code>, the one environment the index trusts; each admits only <code>v*</code> tags
 and waits for a maintainer's approval. The dry run's upload to TestPyPI runs in
 <code>testpypi</code>, which admits only <code>main</code>. Archives for Linux and macOS on amd64 and
-arm64 with both binaries, a demo archive per platform beside each, a CycloneDX
+arm64 with all three binaries, a demo archive per platform beside each, a CycloneDX
 bill of materials per archive, each one checked present, <code>checksums.txt</code> signed
 without a stored key, and a build provenance attestation for every archive, all
 verified by the workflow before it publishes.</p>
@@ -2263,6 +2489,9 @@ verified by the workflow before it publishes.</p>
 scanned with <code>govulncheck</code> in binary mode before anything is attested; a finding
 stops the release (<code>scripts/scan-binaries.sh</code>), and so does an archive without
 the binary of a command under <code>cmd/</code> where goreleaser puts it. The release job
+also fails in <code>scripts/scan-binaries.sh</code> on an archive binary not built from
+the commit released or built from a changed tree, or on a command run on the
+scanning machine's own platform that does not print the version built. It
 refuses a commit that is not main's head, that lacks a successful CI and
 Security push run on main, or that main's newest CodeQL analysis is not of, and
 refuses while main has an open CodeQL alert of severity high or critical
@@ -2321,7 +2550,7 @@ this:</p>
 <tbody>
 <tr>
 <td>Setup for common agent stacks, a proxy for the rest</td>
-<td>An MCP proxy; the enforcement API for a tool outside MCP, with Go, Python and TypeScript clients that cooperate; one coding runtime's hooks through <code>guardana-control hook</code>; no framework integration and no proxy for other tool APIs</td>
+<td>An MCP proxy; the enforcement API for a tool outside MCP, with Go, Python and TypeScript clients that cooperate; two coding runtimes' hooks through <code>guardana-control hook</code>; no framework integration and no proxy for other tool APIs</td>
 </tr>
 <tr>
 <td>Oversight of what agents do and the data they reach</td>
@@ -2432,6 +2661,7 @@ never withheld from the open build, whatever its status above.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -2444,6 +2674,7 @@ never withheld from the open build, whatever its status above.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -2470,6 +2701,7 @@ never withheld from the open build, whatever its status above.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -2482,9 +2714,12 @@ never withheld from the open build, whatever its status above.</p>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -2493,6 +2728,7 @@ never withheld from the open build, whatever its status above.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

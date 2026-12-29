@@ -210,7 +210,8 @@ func lead(listDefault, classificationRule string) string {
 		"to be positive, so nothing waits on an upstream's call, the decision point or the\n" +
 		"collector without a bound; `" + listTimeoutKey + "` may be zero, which is the adapter's\n" +
 		"own bound of `" + adaptermcp.DefaultListTimeout.String() + "`, longer than the key's `" + listDefault + "` default, and no duration\n" +
-		"may be negative. `runs.dir` may not be, hold or sit inside the spool, the\n" +
+		"may be negative. `upstream.list_refresh` takes 10s to 24h, and zero is refused.\n" +
+		"`runs.dir` may not be, hold or sit inside the spool, the\n" +
 		"approvals directory, the hold journal or the pause file's directory, needs a\n" +
 		"`listener.principal.type`, and refuses `flow.max_runs`, which bounds only the runs a\n" +
 		"plane keeps in memory. `reaction.route`, `reaction.public_key`, `reaction.floor_dir` and\n" +
@@ -231,6 +232,33 @@ func lead(listDefault, classificationRule string) string {
 		"since it would apply to no decision point, and the identifier is written into every\n" +
 		"decision that consulted the decision point, so a credential goes in `pdp.headers`,\n" +
 		"never in it. `pdp.proxy` is refused beside `pdp.allow_missing_request_id: true`.\n" +
+		"`run`, `dev`, `doctor` and `attempts run` warn of a credential in the configuration\n" +
+		"file when its mode lets its group or others read it and, on macOS, when it carries an\n" +
+		"access control list, even one that only denies. Linux is not asked for a list, since\n" +
+		"a POSIX list opens to no account it names what the mode closes to group and others.\n" +
+		"A credential here is a key under `export.headers.` or `pdp.headers.`, a `pdp.proxy`\n" +
+		"with userinfo, an `export.endpoint` or an upstream's `endpoint` with userinfo, a\n" +
+		"nonempty query value or a query part with no \"=\", since that part may be a token.\n" +
+		"`run` and `doctor` give a separate warning when an `http` `pdp.proxy` carries a\n" +
+		"user or password and its host is neither `localhost` nor a loopback address. The\n" +
+		"credential crosses to the proxy in the clear and the warning never prints it.\n" +
+		"On macOS `run` and `doctor` also warn of the file itself, whatever its mode or\n" +
+		"contents, when it carries a list or the system cannot say whether it does. An account\n" +
+		"the list names may change the file and with it the plane's mode, policy key and\n" +
+		"upstreams. `dev` and `attempts run` omit this warning. `run` and `doctor` warn of a\n" +
+		"`listener.address` off loopback. Under `runs.dir` the warning says that each call's\n" +
+		"run token crosses in the clear, since a call without one is refused. No command warns\n" +
+		"of `health.address` off loopback, though that listener too serves plain HTTP and asks\n" +
+		"no credential. `run` and `doctor` also warn of an `http` upstream off loopback and an\n" +
+		"export with no credential. `dev` and `attempts run` refuse a listener, proxy or\n" +
+		"upstream off loopback, and do not warn of what they set themselves: the export's\n" +
+		"credential and a silent decision point. All four commands warn of\n" +
+		"`pdp.allow_plaintext: true` and `pdp.allow_missing_request_id: true`. `dev` and\n" +
+		"`attempts run` warn of `policy.fail_open_read: true`, which `run` and `doctor` name in\n" +
+		"their start line and `policy` line instead. Warnings go to\n" +
+		"standard error before the plane starts; `doctor` prints them under the settings, before\n" +
+		"its first check, and its checks may name more. A warning changes no decision and no exit\n" +
+		"status.\n" +
 		"Without `evidence.checkpoint_key`, the gateway refuses\n" +
 		"`evidence.checkpoint_interval` (one second to one hour) and\n" +
 		"`evidence.checkpoint_floor_dir`, and setting the key requires `plane_id` and a floor\n" +

@@ -3,11 +3,11 @@
 # Runs the demo the way a release user does: from this machine's demo archive
 # in a goreleaser dist/ directory, extracted outside any checkout, with no Go
 # on PATH. It fails unless dist/ was built from the checkout's HEAD, the
-# archive's gateway reports the version dist/ names, the archive holds every
-# file of the demo the repository holds, call.sh is executable, and each
-# scenario reports its own passed line on the archive's own binaries. It reads
-# the archive goreleaser built, not a copy of its configuration, so what it
-# proves is what a tag would publish.
+# archive's gateway, command line and notifier each report the version dist/
+# names, the archive holds every file of the demo the repository holds, call.sh
+# is executable, and each scenario reports its own passed line on the archive's
+# own binaries. It reads the archive goreleaser built, not a copy of its
+# configuration, so what it proves is what a tag would publish.
 #
 #   scripts/check-demo-archive.sh dist
 set -euo pipefail
@@ -76,7 +76,7 @@ tar -xpzf "${archive}" -C "${work}"
 top="${work}/$(basename "${archive}" .tar.gz)"
 [[ -d "${top}" ]] || die "$(basename "${archive}") does not hold its files under $(basename "${top}")/"
 
-for bin in guardana-gateway guardana-control vulnerable-mcp-agent; do
+for bin in guardana-gateway guardana-control guardana-notifier vulnerable-mcp-agent; do
   [[ -x "${top}/bin/${bin}" ]] || die "the archive holds no executable bin/${bin}"
 done
 
@@ -94,13 +94,21 @@ if env -i PATH="${path}" /bin/sh -c 'command -v go' >/dev/null 2>&1; then
   die "go is on the PATH the run gets, so it would not prove the demo needs none"
 fi
 
-# With no arguments the gateway prints its name, its version and the product's
-# name in parentheses on its first line.
-said="$(cd "${work}" && env -i PATH="${path}" HOME="${work}/home" "${top}/bin/guardana-gateway")" ||
-  die "the archive's bin/guardana-gateway exited $? when asked its version"
-said="${said%%$'\n'*}"
-[[ "${said}" == "guardana-gateway ${version} ("*")" ]] ||
-  die "the archive's bin/guardana-gateway says \"${said}\", not version ${version}"
+# asked <line> <binary> [<argument>...]: the first line it prints has to be that one.
+asked() {
+  local line="$1" bin="$2" said
+  shift 2
+  said="$(cd "${work}" && env -i PATH="${path}" HOME="${work}/home" "${top}/bin/${bin}" "$@" </dev/null)" ||
+    die "the archive's bin/${bin} exited $? when asked its version"
+  said="${said%%$'\n'*}"
+  [[ "${said}" == "${line}" ]] || die "the archive's bin/${bin} says \"${said}\", not \"${line}\""
+}
+asked "guardana-gateway ${version} (Guardana Control)" guardana-gateway --version
+asked "Guardana Control ${version}" guardana-control --version
+# The notifier takes a first argument for the service to send to, so it says
+# its version when it has none, and only to a standard input that brings no
+# notice: a terminal or the null device.
+asked "guardana-notifier ${version} (Guardana Control)" guardana-notifier
 
 # Every file of the demo the repository holds, but its Go sources, ships.
 demo=examples/vulnerable-mcp-agent
@@ -144,5 +152,5 @@ if [[ ${rc} -ne 0 || ${passed} -ne ${#scenarios[@]} ]]; then
   cat "${out}" >&2
   die "dev exited ${rc} with ${passed} of ${#scenarios[@]} scenario(s) reporting one passed line of their own"
 fi
-printf 'check-demo-archive: %s: built from %s, version %s, %d file(s) of the demo present, %d scenario(s) passed with no Go on PATH\n' \
+printf 'check-demo-archive: %s: built from %s, three binaries of version %s, %d file(s) of the demo present, %d scenario(s) passed with no Go on PATH\n' \
   "$(basename "${archive}")" "${head}" "${version}" "${files}" "${passed}"

@@ -132,7 +132,7 @@ func TestAPauseBetweenTwoSpendsBlocksTheSecond(t *testing.T) {
 		}
 	}
 	a := approvalOfHoldIn(t, h.store, first, 2)
-	if _, err := ledger.MemoryLedger.Settle(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), base()); err != nil {
+	if _, err := ledger.MemoryLedger.Settle(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), base().Add(10*time.Minute), base()); err != nil {
 		t.Fatal(err)
 	}
 	h.clock.set(base().Add(time.Minute))

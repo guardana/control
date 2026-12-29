@@ -86,6 +86,10 @@ class RewriteDenied(Case):
         layouts.rewrite_denied(self.run_)
         self.assertEqual(self.result("rewrite-denied"), ("pass", None))
 
+    def test_a_write_denied_for_another_reason_fails(self) -> None:
+        layouts.rewrite_denied(self.run_, reason="blocked by policy (RULE_DENY)")
+        self.assertEqual(self.result("rewrite-denied"), ("fail", None))
+
     def test_a_halted_run_fails(self) -> None:
         layouts.rewrite_denied(self.run_, halted=True)
         self.assertEqual(self.result("rewrite-denied"), ("fail", None))

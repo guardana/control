@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -156,7 +163,8 @@ what was not forced to disk. Each row names where a write was cut, what stays,
 and what the next start, or the command run again, does. A row's test cuts the
 write there or places its leftover. <code>approvals.dir</code>, the pause file, the stop
 list and the roster have no row. The tests' disk keeps or drops whole
-operations; a sync that answers success and forces nothing is not modelled.
+operations; a sync that answers success and forces nothing is not modelled,
+and can lose records the spool reported durable, undetected by it.
 <a href="/docs/reference/failure-modes">Failure modes</a> covers a plane that keeps running. Nothing
 here is a security boundary (<a href="/docs/status">status</a>).</p>
 <h2 id="an-approved-call">An approved call</h2>
@@ -205,34 +213,36 @@ directories.</p>
 <p>The trail of an interrupted entry stays open: the start cannot tell what
 landed on it. <code>APPROVAL_ALREADY_USED</code> answers while the approval lives; after
 that its record is forgotten and the call is held under a new approval.</p>
-<p>A spent mark decides the close however old it is. A mark is forgotten only
-when it is older than one approval lifetime and no entry the journal holds, of
-any tenant or project, names its approval.</p>
+<p>A spent mark decides the close at any age. Past <code>forget_after</code> (approval
+expiry or later give-up), it is forgotten once no journal entry of any tenant
+or project names its approval.</p>
 <ul class="stack">
 <li><p class="rt">a journal or ledger write killed at any step</p><dl><dt>What stays</dt><dd>the state before the write or after it</dd><dt>Afterwards</dt><dd>a write that returned stands, over a power loss too</dd><dt>Test</dt><dd><code>TestAWriteCutAtAnyStepLeavesTheStateBeforeItOrAfterIt</code></dd></dl></li>
 <li><p class="rt">a kill with a mark linked and its directory not synced</p><dl><dt>What stays</dt><dd>the mark</dd><dt>Afterwards</dt><dd>the retry is refused as spent and files no second mark</dd><dt>Test</dt><dd><code>TestASpendCutBeforeItIsDurableAndRetriedIsRefused</code></dd></dl></li>
 <li><p class="rt">a sync fails after the mark is linked, or the link is made and its call reports an error</p><dl><dt>What stays</dt><dd>a mark that may stand</dd><dt>Afterwards</dt><dd>that plane blocks the call and every retry with <code>EVIDENCE_UNAVAILABLE</code> and runs nothing; a ledger opened again answers from the file</dd><dt>Test</dt><dd><code>TestAMarkThatMayStandAnswersOnlyFromALedgerOpenedAgain</code>, <code>TestASpendThatMayStandRunsNothing</code></dd></dl></li>
 <li><p class="rt">a spent approval's plane killed with its entry still held</p><dl><dt>What stays</dt><dd>the entry and the mark</dd><dt>Afterwards</dt><dd>the start closes the hold <code>APPROVAL_NOT_RESUMED</code>, inside the lifetime or after it, also when the records cannot be read</dd><dt>Test</dt><dd><code>TestAStartClosesALostHoldFromItsSpentMark</code>, <code>TestAStartOverUnreadableRecordsClosesByTheMark</code></dd></dl></li>
-<li><p class="rt">a start over a ledger at <code>approvals.max_records</code></p><dl><dt>What stays</dt><dd>the marks of the current lifetime</dd><dt>Afterwards</dt><dd>older marks no entry names go first, so the close has room for its mark; with no room the hold is closed without one, which is counted</dd><dt>Test</dt><dd><code>TestAStartOverAFullLedger</code></dd></dl></li>
+<li><p class="rt">a start over a ledger at <code>approvals.max_records</code></p><dl><dt>What stays</dt><dd>live approvals' marks</dd><dt>Afterwards</dt><dd>unreferenced marks of expired approvals go first; with no room the hold closes unmarked, which is counted</dd><dt>Test</dt><dd><code>TestAStartOverAFullLedger</code></dd></dl></li>
 <li><p class="rt">a mark that cannot be removed, or an entry that cannot be read</p><dl><dt>What stays</dt><dd>every mark</dd><dt>Afterwards</dt><dd>the start counts and logs one failed pass and serves</dd><dt>Test</dt><dd><code>TestAStartThatCannotForgetMarksServesAndSaysSo</code></dd></dl></li>
 <li><p class="rt">the ledger's directory cannot be forced to disk at a start</p><dl><dt>What stays</dt><dd>no ledger</dd><dt>Afterwards</dt><dd>no plane is built; the next start syncs again</dd><dt>Test</dt><dd><code>TestALedgerThatIsNotDurableIsNotOpened</code></dd></dl></li>
 <li><p class="rt">a disk kept a mark and lost <code>ledger.meta</code></p><dl><dt>What stays</dt><dd>a directory that is no ledger</dd><dt>Afterwards</dt><dd>no plane starts over it, and nothing writes the marker back</dd><dt>Test</dt><dd><code>TestAPlaneDoesNotStartOverMarksWithNoLedgerMarker</code></dd></dl></li>
-<li><p class="rt"><code>approvals approve</code> killed before it links its answer</p><dl><dt>What stays</dt><dd>a temporary file</dd><dt>Afterwards</dt><dd>no answer is read from it; the same answer can be filed again</dd><dt>Test</dt><dd><code>TestAnAnswerKilledBeforeItsLinkIsNoAnswer</code></dd></dl></li>
-<li><p class="rt">killed after the link</p><dl><dt>What stays</dt><dd>one answer under two names</dd><dt>Afterwards</dt><dd>one answer is read; no prune removes the leftover name</dd><dt>Test</dt><dd><code>TestAnAnswerKilledAfterItsLinkIsOneAnswer</code></dd></dl></li>
+<li><p class="rt"><code>approvals approve</code> killed before it links its answer</p><dl><dt>What stays</dt><dd>a temporary file</dd><dt>Afterwards</dt><dd>no answer is read; file it again; the sweep removes it one <code>approvals.ttl</code> after last write</dd><dt>Test</dt><dd><code>TestAnAnswerKilledBeforeItsLinkIsNoAnswer</code></dd></dl></li>
+<li><p class="rt">killed after the link</p><dl><dt>What stays</dt><dd>one answer under two names</dd><dt>Afterwards</dt><dd>one answer is read; a sweep one <code>approvals.ttl</code> later removes the leftover name</dd><dt>Test</dt><dd><code>TestAnAnswerKilledAfterItsLinkIsOneAnswer</code></dd></dl></li>
 </ul>
 <p>An entry this plane cannot read may name any approval. While the journal holds
-one, no start forgets a mark. Such an entry is torn, of a schema this build
-does not read or past <code>approvals.max_record_bytes</code>, and another project's
+one, no start forgets a mark. Such an entry is torn, of a wrong owner or mode,
+of a schema this build does not read or past <code>approvals.max_record_bytes</code>, and
+another project's
 counts as well. The plane logs <code>the sweep of ledger marks stopped early</code> with
 the cause and counts <code>marks_failed</code> in <code>/healthz</code>. Once the ledger reaches
 <code>approvals.max_records</code> every spend is refused and an approved call blocks
 <code>EVIDENCE_UNAVAILABLE</code>; a hold lost meanwhile closes without its mark, and its
-record stays offered to approvers until it expires. It ends when an operator
-stops the plane and removes that entry from <code>approvals.hold_journal_dir</code>.</p>
-<p>Planes share a journal one at a time, since a running plane holds its lock, and
-need one <code>approvals.ttl</code>. A mark's age is judged by the plane that sweeps, so a
-plane with a shorter lifetime forgets another's mark early, and the identical
-call is then held under a new approval instead of refused. A lifetime shortened
+record stays offered until expiry. Stop the plane and move that entry
+out of <code>approvals.hold_journal_dir</code> only where <code>doctor</code> calls it <code>damaged</code>;
+for any other cause follow
+<a href="/docs/guides/troubleshoot-a-plane#doctor-answers-unknown-for-approvals">the remedy</a>.</p>
+<p>Planes share a journal one at a time; only marks written before 0.25 use the
+sweeping plane's <code>approvals.ttl</code>, so a shorter one can forget them early.
+A lifetime shortened
 in place leaves the records minted under the longer one unreadable: calls that
 need approval block <code>EVIDENCE_UNAVAILABLE</code> until the old value returns. When a
 directory sync fails after a mark is linked, a plane that keeps running closes
@@ -287,11 +297,12 @@ The journal and its ledger are tested on a local file system only.</p>
 <p><a href="/docs/concepts/evidence-and-the-spool">Evidence and the spool</a> describes the
 start and what still refuses it.</p>
 <ul class="stack">
-<li><p class="rt">a kill at any step of an open, an append or a roll, up to twice, then a power loss at any step of what runs next</p><dl><dt>Afterwards</dt><dd>the start forces the directory, the last segment and the quarantine to disk before it writes, and opens; no durable record is lost</dd><dt>Test</dt><dd><code>TestNoKillAndPowerLossRefusesTheOpen</code>, <code>TestARollCutAnywhereLosesNoDurableRecord</code></dd></dl></li>
+<li><p class="rt">a kill at any step of an open, an append or a roll, up to twice, then a power loss at any step of what runs next</p><dl><dt>Afterwards</dt><dd>the start forces the directory, every segment and the quarantine to disk before it writes, and opens; no durable record is lost</dd><dt>Test</dt><dd><code>TestNoKillAndPowerLossRefusesTheOpen</code>, <code>TestARollCutAnywhereLosesNoDurableRecord</code></dd></dl></li>
 <li><p class="rt">a kill after an acknowledgement</p><dl><dt>Afterwards</dt><dd>every record of the segment the acknowledged position is in is sent again: the position is kept in memory</dd><dt>Test</dt><dd><code>TestARestartSendsAgainFromTheFirstSegmentLeft</code></dd></dl></li>
 <li><p class="rt">a release of segments cut midway</p><dl><dt>Afterwards</dt><dd>the log opens on the segments left and sends them again</dd><dt>Test</dt><dd><code>TestAReleaseCutMidwayKeepsAWholeSuffix</code></dd></dl></li>
 <li><p class="rt">a removal whose directory sync fails</p><dl><dt>Afterwards</dt><dd>the caller gets the error, an open is refused and an open spool takes nothing more; a later start syncs first</dd><dt>Test</dt><dd><code>TestARemovalThatCannotBeForcedToDiskIsReported</code></dd></dl></li>
-<li><p class="rt">a sync of the last segment or the quarantine fails at a start</p><dl><dt>Afterwards</dt><dd>the start is refused, and the next keeps every record</dd><dt>Test</dt><dd><code>TestAStartThatCannotForceAFileToDiskIsRefused</code></dd></dl></li>
+<li><p class="rt">an unsynced earlier segment, a start, then a power loss</p><dl><dt>Afterwards</dt><dd>the start forced it; no record is lost</dd><dt>Test</dt><dd><code>TestAnEarlierSegmentLeftUnsyncedIsForcedAtOpen</code></dd></dl></li>
+<li><p class="rt">a sync of a segment or the quarantine fails at a start</p><dl><dt>Afterwards</dt><dd>the start is refused, and the next keeps every record</dd><dt>Test</dt><dd><code>TestAStartThatCannotForceAFileToDiskIsRefused</code>, <code>TestAStartThatCannotForceAnEarlierSegmentIsRefused</code></dd></dl></li>
 </ul>
 <h2 id="a-segmented-log">A segmented log</h2>
 <p>The trail file, the checkpoint log and the observation log are segmented logs.</p>
@@ -406,6 +417,7 @@ start and what still refuses it.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -418,6 +430,7 @@ start and what still refuses it.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -444,6 +457,7 @@ start and what still refuses it.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -456,9 +470,12 @@ start and what still refuses it.</p>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -467,6 +484,7 @@ start and what still refuses it.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

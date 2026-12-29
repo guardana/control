@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/guardana/control/internal/gatewayconfig"
 )
@@ -24,7 +25,7 @@ import (
 func readBackup(cfg *gatewayconfig.Config, dir, into string) (Manifest, error) {
 	raw, err := readListed(filepath.Join(dir, ManifestName), MaxManifestBytes)
 	if err != nil {
-		return Manifest{}, fmt.Errorf("%s: %w", ManifestName, err)
+		return Manifest{}, fmt.Errorf("%s: %w", ManifestName, unread(err))
 	}
 	m, err := ParseManifest(raw)
 	if err != nil {
@@ -126,9 +127,13 @@ func fromConfigured(cfg *gatewayconfig.Config, e Entry) error {
 }
 
 // sameFile reads the file of e under dir and returns its bytes when they are
-// of the size and SHA-256 e names.
+// of the size and SHA-256 e names. A file it could not read is ErrUnread, and
+// any other that is not e's is ErrTampered.
 func sameFile(dir string, e Entry) ([]byte, error) {
 	raw, err := readListed(filepath.Join(dir, filepath.FromSlash(e.Path)), MaxFileBytes)
+	if err = unread(err); errors.Is(err, ErrUnread) {
+		return nil, fmt.Errorf("%s: %w", e.Path, err)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s: %w", ErrTampered, e.Path, err)
 	}
@@ -140,13 +145,13 @@ func sameFile(dir string, e Entry) ([]byte, error) {
 }
 
 // onlyListed refuses a file under dir the manifest does not name, and any
-// entry that is neither a regular file nor a directory. Where into is set it
-// makes each directory of dir there too, owner-only, since a class may need
-// one that holds no file.
+// entry that is neither a regular file nor a directory. A directory it could
+// not list is ErrUnread. Where into is set it makes each directory of dir
+// there too, owner-only, since a class may need one that holds no file.
 func onlyListed(dir string, listed map[string]bool, into string) error {
 	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return err
+			return unread(err)
 		}
 		rel, err := filepath.Rel(dir, p)
 		if err != nil {
@@ -168,7 +173,9 @@ func onlyListed(dir string, listed map[string]bool, into string) error {
 }
 
 // readListed reads the regular file at p, of at most limit bytes, without
-// following a link at its name.
+// following a link at its name. It reads the plane's files as well as a
+// backup's, so an error of the system comes back as it is: a reader of the
+// backup passes it through unread.
 func readListed(p string, limit int64) ([]byte, error) {
 	info, err := os.Lstat(p)
 	if err != nil {
@@ -188,4 +195,17 @@ func readListed(p string, limit int64) ([]byte, error) {
 		return nil, errors.New("over its bound")
 	}
 	return raw, nil
+}
+
+// unread wraps in ErrUnread an error the system gave a reader of the backup,
+// unless it says that no file is at the path: it is missing, or a file or a
+// looping link stands in place of a directory on its way. Those, and a
+// refusal of this package, say what the backup holds and are returned as they
+// are.
+func unread(err error) error {
+	var system *fs.PathError
+	if !errors.As(err, &system) || errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, syscall.ELOOP) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", ErrUnread, err)
 }

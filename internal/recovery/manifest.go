@@ -16,9 +16,9 @@ import (
 	"github.com/guardana/control/pkg/contract"
 )
 
-// The manifest's name in a backup, the version this build writes, which a
-// reader takes at any minor of major 0, the one version that names no plane,
-// and its kind.
+// The manifest's name in a backup, the version this build writes under
+// signed, the one it writes elsewhere, which names no plane, the major a
+// reader takes at any minor, and the manifest's kind.
 const (
 	ManifestName    = "backup.json"
 	ManifestVersion = "0.2"
@@ -82,10 +82,21 @@ type wireEntry struct {
 	Bytes  int64  `json:"bytes"`
 }
 
+// versionOf is the lowest minor that defines every member a manifest of
+// authority has: only signed has planeMember. It follows from the authority
+// and not from the plane, so a signed manifest that names none is refused
+// rather than written as unboundVersion.
+func versionOf(authority string) string {
+	if authority == gatewayconfig.AuthoritySigned {
+		return ManifestVersion
+	}
+	return unboundVersion
+}
+
 // MarshalManifest renders m as backup.json holds it, and refuses one
 // ParseManifest would not read back as m.
 func MarshalManifest(m Manifest) ([]byte, error) {
-	w := wireManifest{SchemaVersion: ManifestVersion, Kind: ManifestKind, Authority: m.Authority, PlaneID: m.PlaneID, Tenant: m.Tenant,
+	w := wireManifest{SchemaVersion: versionOf(m.Authority), Kind: ManifestKind, Authority: m.Authority, PlaneID: m.PlaneID, Tenant: m.Tenant,
 		Project: m.Project, TakenAt: m.TakenAt.UTC().Format(time.RFC3339), Entries: make([]wireEntry, 0, len(m.Entries))}
 	for _, e := range m.Entries {
 		w.Entries = append(w.Entries, wireEntry(e))

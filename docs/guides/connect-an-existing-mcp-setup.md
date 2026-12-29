@@ -2,7 +2,7 @@
 title: Connect an existing MCP setup
 summary: Put the plane between an MCP client and a server you already use, classify the server's tools, hold its writes for approval, and end in a local report.
 type: how-to
-covers: [examples/connect-a-filesystem-server/**, cmd/guardana-gateway/profile_test.go, adapters/mcp/answer.go, scripts/check-mcp-client.sh]
+covers: [examples/connect-a-filesystem-server/**, cmd/guardana-gateway/profile_test.go, adapters/mcp/answer.go, cmd/guardana-control/setup*.go, scripts/check-mcp-client.sh]
 ---
 
 # Connect an existing MCP setup
@@ -25,7 +25,7 @@ and the MCP inspector's command line as the client. The plane is
   checkout of this repository for the profile and the policy pack, which the
   archives do not carry.
 - Node.js with `npm`, for this server; another server needs whatever it runs on.
-- Go 1.27.5 or later, to build the report program.
+- Go 1.27.5 or later, for the report program.
 - A client that connects to a server by URL over Streamable HTTP, protocol
   `2025-11-25` or older. A client that only starts servers as commands can
   start the plane instead (step 7).
@@ -46,9 +46,8 @@ npm ci --ignore-scripts
 mkdir -m 700 spool approvals holds
 ```
 
-`npm ci` installs the server at 2026.8.31 from the profile's lockfile, every
-package checked against its hash. The configuration starts
-`node_modules/.bin/mcp-server-filesystem`, a path it resolves against its own
+`npm ci` installs the server from the profile's lockfile, every package checked
+against its hash. The configuration resolves the server's path against its own
 directory. The plane gives the server only `PATH`,
 `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `USER` and what `env` names.
 
@@ -64,13 +63,13 @@ guardana-control policy renew --key freshness/signing.key --bundle policy.bundle
 guardana-control policy state init --kind plane --bundle-id starter-approval-for-writes floors
 ```
 
-`keys` signs the bundle and `freshness`, a second pair, signs the statement
-that says the bundle is current. `floors` is the plane's: it keeps the highest
-serial the plane took, so a restart cannot go back to an older bundle.
+`keys` signs the bundle, and `freshness` the statement that says it is current.
+`floors` is the plane's: it keeps the highest serial the plane took, so a
+restart cannot go back to an older bundle.
 
-The approval-for-writes pack, copied in step 1, allows reads, holds every write for a person,
-denies deletes in `prod` and a confidential message out after untrusted input
-([reference/starter-packs.md](../reference/starter-packs.md)). Keep `keys`,
+The [approval-for-writes pack](../reference/starter-packs.md) allows reads,
+holds every write for a person, and denies deletes in `prod` and a confidential
+message out after untrusted input. Keep `keys`,
 `freshness`, `signer-floors` and your copy of the bundle off the machine that
 runs the plane once you sign for real.
 
@@ -82,8 +81,7 @@ Replace `FRESHNESS_KEY_ID_FROM_KEYGEN` and `FRESHNESS_PUBLIC_KEY_FROM_KEYGEN`
 with the two lines from the second run. Replace `/absolute/path/to/collect.sock`
 with the absolute path to `collect.sock` in this directory. Replace
 `COLLECTOR_UID_FROM_ID` with the output of `id -u`. Set the server's only
-argument to the absolute path of the directory it may access. Nothing else needs
-to change for this server. The credential is any 32 to 512 printable bytes with
+argument to the absolute path of the directory it may access. The credential is any 32 to 512 printable bytes with
 no space:
 
 ```
@@ -94,8 +92,7 @@ The plane takes the collector's credential from the environment variable
 `GUARDANA_CONTROL_EXPORT_HEADERS_AUTHORIZATION`, because a plane reads
 `plane.yaml` whatever the group and others may read, and the collector takes
 anything sent with the credential as the plane's evidence. Set it in every
-terminal before running `guardana-gateway doctor` or `guardana-gateway run` for
-this plane:
+terminal before running `doctor` or `run` for this plane:
 
 ```
 export GUARDANA_CONTROL_EXPORT_HEADERS_AUTHORIZATION="Bearer $(cat collector.credential)"
@@ -103,7 +100,7 @@ export GUARDANA_CONTROL_EXPORT_HEADERS_AUTHORIZATION="Bearer $(cat collector.cre
 
 ### 4. Start a collector
 
-Start the collector in a terminal of its own:
+In a terminal of its own:
 
 ```
 guardana-gateway collect --listen "unix://$PWD/collect.sock" --dir trail --tenant local --project files \
@@ -113,8 +110,8 @@ guardana-gateway collect --listen "unix://$PWD/collect.sock" --dir trail --tenan
 The plane writes its evidence to the spool and ships it here, with the
 credential, only once the socket's peer is the account you named; the trail
 directory is what step 9 reads.
-[Watch a plane without a collector](watch-a-plane-without-a-collector.md) is
-the collector's page.
+Its page is
+[Watch a plane without a collector](watch-a-plane-without-a-collector.md).
 
 ### 5. Check the classification
 
@@ -125,10 +122,9 @@ guardana-gateway doctor --config plane.yaml
 
 The line to read is `upstreams`: `14 tool(s) listed, 14 classified, 0
 unclassified`. Each override pins one tool's definition by its fingerprint and
-says what the tool does: `READ` or `WRITE`, the resource it touches and, for most, where in the arguments it
-sits. The classification is yours. The server
-marks its tools `readOnlyHint`, and the profile agrees with it, but a hint is
-the server's claim, never the plane's authority.
+says what the tool does: `READ` or `WRITE`, the resource it touches and, for
+most, where in the arguments it sits. The classification is yours: the server's
+`readOnlyHint` is its claim, never the plane's authority.
 
 A tool no override classifies, or one whose definition changed since its
 fingerprint was taken, is printed with its new fingerprint and counted as
@@ -153,8 +149,7 @@ before that, less twice `policy.poll_interval`, or every call is blocked with
 ### 7. Point the client at the plane
 
 Replace the server's entry in the client's configuration with the plane's
-address. Most clients take a block like this one; the key names vary between
-clients:
+address. Most clients take a block like this one; key names vary:
 
 ```json
 {
@@ -165,6 +160,24 @@ clients:
     }
   }
 }
+```
+
+For the file marked `yes` under
+[Apply](../reference/mcp-clients.md#files), the
+[setup commands](../reference/mcp-setup.md) make this change and keep a backup.
+`discover` prints the `<id>`; `--same-server` says that the old entry and the
+profile's upstream, spelled apart, are one server. Read the plan before you
+apply it:
+
+```
+mkdir -m 700 ~/setup-backups
+guardana-control setup discover --home ~ --project ~/my-project
+(
+  umask 077
+  guardana-control setup plan --client <id> --project ~/my-project --server files \
+      --plane plane.yaml --home ~ --same-server --format json >setup.plan
+)
+guardana-control setup apply --plan setup.plan --state ~/setup-backups
 ```
 
 If your client can only launch servers as commands, configure it to launch the
@@ -217,9 +230,19 @@ guardana-gateway trail export trail | bin/evidence-report
 ```
 
 `trail` checks that each request's events form an unbroken chain.
-`evidence-report`, built in step 1, prints a row per request: the tool, the verdict and codes, whether it was held and how
-the approval ended, and how the call ended
+`evidence-report` prints a row per request: the tool, the verdict and codes,
+whether it was held and how the approval ended, and how the call ended
 ([read-the-evidence-from-a-program.md](read-the-evidence-from-a-program.md)).
+
+After `setup apply`, `verify` exits 0 once the trail shows both calls:
+
+```
+(
+  umask 077
+  guardana-gateway trail export trail >setup.export
+)
+guardana-control setup verify --plan setup.plan --state ~/setup-backups --evidence setup.export
+```
 
 ## What this covers and what it assumes
 
@@ -247,5 +270,12 @@ the approval ended, and how the call ended
 
 ## Roll back
 
-Point the client's entry back at the server and stop the plane. The spool,
-the approvals and the trail stay on disk until you remove them.
+Point the client's entry back at the server and stop the plane. After
+`setup apply`:
+
+```
+guardana-control setup undo --plan setup.plan --state ~/setup-backups
+```
+
+The spool, the approvals, the trail and the backup stay on disk until you
+remove them.

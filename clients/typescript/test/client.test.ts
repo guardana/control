@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { type ServerResponse, createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { Client, ConfigError, type Exec } from "../src/client.ts";
 import { encodeUtf8 } from "../src/json.ts";
 import { MAX_ANSWER_BYTES, PATH_ABORT, PATH_ADMIT, PATH_COMPLETE } from "../src/wire.ts";
@@ -23,6 +24,68 @@ const untouched: Exec = () => {
 async function scripted(t: import("node:test").TestContext, answers: Scripted[], now: () => Date = harnessNow) {
   const r = await serve(t, answers);
   return { r, client: new Client({ socket: r.socket, token: "tok", timeoutMs: 5000, now }) };
+}
+
+// answering is a server that leaves each request it has read whole to answer,
+// the paths of those requests, and for each the close of its connection as the
+// server sees it.
+async function answering(t: import("node:test").TestContext, answer: (res: ServerResponse) => void) {
+  const dir = mkdtempSync(join(tmpdir(), "tsc"));
+  const socket = join(dir, "s");
+  const got: string[] = [];
+  const closed: Promise<boolean>[] = [];
+  const server = createServer((req, res) => {
+    const gone = new Promise<boolean>((resolve) => req.socket.once("close", () => resolve(true)));
+    req.resume();
+    req.on("end", () => {
+      got.push(req.url ?? "");
+      closed.push(gone);
+      answer(res);
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(socket, resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  return { socket, got, closed };
+}
+
+// closesItsConnection holds the client to closing the connection of its one
+// request, where the server never does. The wait only bounds a failure.
+async function closesItsConnection(closed: Promise<boolean>[]) {
+  assert.equal(closed.length, 1);
+  assert.ok(await Promise.race([closed[0], delay(30_000, false, { ref: false })]), "the client left its connection open");
+}
+
+// cutAtTheTimeout holds a call to a timeout of ms: it ends with the timeout's
+// own reason, no sooner, and before a timer a quarter longer that is started
+// after the call's own, and its connection is closed. One process fires its
+// timers in the order they are due, so a loaded machine does not change which
+// came first. A machine that stalls can spend the timeout before the server has
+// the request, which shows nothing of the bound: a call is made again until the
+// server says it was reached.
+async function cutAtTheTimeout(t: import("node:test").TestContext, ms: number, answer: (res: ServerResponse) => void, reached: () => boolean) {
+  for (let calls = 0; calls < 5; calls++) {
+    const { socket, got, closed } = await answering(t, answer);
+    const client = new Client({ socket, token: "tok", timeoutMs: ms });
+    const started = performance.now();
+    const res = await Promise.race([client.call("t", ARGS, untouched), delay(ms * 1.25, undefined)]);
+    const lasted = performance.now() - started;
+    assert.ok(res !== undefined, "the call waited past its timeout");
+    assert.equal(res.error?.kind, "transport");
+    assert.equal(res.error?.message, `no answer from the receiver: no answer within ${ms} ms`);
+    // A timer counts whole milliseconds, so it can fire a fraction of one early.
+    assert.ok(lasted >= ms - 1, `the call gave up after ${lasted} ms`);
+    assert.ok(lasted < 4000, "the call waited past its timeout");
+    if (got.length > 0 && reached()) {
+      assert.deepEqual(got, [PATH_ADMIT]);
+      await closesItsConnection(closed);
+      return;
+    }
+  }
+  assert.fail("no call reached the server before its timeout");
 }
 
 test("a configuration without a socket, a header-safe token or a timeout a timer can hold is refused", () => {
@@ -51,23 +114,42 @@ test("an answer is read up to 262144 bytes and not one byte past", async (t) => 
   ({ r, client } = await scripted(t, [admit(padded(262145))]));
   res = await client.call("t", ARGS, untouched);
   assert.equal(res.error?.kind, "malformed_answer");
+  assert.equal(res.error?.message, "the receiver's answer is malformed: more than 262144 bytes");
   assert.equal(r.got.length, 1);
 });
 
-test("a request is bounded by the timeout", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "tsc"));
-  const socket = join(dir, "s");
-  const server = createServer(() => {});
-  await new Promise<void>((resolve) => server.listen(socket, resolve));
-  t.after(() => {
-    server.closeAllConnections();
-    server.close();
-    rmSync(dir, { recursive: true, force: true });
+test("an answer past the bound is refused for its size, not waited for", async (t) => {
+  const { socket, got, closed } = await answering(t, (res) => {
+    res.writeHead(200);
+    res.write(" ".repeat(262145));
   });
-  const started = Date.now();
-  const res = await new Client({ socket, token: "tok", timeoutMs: 100 }).call("t", ARGS, untouched);
-  assert.equal(res.error?.kind, "transport");
-  assert.ok(Date.now() - started < 4000, "the call waited past its timeout");
+  const res = await new Client({ socket, token: "tok", timeoutMs: 5000 }).call("t", ARGS, untouched);
+  assert.equal(res.error?.message, "the receiver's answer is malformed: more than 262144 bytes");
+  assert.deepEqual(got, [PATH_ADMIT]);
+  await closesItsConnection(closed);
+});
+
+test("a request is bounded by the timeout", async (t) => {
+  await cutAtTheTimeout(t, 100, () => {}, () => true);
+});
+
+test("the timeout bounds a whole answer, not each part of it", async (t) => {
+  let sent = 0;
+  // The headers come late enough that a timer started again by them alone
+  // would be due after the one the call is held to.
+  const trickle = async (res: ServerResponse) => {
+    sent = 0;
+    await delay(150);
+    res.writeHead(200);
+    res.flushHeaders();
+    while (sent < EXECUTE.length && !res.destroyed) {
+      res.write(EXECUTE[sent++]);
+      await delay(10);
+    }
+    res.end();
+  };
+  await cutAtTheTimeout(t, 400, (res) => void trickle(res), () => sent > 1);
+  assert.ok(sent < EXECUTE.length, "the whole answer was sent before the timeout");
 });
 
 test("a caller that gave up before the admit sends nothing", async (t) => {
@@ -131,6 +213,14 @@ test("a run whose result cannot be reported is completed UNKNOWN at the client's
     assert.equal(r.got.length, 2, what);
     assert.deepEqual(canonical(PATH_COMPLETE, r.got[1].body), { handle: "h-1", sentArguments: "eyJhIjoxfQ==", status: "COMPLETION_STATUS_UNKNOWN", startedAt, endedAt }, what);
   }
+});
+
+test("a result's times are reported from the first millisecond of year 1 to the last of year 9999", async (t) => {
+  const { r, client } = await scripted(t, [admit(EXECUTE), complete()]);
+  const res = await client.call("t", ARGS, () => ({ startedAt: new Date(-62135596800000), endedAt: new Date(253402300799999) }));
+  assert.equal(res.error, undefined);
+  const body = canonical(PATH_COMPLETE, r.got[1].body);
+  assert.deepEqual([body.startedAt, body.endedAt], ["0001-01-01T00:00:00Z", "9999-12-31T23:59:59.999Z"]);
 });
 
 test("a status the contract does not declare, or a tool that threw, is completed UNKNOWN", async (t) => {

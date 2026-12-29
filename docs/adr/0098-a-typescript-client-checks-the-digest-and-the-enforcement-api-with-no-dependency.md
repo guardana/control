@@ -7,6 +7,9 @@ Amends
 [ADR-0053](0053-a-python-client-of-the-enforcement-api-in-this-repository.md)
 on where a second client goes and what gates it.
 
+Amended on 2026-12-28, at the end: the release builds an npm package and
+has a separate job to publish it.
+
 ## Context
 
 An approval binds to one exact digest, so every implementation must compute
@@ -19,8 +22,8 @@ implementation; this record delivers it.
 
 - Put the client in `clients/typescript/`, outside the Go module and beside
   `clients/python/`. Its `package.json` holds only `{"private": true, "type":
-  "module"}`: no dependency, no lockfile, no build step and no compiler. It is
-  used from the repository and not published to npm in this release.
+  "module"}`. Use it from the repository with no dependency, lockfile,
+  build step or compiler. Build the npm package separately.
 - Run on Node.js 24.19.0, pinned in `scripts/tool-versions.env` with the
   `linux-x64` archive's SHA-256; CI downloads it by version and digest. Node
   24 strips TypeScript types itself (`process.features.typescript` reads
@@ -64,12 +67,12 @@ milliseconds.
 
 ## Consequences
 
-A second implementation is now checked against the shared
-vectors. Developer machines need the pinned `node` first on `PATH` for `make
-quality` and the release's cold gate; `make bootstrap` checks it and never
-installs it. Release archives still omit Node.js. There is no framework SDK
-and no npm package, and the client does not verify evidence trails (the Python
-client does).
+A second implementation is now checked against the shared vectors. Developer
+machines need the pinned `node` first on `PATH` and the `npm` of the same
+archive beside it for `make quality` and the release's cold gate.
+`make bootstrap` checks `node` and never installs it. Release archives still
+omit Node.js. There is no framework SDK, and the client does not verify
+evidence trails (the Python client does).
 
 ## Validation
 
@@ -84,3 +87,53 @@ client does).
   be stripped.
 - `make check-typescript-probe` plants each of those failure conditions and
   requires `make check-typescript` to fail on each.
+
+## Amendment: the release builds an npm package and a separate job publishes it
+
+Dated 2026-12-28, in 0.25. This replaces the two decisions above against
+a compiler as a build step and publishing to npm.
+
+- Build `@guardana/control` with `scripts/build-typescript-dist.sh` from the
+  sources the client's suite runs. Lock the compiler and its types by hash
+  in `scripts/typescript/package-lock.json`. Install them in a scratch
+  directory with install scripts off. Ship neither. Pack one `.js` and one
+  `.d.ts` per source, the README and the licence, with no run-time dependency.
+- Keep the client's own `package.json` private. Use
+  `scripts/typescript/manifest.json` for the package. Refuse any member
+  outside a fixed list, including a dependency.
+- Run `make check-typescript-package` in `make quality`. It builds and packs
+  the package, installs it without network access and runs the client's suite
+  against the packed files. It publishes nothing. Unless cached, `npm` fetches
+  the locked compiler from the public registry.
+
+Before building, refuse a tag other than `v` followed by the manifest's
+version. Build the package, record the archive's name and SHA-256 and SHA-512
+digests and attest it in the next step, before drafting the release.
+
+The maintainer sets up [npm](../../RELEASING.md#npm). The repository variable
+`NPM_TRUSTED_PUBLISHER` grants nothing. Set to `ready`, it lets the `npm` job
+run after the release is published. Unset, that job is skipped, the package is
+still built and attested, and the run's summary says it is not published;
+building and attesting still need `nodejs.org` and the npm registry. Any other
+value stops the release before a build. A dry run builds this package and
+sends it nowhere: npm has no test registry.
+
+Declare the `npm` environment to admit only `v*` tags and require a
+maintainer's approval. Use trusted publishing with the separate job's
+identity, so nothing the release job runs can obtain an identity npm accepts.
+The workflow names no stored secret.
+
+In the `npm` job, verify the archive's attestation against the workflow, tag
+and commit, recheck the released commit's gate runs, and pass the archive,
+version and recorded digests to `scripts/publish-typescript-dist.sh`. Refuse
+another archive or a manifest other than the committed one.
+
+Send with `--provenance`, and a pre-release under the dist-tag `next`. If the
+registry already holds the version, accept the same digest without sending
+again and refuse another, so the job can run again alone. Read back until the
+registry lists the version with the built digest and a provenance
+attestation. This checks only that the attestation is listed, not which
+workflow or tag it names.
+
+npm refuses a lower version after a higher one unless given a dist-tag.
+Only the job's 20-minute limit bounds a connection that never opens.

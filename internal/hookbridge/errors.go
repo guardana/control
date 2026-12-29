@@ -41,6 +41,9 @@ const (
 	ErrNoInput Error = "hookbridge: the event carries no tool input"
 	// ErrInputNotObject is a tool input that is not a JSON object.
 	ErrInputNotObject Error = "hookbridge: the tool input is not an object"
+	// ErrReviewOnly is an admit event whose review flag is present and not
+	// false.
+	ErrReviewOnly Error = "hookbridge: the event is of a review, or does not say it is not one, so its call is not admitted"
 )
 
 // ErrNotConfigured is Pre or Post called without a profile, a client, a

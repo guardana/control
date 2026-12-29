@@ -50,7 +50,21 @@ func assertRefused(t *testing.T, r *rig, res *sdk.CallToolResult, err error, too
 // missing or non-positive ms refuses the call, and so does one past what a
 // duration holds, which would wrap to no bound or to a bound nobody wrote.
 func TestShortenTimeoutObligation(t *testing.T) {
+	// The ceiling is far above the obligation, for a busy machine, and far
+	// below the tool's own time, which is what a call without it takes.
+	const toolTime, ceiling = waitBound, waitBound / 3
 	forEachKind(t, rigOptions{}, func(t *testing.T, r *rig) {
+		release := newGate()
+		defer release.open()
+		replaceTool(r, "slow", func(ctx context.Context, _ *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-release.opened:
+			case <-time.After(toolTime):
+			}
+			return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: upstreamMark}}}, nil
+		})
 		r.pipe.decide = executeWith(obligation("shorten_timeout", map[string]string{"ms": "100"}))
 		agent := r.connect(t, "agent-a")
 		start := time.Now()
@@ -59,7 +73,7 @@ func TestShortenTimeoutObligation(t *testing.T) {
 		if err == nil {
 			t.Fatalf("the slow tool completed under a 100ms obligation")
 		}
-		if elapsed >= 2*time.Second {
+		if elapsed >= ceiling {
 			t.Fatalf("the call took %v; the deadline did not apply", elapsed)
 		}
 		closes := r.pipe.closed()

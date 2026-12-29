@@ -1,0 +1,15 @@
+{
+  "inputs": [],
+  "mcpServers": {
+    "files": {
+      "command": "/usr/local/bin/files-server",
+      "args": ["--root", "/srv/files"],
+      "env": {"FILES_LOG_LEVEL": "info"}
+    },
+    "tickets": {
+      "type": "http",
+      "url": "https://tickets.example/mcp",
+      "headers": {"X-Team": "orders"}
+    }
+  }
+}

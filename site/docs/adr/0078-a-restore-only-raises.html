@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -164,13 +171,16 @@ with the closes a restore carries into <code>state/</code>. Builds on
 accepts a child's <code>.seen</code> in <code>state/</code> and writes none, since it closes every
 run.</p>
 <p>Amended by <a href="/docs/adr/0082-a-signed-document-names-its-plane-and-a-signed-plane-serves-one-tenant">ADR-0082</a>:
-<code>backup.json</code> is schema <code>0.2</code>, and under <code>signed</code> names the plane's
+under <code>signed</code>, <code>backup.json</code> is schema <code>0.2</code> and names the plane's
 <code>plane_id</code>, which a restore compares beside the tenant and project. A <code>0.1</code>
-manifest names none; a signed restore of one says <code>plane not checked</code>.</p>
+manifest names no plane. A signed restore of one says <code>plane not checked</code>.</p>
 <p>Amended by <a href="/docs/adr/0092-the-observation-and-finding-logs-are-segment-logs-of-one-project">ADR-0092</a>:
 the evidence, observation and finding logs stay outside <code>state backup</code> and
 are copied with <code>guardana-gateway log backup</code> and
 <code>guardana-gateway log restore</code>.</p>
+<p>Amended on 2026-12-28, at the end: the authority sets the manifest version
+and a restore distinguishes a backup it cannot read from one that differs
+from its manifest.</p>
 <h2 id="context">Context</h2>
 <p>A plane's authority state lives on disk: floors that keep an older policy,
 roster or pause from being taken again, runs and what each took in, and a
@@ -185,17 +195,20 @@ signature over a union nobody judged.</p>
 plane floors, the route floors, the runs directory, the pause file and the
 stop list, and under <code>signed</code> the roster's, the pause's and the stop
 list's floors, into a new
-owner-only directory with <code>backup.json</code> (schema <code>0.1</code>) written last. The
-spool, the hold journal and its ledger, the approvals store and inbox, the
-trail, the signer's floors and every key are never copied. A test holds
+owner-only directory with <code>backup.json</code> written last, schema <code>0.1</code> under
+<code>directory</code> and <code>0.2</code> under <code>signed</code>. The spool, the hold journal and its
+ledger, the approvals store and inbox, the trail, the signer's floors and
+every key are never copied. A test holds
 every configuration key naming a file to one side or the other.</li>
 <li><code>state restore &lt;config&gt; &lt;dir&gt;</code> runs as the plane's account, holding the
 spool's and the journal's locks for its whole run, and writes only what
 that account owns: floors, runs and, under <code>directory</code>, the pause file and
 the stop list. It refuses another tenant, project or authority, a source
 the configuration does not name, a tampered or unlisted file and another
-major. It copies the bytes it verified into an owner-only temporary
-directory and restores only from that copy, and it runs every class's
+major. It refuses a file or directory of the backup that cannot be read as
+unread, not as tampered or unlisted. It copies the bytes it verified into an
+owner-only temporary directory and restores only from that copy, and it runs
+every class's
 check, two histories and a lost signed runs layout among them, before its
 first write.</li>
 <li>The manifest is unsigned. Its hashes catch a corrupted backup, not a
@@ -275,6 +288,22 @@ and two histories of runs, pauses or stops with the tree unchanged, stop a
 restore before each write under each authority and rerun it to the same
 tree, and draw random backups per class to show nothing ends lower
 (<code>TestRestoreNeverLowers</code>).</p>
+<h2 id="amendment-the-manifest-version-and-what-a-restore-cannot-read">Amendment: the manifest version and what a restore cannot read</h2>
+<p>Dated 2026-12-28, in 0.25. <code>backup.json</code> carries the lowest minor that
+defines its members (ADR-0105). The authority sets the version: <code>0.1</code>
+under <code>directory</code> and <code>0.2</code> under <code>signed</code>, where the manifest names
+<code>plane_id</code>. A signed restore still reads a <code>0.1</code> manifest naming no plane
+and says <code>plane not checked</code>. A signed backup never writes one. A restore
+still takes a <code>directory</code> backup with a <code>0.2</code> manifest, which <code>0.24</code> wrote.</p>
+<p>Where the system does not let a restore read a file or directory of the
+backup, the manifest included, the restore refuses it as one that cannot be
+read, not as one the manifest does not name. That says nothing of what the
+backup holds. A missing file, or a file or a looping link in place of a
+directory on the way to it, still means the backup is not the one the
+manifest names. A link to a closed directory in place of a class directory
+counts as unread. Both refusals come before the first write.</p>
+<p>Where the restore cannot read the plane's own stop list, it names the live
+file with the system's error and does not call it a file of the backup.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0078-a-restore-only-raises.md">docs/adr/0078-a-restore-only-raises.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -297,6 +326,7 @@ tree, and draw random backups per class to show nothing ends lower
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -309,6 +339,7 @@ tree, and draw random backups per class to show nothing ends lower
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -335,6 +366,7 @@ tree, and draw random backups per class to show nothing ends lower
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -347,9 +379,12 @@ tree, and draw random backups per class to show nothing ends lower
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -358,6 +393,7 @@ tree, and draw random backups per class to show nothing ends lower
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

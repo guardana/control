@@ -169,6 +169,11 @@ func unversionedSpecs() map[string]versionSpec {
 			"internal/spool/frame.go#frame",
 			"internal/spool/frame.go#readRecord",
 		}},
+		"OTLP logs request": {owner: "otel-export", code: []string{
+			"adapters/otel/encode.go#encode",
+			"adapters/otel/checkpoints.go#encodeCheckpoints",
+			"adapters/otel/receive_checkpoints.go#ReadRecords",
+		}},
 	}
 }
 

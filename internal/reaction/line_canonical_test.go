@@ -46,7 +46,7 @@ func TestParseLineTakesOnlyItsCanonicalSpelling(t *testing.T) {
 }
 
 // TestJudgeRefusesALineNotSpelledCanonically: a list whose stop is spelled
-// otherwise than its writer spells it is unknown, malformed.
+// otherwise than its writer spells it is unknown, a line that does not decode.
 func TestJudgeRefusesALineNotSpelledCanonically(t *testing.T) {
 	r := listRoute(t)
 	b := newList(t, r)
@@ -56,7 +56,7 @@ func TestJudgeRefusesALineNotSpelledCanonically(t *testing.T) {
 	}
 	b.raw(escaped(string(stop), strings.Index(string(stop), `-a1"`), "002d"))
 	s := reaction.Snapshot{}.Next(r, b.bytes(), clock0, poll)
-	if s.State() != reaction.Unknown || s.Cause() != reaction.CauseMalformed || !strings.Contains(s.Detail(), "line 2:") {
+	if s.State() != reaction.Unknown || s.Cause() != reaction.CauseUndecodable || !strings.Contains(s.Detail(), "line 2:") {
 		t.Fatalf("%s %s %q", s.State(), s.Cause(), s.Detail())
 	}
 }

@@ -21,18 +21,18 @@ const rulePackJSON = `{"kind":"rule-pack/v1alpha1","pack_id":"supervise","rules"
 	`{"can_confirm":true,"may_stop":true,"rule_id":"REPEATED_DENIAL","schemas":["0.1","0.2"],"version":"2","waivable":false},` +
 	`{"can_confirm":true,"may_stop":true,"rule_id":"STEP_OUTSIDE_PROCEDURE","schemas":["0.1","0.2"],"version":"1","waivable":true},` +
 	`{"can_confirm":false,"may_stop":false,"rule_id":"DEADLINE_EXCEEDED","schemas":["0.1","0.2"],"version":"2","waivable":false},` +
-	`{"can_confirm":false,"may_stop":false,"rule_id":"REQUIRED_STEP_SKIPPED","schemas":["0.1","0.2"],"version":"1","waivable":true},` +
-	`{"can_confirm":false,"may_stop":false,"rule_id":"STEP_OUT_OF_ORDER","schemas":["0.1","0.2"],"version":"2","waivable":true},` +
-	`{"can_confirm":false,"may_stop":false,"rule_id":"CONTINUED_AFTER_FAILURE","schemas":["0.1","0.2"],"version":"2","waivable":true},` +
+	`{"can_confirm":false,"may_stop":false,"rule_id":"REQUIRED_STEP_SKIPPED","schemas":["0.1","0.2"],"version":"2","waivable":true},` +
+	`{"can_confirm":false,"may_stop":false,"rule_id":"STEP_OUT_OF_ORDER","schemas":["0.1","0.2"],"version":"3","waivable":true},` +
+	`{"can_confirm":false,"may_stop":false,"rule_id":"CONTINUED_AFTER_FAILURE","schemas":["0.1","0.2"],"version":"3","waivable":true},` +
 	`{"can_confirm":true,"may_stop":true,"rule_id":"RESOURCE_OUTSIDE_RUN","schemas":["0.2"],"version":"1","waivable":false},` +
 	`{"can_confirm":false,"may_stop":false,"rule_id":"DENIED_ACTION_RETRIED_ARGUMENTS","schemas":["0.2"],"version":"2","waivable":false},` +
 	`{"can_confirm":false,"may_stop":false,"rule_id":"DENIED_ACTION_RETRIED_RESOURCE","schemas":["0.2"],"version":"2","waivable":false},` +
 	`{"can_confirm":false,"may_stop":false,"rule_id":"DENIED_ACTION_RETRIED_AROUND","schemas":["0.2"],"version":"1","waivable":false},` +
-	`{"can_confirm":true,"may_stop":false,"rule_id":"EXCEPTION_TAKEN","schemas":["0.2"],"version":"1","waivable":false}` +
-	`],"version":"1"}`
+	`{"can_confirm":true,"may_stop":false,"rule_id":"EXCEPTION_TAKEN","schemas":["0.2"],"version":"2","waivable":false}` +
+	`],"version":"2"}`
 
 // rulePack is the id and version rulePackJSON names, and its digest.
-var rulePack = struct{ id, version, digest string }{"supervise", "1", digestOf(rulePackJSON)}
+var rulePack = struct{ id, version, digest string }{"supervise", "2", digestOf(rulePackJSON)}
 
 func digestOf(s string) string {
 	sum := sha256.Sum256([]byte(s))

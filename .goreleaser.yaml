@@ -31,6 +31,16 @@ builds:
     ldflags: ["-s -w -X main.version={{ .Version }}"]
     mod_timestamp: "{{ .CommitTimestamp }}"
 
+  - id: guardana-notifier
+    main: ./cmd/guardana-notifier
+    binary: bin/guardana-notifier
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.version={{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
   # The demo's two victim servers, deliberately vulnerable, which only the demo
   # archive carries.
   - id: vulnerable-mcp-agent
@@ -45,13 +55,13 @@ builds:
 
 archives:
   - id: default
-    ids: [guardana-control, guardana-gateway]
+    ids: [guardana-control, guardana-gateway, guardana-notifier]
     formats: [tar.gz]
     name_template: "guardana-control_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     strip_binary_directory: true
     # A tar entry records its file's time, owner and mode; fixing them keeps
     # the archive itself reproducible, not only the binaries inside it. The
-    # order of the two binaries follows the order they finished building,
+    # order of the binaries follows the order they finished building,
     # which is why every run passes --parallelism=1.
     builds_info:
       owner: root
@@ -88,7 +98,7 @@ archives:
   # product archive above never carries the victim. scripts/check-demo-archive.sh
   # runs the demo from this archive before a release is published.
   - id: demo
-    ids: [guardana-control, guardana-gateway, vulnerable-mcp-agent]
+    ids: [guardana-control, guardana-gateway, guardana-notifier, vulnerable-mcp-agent]
     formats: [tar.gz]
     name_template: "guardana-control-demo_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     wrap_in_directory: true

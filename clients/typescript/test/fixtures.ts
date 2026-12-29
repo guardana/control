@@ -300,6 +300,16 @@ const CALL_RULES = [
   "an answer that switches protocols is no answer, and ends the wait at once",
   "the timeout ends the wait for an answer that began and does not go on",
   "an admission that owes an abort carries an error of its own",
+  "complete reads each member of a result once",
+  "a call reads each member of a result once and hands back what it sent",
+  "a Date a tool goes on moving is handed back as the time that was sent",
+  "a result that throws as complete reads it is completed UNKNOWN once",
+  "a complete given what is no result says nothing of the run",
+  "bytes or an array in place of a result say nothing, and none of their members is read",
+  "a call hands back what a result holds beside the members a complete reports",
+  "what a tool throws is never asked what it is",
+  "a NotSentError or a subclass of it aborts the call, and what only inherits from one does not",
+  "what a tool's result or error holds beside the contract's members is not sent, said or printed",
 ];
 
 // requiredTests names every test a run must pass: one per digest golden,
@@ -326,6 +336,7 @@ export function requiredTests(): string[] {
   for (const id of clientCases()) names.push(`case ${id}`);
   for (const v of vectors()) names.push(`vector ${v.id}`);
   names.push(...CALL_RULES);
+  names.push("a test registered with no function is refused");
   names.push("the fold table hashes to the value internal/canon pins");
   for (const c of portCases(NOTIFIER_SUITE, "notifier", NOTIFIER_KEYS)) names.push(`notifier ${c.rule}/${c.case}`);
   names.push("notifier: every case of the suite ran");

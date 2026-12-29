@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
@@ -24,18 +25,27 @@ const (
 // result is the file a run leaves: what was qualified, against which case set
 // and tree, under which settings, and each case's verdict.
 type result struct {
-	Upstream    upstream `json:"upstream"`
+	Upstream upstream `json:"upstream"`
+	// Ran is the digest of each binary the run started, taken from the copy it
+	// started and not from upstream.txt.
+	Ran         binaries `json:"ran"`
 	Cases       string   `json:"cases"`
 	CasesDigest string   `json:"cases_digest"`
 	Tree        string   `json:"tree"`
 	Setup       string   `json:"setup"`
 	OS          string   `json:"os"`
+	Go          string   `json:"go"`
 	Date        string   `json:"date"`
 	Timeout     string   `json:"timeout"`
 	// PlaneExit is how the plane the gateway cases ran under exited, null when
 	// none ran. Any other than 0 fails the run whatever the cases say.
 	PlaneExit *int         `json:"plane_exit"`
 	Results   []caseResult `json:"results"`
+}
+
+type binaries struct {
+	TopazdSHA256 string `json:"topazd_sha256"`
+	TopazSHA256  string `json:"topaz_sha256"`
 }
 
 type caseResult struct {
@@ -97,6 +107,57 @@ func readUpstream(path string) (upstream, error) {
 		}
 	}
 	return u, nil
+}
+
+// hashBinaries hashes the topazd and topaz of dir and refuses either where it
+// is not the one u pins.
+func hashBinaries(dir string, u upstream) (binaries, error) {
+	var b binaries
+	for _, bin := range []struct {
+		name, pinned string
+		got          *string
+	}{{"topazd", u.TopazdSHA256, &b.TopazdSHA256}, {"topaz", u.TopazSHA256, &b.TopazSHA256}} {
+		raw, err := os.ReadFile(filepath.Join(dir, bin.name)) //nolint:gosec // G304: the run's copy of a binary
+		if err != nil {
+			return b, err
+		}
+		sum := sha256.Sum256(raw)
+		*bin.got = hex.EncodeToString(sum[:])
+		if *bin.got != bin.pinned {
+			return b, fmt.Errorf("the %s that ran has sha256 %s, not the pinned %s", bin.name, *bin.got, bin.pinned)
+		}
+	}
+	return b, nil
+}
+
+// createResult writes text to a file of its own making at path: anything there
+// already, a link that leads nowhere included, is an error and stays as it is.
+func createResult(path string, text []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) //nolint:gosec // G302, G304: a tracked result file the operator names
+	if err != nil {
+		return err
+	}
+	return fillResult(f, text)
+}
+
+// fillResult writes text to f and closes it. Where that fails it removes f, and
+// only f: another file may stand at the path by then.
+func fillResult(f *os.File, text []byte) error {
+	own, err := f.Stat()
+	if err == nil {
+		_, err = f.Write(text)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	err = errors.Join(err, f.Close())
+	if err == nil {
+		return nil
+	}
+	if at, statErr := os.Lstat(f.Name()); own != nil && statErr == nil && os.SameFile(own, at) {
+		return errors.Join(err, os.Remove(f.Name()))
+	}
+	return err
 }
 
 // decodeObservation reads one observation and refuses one without an id or

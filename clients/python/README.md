@@ -49,15 +49,17 @@ What `call` does:
 - Sends one `complete` or `abort`, never both or twice.
 - Reports `UNKNOWN` if the tool raises, since the effect is uncertain.
   Raise `NotSent` only when the bytes never left.
-- Returns only if the tool ran and the closing record was written, raising
-  otherwise. Among exceptions, only `EnforceError` exposes `answer.ran`,
-  saying whether the tool was entered without exiting via `NotSent`.
-- For other exceptions, `call` reports `UNKNOWN` before reraising the tool's
-  own exception or an interrupt following its return. After sending `abort`,
-  it reraises an exception from your clock or an interrupt before the tool
-  ran. Misuse raises `TypeError` or `ValueError` before sending.
-- Raises `ToolRaised`, an `EnforceError` with the outer call's answer, if
-  the tool lets an exception from its own call escape, alone or in a group.
+- Returns only if the tool ran and the closing record landed, raising
+  otherwise. Only `EnforceError` has `answer.ran` (entered without `NotSent`).
+- Reads your `Result` once: `answer.result` is a plain copy with UTC times
+  and unchanged `value`, not your subclass.
+- Reports `UNKNOWN` before reraising tool exceptions or interrupts after
+  return, sending `abort` before clock exceptions or earlier interrupts.
+  Misuse raises `TypeError` or `ValueError` before sending.
+- Raises `ToolRaised`, an `EnforceError` with the outer answer, from an
+  escaped inner call's exception (alone or grouped), one whose metaclass
+  defines `__subclasscheck__` (like `abc.ABCMeta`), or a group nested
+  past 64 levels.
 
 It is cooperative, not a security boundary. It runs in the process it
 constrains, so planes report its calls as `decided, not enforced`.

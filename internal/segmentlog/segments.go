@@ -257,13 +257,13 @@ func (l *segments) newManifest(have found) error {
 // other version, or of another kind of record.
 func (l *segments) opens(m decoded) error {
 	if m.tenant != l.cfg.Tenant || m.project != l.cfg.Project {
-		return fmt.Errorf("%w: it is bound to tenant %q and project %q", ErrBinding, m.tenant, m.project)
+		return fmt.Errorf("%w: it is bound to tenant %s and project %s", ErrBinding, quoted(m.tenant), quoted(m.project))
 	}
 	if (m.logID == "") != (l.cfg.LogID == "") {
 		return fmt.Errorf("%w: a writer of a log %s opens a log %s", ErrVersion, namedBy(l.cfg.LogID), namedBy(m.logID))
 	}
 	if m.kind != l.cfg.LogKind {
-		return fmt.Errorf("%w: a writer of a log of %q opens a log of %q", ErrLogKind, l.cfg.LogKind, m.kind)
+		return fmt.Errorf("%w: a writer of a log of %s opens a log of %s", ErrLogKind, quoted(l.cfg.LogKind), quoted(m.kind))
 	}
 	return nil
 }

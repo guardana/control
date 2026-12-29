@@ -79,6 +79,12 @@ is published with each release, whose notes name its digest.
    proxy that terminates TLS. If `listener.authenticator.kind` is `none`,
    configure the proxy to authenticate callers too.
 
+   With `listener.address: 0.0.0.0:8080`, `run` and `doctor` warn that
+   `listener.address` is not a loopback address and ask for a proxy that
+   terminates TLS, even when the port is published on the host's loopback:
+   the plane sees its own address, not the host's. An `http` upstream off
+   loopback draws a warning of its own, and the plane starts all the same.
+
 ## Verify
 
 Set `health.address: 0.0.0.0:8081`, add `-p 127.0.0.1:8081:8081`, and run

@@ -116,7 +116,7 @@ edit made here does not survive the next run.
 | `guardana_control_enforce_blocked_total` | counter |  | `Enforce.Blocked` | Admits answered BLOCK, including executions not handed out because their resource moved. |
 | `guardana_control_enforce_pending_total` | counter |  | `Enforce.Pending` | Admits answered PENDING. |
 | `guardana_control_enforce_completed_total` | counter |  | `Enforce.Completed` | Executions a client completed. |
-| `guardana_control_enforce_aborted_total` | counter |  | `Enforce.Aborted` | Executions a client aborted, and those the adapter aborted because their resource moved. |
+| `guardana_control_enforce_aborted_total` | counter |  | `Enforce.Aborted` | Executions a client aborted. |
 | `guardana_control_enforce_abandoned_total` | counter |  | `Enforce.Abandoned` | Executions the adapter abandoned: expired, open at shutdown, or handed to nobody. |
 | `guardana_control_enforce_records_failed_total` | counter |  | `Enforce.RecordsFailed` | Abandons and aborts whose closing record could not be written; each leaves its trail open. |
 | `guardana_control_enforce_refused_total` | counter | `code` | `Enforce.Refused` | Requests the enforcement API refused, by its error code, refused run tokens included; a code the contract does not declare is counted under other. |

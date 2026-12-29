@@ -1,0 +1,56 @@
+{
+  "kind": "hook-profile/v1alpha2",
+  "id": "codex-cli",
+  "events": {
+    "PreToolUse": "admit",
+    "PostToolUse": "complete-unknown"
+  },
+  "members": {
+    "event": "hook_event_name",
+    "tool": "tool_name",
+    "input": "tool_input",
+    "call_id": "tool_use_id",
+    "session_id": "session_id",
+    "review": "review_only"
+  },
+  "reply": {"strategy": "exit-code", "block_exit_code": 2, "problem_exit_code": 1},
+  "hook_timeout_seconds": 30,
+  "max_event_bytes": 16777216,
+  "claims": {
+    "runtime": {"name": "Codex CLI", "tested_versions": [], "backed_by": []},
+    "fail_closed": {"setting": "onFailure: \"block\"", "min_version": "0.173.0", "backed_by": []},
+    "pending": {"value": "deny-with-reason", "backed_by": ["pre-patch"]},
+    "call_id": {"value": true, "backed_by": ["pre-shell", "post-shell", "pre-no-call-id"]},
+    "tools_seen": {"value": ["Bash", "apply_patch"], "backed_by": []},
+    "bypasses": [
+      {"text": "a completion does not say how the call ended, so every completed call is recorded with an unknown outcome, a shell command that exited non-zero among them", "backed_by": ["post-shell", "post-shell-nonzero"]},
+      {"text": "no completion hook follows an apply_patch or MCP call that fails, a shell call that ends in a handler error, or a cancelled call, and a command left running reports only when a later poll sees it end (source, rust-v0.180.0); each holds one of the run's open executions until the execution lifetime ends, the plane then records it as abandoned, and an approval it used is spent", "backed_by": []},
+      {"text": "a patch the runtime finds in a shell command is decided twice, the command as Bash and the patch as apply_patch under an id of its own, and only the patch is completed (source, rust-v0.180.0); the shell call holds one of the run's open executions, 16 by default, until the execution lifetime ends, and once all are held every later call of the run is denied", "backed_by": []},
+      {"text": "where a shell command and the patch inside it both need approval, running the command again does not finish the patch: the command's approval is spent, so the command is denied, and only a direct apply_patch of the same text, once approved, runs (run on a plane, not on the runtime)", "backed_by": []},
+      {"text": "the input of apply_patch is patch text, so no file path reaches the policy and the call is classed EXECUTE, since WRITE needs one: a rule that allows EXECUTE allows every patch unless a DENY or REQUIRE_APPROVAL on the name apply_patch matches, and a rule on WRITE never sees a patch", "backed_by": []},
+      {"text": "a deny of apply_patch was reported as not enforced, and not reproduced on macOS with 0.147.0; if the report is right, a patch the plane blocked still runs", "backed_by": []},
+      {"text": "by default any function tool starts the hook under its own name, view_image, spawn_agent, request_permissions, read_mcp_resource, list_mcp_resources, list_mcp_resource_templates and update_plan among them (source, rust-v0.180.0); one the plane's tools table does not name is denied except on a plane in OBSERVE, and no case covers any of them", "backed_by": []},
+      {"text": "a read_mcp_resource call classed by its uri names no MCP server in its resource, so a rule on the uri cannot tell servers apart (run on a plane, not on the runtime)", "backed_by": []},
+      {"text": "text typed into a running shell with write_stdin starts no admit hook", "backed_by": []},
+      {"text": "hosted tools such as web search start no hook", "backed_by": []},
+      {"text": "a tools/call sent by an MCP app's widget starts no hook", "backed_by": []},
+      {"text": "specialized tool paths can opt out of the hooks, and the documentation lists none of them", "backed_by": []},
+      {"text": "a recorded review is refused by the bridge, and nothing of it is recorded", "backed_by": ["pre-review", "pre-review-string"]},
+      {"text": "only the text of a shell command reaches the plane: sandbox_permissions, which can ask to run outside the runtime's sandbox, additional_permissions, shell, login, tty, the work directory and the remote target do not (source, rust-v0.180.0), so an approval of a command is an approval of it with or without the sandbox and in any directory; whether the runtime then asks its own user is not known", "backed_by": []},
+      {"text": "a sub-agent's calls carry the parent's session id and are decided as the same run's", "backed_by": ["pre-subagent"]},
+      {"text": "without onFailure: \"block\" a hook that is missing, crashes, overruns its timeout or prints unreadable output lets the call run", "backed_by": []},
+      {"text": "a hook that is not trusted, or changed since it was trusted, is skipped and the call runs", "backed_by": []},
+      {"text": "trusted project hooks were reported as skipped under codex exec, and not reproduced on macOS", "backed_by": []},
+      {"text": "a matcher that does not compile makes the runtime drop its hooks with a warning, so they never run (source, rust-v0.180.0)", "backed_by": []},
+      {"text": "a hooks.json that does not parse, or hooks = false, turns the hooks off", "backed_by": []},
+      {"text": "a session whose working directory was deleted runs calls without the hook", "backed_by": []},
+      {"text": "another hook can replace the input after the bridge let the call run; the completion of a patch then carries the replaced input (source, rust-v0.180.0), and whether that of a shell command does is not known", "backed_by": []},
+      {"text": "the fixtures show that the call id is read from both events, not that the runtime sends one id for both: the source at rust-v0.180.0 does for a patch and an MCP call, and for a shell call it is not known", "backed_by": ["pre-shell", "post-shell"]},
+      {"text": "a process a shell command starts, or a shell command that writes a file, is not seen beyond the shell call itself", "backed_by": []},
+      {"text": "the hook runs as the agent's account: without the runtime's sandbox denying the plane's directories, the agent can read the run token and the bridge's store and approve its own held calls", "backed_by": []},
+      {"text": "an agent that can write the runtime's hooks.json or config.toml can have the hook skipped, leaving no record (inferred); whether the runtime's default sandbox prevents that is not known", "backed_by": []},
+      {"text": "Windows is not covered: exit 2 was reported to arrive there as 1, which would not deny the call", "backed_by": []}
+    ],
+    "page": "docs/reference/codex-cli-hooks.md"
+  }
+}

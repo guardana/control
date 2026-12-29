@@ -32,7 +32,8 @@ The fixtures are written from Claude Code's published hook documentation, and
 every CI run passes them through the bridge against a plane. The
 qualification ran Claude Code 2.1.303, and later 2.1.310, headless against a
 plane, case by case, and its results are in the profile's `qualification/`
-directory. What the first run observed is marked *(seen on 2.1.303)* below,
+directory. A new result shows which version ran every case. The four on
+record cannot, since each run read the version only once. What the first run observed is marked *(seen on 2.1.303)* below,
 and each such case passed on 2.1.303 or 2.1.310; the rest is from the
 documentation and unverified. The label stays "decided, with failure gaps". It cannot become
 "decided, not enforced" until the fail-closed setting is in managed settings,
@@ -91,9 +92,7 @@ not the plane, runs the call.
   request to the plane after 12 seconds and starts none after 27, counted once
   the event is read. That leaves three seconds of the runtime's limit for
   starting the command and reading the event; a hook that overruns the limit
-  blocks the call under `onFailure: "block"`. A peer on the socket that answers
-  `101` and holds the connection is not bounded by the 12 seconds; the
-  runtime's limit ends that hook.
+  blocks the call under `onFailure: "block"`.
 - `onFailure: "block"` sits on `PreToolUse` only. With it, a hook that times
   out or crashes blocks the call; without it, the call runs, and so it does
   after a hook that prints unreadable output and exits 0 *(seen on 2.1.310)*.

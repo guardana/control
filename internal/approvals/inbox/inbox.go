@@ -67,6 +67,10 @@ const ErrInboxPermissions Error = "inbox: the inbox may be written by others and
 // inbox it owns, and prunes no other.
 const ErrInboxOwner Error = "inbox: the inbox is not owned by this process's account"
 
+// ErrPruneLifetime is a prune given a lifetime of zero or less, under which
+// the name of an answer still being filed would count as stale.
+const ErrPruneLifetime Error = "inbox: a prune needs an approval lifetime above zero"
+
 // Inbox is the directory operators file signed answers in, as the plane
 // reads it. Every file in it is untrusted: the plane authenticates each
 // answer itself. A name this package does not write, of no approval the read
@@ -400,18 +404,25 @@ func MarshalAnswerFile(env policy.StatementEnvelope) ([]byte, error) {
 	return policykey.MarshalEnvelope(env, MaxAnswerFileBytes)
 }
 
-// Pruned is what one prune of the inbox did: the answer files it
-// removed, and those it may not remove, which are counted and left.
+// Pruned is what one prune of the inbox did: the answer files and leftover
+// temporary files it removed, and those it could not judge or may not remove,
+// which are counted and left.
 type Pruned struct {
 	Removed, Refused int
 }
 
-// Prune removes every answer file whose approval live reports no longer held
-// and whose modification time is ttl or more before now: nothing reads such
-// a file again, and left in place it would fill the inbox's bound. A name
-// this package does not write is left alone. An unlink the directory does not
-// allow is counted in Refused and never stops the prune. An inbox this
-// process's account does not own is refused whole with ErrInboxOwner and
+// Prune removes every answer file whose approval live reports no longer held,
+// and every regular file under a temporary name of exactly the form File
+// writes, which a writer killed or stalled leaves, once its modification time
+// is ttl or more before now. Nothing reads such a file again, and left in
+// place it would fill the inbox's bound. An answer is a second link to its
+// writer's temporary file, so taking the temporary name takes no answer. Any
+// other name is left alone, and so is a link, a directory or a pipe under a
+// temporary name. The file's owner and mode are not asked: the directory's
+// owner may unlink any name in it. A file whose age cannot be read, or whose
+// unlink the directory does not allow, is counted in Refused and never stops
+// the prune. A ttl of zero or less is refused with ErrPruneLifetime. An inbox
+// this process's account does not own is refused whole with ErrInboxOwner and
 // nothing in it is removed, however it was opened. An error is a directory
 // that could not be listed or judged.
 func (in *Inbox) Prune(ctx context.Context, now time.Time, ttl time.Duration, live func(approvalID string) bool) (Pruned, error) {
@@ -421,6 +432,9 @@ func (in *Inbox) Prune(ctx context.Context, now time.Time, ttl time.Duration, li
 	}
 	if now.IsZero() {
 		return out, approvals.ErrZeroTime
+	}
+	if ttl <= 0 {
+		return out, fmt.Errorf("%w: %s", ErrPruneLifetime, ttl)
 	}
 	in.mu.Lock()
 	defer in.mu.Unlock()
@@ -468,22 +482,39 @@ func (in *Inbox) pruneEach(ctx context.Context, d *os.File, cutoff time.Time, li
 }
 
 // pruneOne removes name when it is an answer file of an approval no longer
-// held, last modified at or before cutoff.
+// held or a leftover temporary file, last modified at or before cutoff.
 func (in *Inbox) pruneOne(name string, cutoff time.Time, live func(string) bool, out *Pruned) {
-	id, label, ok := cutAnswerName(name)
-	if !ok || approvals.CheckApprovalID(id) != nil || !answerLabel(label) || live(id) {
+	leftover := isTmpName(name)
+	if !leftover && !answerOver(name, live) {
 		return
 	}
 	info, err := in.root.Lstat(name)
-	if err != nil || info.ModTime().After(cutoff) {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return
+	case err != nil:
+		in.unremoved(out)
+		return
+	case info.ModTime().After(cutoff), leftover && !info.Mode().IsRegular():
 		return
 	}
 	if err := in.root.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		out.Refused++
-		in.counts[InboxUnremoved]++
+		in.unremoved(out)
 		return
 	}
 	out.Removed++
+}
+
+func (in *Inbox) unremoved(out *Pruned) {
+	out.Refused++
+	in.counts[InboxUnremoved]++
+}
+
+// answerOver reports whether name is an answer file of an approval live
+// reports no longer held.
+func answerOver(name string, live func(string) bool) bool {
+	id, label, ok := cutAnswerName(name)
+	return ok && approvals.CheckApprovalID(id) == nil && answerLabel(label) && !live(id)
 }
 
 // Entries is how many names the inbox holds, at most MaxInboxEntries, and

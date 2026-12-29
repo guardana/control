@@ -384,8 +384,8 @@ func judge(l lineexport.Line) lineexport.Verdict {
 func (b *binding) judge(l lineexport.Line) lineexport.Verdict {
 	v, r := judgeRecord(l)
 	if r != nil && b.refuses(r) {
-		return lineexport.Verdict{Refuse: fmt.Errorf("%w: %w: the log is bound to tenant %q and project %q",
-			ErrDamaged, ErrBinding, b.tenant, b.project)}
+		return lineexport.Verdict{Refuse: fmt.Errorf("%w: %w: the log is bound to tenant %s and project %s",
+			ErrDamaged, ErrBinding, segmentlog.QuoteCut(b.tenant), segmentlog.QuoteCut(b.project))}
 	}
 	return v
 }

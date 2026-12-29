@@ -420,6 +420,11 @@ type rigOptions struct {
 	overrides   func(*victim, *testing.T) []mcp.Override
 	timeout     time.Duration
 	listTimeout time.Duration
+	// listRefresh is the period between reads of a tool list, and quickWatch
+	// has the adapter wait milliseconds where it would wait seconds before it
+	// opens a change stream, or reads a list, again.
+	listRefresh time.Duration
+	quickWatch  bool
 	// runs and runToken configure the listener's run resolver and a stdio
 	// listener's token; headers go on every request an HTTP agent sends; a
 	// nil clock is time.Now.
@@ -488,6 +493,7 @@ func newConfig(t *testing.T, v *victim, kind mcp.Kind, upstream sdk.Transport, o
 		ListTTL:     o.listTTL,
 		CallTimeout: o.timeout,
 		ListTimeout: o.listTimeout,
+		ListRefresh: o.listRefresh,
 		ProjectID:   "p1", TenantID: "t1", Environment: "prod",
 		Clock:   clock,
 		NewID:   func() string { return "id-" + strconv.FormatInt(n.Add(1), 10) },
@@ -569,7 +575,23 @@ func newAdapter(t *testing.T, v *victim, kind mcp.Kind, upstream sdk.Transport, 
 	if o.forceSessionCap > 0 {
 		mcp.ForceSessionCap(a, o.forceSessionCap)
 	}
+	if o.quickWatch {
+		mcp.QuickWatch(a)
+	}
 	return a
+}
+
+// listReads is how often the adapter of a rig reads its upstream's tools before
+// they change: as it starts, and once the change stream is open, which a
+// stateful upstream's client of 2025-11-25 does not ask for.
+var listReads = map[mcp.Kind]uint64{mcp.KindStatelessHTTP: 2, mcp.KindStdio: 2, mcp.KindStatefulHTTP: 1}
+
+// awaitReads waits until a has read its upstreams' tools n times in all, or more
+// when one acknowledges its change stream late, so that a test finds a list it
+// had shaped still kept and counts its own reads alone.
+func awaitReads(t *testing.T, a *mcp.Adapter, n uint64) {
+	t.Helper()
+	waitFor(t, "the upstreams' tools to be read "+strconv.FormatUint(n, 10)+" time(s) at least", func() bool { return mcp.ReadTimes(a, n) })
 }
 
 // newRigOver builds the arrangement for kind over v: HTTP on both hops for
@@ -608,6 +630,7 @@ func newRigOver(t *testing.T, v *victim, kind mcp.Kind, o rigOptions) *rig {
 		t.Fatalf("Start: %v", err)
 	}
 	t.Cleanup(func() { _ = a.Close() })
+	awaitReads(t, a, listReads[kind])
 	r.adapter = a
 	if kind == mcp.KindStdio {
 		r.connect = func(t *testing.T, clientName string) *sdk.ClientSession {

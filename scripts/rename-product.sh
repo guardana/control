@@ -44,7 +44,7 @@ usage: scripts/rename-product.sh "<name>" <slug> <module-path> <proto-package> <
 Derived rather than given: the environment prefix (from the slug), the
 telemetry namespace (the proto package without its version segment), the proto
 import path (the proto package with slashes), the command name (the slug) and
-the proxy binary (from the slug's first segment).
+the proxy and notifier binaries (from the slug's first segment).
 USAGE
 }
 
@@ -81,6 +81,12 @@ sed_rhs() {
 # values below rather than assumed.
 gateway_of() {
   printf '%s-gateway\n' "${1%%-*}"
+}
+
+# notifier_of <slug>
+# The notifier binary is named as the gateway is.
+notifier_of() {
+  printf '%s-notifier\n' "${1%%-*}"
 }
 
 # go_pkg_of <proto-package>
@@ -122,6 +128,7 @@ old_slug="$(brand_const Slug)"
 old_cli="$(brand_const CLI)"
 old_python="$(brand_const PythonPackage)"
 old_gateway="$(brand_const Gateway)"
+old_notifier="$(brand_const Notifier)"
 old_env_prefix="$(brand_const EnvPrefix)"
 old_otel="$(brand_const OTelNamespace)"
 old_proto_pkg="$(brand_const ProtoPackage)"
@@ -134,6 +141,7 @@ new_otel="${new_proto_pkg%.*}"
 new_proto_path="$(printf '%s' "${new_proto_pkg}" | tr '.' '/')"
 old_proto_path="$(printf '%s' "${old_proto_pkg}" | tr '.' '/')"
 new_gateway="$(gateway_of "${new_slug}")"
+new_notifier="$(notifier_of "${new_slug}")"
 new_cli="${new_slug}"
 new_python="$(printf '%s' "${new_slug}" | tr '-' '_')"
 [[ "${new_python}" =~ ^[a-z][a-z0-9_]*$ ]] ||
@@ -141,11 +149,13 @@ new_python="$(printf '%s' "${new_slug}" | tr '-' '_')"
 old_go_pkg="$(go_pkg_of "${old_proto_pkg}")"
 new_go_pkg="$(go_pkg_of "${new_proto_pkg}")"
 
-# Two constants are derived rather than given, so the derivation is checked
-# against the values in the file. Guessing either would leave the old name in
+# These constants are derived rather than given, so the derivation is checked
+# against the values in the file. Guessing one would leave the old name in
 # the tree, which is exactly the failure this script exists to prevent.
 [[ "${old_gateway}" == "$(gateway_of "${old_slug}")" ]] ||
   die "Gateway is ${old_gateway}, not $(gateway_of "${old_slug}"); rename it by hand first"
+[[ "${old_notifier}" == "$(notifier_of "${old_slug}")" ]] ||
+  die "Notifier is ${old_notifier}, not $(notifier_of "${old_slug}"); rename it by hand first"
 [[ "${old_cli}" == "${old_slug}" ]] ||
   die "CLI is ${old_cli} and Slug is ${old_slug}; rename CLI by hand first"
 [[ "${old_python}" == "$(printf '%s' "${old_slug}" | tr '-' '_')" ]] ||
@@ -204,10 +214,11 @@ add_pair "${old_go_pkg}" "${new_go_pkg}"
 add_pair "${old_image}" "${new_image}"
 add_pair "${old_env_prefix}" "${new_env_prefix}"
 add_pair "${old_otel}" "${new_otel}"
-# Before the slug pair, not after it: a single-segment slug is a prefix of the
-# proxy binary name, so the slug pair would consume it first and phase two
-# would then expand it to the wrong binary name.
+# Before the slug pair, not after it: a single-segment slug is a prefix of both
+# binary names, so the slug pair would consume it first and phase two would
+# then expand it to the wrong binary name.
 add_pair "${old_gateway}" "${new_gateway}"
+add_pair "${old_notifier}" "${new_notifier}"
 add_pair "${old_name}" "${new_name}"
 add_pair "${old_slug}" "${new_slug}"
 add_pair "${old_python}" "${new_python}"
@@ -296,7 +307,8 @@ if [[ -d "${ROOT}/cmd" ]]; then
   for dir in "${ROOT}"/cmd/*; do
     [[ -d "${dir}" ]] || continue
     base="${dir##*/}"
-    renamed="$(renamed_cmd "${base}" "${old_slug}" "${new_slug}" "${old_gateway}" "${new_gateway}")"
+    renamed="$(renamed_cmd "${base}" "${old_slug}" "${new_slug}" "${old_gateway}" "${new_gateway}" \
+      "${old_notifier}" "${new_notifier}")"
     if [[ "${renamed}" == "${base}" ]]; then
       continue
     fi
@@ -349,6 +361,7 @@ assert_brand Name "${new_name}" || post_failures=$((post_failures + 1))
 assert_brand Slug "${new_slug}" || post_failures=$((post_failures + 1))
 assert_brand CLI "${new_cli}" || post_failures=$((post_failures + 1))
 assert_brand Gateway "${new_gateway}" || post_failures=$((post_failures + 1))
+assert_brand Notifier "${new_notifier}" || post_failures=$((post_failures + 1))
 assert_brand EnvPrefix "${new_env_prefix}" || post_failures=$((post_failures + 1))
 assert_brand OTelNamespace "${new_otel}" || post_failures=$((post_failures + 1))
 assert_brand ProtoPackage "${new_proto_pkg}" || post_failures=$((post_failures + 1))
@@ -430,6 +443,7 @@ printf 'name          %s -> %s\n' "${old_name}" "${new_name}"
 printf 'slug          %s -> %s\n' "${old_slug}" "${new_slug}"
 printf 'cli           %s -> %s\n' "${old_cli}" "${new_cli}"
 printf 'gateway       %s -> %s\n' "${old_gateway}" "${new_gateway}"
+printf 'notifier      %s -> %s\n' "${old_notifier}" "${new_notifier}"
 printf 'module        %s -> %s\n' "${old_module}" "${new_module}"
 printf 'proto package %s -> %s\n' "${old_proto_pkg}" "${new_proto_pkg}"
 printf 'proto path    %s -> %s\n' "${old_proto_path}" "${new_proto_path}"

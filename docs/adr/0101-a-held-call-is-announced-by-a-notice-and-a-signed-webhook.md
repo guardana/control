@@ -3,6 +3,13 @@
 Status: accepted
 Date: 2026-12-09
 
+Amended on 2026-12-28 by
+[ADR-0112](0112-chat-and-mail-notifiers-are-one-program-apart-from-the-binaries-that-answer-approvals.md):
+the `guardana-notifier` programs for chat and mail try to send each notice once
+in one run. They retry only if an HTTP `429` asks for a wait of 1 to 5 seconds
+that fits in the time left. The built-in webhook still makes up to 3 attempts
+per notice in one run.
+
 ## Context
 
 `notify` hands a program the finding record line of each `alert`; ADR-0045

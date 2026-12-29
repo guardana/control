@@ -70,8 +70,9 @@ REQUIRED_CHECKS=(
 ACTIONS_APP_ID=15368
 
 # The paths where GOVERNANCE.md asks for two independent approvals: the
-# decision path, the enforcement pipeline, the approvals store, the digest and
-# the keys, the evidence record, the judgement of a run against its procedure,
+# decision path, the enforcement pipeline, the approvals store and the rule its
+# ids are held to, the digest and the keys, the evidence record, the judgement
+# of a run against its procedure,
 # the route and lift signatures and the stop judge, the commands that sign a
 # route, turn findings into stops and start, list, carry and lift a stop list,
 # the plane's reading of its route, the reading of a run's evidence for
@@ -99,6 +100,7 @@ TWO_APPROVAL_PATHS=(
   "internal/supervise/**"
   "internal/gateway/**"
   "internal/approvals/**"
+  "internal/approvalid/**"
   "internal/policykey/**"
   "internal/reaction/**"
   "internal/policystate/**"
@@ -249,8 +251,9 @@ RETIRED_MILESTONES=(
 # The release job deploys to release, and the job that uploads the Python
 # client to the package index to pypi, whose publisher trusts that
 # environment alone: a token the release job's tools could mint is refused.
-ENVIRONMENTS=(release pypi)
-# The only ref pattern, as a tag policy, that may deploy to either.
+# The job that publishes the npm package deploys to npm for the same reason.
+ENVIRONMENTS=(release pypi npm)
+# The only ref pattern, as a tag policy, that may deploy to any of them.
 ENVIRONMENT_TAG_POLICY='v*'
 # The dry run's upload to the test index deploys to testpypi, whose publisher
 # trusts that environment alone, so only a run on main reaches the test index.

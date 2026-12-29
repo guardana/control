@@ -77,7 +77,8 @@ func dedent(lines []string) string {
 // releaseStandIns answer the calls the Publish, the image tag and the upload
 // steps make, keeping the draft's tag, state and body in files under $STUB,
 // and logging every call to gh, curl, the gate check and the upload in
-// $STUB/calls. STUB_RETAG moves
+// $STUB/calls. The attestation of any name verifies, a missing file's too, but
+// that of the file STUB_FORGED names. STUB_RETAG moves
 // the draft to another tag once its assets are read, as a writer could;
 // STUB_KEEP_TAG makes the publication leave the tag as it finds it; STUB_GATE
 // set to refuse makes the gate check fail, as it does once main has moved.
@@ -85,6 +86,10 @@ var releaseStandIns = map[string]string{
 	"bin/gh": `#!/bin/bash
 set -eu
 printf 'gh %s\n' "$*" >>"${STUB}/calls"
+if [[ "$1 $2" == "attestation verify" ]]; then
+  [[ -z "${STUB_FORGED:-}" || "$3" != *"/${STUB_FORGED}" ]] || { echo "stand-in gh: no attestation for $3" >&2; exit 1; }
+  exit 0
+fi
 [[ "$1" == api ]] || exit 64
 shift
 case "$*" in
@@ -117,6 +122,8 @@ esac
 `,
 	"bin/curl":                       "#!/bin/sh\nprintf 'curl %s\\n' \"$*\" >>\"${STUB}/calls\"\nexit 22\n",
 	"scripts/publish-python-dist.sh": "#!/bin/sh\nprintf 'upload %s\\n' \"$*\" >>\"${STUB}/calls\"\n",
+	"scripts/typescript/manifest.json": `{"name": "@example/probe", "version": "1.0.0"}
+`,
 	"scripts/check-gate-runs.sh": `#!/bin/sh
 printf 'gate %s\n' "$*" >>"${STUB}/calls"
 [ "${STUB_GATE:-}" != refuse ] || { echo "check-gate-runs: ${1} is not the head of main" >&2; exit 1; }
@@ -136,7 +143,7 @@ func runReleaseStep(t *testing.T, job, step string, env ...string) releaseRun {
 	t.Helper()
 	dir := t.TempDir()
 	stub := filepath.Join(dir, "stub")
-	for _, d := range []string{"bin", "scripts", "dist", "stub", "runner"} {
+	for _, d := range []string{"bin", "scripts/typescript", "dist", "stub", "runner"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o750); err != nil {
 			t.Fatal(err)
 		}
@@ -235,27 +242,32 @@ func TestTheImageIsTaggedOnlyWhileItsCommitIsMainsHead(t *testing.T) {
 	}
 }
 
-// TestTheClientIsUploadedOnlyFromAGatedCommit: an upload to the package index
-// is not taken back, and the index job can wait for its approval long after
+// TestTheClientIsUploadedOnlyFromAGatedCommit: an upload to either registry
+// is not taken back, and its job can wait for its approval long after
 // the release job's checks, so a step of its own checks the released commit's
 // gate runs right before the upload. It judges the commit, not main's head, so
 // a re-run of the upload still works once main has moved.
 func TestTheClientIsUploadedOnlyFromAGatedCommit(t *testing.T) {
-	r := runReleaseStep(t, "index", "Check the gate again", "STUB_GATE=refuse")
-	if r.err == nil {
-		t.Errorf("the gate step with the commit's runs refused = <nil>:\n%s\ncalls:\n%s", r.out, r.calls)
-	}
-	r = runReleaseStep(t, "index", "Check the gate again")
-	if r.err != nil || r.calls != fmt.Sprintf("gate --released %s\n", strings.Repeat("a", 40)) {
-		t.Errorf("the gate step = %v, want one check of the released commit:\n%s\ncalls:\n%s", r.err, r.out, r.calls)
+	for _, job := range uploadJobs {
+		r := runReleaseStep(t, job, "Check the gate again", "STUB_GATE=refuse")
+		if r.err == nil {
+			t.Errorf("%s: the gate step with the commit's runs refused = <nil>:\n%s\ncalls:\n%s", job, r.out, r.calls)
+		}
+		r = runReleaseStep(t, job, "Check the gate again")
+		if r.err != nil || r.calls != fmt.Sprintf("gate --released %s\n", strings.Repeat("a", 40)) {
+			t.Errorf("%s: the gate step = %v, want one check of the released commit:\n%s\ncalls:\n%s", job, r.err, r.out, r.calls)
+		}
 	}
 }
 
-// indexJob returns the index job's steps and whether it grants actions: read.
-// indexJob returns the index job's steps, whether it grants actions: read,
+// uploadJobs are the jobs that hand a client to a registry a release cannot
+// take it back from.
+var uploadJobs = []string{"index", "npm"}
+
+// uploadJob returns a job's steps, whether it grants actions: read,
 // and the env entries every one of its steps inherits, from the workflow and
 // from the job, that carry a token or a secret.
-func indexJob(t *testing.T) (steps []*yamlNode, readScope bool, inherited []string) {
+func uploadJob(t *testing.T, name string) (steps []*yamlNode, readScope bool, inherited []string) {
 	t.Helper()
 	root, err := parseBlockYAML(readLines(t, repoFS(t), releaseWorkflowPath))
 	if err != nil {
@@ -263,7 +275,7 @@ func indexJob(t *testing.T) (steps []*yamlNode, readScope bool, inherited []stri
 	}
 	inherited = stepTokens(root)
 	for _, jobs := range root.children("jobs") {
-		for _, job := range jobs.children("index") {
+		for _, job := range jobs.children(name) {
 			inherited = append(inherited, stepTokens(job)...)
 			for _, list := range job.children("steps") {
 				steps = append(steps, list.kids...)
@@ -290,33 +302,37 @@ func stepTokens(s *yamlNode) (names []string) {
 	return names
 }
 
-// TestTheIndexUploadFollowsItsOwnGateCheck: the gate check is the step right
-// before the upload, neither can be skipped past a refusal, the job can read
-// the runs the check judges, and the check holds the token while the upload,
-// whose tools would inherit it, holds none.
-func TestTheIndexUploadFollowsItsOwnGateCheck(t *testing.T) {
-	steps, readScope, inherited := indexJob(t)
-	if !readScope {
-		t.Errorf("%s: the index job does not grant actions: read, which the gate check reads the runs with", releaseWorkflowPath)
-	}
-	if len(inherited) != 0 {
-		t.Errorf("%s: the index job's steps inherit %v from the workflow's or the job's env, so the upload's tools would hold it", releaseWorkflowPath, inherited)
-	}
-	at := slices.IndexFunc(steps, func(s *yamlNode) bool { return len(stepScripts(s, "Upload")) == 1 })
-	if at < 1 || len(stepScripts(steps[at-1], "Check the gate again")) != 1 {
-		t.Fatalf("%s: the index job's Upload does not follow a step named Check the gate again", releaseWorkflowPath)
-	}
-	for _, s := range steps[at-1 : at+1] {
-		for _, key := range []string{"if", "continue-on-error"} {
-			for _, n := range s.children(key) {
-				t.Errorf("%s: line %d: a step of the gated upload sets %s, so the upload could run past a refusal", releaseWorkflowPath, n.line, key)
+// TestAnUploadFollowsItsOwnGateCheck: the gate check is the step right before
+// the upload, neither can be skipped past a refusal, the job can read the runs
+// the check judges, and the check holds the token while the upload, whose
+// tools would inherit it, holds none.
+func TestAnUploadFollowsItsOwnGateCheck(t *testing.T) {
+	for _, job := range uploadJobs {
+		t.Run(job, func(t *testing.T) {
+			steps, readScope, inherited := uploadJob(t, job)
+			if !readScope {
+				t.Errorf("%s: the job does not grant actions: read, which the gate check reads the runs with", releaseWorkflowPath)
 			}
-		}
-	}
-	if got := stepTokens(steps[at-1]); !slices.Equal(got, []string{"GH_TOKEN"}) {
-		t.Errorf("%s: the gate step's token is %v, want GH_TOKEN alone", releaseWorkflowPath, got)
-	}
-	if got := stepTokens(steps[at]); len(got) != 0 {
-		t.Errorf("%s: the Upload step holds %v, which the upload's tools would inherit", releaseWorkflowPath, got)
+			if len(inherited) != 0 {
+				t.Errorf("%s: the job's steps inherit %v from the workflow's or the job's env, so the upload's tools would hold it", releaseWorkflowPath, inherited)
+			}
+			at := slices.IndexFunc(steps, func(s *yamlNode) bool { return len(stepScripts(s, "Upload")) == 1 })
+			if at < 1 || len(stepScripts(steps[at-1], "Check the gate again")) != 1 {
+				t.Fatalf("%s: the job's Upload does not follow a step named Check the gate again", releaseWorkflowPath)
+			}
+			for _, s := range steps[at-1 : at+1] {
+				for _, key := range []string{"if", "continue-on-error"} {
+					for _, n := range s.children(key) {
+						t.Errorf("%s: line %d: a step of the gated upload sets %s, so the upload could run past a refusal", releaseWorkflowPath, n.line, key)
+					}
+				}
+			}
+			if got := stepTokens(steps[at-1]); !slices.Equal(got, []string{"GH_TOKEN"}) {
+				t.Errorf("%s: the gate step's token is %v, want GH_TOKEN alone", releaseWorkflowPath, got)
+			}
+			if got := stepTokens(steps[at]); len(got) != 0 {
+				t.Errorf("%s: the Upload step holds %v, which the upload's tools would inherit", releaseWorkflowPath, got)
+			}
+		})
 	}
 }

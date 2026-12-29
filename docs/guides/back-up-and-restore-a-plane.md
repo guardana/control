@@ -10,8 +10,7 @@ covers: [internal/recovery/**, cmd/guardana-control/state.go, internal/policysta
 A plane keeps authority state on disk: floors, runs and their taint, a
 pause file and a stop list. `state backup` copies it; after a loss,
 `state restore` raises what survived to the backup and never lowers anything
-([ADR-0078](../adr/0078-a-restore-only-raises.md)). Both are `experimental`;
-[status.md](../status.md) is the inventory.
+([ADR-0078](../adr/0078-a-restore-only-raises.md)). Both are `experimental`.
 
 ## Prerequisites
 
@@ -34,7 +33,7 @@ pause file and a stop list. `state backup` copies it; after a loss,
 
    It prints `backed up <n> files into /backups/plane-1` and each missing
    configured path. The directory is `0700` and each copy is `0600`.
-   `backup.json` is written last. A backup requires this file.
+   `backup.json` is written last.
 
 2. After a loss, recreate empty spool and hold journal directories owned by
    the plane's account, then restore.
@@ -45,7 +44,10 @@ pause file and a stop list. `state backup` copies it; after a loss,
 
    It reports each key's result, the residual below and which signed files
    to put back. It checks every class before writing, so a refusal writes no
-   files. A failure after writing starts reports completed work. Under
+   files. Before writing, it refuses any backup file or, under `directory`,
+   live stop list the account cannot read, naming the file and the system's
+   reason; give read access and rerun. A failure after writing starts reports
+   completed work. Under
    `signed`, recreate `records/` and `state/` in the runs directory before
    restoring. Restore refuses without both.
 
@@ -57,14 +59,12 @@ pause file and a stop list. `state backup` copies it; after a loss,
 
 ## What a backup holds
 
-`backup.json`, schema `0.2`, names the authority, tenant, project, under
-`signed` the `plane_id`, the backup's time, and per file its class, key,
-absolute source, path in the backup, SHA-256 and size. A restore refuses a
-backup of another tenant, project, authority or plane, a source not where
-the configuration puts it today, a size or hash that differs, an unlisted
-file, and a major other than `0`.
-A `0.1` manifest names no plane, so a signed restore says `plane not
-checked`.
+`backup.json` names authority, tenant, project, time and each file's class,
+key, absolute source, backup path, SHA-256 and size: schema `0.2` with
+`plane_id` under `signed`, `0.1` without it under `directory`. A restore
+refuses mismatched tenant, project, authority, plane, configured source, size
+or hash, unlisted files or majors not `0`. Without `plane_id`, only restores
+under `signed` print `plane not checked` on standard error.
 
 The backup copies `policy.state_dir`, `reaction.floor_dir`, `runs.dir`,
 `pause.file` and `reaction.stops` by class. It copies

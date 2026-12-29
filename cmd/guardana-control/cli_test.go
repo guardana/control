@@ -17,6 +17,7 @@ import (
 
 	"github.com/guardana/control/internal/brand"
 	"github.com/guardana/control/internal/docscheck/frontmatter"
+	"github.com/guardana/control/internal/mcpsetup/clients"
 )
 
 const cliPage = "docs/reference/cli.md"
@@ -199,7 +200,14 @@ var ownRefusal = map[string]func(missing string) []string{
 	"react": func(m string) []string {
 		return []string{"--findings", m, "--runs", m, "--route", m, "--public-key", m, "--stops", m}
 	},
-	"hook": func(m string) []string { return []string{"--profile-file", m, "--socket", m, "--state-dir", m} },
+	"hook":           func(m string) []string { return []string{"--profile-file", m, "--socket", m, "--state-dir", m} },
+	"setup discover": func(m string) []string { return []string{"--project", m} },
+	"setup plan": func(m string) []string {
+		return []string{"--client", string(clients.ProjectMCPJSON), "--project", m, "--server", "files", "--plane", m}
+	},
+	"setup apply":  func(m string) []string { return []string{"--plan", m, "--state", m} },
+	"setup undo":   func(m string) []string { return []string{"--plan", m, "--state", m} },
+	"setup verify": func(m string) []string { return []string{"--plan", m, "--state", m, "--evidence", m} },
 }
 
 // refusalStatus is the status a command refuses a missing path with where it
@@ -281,7 +289,7 @@ func unlistedInvocations(missing string) [][]string {
 	return append(out, []string{"explain"}, []string{"policy"}, []string{"approvals"}, []string{"pause"}, []string{"runs"},
 		[]string{"policy", "state"}, []string{"policy", "state", missing}, []string{"route"}, []string{"stops"},
 		[]string{"stops", missing}, []string{"procedure"}, []string{"operators"}, []string{"operators", "roster"},
-		[]string{"operators", "floor", missing})
+		[]string{"operators", "floor", missing}, []string{"setup"}, []string{"setup", missing})
 }
 
 // TestHelpNamesEveryCommand: the help opens with one line per listed command,

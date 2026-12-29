@@ -3,10 +3,10 @@ package trailfile
 import (
 	"bytes"
 	"fmt"
-	"strconv"
 
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
 	"github.com/guardana/control/internal/evidence"
+	"github.com/guardana/control/internal/segmentlog"
 )
 
 // binding is the tenant and project a log is bound to. The zero binding is a
@@ -29,7 +29,7 @@ func (b binding) trails(trails []Trail) error {
 	for _, tr := range trails {
 		if b.refuses(tr.TenantID, tr.ProjectID) {
 			return fmt.Errorf("%w: %w: request %s of tenant %s, project %s", ErrDamaged, ErrBinding,
-				strconv.Quote(tr.RequestID), strconv.Quote(tr.TenantID), strconv.Quote(tr.ProjectID))
+				segmentlog.QuoteCut(tr.RequestID), segmentlog.QuoteCut(tr.TenantID), segmentlog.QuoteCut(tr.ProjectID))
 		}
 	}
 	return nil

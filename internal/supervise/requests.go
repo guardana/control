@@ -149,11 +149,35 @@ func (rq *request) tool() ([2]string, bool) {
 	return [2]string{a.GetName(), a.GetProvider()}, rq.proposal != nil && a.GetKind() == channel.KindTool
 }
 
-// failed reports a request that ended blocked or failed. One still open, such
-// as one held for approval, has not failed.
+// failed reports a request that ended blocked, or failed with a result that
+// says so. One still open, such as one held for approval, has not failed.
 func (rq *request) failed() bool {
 	k := rq.terminal.GetKind()
-	return k == controlv1.EventKind_EVENT_KIND_ACTION_FAILED || k == controlv1.EventKind_EVENT_KIND_ACTION_BLOCKED
+	return k == blocked || k == actionFailed && saysFailed(rq.terminal.GetResult())
+}
+
+// endUnknown reports an ACTION_FAILED whose result does not say how the call
+// ended: neither a failure nor a success.
+func (rq *request) endUnknown() bool {
+	return rq.terminal.GetKind() == actionFailed && !saysFailed(rq.terminal.GetResult())
+}
+
+// saysFailed reports a result that says the call failed. A plane closes with
+// ACTION_FAILED whatever was no success, so a status of UNKNOWN, none, or one
+// this build does not know says only that the effect may have happened. A
+// timeout is a failure: its caller gave the call up, so the step gave the run
+// no result to go on from. So is any status when other arguments were sent
+// than those authorized, which the plane itself compared.
+func saysFailed(r *controlv1.ActionResult) bool {
+	if r.GetToolProtocolStatus() == executedArgsMismatch {
+		return true
+	}
+	switch r.GetStatus() {
+	case controlv1.ResultStatus_RESULT_STATUS_FAILURE, controlv1.ResultStatus_RESULT_STATUS_TIMEOUT,
+		controlv1.ResultStatus_RESULT_STATUS_CANCELLED, controlv1.ResultStatus_RESULT_STATUS_BLOCKED:
+		return true
+	}
+	return false
 }
 
 // denied reports a block that carries the kernel's own DENY: the decision of
@@ -198,4 +222,10 @@ func (rq *request) ref(ev *controlv1.Event) ref {
 	}}}
 }
 
-const blocked = controlv1.EventKind_EVENT_KIND_ACTION_BLOCKED
+const (
+	blocked      = controlv1.EventKind_EVENT_KIND_ACTION_BLOCKED
+	actionFailed = controlv1.EventKind_EVENT_KIND_ACTION_FAILED
+	// executedArgsMismatch is the reason code a plane puts in a result whose
+	// sent bytes were not the authorized ones.
+	executedArgsMismatch = "EXECUTED_ARGS_MISMATCH"
+)

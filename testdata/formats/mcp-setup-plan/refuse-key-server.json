@@ -1,0 +1,180 @@
+{
+  "kind": "mcp-setup-plan/v1alpha1",
+  "file_kind": "project-mcp-json",
+  "path": "/srv/orders/.mcp.json",
+  "project": "/srv/orders",
+  "project_as_given": "/srv/links/orders",
+  "server": "files",
+  "server": "files",
+  "applicable": false,
+  "shadow": {
+    "state": "unknown",
+    "because": [
+      "home-file-not-looked-for"
+    ]
+  },
+  "before_sha256": "f0db5d259e0f805ea63daa28f7f0ed852c6d20f4506ee41f9bf1dcd8b5ff585c",
+  "after_sha256": "7501c83a38a6b44cf542c5f6f59eddeccba39df13e4b878bf05ba50c725fa4b2",
+  "old_entry": {
+    "name": "files",
+    "transport": "stdio",
+    "command": "files-server",
+    "arguments": 2,
+    "variables": [
+      "FILES_LOG_LEVEL"
+    ]
+  },
+  "new_entry": {
+    "type": "http",
+    "url": "http://127.0.0.1:8080/mcp",
+    "headers": {
+      "Authorization": "Bearer ${PLANE_ACCESS}"
+    }
+  },
+  "token_variable": "PLANE_ACCESS",
+  "plane": {
+    "config": "/srv/plane/plane.yaml",
+    "config_sha256": "4880a81ff934fb2674280d598dcba636f2b32bd14731e05ac1a4c246f058bfb7",
+    "listener": "stateless_http",
+    "address": "127.0.0.1:8080",
+    "authenticator": "token_file",
+    "mode": "ENFORCE",
+    "principal": "me",
+    "agent": "my-client",
+    "upstream": {
+      "name": "files",
+      "transport": "stdio",
+      "command": "files-server",
+      "arguments": 2
+    },
+    "overrides": 0
+  },
+  "differs": [
+    "arguments"
+  ],
+  "variables_not_passed": [
+    "FILES_LOG_LEVEL"
+  ],
+  "managed_file": "absent",
+  "project_writable_by": "group-or-others",
+  "notes": [
+    "file-usually-committed",
+    "every-client-of-the-file",
+    "outside-the-files",
+    "plane-environment-not-read",
+    "managed-settings-not-seen",
+    "other-servers-not-routed",
+    "token-from-the-clients-environment",
+    "no-tool-classified",
+    "variables-not-passed",
+    "variable-values-not-compared",
+    "another-server-accepted",
+    "relative-paths-not-compared",
+    "project-directory-writable-by-others"
+  ],
+  "inventory": {
+    "kind": "mcp-setup-inventory/v1alpha1",
+    "system": "linux",
+    "projects": [
+      "/srv/orders",
+      "/srv/billing"
+    ],
+    "files": [
+      {
+        "file_kind": "project-mcp-json",
+        "path": "/srv/orders/.mcp.json",
+        "project": "/srv/orders",
+        "state": "read",
+        "mode": "0600",
+        "owner": "self",
+        "servers": [
+          {
+            "scope": "project",
+            "name": "files",
+            "transport": "stdio",
+            "command": "files-server",
+            "arguments": 2,
+            "variables": [
+              "FILES_LOG_LEVEL"
+            ]
+          },
+          {
+            "scope": "project",
+            "name": "tickets",
+            "transport": "http",
+            "endpoint": "https://tickets.example",
+            "headers": [
+              "X-Team"
+            ]
+          }
+        ]
+      },
+      {
+        "file_kind": "project-dir-mcp-json",
+        "path": "/srv/orders/.cursor/mcp.json",
+        "project": "/srv/orders",
+        "state": "absent"
+      },
+      {
+        "file_kind": "project-mcp-json",
+        "path": "/srv/billing/.mcp.json",
+        "project": "/srv/billing",
+        "state": "read",
+        "mode": "0600",
+        "owner": "self",
+        "servers": [
+          {
+            "scope": "project",
+            "name": "search",
+            "transport": "sse",
+            "endpoint": "https://search.example:8443"
+          },
+          {
+            "scope": "project",
+            "name": "wiki",
+            "transport": "http",
+            "endpoint_withheld": true
+          },
+          {
+            "scope": "project",
+            "name": "job",
+            "transport": "stdio",
+            "command_withheld": true,
+            "names_withheld": 1,
+            "other_members": 1
+          },
+          {
+            "scope": "project",
+            "refused": true,
+            "name": "broken",
+            "transport": "unknown"
+          }
+        ]
+      },
+      {
+        "file_kind": "project-dir-mcp-json",
+        "path": "/srv/billing/.cursor/mcp.json",
+        "project": "/srv/billing",
+        "state": "refused",
+        "refusal": "comment",
+        "detail": "mcpsetup: a comment, which JSON does not have at line 2, column 3",
+        "mode": "0600",
+        "owner": "self"
+      }
+    ],
+    "leftovers": [
+      "/srv/orders/.tmp-AAAAAAAAAAAAAAAAAAAAAAAAAA"
+    ],
+    "gaps": [
+      {
+        "code": "other-clients"
+      },
+      {
+        "code": "servers-elsewhere"
+      },
+      {
+        "code": "no-home"
+      }
+    ]
+  }
+}

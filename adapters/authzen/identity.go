@@ -39,10 +39,13 @@ func identify(h http.Header, sent string) identity {
 	return found
 }
 
-// namesRequest reports whether name is the identifier's once spaces, tabs and
-// case are out of it.
-func namesRequest(name string) bool {
-	return strings.EqualFold(strings.NewReplacer(" ", "", "\t", "").Replace(name), requestIDHeader)
+// namesRequest reports whether name is the identifier's.
+func namesRequest(name string) bool { return spells(name, requestIDHeader) }
+
+// spells reports whether name is header once spaces, tabs and case are out of
+// it. The parser keeps a name with a space in it as it came.
+func spells(name, header string) bool {
+	return strings.EqualFold(strings.NewReplacer(" ", "", "\t", "").Replace(name), header)
 }
 
 // maxInterim bounds the interim answers before the one to a question. The

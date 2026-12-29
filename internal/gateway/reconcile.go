@@ -275,7 +275,7 @@ func judgeLostAnswer(entry HoldEntry, a *controlv1.Approval, now time.Time, kind
 // store will not forget is counted; the ledger's mark still holds.
 func (p *Pipeline) settleLostHold(ctx context.Context, entry HoldEntry, now time.Time) {
 	requestID, approvalID := entry.Approval.GetRequestId(), entry.Approval.GetApprovalId()
-	res, err := p.cfg.Ledger.Settle(ctx, entry.Binding, requestID, approvalID, now)
+	res, err := p.cfg.Ledger.Settle(ctx, entry.Binding, requestID, approvalID, entry.Expires, now)
 	if err == nil && res == ResolutionNotResumed {
 		err = p.cfg.Approvals.Release(ctx, entry.Binding, requestID, approvalID)
 		if errors.Is(err, ErrNoApproval) {

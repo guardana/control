@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/guardana/control/internal/files"
@@ -14,6 +17,18 @@ import (
 // AuthorizationFileKey names the file the collector's credential is read
 // from, the value of the Authorization header the exporter sends.
 const AuthorizationFileKey = "export.authorization_file"
+
+// PDPProxyKey names the proxy the questions to the decision point go through,
+// whose userinfo is a credential.
+const PDPProxyKey = "pdp.proxy"
+
+// ExportEndpointKey names the collector's URL and UpstreamsPrefix begins every
+// key of an upstream, whose endpoint is a URL. Either URL may carry a
+// credential in its userinfo or its query.
+const (
+	ExportEndpointKey = "export.endpoint"
+	UpstreamsPrefix   = "upstreams."
+)
 
 // AuthorizationHeader is the header export.authorization_file sets, spelled
 // as a header name of the configuration is.
@@ -187,21 +202,133 @@ func (c *Config) ExportHeaders() (map[string]string, error) {
 	return c.Export.Headers, nil
 }
 
-// ExportHeadersOthersMayRead names, sorted, each header under export.headers
-// the configuration file sets while the file's mode lets its group or others
-// read it, and returns that mode. A header the file sets is named even when
-// the environment sets it again, since the file still holds it; one only the
-// environment or export.authorization_file sets is not.
-func (c *Config) ExportHeadersOthersMayRead() ([]string, fs.FileMode) {
-	if c.read == nil || c.read.Mode().Perm()&0o044 == 0 {
+// othersRead is the permission bits that let an account other than the owner
+// read a file.
+const othersRead fs.FileMode = 0o044
+
+// CredentialsOthersMayRead names, sorted, each key the configuration file sets
+// that holds a credential while the file's mode lets its group or others read
+// it, and returns that mode: every header under export.headers and pdp.headers,
+// a pdp.proxy with userinfo, and an export.endpoint or an upstream's endpoint
+// with userinfo, a query value or a query part with no "=". A key the file sets
+// is named even when the environment sets it again, since the file still holds
+// it, and a URL then whatever it carries, since the file's value is not kept.
+// One only the environment or export.authorization_file sets is not named.
+func (c *Config) CredentialsOthersMayRead() ([]string, fs.FileMode) {
+	if c.read == nil || c.read.Mode().Perm()&othersRead == 0 {
 		return nil, 0
 	}
+	return c.fileCredentials(), c.read.Mode().Perm()
+}
+
+// CredentialsAListMayOpen names the keys CredentialsOthersMayRead would, where
+// the file's mode is closed to its group and others and the file carries an
+// access control list, as FileCarriesAList finds it. An error says why whether
+// it carries one is not known, and the keys are named then too; where
+// FileCarriesAList answers false for want of an answer, none is.
+func (c *Config) CredentialsAListMayOpen() ([]string, error) {
+	if c.read == nil || c.read.Mode().Perm()&othersRead != 0 {
+		return nil, nil
+	}
+	keys := c.fileCredentials()
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	acl, err := c.FileCarriesAList()
+	if err == nil && !acl {
+		return nil, nil
+	}
+	return keys, err
+}
+
+// listAsked is whether the system this runs on is asked for the list of the
+// configuration file.
+var listAsked = asksForAList(runtime.GOOS)
+
+// asksForAList is false on Linux alone, where the mode's group bits are the
+// mask of a POSIX access control list, so what the mode closes to the group and
+// others the list opens to no account it names.
+func asksForAList(goos string) bool { return goos != "linux" }
+
+// FileCarriesAList reports whether the file the configuration was read from
+// carries an access control list that may let another account read or change it
+// whatever its mode says. What the list grants is not read, so one that only
+// denies counts. An error says why the answer is not known. False is not always
+// a file without a list: Linux is not asked, and its mode answers for a POSIX
+// list and for no other kind; the lists of a Unix that is neither Linux nor
+// macOS are not read; and a macOS file system that keeps none answers so.
+func (c *Config) FileCarriesAList() (bool, error) {
+	if c.read == nil || !listAsked {
+		return false, nil
+	}
+	// The list is asked of a path, so the links on it are followed first and
+	// the entry there is held to be the file read.
+	path, err := filepath.EvalSymlinks(c.path)
+	if err != nil {
+		return false, err
+	}
+	acl, err := hasACL(path, c.read)
+	if err != nil {
+		return false, err
+	}
+	again, err := os.Lstat(path)
+	if err != nil {
+		return false, err
+	}
+	if !os.SameFile(again, c.read) {
+		return false, errChanged
+	}
+	return acl, nil
+}
+
+// fileCredentials names, sorted, each key the configuration file sets that
+// holds a credential, or whose value in the file is not known to hold none.
+func (c *Config) fileCredentials() []string {
+	setAgain := EnvironmentOverrides(c)
 	var keys []string
 	for _, key := range c.fileKeys {
-		if strings.HasPrefix(key, HeadersPrefix) {
+		carries, isURL := c.urlCarriesCredential(key)
+		switch {
+		case strings.HasPrefix(key, HeadersPrefix), strings.HasPrefix(key, PDPHeadersPrefix):
+			keys = append(keys, key)
+		case isURL && (carries || slices.Contains(setAgain, key)):
 			keys = append(keys, key)
 		}
 	}
 	slices.Sort(keys)
-	return keys, c.read.Mode().Perm()
+	return keys
 }
+
+// urlCarriesCredential reports whether the URL key holds may carry a
+// credential, and whether key is one of the keys whose URL may.
+func (c *Config) urlCarriesCredential(key string) (carries, isURL bool) {
+	switch key {
+	case PDPProxyKey:
+		return len(userinfoSecrets(key, parseURL(c.PDP.Proxy))) > 0, true
+	case ExportEndpointKey:
+		return endpointCarriesCredential(key, c.Export.Endpoint), true
+	}
+	for i, up := range c.Upstreams {
+		if key == upstreamEndpointKey(i) {
+			return endpointCarriesCredential(key, up.Endpoint), true
+		}
+	}
+	return false, false
+}
+
+// endpointCarriesCredential reports whether endpoint holds what Secrets lists
+// of it, or a query part with no "=", which may be a token. Secrets leaves such
+// a part out: it is as likely a flag's name, and an answer that repeats a
+// listed value is withheld.
+func endpointCarriesCredential(key, endpoint string) bool {
+	if len(endpointSecrets(key, endpoint)) > 0 {
+		return true
+	}
+	u := parseURL(endpoint)
+	return u != nil && slices.ContainsFunc(strings.Split(u.RawQuery, "&"), func(part string) bool {
+		return part != "" && !strings.Contains(part, "=")
+	})
+}
+
+// upstreamEndpointKey is the key of the i-th upstream's endpoint.
+func upstreamEndpointKey(i int) string { return UpstreamsPrefix + strconv.Itoa(i) + ".endpoint" }

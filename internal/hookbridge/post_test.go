@@ -26,6 +26,7 @@ func postScenarios() []scenario {
 		{"two posts of one call send one complete", postTwice},
 		{"post with no admit sends nothing", postUnmatched},
 		{"post reads the interrupt flag into the status", postStatuses},
+		{"post reports complete-unknown as unknown whatever the flag says", postCompleteUnknown},
 		{"post with no input sends nothing", postNoInput},
 		{"post never resends a complete whose answer was lost", postLost},
 	}
@@ -149,6 +150,34 @@ func postStatuses(t *testing.T, b impl) []string {
 		}
 		k, s, _, m := e.closing()
 		check(&miss, m != nil || k != kindFailed && tc.want != statusSuccess || s != tc.want, "%s%s closed as %s %s %v, want %s", tc.name, tc.flag, k, s, m, tc.want)
+	}
+	return miss
+}
+
+// postCompleteUnknown runs the phase under a profile that names an interrupt
+// member, so that each flag is read, and under one that names none.
+func postCompleteUnknown(t *testing.T, b impl) []string {
+	flagged, err := hookbridge.ParseProfile(editFile(t, neutralV1alpha2Profile, `"review": "review_only"`, `"interrupt": "interrupted"`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var miss []string
+	for _, p := range []*hookbridge.Profile{flagged, neutralV1alpha2(t)} {
+		for _, flag := range []string{``, `,"interrupted":false`, `,"interrupted":true`} {
+			e := setup(t, b, planeOptions{rules: []string{allowRefunds}})
+			e.p = p
+			if m := admitted(e); m != nil {
+				return append(miss, m...)
+			}
+			out, err := e.post(postEvent("AfterTool", "c-1", refundInput, flag))
+			if err != nil {
+				return append(miss, "read: "+err.Error())
+			}
+			_, completes, aborts := e.c.sent()
+			check(&miss, out.Result != hookbridge.PostRecorded || out.Err != nil || out.Status != enforcev1.CompletionStatus_COMPLETION_STATUS_UNKNOWN, "flag %q: outcome %+v", flag, out)
+			check(&miss, completes != 1 || len(aborts) != 0 || e.entries() != 0, "flag %q: %d completes, aborts %v, %d entries", flag, completes, aborts, e.entries())
+			miss = append(miss, e.wantClosing(kindFailed, statusUnknown, "")...)
+		}
 	}
 	return miss
 }

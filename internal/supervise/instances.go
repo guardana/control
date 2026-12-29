@@ -11,7 +11,8 @@ import (
 )
 
 // Outcome is how a call ended as its trail says. The zero value is unknown:
-// a trail in doubt, or a source's report, whose own claim is no outcome.
+// a trail in doubt, a result that does not say how the call ended, or a
+// source's report, whose own claim is no outcome.
 type Outcome int
 
 // How a call ended.
@@ -171,11 +172,13 @@ func outcomeOf(rq *request) Outcome {
 		return OutcomeOpen
 	case rq.denied():
 		return OutcomeDenied
+	case rq.endUnknown():
+		return OutcomeUnknown
 	}
 	switch rq.terminal.GetKind() {
 	case controlv1.EventKind_EVENT_KIND_ACTION_COMPLETED:
 		return OutcomeCompleted
-	case controlv1.EventKind_EVENT_KIND_ACTION_FAILED:
+	case actionFailed:
 		return OutcomeFailed
 	case blocked:
 		return OutcomeBlocked

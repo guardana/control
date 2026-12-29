@@ -4,9 +4,10 @@
 # or comments on the open one, naming each such job and its conclusion. It asks
 # GitHub for the jobs rather than reading the workflow's needs, whose result
 # for a matrix can leave out a leg that was cancelled for want of a runner. A
-# job without a conclusion did not succeed either. Jobs that cannot be read, or
-# read only in part, fail the script: it never reports a green night it could
-# not see.
+# cancelled job that never got a runner is named as not measured, apart from one
+# cancelled after it started. A job without a conclusion did not succeed either.
+# Jobs that cannot be read, or read only in part, fail the script: it never
+# reports a green night it could not see.
 # It needs GH_TOKEN with actions: read and issues: write, and:
 #   GH_REPO     owner/name
 #   RUN_ID      this run's id
@@ -31,12 +32,21 @@ title="The nightly run is red"
 
 # Per page: one line with the number of jobs GitHub counts and the number on
 # the page, then one line per job. An absent field is "none", so that read
-# cannot shift the columns; an answer in another shape is an error.
-filter='if (.jobs | type) != "array" then error("the answer holds no jobs array")
+# cannot shift the columns; an answer in another shape is an error. A control,
+# format or line-separating character, which could end a line or drive a
+# terminal, becomes a question mark. GitHub answers runner id 0 and an empty list
+# of steps for a job no runner took; without both members the conclusion stands
+# as answered.
+filter='def shown: if . == null or . == "" then "none"
+    else tostring | gsub("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]"; "?") end;
+  def outcome: if .conclusion != "cancelled" or (.steps | type) != "array" or (.runner_id | type) != "number" then .conclusion
+    elif .runner_id == 0 and (.steps | length) == 0 then "never got a runner: not measured"
+    else "cancelled after it started" end;
+  if (.jobs | type) != "array" then error("the answer holds no jobs array")
   elif (.total_count | type) != "number" then error("the answer holds no total_count")
   else (["page", .total_count, (.jobs | length)] | @tsv),
     (.jobs[] | if (.name | type) != "string" or .name == "" then error("a job without a name") else . end
-      | ["job", .name, .status, .conclusion] | map(if . == null or . == "" then "none" else tostring end) | @tsv)
+      | ["job", .name, .status, outcome] | map(shown) | @tsv)
   end'
 jobs="$(gh api --paginate "repos/${GH_REPO}/actions/runs/${RUN_ID}/jobs?per_page=100" --jq "${filter}")" ||
   die "could not read the jobs of run ${RUN_ID}; refusing to call the night green"
@@ -82,7 +92,7 @@ fi
 body="On ${HEAD_SHA} these jobs of the nightly run did not succeed: ${RUN_URL}
 
 ${red}
-A failure here is reproduced and fixed like any defect; it is not rerun until it passes. A job that ended cancelled ran past its timeout or never got a runner; its run says which."
+A failure here is reproduced and fixed like any defect; it is not rerun until it passes. A cancelled job did not finish, and a job that never got a runner tested nothing: neither makes this a measured night."
 
 open="$(gh issue list --state open --search "in:title \"${title}\"" --json number,title \
   --jq "[.[] | select(.title == \"${title}\")][0].number // empty")" ||

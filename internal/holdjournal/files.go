@@ -88,6 +88,17 @@ func (d dirFiles) create(name string, body []byte) error {
 	return nil
 }
 
+// createOwn is create under a name the caller, the directory's one writer, has
+// just found free. A name that turns out to exist is then this create's own
+// link, answered as if it were another's, so it may stand.
+func (d dirFiles) createOwn(name string, body []byte) error {
+	err := d.create(name, body)
+	if errors.Is(err, errExists) {
+		return fmt.Errorf("%w: %w", ErrMaybeRecorded, err)
+	}
+	return err
+}
+
 // absent reports whether the directory says name is not there.
 func (d dirFiles) absent(name string) bool {
 	_, err := d.root.Lstat(name)

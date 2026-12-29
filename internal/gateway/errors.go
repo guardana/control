@@ -145,9 +145,9 @@ const (
 )
 
 // ErrLedgerEntry is a ledger call that does not name one binding, one request
-// and one approval, or a spend that records no proof. It is never read as any
-// approval will do.
-const ErrLedgerEntry Error = "gateway: a ledger mark names a binding, a request and an approval, and a spend its proof"
+// and one approval with its expiry, a spend that records no proof, or a spend
+// at or past that expiry. It is never read as any approval will do.
+const ErrLedgerEntry Error = "gateway: a ledger mark names a binding, a request, an approval and its expiry, and a spend its proof before that expiry"
 
 // Refusals of the hold journal.
 const (

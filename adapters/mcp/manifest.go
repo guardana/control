@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -110,9 +111,12 @@ type manifest struct {
 	// the number of the read behind each upstream's entries.
 	begun     uint64
 	installed map[string]uint64
-	// settling orders the ends of the reads, each of which installs its result
-	// and hands the library what is then held.
+	// settling orders the ends of the reads, each of which has the library
+	// filter what it found and installs the rest.
 	settling sync.Mutex
+	// libraries holds, for each upstream, the lock on the definitions its
+	// library client keeps, which are what a call's headers are composed from.
+	libraries map[string]*sync.Mutex
 }
 
 func newManifest(overrides []Override, secrets *secretscan.Set) *manifest {
@@ -123,6 +127,7 @@ func newManifest(overrides []Override, secrets *secretscan.Set) *manifest {
 		byName:    map[string]*Entry{},
 		ambiguous: map[string]bool{},
 		installed: map[string]uint64{},
+		libraries: map[string]*sync.Mutex{},
 	}
 	for _, o := range overrides {
 		m.overrides[o.Upstream+"\x00"+o.Tool] = o
@@ -130,75 +135,214 @@ func newManifest(overrides []Override, secrets *secretscan.Set) *manifest {
 	return m
 }
 
-// refresh replaces upstream's entries with what it lists now. A list that
-// cannot be read, or is longer than the bound, drops the upstream's entries:
-// a manifest that kept the old ones would classify a definition it can no
-// longer see. Of two reads that overlap, what the later one to begin found
-// stays, whichever ends last.
-func (m *manifest) refresh(ctx context.Context, upstream string, cs *mcp.ClientSession) error {
-	read := m.begin()
-	var cursors []string
-	tools, err := readAll(ctx, func(ctx context.Context, cursor string) ([]*mcp.Tool, string, error) {
-		cursors = append(cursors, cursor)
-		res, err := cs.ListTools(ctx, &mcp.ListToolsParams{Cursor: cursor})
+// reading is one read of an upstream's list: its number, the tools it found,
+// and why it found none.
+type reading struct {
+	number uint64
+	tools  []*mcp.Tool
+	err    error
+}
+
+// read asks upstream for its whole list and installs nothing.
+func (m *manifest) read(ctx context.Context, upstream string, cs *mcp.ClientSession) reading {
+	r := reading{number: m.begin()}
+	r.tools, r.err = readAll(ctx, func(ctx context.Context, cursor string) ([]*mcp.Tool, string, error) {
+		page, err := m.readPage(ctx, upstream, cs, cursor)
 		if err != nil {
 			return nil, "", err
 		}
-		return res.Tools, res.NextCursor, nil
+		return page.Tools, page.NextCursor, nil
 	})
-	if err != nil {
-		return errors.Join(err, m.settle(ctx, upstream, read, nil, cs, cursors))
+	return r
+}
+
+// install ends a read: it replaces upstream's entries with what r found. A
+// list that could not be read, or is longer than the bound, drops the
+// upstream's entries: a manifest that kept the old ones would classify a
+// definition it can no longer see. Of two reads that overlap, what the later
+// one to begin found stays, whichever ends last.
+func (m *manifest) install(ctx context.Context, upstream string, cs *mcp.ClientSession, r reading) error {
+	if r.err != nil {
+		return errors.Join(r.err, m.settle(ctx, upstream, r.number, nil, cs))
 	}
-	entries := make([]*Entry, 0, len(tools))
-	for _, tool := range tools {
+	entries := make([]*Entry, 0, len(r.tools))
+	for _, tool := range r.tools {
 		if tool != nil {
 			entries = append(entries, m.classify(upstream, tool))
 		}
 	}
-	return m.settle(ctx, upstream, read, entries, cs, cursors)
+	return m.settle(ctx, upstream, r.number, entries, cs)
 }
 
-// settle ends a read: it installs what the read found, unless a later one is
-// installed, and leaves the library with the definitions then held and none of
-// the pages the read asked for by cursor. The library fills a call's Mcp-Param
-// headers from the pages it was handed last, so a page of a read dropped as
-// older would send a call under a definition the manifest does not hold. The
-// two agree when a read ends; while one is between its pages the library also
-// holds what those pages listed.
-func (m *manifest) settle(ctx context.Context, upstream string, read uint64, entries []*Entry, cs *mcp.ClientSession, cursors []string) error {
+// settle installs entries as read's, unless a later read is installed. The
+// library is handed their definitions first, and one it does not keep, for a
+// header binding it finds invalid, is not installed: no call to it could carry
+// the headers its definition asks for.
+func (m *manifest) settle(ctx context.Context, upstream string, read uint64, entries []*Entry, cs *mcp.ClientSession) error {
 	m.settling.Lock()
 	defer m.settling.Unlock()
-	m.replace(upstream, read, entries)
-	errs := []error{handLibrary(ctx, cs, "", m.tools(upstream))}
-	for _, cursor := range cursors {
-		if cursor != "" {
-			errs = append(errs, handLibrary(ctx, cs, cursor, nil))
-		}
+	if m.superseded(upstream, read) {
+		return nil
 	}
-	return errors.Join(errs...)
+	kept, err := m.sift(ctx, upstream, entries, cs)
+	m.replace(upstream, read, kept)
+	return err
 }
 
-// tools is every definition held for upstream.
-func (m *manifest) tools(upstream string) []*mcp.Tool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	out := make([]*mcp.Tool, 0, len(m.perUp[upstream]))
-	for _, e := range m.perUp[upstream] {
-		out = append(out, e.Tool)
+// handedAtOnce and handedBytes bound what a refresh hands the library under its
+// lock: the library checks and copies each schema, which takes longer the
+// longer it is, and a call to the upstream waits meanwhile. A definition longer
+// than handedBytes goes alone, as it does for a call to it.
+const (
+	handedAtOnce = 256
+	handedBytes  = 256 << 10
+)
+
+// hands splits entries into what the library is handed at once, in order. A
+// definition whose size is not known goes alone.
+func hands(entries []*Entry) iter.Seq[[]*Entry] {
+	return func(yield func([]*Entry) bool) {
+		from, size := 0, 0
+		for i, e := range entries {
+			n, err := jsonBytes(e.Tool)
+			if err != nil {
+				n = handedBytes
+			}
+			if i > from && (i-from == handedAtOnce || size+n > handedBytes) {
+				if !yield(entries[from:i]) {
+					return
+				}
+				from, size = i, 0
+			}
+			size += n
+		}
+		if from < len(entries) {
+			yield(entries[from:])
+		}
 	}
-	return out
+}
+
+// sift is the entries whose definitions the library keeps, none after an
+// error.
+func (m *manifest) sift(ctx context.Context, upstream string, entries []*Entry, cs *mcp.ClientSession) ([]*Entry, error) {
+	mu := m.library(upstream)
+	hand := func(tools []*mcp.Tool) ([]*mcp.Tool, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return handLibrary(ctx, cs, tools)
+	}
+	if len(entries) == 0 {
+		_, err := hand(nil)
+		return nil, err
+	}
+	out := make([]*Entry, 0, len(entries))
+	for chunk := range hands(entries) {
+		tools := make([]*mcp.Tool, 0, len(chunk))
+		for _, e := range chunk {
+			tools = append(tools, e.Tool)
+		}
+		kept, err := hand(tools)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range chunk {
+			if len(kept) > 0 && kept[0] == e.Tool {
+				out, kept = append(out, e), kept[1:]
+			}
+		}
+	}
+	return out, nil
+}
+
+// library is the lock on what upstream's library client holds of its tools.
+// Whoever changes that takes it, and nothing waits on an upstream under it.
+func (m *manifest) library(upstream string) *sync.Mutex {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	mu := m.libraries[upstream]
+	if mu == nil {
+		mu = &sync.Mutex{}
+		m.libraries[upstream] = mu
+	}
+	return mu
+}
+
+// lend leaves the library with the one definition a call over cs was judged
+// by, e's, or with none for a call to a tool nothing lists, and keeps it there
+// until release is called, once the library has composed the call from it.
+// With held set, e must still be classified as it was. An error lends nothing:
+// the call is not sent.
+func (m *manifest) lend(ctx context.Context, upstream string, cs *mcp.ClientSession, e *Entry, held bool) (release func(), err error) {
+	mu := m.library(upstream)
+	mu.Lock()
+	release = sync.OnceFunc(mu.Unlock)
+	defer func() {
+		if err != nil {
+			release()
+			release = nil
+		}
+	}()
+	if held && !m.holds(e) {
+		return release, ErrReclassified
+	}
+	if e == nil {
+		_, err = handLibrary(ctx, cs, nil)
+		return release, err
+	}
+	kept, err := handLibrary(ctx, cs, []*mcp.Tool{e.Tool})
+	if err == nil && (len(kept) != 1 || kept[0] != e.Tool) {
+		err = ErrDefinitionNotKept
+	}
+	return release, err
 }
 
 // handedKey carries, on the context of a tools/list, the page the library is
 // handed in place of asking the upstream.
 type handedKey struct{}
 
-// handLibrary puts tools in the library's cache as the page at cursor. Nothing
-// is sent.
-func handLibrary(ctx context.Context, cs *mcp.ClientSession, cursor string, tools []*mcp.Tool) error {
+// handLibrary leaves the library holding tools and nothing else, and returns
+// the ones it keeps. Nothing is sent.
+func handLibrary(ctx context.Context, cs *mcp.ClientSession, tools []*mcp.Tool) ([]*mcp.Tool, error) {
 	ctx = context.WithValue(ctx, handedKey{}, &mcp.ListToolsResult{Tools: tools})
-	_, err := cs.ListTools(ctx, &mcp.ListToolsParams{Cursor: cursor})
-	return err
+	res, err := cs.ListTools(ctx, &mcp.ListToolsParams{})
+	if err != nil {
+		return nil, err
+	}
+	return res.Tools, nil
+}
+
+// privateKey carries, on the context of a tools/list, the privatePage its
+// answer is put in.
+type privateKey struct{}
+
+// privatePage is a page of a list that the library does not see: sending is
+// called as the request leaves, and page is the upstream's answer.
+type privatePage struct {
+	sending func()
+	page    *mcp.ListToolsResult
+}
+
+// errPrivatePage is what the library is told of a page kept from it. It caches
+// no page and no cursor of a request that failed.
+const errPrivatePage Error = "mcp: the page is not the library's"
+
+// readPage asks upstream for the page at cursor. The library drops the page it
+// holds as it begins a request for the first one, so the lock is held until
+// the request leaves.
+func (m *manifest) readPage(ctx context.Context, upstream string, cs *mcp.ClientSession, cursor string) (*mcp.ListToolsResult, error) {
+	mu := m.library(upstream)
+	mu.Lock()
+	release := sync.OnceFunc(mu.Unlock)
+	defer release()
+	p := &privatePage{sending: release}
+	_, err := cs.ListTools(context.WithValue(ctx, privateKey{}, p), &mcp.ListToolsParams{Cursor: cursor})
+	if p.page != nil {
+		return p.page, nil
+	}
+	if err == nil {
+		err = errPrivatePage
+	}
+	return nil, err
 }
 
 // begin numbers a read about to be made. Reads are ordered by number and not
@@ -238,6 +382,14 @@ func (m *manifest) classify(upstream string, tool *mcp.Tool) *Entry {
 		e.Classification = o.Classification
 	}
 	return e
+}
+
+// superseded reports whether a read of upstream that began after read is
+// installed.
+func (m *manifest) superseded(upstream string, read uint64) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return read < m.installed[upstream]
 }
 
 // replace installs upstream's entries as read found them, unless a read that

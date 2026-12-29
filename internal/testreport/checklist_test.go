@@ -59,6 +59,55 @@ func TestParseChecklistsReadsAWellFormedBlock(t *testing.T) {
 	}
 }
 
+func TestParseChecklistsReadsAClientTest(t *testing.T) {
+	items := slices.Clone(goodItems)
+	items[0] = "- adversarial: `clients/python/tests/test_wire.py` `Refused.test_every_refusal`; `internal/a` `TestRefusesA`"
+	items[1] = "- bounds: `clients/typescript/test/client.test.ts` `an answer is read up to 262144 bytes, and not one byte past: (it's refused)`"
+	blocks, problems := testreport.ParseChecklists(page(items...))
+	if len(problems) > 0 {
+		t.Fatalf("a client's tests were refused: %q", problems)
+	}
+	adversarial, bounds := blocks[0].Item(testreport.ItemAdversarial), blocks[0].Item(testreport.ItemBounds)
+	if want := []testreport.ClientTest{{File: "clients/python/tests/test_wire.py", Name: "Refused.test_every_refusal"}}; !slices.Equal(adversarial.ClientTests, want) {
+		t.Errorf("adversarial: got %v, want %v", adversarial.ClientTests, want)
+	}
+	if want := []testreport.EvidenceTest{{Dir: "internal/a", Name: "TestRefusesA"}}; !slices.Equal(adversarial.Tests, want) {
+		t.Errorf("adversarial: got the Go tests %v, want %v", adversarial.Tests, want)
+	}
+	want := []testreport.ClientTest{{File: "clients/typescript/test/client.test.ts", Name: "an answer is read up to 262144 bytes, and not one byte past: (it's refused)"}}
+	if !slices.Equal(bounds.ClientTests, want) || len(bounds.Tests) != 0 {
+		t.Errorf("bounds: got %v and %v, want %v alone", bounds.ClientTests, bounds.Tests, want)
+	}
+}
+
+func TestParseChecklistsRefusesWhatIsNoClientTest(t *testing.T) {
+	const python, typescript = "clients/python/tests/test_a.py", "clients/typescript/test/a.test.ts"
+	for name, ref := range map[string][2]string{
+		"a file outside the tests":            {"clients/python/src/test_a.py", "A.test_x"},
+		"a helper that is no test file":       {"clients/python/tests/rules.py", "A.test_x"},
+		"a client with no suite":              {"clients/other/tests/test_a.py", "A.test_x"},
+		"a path that climbs":                  {"clients/python/tests/../test_a.py", "A.test_x"},
+		"a Python test without its class":     {python, "test_x"},
+		"a Python method that is no test":     {python, "A.helper"},
+		"a Python name with a module":         {python, "test_a.A.test_x"},
+		"a TypeScript file that is no test":   {"clients/typescript/test/run.ts", "a bound"},
+		"a TypeScript file below the tests":   {"clients/typescript/test/sub/a.test.ts", "a bound"},
+		"a TypeScript name with a separator":  {typescript, "one; two"},
+		"a TypeScript name with a quote":      {typescript, `a "bound"`},
+		"a TypeScript name with a backslash":  {typescript, `a \bound`},
+		"a TypeScript name with a backquote":  {typescript, "a `bound"},
+		"a TypeScript test with no name":      {typescript, ""},
+		"a Python name on a TypeScript suite": {"clients/typescript/tests/test_a.py", "A.test_x"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, problems := testreport.ParseChecklists(page(replaced(1, "- bounds: `"+ref[0]+"` `"+ref[1]+"`")...))
+			if !slices.ContainsFunc(problems, func(p string) bool { return strings.Contains(p, "nor `<file>` `<test>` of a client's suite") }) {
+				t.Errorf("problems %q refuse no client test", problems)
+			}
+		})
+	}
+}
+
 func TestParseChecklistsReadsNotApplicableAndNoneKnown(t *testing.T) {
 	items := slices.Clone(goodItems)
 	items[0] = "- adversarial: n/a: the project row decides nothing"

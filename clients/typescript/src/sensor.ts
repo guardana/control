@@ -19,6 +19,7 @@ export const MAX_TEXT_BYTES = 256;
 const MAX_DESCRIPTOR_BYTES = 65536;
 const MAX_IDENTIFIER_BYTES = 128;
 const MAX_HEARTBEAT_SECONDS = 604800;
+const MAX_QUOTED_VERSION_BYTES = 16;
 const RECORDS_ID_DOMAIN = "observation-id:records:1";
 
 export interface SensorDescriptor {
@@ -48,12 +49,27 @@ const camel = (wire: string): string => wire.replace(/_([a-z])/g, (_, c: string)
 // A source, tenant or project id: 1 to 128 of [A-Za-z0-9._:-].
 const identifier = (s: string): boolean => s.length >= 1 && s.length <= MAX_IDENTIFIER_BYTES && /^[A-Za-z0-9._:-]+$/.test(s);
 
+// foundVersion is a refused version as its refusal shows it: cut to a bound
+// and quoted in ASCII, so that a descriptor's text can neither break the line
+// nor fill it.
+function foundVersion(version: string): string {
+  if (version === "") return "absent";
+  let shown = "";
+  for (const c of version) {
+    if (Buffer.byteLength(shown + c, "utf8") > MAX_QUOTED_VERSION_BYTES) break;
+    shown += c;
+  }
+  const quoted = JSON.stringify(shown).replace(/[^ -~]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return `found ${quoted}${shown === version ? "" : " (truncated)"}`;
+}
+
 // readDescriptor reads a source descriptor of kind observation-records: one
 // JSON object of the eight members every kind carries, schema 0.1, a trust of
 // self-reported or platform, since an unsigned descriptor may not declare
-// independent trust. It throws a DescriptorRefusal naming the member. It is
-// stricter than the importer in two spellings: an enum only by its name and
-// heartbeat_seconds only as a JSON integer.
+// independent trust. It throws a DescriptorRefusal naming the member, and for
+// another schema the version it found. It is stricter than the importer in two
+// spellings: an enum only by its name and heartbeat_seconds only as a JSON
+// integer.
 export function readDescriptor(bytes: Uint8Array): SensorDescriptor {
   const no = (member: string, why: string): never => {
     throw new DescriptorRefusal(member, why);
@@ -79,7 +95,8 @@ export function readDescriptor(bytes: Uint8Array): SensorDescriptor {
     const x = v.get(name);
     return x === undefined ? "" : x.kind === "string" ? x.value : no(name, "not a string");
   };
-  if (text("schema_version") !== DESCRIPTOR_VERSION) no("schema_version", `want ${DESCRIPTOR_VERSION}`);
+  const version = text("schema_version");
+  if (version !== DESCRIPTOR_VERSION) no("schema_version", `${foundVersion(version)}, want ${DESCRIPTOR_VERSION}`);
   if (!identifier(text("source_id"))) no("source_id", "not 1 to 128 of [A-Za-z0-9._:-]");
   if (text("kind") !== OBSERVATION_RECORDS) no("kind", `want ${OBSERVATION_RECORDS}`);
   const trust = text("trust");

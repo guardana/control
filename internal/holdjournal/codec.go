@@ -7,6 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"regexp"
+	"strconv"
+	"strings"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -61,8 +64,9 @@ var wireKeys = []string{
 }
 
 // nullable are the members a null would read as absent, which says the entry
-// carries no chain rather than that it is malformed.
-var nullable = []string{"chain_start_digest", "event_count"}
+// carries no chain, or the mark no time to forget it after, rather than that it
+// is malformed.
+var nullable = []string{"chain_start_digest", "event_count", "forget_after"}
 
 // parseState reads what an entry spells. "unknown" is refused on the way in:
 // an entry that says the plane cannot say is an entry that says nothing.
@@ -72,7 +76,7 @@ func parseState(s string) (State, error) {
 			return st, nil
 		}
 	}
-	return StateUnknown, fmt.Errorf("%w: state %q", ErrMalformed, cause(s))
+	return StateUnknown, fmt.Errorf("%w: a state this build cannot name", ErrMalformed)
 }
 
 // checkSchemaVersion refuses a version this build does not read. The major is
@@ -80,9 +84,20 @@ func parseState(s string) (State, error) {
 // refuses that entry too, so nothing is dropped in silence.
 func checkSchemaVersion(v string) error {
 	if !strictjson.IsVersion(v, "1") {
-		return fmt.Errorf("%w: %q", ErrSchemaVersion, cause(v))
+		return fmt.Errorf("%w: %s", ErrSchemaVersion, versionText(v))
 	}
 	return nil
+}
+
+var versionShape = regexp.MustCompile(`^[0-9]{1,3}\.[0-9]{1,3}$`)
+
+// versionText quotes v only where it can hold nothing but a version. No other
+// value of an entry is quoted by a refusal, which may end up in a log.
+func versionText(v string) string {
+	if versionShape.MatchString(v) {
+		return strconv.Quote(v)
+	}
+	return "not two short numbers, so it is not quoted"
 }
 
 // check holds an entry to what it claims about itself, in either direction. An
@@ -117,9 +132,8 @@ func (e Entry) check() error {
 	if err := checkSchemaVersion(e.Approval.GetSchemaVersion()); err != nil {
 		return fmt.Errorf("the approval: %w", err)
 	}
-	if got := e.Approval.GetRequestId(); got != e.IDs.RequestID {
-		return fmt.Errorf("%w: the approval names request %q, the entry %q",
-			ErrEntry, cause(got), cause(e.IDs.RequestID))
+	if e.Approval.GetRequestId() != e.IDs.RequestID {
+		return fmt.Errorf("%w: the approval and the entry name two requests", ErrEntry)
 	}
 	return nil
 }
@@ -240,7 +254,7 @@ func decodeEntry(data []byte, maxBody int) (Entry, error) {
 		return Entry{}, err
 	}
 	if (w.LastLineDigest == nil) != (w.SchemaVersion == SchemaVersionNoLink) {
-		return Entry{}, fmt.Errorf("%w: version %q and the line digest's presence disagree", ErrMalformed, cause(w.SchemaVersion))
+		return Entry{}, fmt.Errorf("%w: the version and the line digest's presence disagree", ErrMalformed)
 	}
 	state, err := parseState(w.State)
 	if err != nil {
@@ -248,21 +262,15 @@ func decodeEntry(data []byte, maxBody int) (Entry, error) {
 	}
 	expires, err := time.Parse(time.RFC3339Nano, w.Expires)
 	if err != nil {
-		return Entry{}, fmt.Errorf("%w: the expiry: %s", ErrMalformed, cause(err.Error()))
+		return Entry{}, fmt.Errorf("%w: the expiry is not a time", ErrMalformed)
 	}
 	// The expiry is read in one spelling, the encoder's.
 	if expires.UTC().Format(time.RFC3339Nano) != w.Expires {
-		return Entry{}, fmt.Errorf("%w: the expiry %q is not spelled as this build writes it", ErrMalformed, cause(w.Expires))
+		return Entry{}, fmt.Errorf("%w: the expiry is not spelled as this build writes it", ErrMalformed)
 	}
-	a := &controlv1.Approval{}
-	// DiscardUnknown stays false: a field this build cannot name is refused
-	// here too, rather than dropped on the way in.
-	if err := (protojson.UnmarshalOptions{}).Unmarshal(w.Approval, a); err != nil {
-		return Entry{}, fmt.Errorf("%w: the approval: %s", ErrMalformed, cause(err.Error()))
-	}
-	// protojson reads an enum number this build does not name as that number.
-	if _, named := controlv1.ApprovalState_name[int32(a.GetState())]; !named {
-		return Entry{}, fmt.Errorf("%w: the approval's state %d is not one this build names", ErrMalformed, a.GetState())
+	a, err := readApproval(w.Approval)
+	if err != nil {
+		return Entry{}, err
 	}
 	e := Entry{
 		SchemaVersion: w.SchemaVersion,
@@ -287,6 +295,27 @@ func decodeEntry(data []byte, maxBody int) (Entry, error) {
 	return e, nil
 }
 
+// readApproval reads the entry's approval and refuses what this build cannot
+// name in it rather than drop it on the way in. protojson's own text quotes the
+// value it stopped at, so a refusal is in fixed words. One that reads once the
+// unnamed members and values are left out is a later release's, ErrUnknownField,
+// and any other is ErrMalformed.
+func readApproval(raw []byte) (*controlv1.Approval, error) {
+	later := fmt.Errorf("%w: the approval holds a member or a value this build cannot name", ErrUnknownField)
+	a := &controlv1.Approval{}
+	if err := (protojson.UnmarshalOptions{}).Unmarshal(raw, a); err != nil {
+		if (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(raw, &controlv1.Approval{}) == nil {
+			return nil, later
+		}
+		return nil, fmt.Errorf("%w: the approval does not read as one", ErrMalformed)
+	}
+	// protojson reads an enum number this build does not name as that number.
+	if _, named := controlv1.ApprovalState_name[int32(a.GetState())]; !named {
+		return nil, later
+	}
+	return a, nil
+}
+
 func deref(s *string) string {
 	if s == nil {
 		return ""
@@ -304,9 +333,11 @@ func readWire(body []byte) (wireEntry, error) {
 	if err := json.Unmarshal(body, &w); err != nil {
 		var typed *json.UnmarshalTypeError
 		if errors.As(err, &typed) {
-			return wireEntry{}, fmt.Errorf("%w: %q holds a %s", ErrFieldType, cause(typed.Field), typed.Value)
+			// The kind of a number is followed by the number itself.
+			held, _, _ := strings.Cut(typed.Value, " ")
+			return wireEntry{}, fmt.Errorf("%w: %q holds a %s", ErrFieldType, cause(typed.Field), held)
 		}
-		return wireEntry{}, fmt.Errorf("%w: %s", ErrMalformed, cause(err.Error()))
+		return wireEntry{}, fmt.Errorf("%w: the body does not read as an entry", ErrMalformed)
 	}
 	return w, nil
 }

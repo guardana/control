@@ -286,8 +286,7 @@ func TestStdioRefusesACallBeforeInitialize(t *testing.T) {
 	r := newRig(t, mcp.KindStdio, rigOptions{})
 	toServer, fromAgent := io.Pipe()
 	toAgent, fromServer := io.Pipe()
-	ctx, cancel := context.WithTimeout(ctxT(t), 5*time.Second)
-	t.Cleanup(cancel)
+	ctx := ctxT(t)
 	go func() { _ = r.adapter.ServeStdio(ctx, toServer, fromServer) }()
 	t.Cleanup(func() { _ = fromAgent.Close(); _ = toAgent.Close() })
 	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_file","arguments":{"path":"/x"}}}` + "\n"

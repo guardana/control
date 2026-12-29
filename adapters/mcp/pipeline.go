@@ -59,6 +59,8 @@ const (
 	ErrNoIDSource Error = "mcp: no id source"
 	// ErrListTimeout is a negative bound on reading an upstream's list.
 	ErrListTimeout Error = "mcp: the list timeout cannot be negative"
+	// ErrListRefresh is a negative period between reads of an upstream's list.
+	ErrListRefresh Error = "mcp: the list refresh period cannot be negative"
 	// ErrRunsSource is a run token source that does not fit the listener: a
 	// token without a resolver, a token on HTTP, where the header is the only
 	// source, or a stdio resolver with no token to resolve.
@@ -95,6 +97,9 @@ const (
 	// ErrReclassified is an execution whose tool a manifest refresh no longer
 	// classifies as it did when the call was admitted.
 	ErrReclassified Error = "mcp: the tool's definition or classification changed after the call was admitted"
+	// ErrDefinitionNotKept is a tools/call whose definition the library does not
+	// keep, so the call could not carry the headers the definition asks for.
+	ErrDefinitionNotKept Error = "mcp: the call cannot be composed from the definition it was judged by"
 )
 
 // ErrNoEndUser is a request on an authenticated listener that carries no

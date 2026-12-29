@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices" aria-current="page">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -179,6 +186,30 @@ preceded by its byte length as eight big-endian bytes.</p>
 line instead of the finding record line. The default, <code>--format record</code>, keeps
 the finding record line. See <a href="/docs/reference/cli#guardana-control">cli.md</a> and
 <a href="/docs/reference/findings#notify">findings.md</a>.</p>
+<p>If <code>notify</code> tries a delivery, judges held calls or is interrupted, it prints
+<code>failed &lt;key&gt;: &lt;why&gt;</code> on standard output per failed delivery. Lines about
+an unclosed or pruned log follow. Before the count line, <code>notify</code> prints
+<code>waiting: &lt;n&gt; alert(s) of the log not delivered</code> when alerts wait, and no
+<code>waiting:</code> line when none wait. With <code>--held</code>, one line follows the counts.</p>
+<p>Each alert counts once across retries, including those that failed, those
+an early stop missed and those whose marks never reached disk.</p>
+<p><code>notify</code> prints <code>waiting: unknown, the alerts of the log were not counted</code>
+if interrupted before reading the log, if the log was refused while held
+calls were judged or if a log line changed after a delivery attempt.</p>
+<p>On exit <code>2</code>, <code>notify</code> leaves standard output empty and gives the reason on
+one line on standard error. In one exit-<code>2</code> case—the list of delivered keys
+already had no room for another mark before any delivery or failure—every run
+adds <code>guardana-control: notify: waiting: &lt;n&gt; alert(s) of the log not delivered</code>
+on standard error. If that list fills after a delivery or failure, or beside
+held calls judged, <code>notify</code> prints its lines on standard output, gives the
+reason on standard error and exits <code>1</code>.</p>
+<p><code>guardana-notifier</code> holds three <code>experimental</code> programs, for Slack, Microsoft
+Teams and mail, described in <a href="/docs/reference/notifiers">notifiers.md</a>.</p>
+<p><code>N delivered</code> counts notices marked after a webhook answers <code>2xx</code> or a
+program reads the whole line, exits <code>0</code> within the timeout and leaves no
+process holding its output open. It does not say a person or channel got the
+message. Program exits <code>1</code> and <code>2</code> are both failed deliveries that the next
+run tries again.</p>
 <h2 id="the-webhook">The webhook</h2>
 <p><code>--webhook &lt;url&gt;</code> posts each notice instead of running a program. The post
 body is the notice line and its newline. The URL must use <code>https</code>, or <code>http</code>
@@ -231,15 +262,52 @@ accepts or refuses (with the member it names), delivery keys and notice ids,
 and signed posts with the receiver's verdict. <code>go test ./internal/notify/</code>
 runs the suite in Go and <code>make check-typescript</code> runs it in TypeScript, so
 <code>scripts/process-ports.txt</code> lists the notifier port as published.</p>
+<h2 id="checking-a-notifier-program">Checking a notifier program</h2>
+<p><code>testdata/ports/notifier/program.json</code> holds cases for how a program handles
+its service's behaviour. From the repository root, either command runs the
+program once per case with a stand-in service on <code>127.0.0.1</code>.</p>
+<pre><code class="language-sh">go run scripts/check-notifier.go --service http --answer 200:ok -- \
+  ./my-notifier --url-file {url_file} --ca-file {ca_file}
+go run scripts/check-notifier.go --service smtp -- \
+  ./my-notifier --server {server} --password-file {password_file} \
+  --ca-file {ca_file}
+</code></pre>
+<p>The check replaces each placeholder in braces. <code>http</code> requires
+<code>--answer &lt;status&gt;:&lt;body&gt;</code>, the service's reply to a message it took.
+See <a href="https://github.com/guardana/control/blob/main/testdata/ports/notifier/README.md">testdata/ports/notifier</a>.</p>
+<p>The check exits <code>0</code> if every case ran and passed, <code>1</code> if the program failed
+a case and <code>2</code> if the check could not run. Exit <code>2</code> says nothing about the
+program. <code>go run</code> prints either nonzero status and exits <code>1</code>.</p>
+<p>A program killed at <code>--limit</code> (default 30 s) counts as not having delivered.
+<code>--must-end</code> fails it.</p>
+<p>The check fails a program that resends a notice the service took.
+<code>--must-send-once</code>, which <code>guardana-notifier</code>'s three programs are held to,
+also fails any second message in a case, even after a failure or without the
+notice id.</p>
 <h2 id="limits">Limits</h2>
 <p>A hold answered between the re-read and the post, or expiring during a
 webhook's retries, is still announced; receivers have <code>expires_at</code>.</p>
+<p>The waiting count covers findings log records read, excluding held calls,
+alerts in pruned segments and what an unclosed write holds.</p>
+<p>A program that takes no address or trusted root as an argument cannot be
+checked with <code>scripts/check-notifier.go</code>, and <code>signature</code> cases are counted
+as not a program's. A pass does not show that the real service takes the
+message.</p>
 <p>Under the <code>signed</code> authority, an answer waiting in the plane's inbox leaves
 the record pending, so the call may still be announced while the plane runs.</p>
 <p>A held notice still goes out if the plane stops between the last probe and the
 post. Each probe briefly takes the directory lock, with at most two more
 probes than held calls per run, so a plane that tries to start while a probe
 holds the lock fails with a lock error and can be started again.</p>
+<p><code>notify</code> delivers one at a time. <code>--timeout</code> bounds each attempt, not the
+run. Per alert, a hung program takes one timeout and a webhook can take three
+plus pauses. Another run started meanwhile finds the state held and exits <code>2</code>.
+The findings log is the only
+queue; <code>supervise</code> limits unpruned segments to 1 GiB
+and sealed segments to 10,000. At its bound the log refuses writes and
+<code>supervise</code> exits <code>2</code>. No plane reads a finding, so no call waits for it.
+Each source's list of delivered keys holds at most 64 MiB; <code>notify</code> makes no
+delivery whose mark would not fit.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/reference/notices.md">docs/reference/notices.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -262,6 +330,7 @@ holds the lock fails with a lock error and can be started again.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -274,6 +343,7 @@ holds the lock fails with a lock error and can be started again.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -300,6 +370,7 @@ holds the lock fails with a lock error and can be started again.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -312,9 +383,12 @@ holds the lock fails with a lock error and can be started again.</p>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices" aria-current="page">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -323,6 +397,7 @@ holds the lock fails with a lock error and can be started again.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

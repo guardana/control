@@ -81,7 +81,7 @@ var enforceRows = []Metric{
 		"Executions a client completed.",
 		func(r Reading) uint64 { return r.Enforce.Completed }),
 	count("enforce_aborted_total", "Enforce.Aborted",
-		"Executions a client aborted, and those the adapter aborted because their resource moved.",
+		"Executions a client aborted.",
 		func(r Reading) uint64 { return r.Enforce.Aborted }),
 	count("enforce_abandoned_total", "Enforce.Abandoned",
 		"Executions the adapter abandoned: expired, open at shutdown, or handed to nobody.",

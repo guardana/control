@@ -66,7 +66,8 @@ func procWith(t *testing.T, pairs ...string) *supervise.Procedure {
 
 // call is one request's trail. Its events are req-e1, req-e2, ... one second
 // apart from at; its kernel decision is req-k and a plane's own is req-p. Its
-// action is a tool call unless kind names another.
+// action is a tool call unless kind names another, and a failed one's result
+// is a FAILURE.
 type call struct {
 	req, tool, upstream string
 	kind                string
@@ -174,10 +175,18 @@ func (c call) payload(ev *controlv1.Event, kernel, block *controlv1.Decision) {
 		ev.Payload = &controlv1.Event_Decision{Decision: kernel}
 	case controlv1.EventKind_EVENT_KIND_ACTION_BLOCKED:
 		ev.Payload = &controlv1.Event_Decision{Decision: block}
-	case controlv1.EventKind_EVENT_KIND_ACTION_STARTED, controlv1.EventKind_EVENT_KIND_ACTION_COMPLETED,
-		controlv1.EventKind_EVENT_KIND_ACTION_FAILED:
+	case controlv1.EventKind_EVENT_KIND_ACTION_STARTED, controlv1.EventKind_EVENT_KIND_ACTION_COMPLETED:
 		ev.ExecutionId = c.req + "-x"
+	case controlv1.EventKind_EVENT_KIND_ACTION_FAILED:
+		ev.ExecutionId = c.req + "-x"
+		ev.Payload = resultPayload(c.req, controlv1.ResultStatus_RESULT_STATUS_FAILURE, "")
 	}
+}
+
+// resultPayload is the result an ACTION_FAILED of req carries.
+func resultPayload(req string, status controlv1.ResultStatus, protocolStatus string) *controlv1.Event_Result {
+	return &controlv1.Event_Result{Result: &controlv1.ActionResult{SchemaVersion: "1.0", RequestId: req,
+		ExecutionId: req + "-x", Status: status, ToolProtocolStatus: protocolStatus}}
 }
 
 // export is one whole export of calls' trails, in order.
@@ -269,9 +278,9 @@ func obsRef(src, id string) *findingv1.Reference {
 // package's table.
 var ruleVersions = map[string]string{
 	"REPEATED_DENIAL": "2", "STEP_OUTSIDE_PROCEDURE": "1", "DEADLINE_EXCEEDED": "2",
-	"REQUIRED_STEP_SKIPPED": "1", "STEP_OUT_OF_ORDER": "2", "CONTINUED_AFTER_FAILURE": "2",
+	"REQUIRED_STEP_SKIPPED": "2", "STEP_OUT_OF_ORDER": "3", "CONTINUED_AFTER_FAILURE": "3",
 	"RESOURCE_OUTSIDE_RUN": "1", "DENIED_ACTION_RETRIED_ARGUMENTS": "2", "DENIED_ACTION_RETRIED_RESOURCE": "2",
-	"DENIED_ACTION_RETRIED_AROUND": "1", "EXCEPTION_TAKEN": "1",
+	"DENIED_ACTION_RETRIED_AROUND": "1", "EXCEPTION_TAKEN": "2",
 }
 
 func want(p *supervise.Procedure, rule string, sev controlv1.FindingSeverity, esc findingv1.Escalation,
@@ -288,8 +297,8 @@ func want(p *supervise.Procedure, rule string, sev controlv1.FindingSeverity, es
 // builtin is the detector every record names, spelled here rather than read
 // from the package.
 func builtin() *findingv1.DetectorRef {
-	return &findingv1.DetectorRef{DetectorId: "supervise", Version: "1", RulePack: &findingv1.RulePackRef{
-		PackId: "supervise", Version: "1", Digest: "sha256:c94d925513cf923c3687ff5d0a411a90b268efd5ff4a19ef14d55420762d10ac"}}
+	return &findingv1.DetectorRef{DetectorId: "supervise", Version: "2", RulePack: &findingv1.RulePackRef{
+		PackId: "supervise", Version: "2", Digest: "sha256:6f0f3557bf115a5feb2a194fd7d3059acd620c83e8ef2e3e8f04974ca19227e6"}}
 }
 
 // withAnchor is want with got's anchor when that anchor and want's other

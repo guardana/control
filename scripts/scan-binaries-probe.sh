@@ -4,10 +4,11 @@
 # stand-in go and docker first on PATH, so no network and no image are needed,
 # and each case must pass or fail as named and say why:
 #   pass     a product-shaped and a demo-shaped archive, every binary clean,
-#            each of the five binaries scanned and the summary naming the
-#            database time and scanner version the stand-in reported; an
-#            image by digest for the two platforms its index holds, each
-#            pulled
+#            each of the seven binaries scanned, each command of the archive
+#            for the runner's platform asked its version, and the summary
+#            naming the database time and scanner version the stand-in
+#            reported; an image by digest for the two platforms its index
+#            holds, each pulled
 #   refused  a dist with no archive, an archive holding no Go binary, a
 #            product archive without the binary of one command under cmd/
 #            or with it out of its place, and a demo archive without one, an
@@ -16,8 +17,13 @@
 #            archive's name says, an ELF or a Mach-O file go cannot read
 #            beside a good binary, a file whose first bytes cannot be read
 #            beside a good binary, a file named with a newline or a tab, one
-#            vulnerable binary among five (every binary still scanned), a
-#            binary the scanner cannot read, a database time absent or
+#            vulnerable binary among seven (every binary still scanned), a
+#            binary the scanner cannot read, a binary built from another
+#            commit, from none it names, from a modified tree or from one it
+#            says nothing of, a command of either archive that prints another
+#            version or another name or refuses to say, archives with no
+#            binary for the runner's platform, a dist that names no commit or
+#            no version it was built from, a database time absent or
 #            malformed, a JSON scan that fails, an image binary built for
 #            another platform, an image with no entrypoint, a container that
 #            cannot be created, a vulnerable image binary, a platform that is
@@ -38,29 +44,55 @@ die() {
 root="$(repo_root)"
 script="${root}/scripts/scan-binaries.sh"
 [[ -f "${script}" ]] || die "${script} is missing"
-# The binaries every archive carries, one per command, as the script reads
-# them from this repository.
+# The binaries every archive carries, one per command, each known by its own
+# name: taken by their order, a renamed one would stand in for another.
+brand_const() {
+  local value
+  value="$(sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\([^\"]*\)\".*\$/\1/p" "${root}/internal/brand/brand.go")"
+  [[ "${value}" =~ ^[A-Za-z0-9\ ._+-]+$ ]] || die "internal/brand/brand.go gives $1 no single name"
+  printf '%s' "${value}"
+}
+product="$(brand_const Name)" || exit 1
+cli="$(brand_const CLI)" || exit 1
+gateway="$(brand_const Gateway)" || exit 1
+notifier="$(brand_const Notifier)" || exit 1
 commands="$(repo_files 'cmd/*.go' | awk -F/ 'NF > 2 { print $2 }' | LC_ALL=C sort -u)"
-[[ "$(grep -c . <<<"${commands}")" -eq 2 ]] || die "want two commands under cmd/, found: ${commands//$'\n'/ }"
-cli="$(sed -n 1p <<<"${commands}")"
-gateway="$(sed -n 2p <<<"${commands}")"
+[[ "${commands}" == "$(printf '%s\n' "${cli}" "${gateway}" "${notifier}" | LC_ALL=C sort)" ]] ||
+  die "want the commands ${cli}, ${gateway} and ${notifier} under cmd/ and no other, found: ${commands//$'\n'/ }"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
 mkdir -p "${tmp}/bin"
 
-# A stand-in binary is one line: a marker, its platform and how the stand-in
-# scanner answers for it (clean, vulnerable or unreadable).
+commit=0123456789abcdef0123456789abcdef01234567
+other=89abcdef0123456789abcdef0123456789abcdef
+
+# A stand-in binary is a script. Its second line is a marker, its platform, how
+# the stand-in scanner answers for it (clean, vulnerable or unreadable), and,
+# where they are not the clean ones, its vcs.revision and vcs.modified; "none"
+# leaves that setting out of what the stand-in go prints.
 cat >"${tmp}/bin/go" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 case "$1" in
+  env)
+    host="${STUB_HOST:-linux/arm64}"
+    case "$#:$2" in
+      2:GOHOSTOS) echo "${host%/*}" ;;
+      2:GOHOSTARCH) echo "${host#*/}" ;;
+      *) echo "stand-in go: unexpected arguments: $*" >&2; exit 64 ;;
+    esac
+    ;;
   version)
     [[ "$2" == -m && $# -eq 3 ]] || { echo "stand-in go: unexpected arguments: $*" >&2; exit 64; }
-    read -r marker goos goarch _ <"$3" 2>/dev/null || exit 1
+    read -r marker goos goarch _ rev modified < <(LC_ALL=C sed -n '2s/^# //p' "$3" 2>/dev/null) || exit 1
     [[ "${marker}" == STAND-IN-GO-BINARY ]] || exit 1
-    printf '%s: go1.99.0\n\tpath\texample.com/probe\n\tmod\texample.com/probe\tv1.2.3\t\n\tbuild\tGOOS=%s\n\tbuild\tGOARCH=%s\n\tbuild\tvcs.revision=%s\n' \
-      "$3" "${goos}" "${goarch}" 0123456789abcdef0123456789abcdef01234567
+    printf '%s: go1.99.0\n\tpath\texample.com/probe\n\tmod\texample.com/probe\tv1.2.3\t\n\tbuild\tGOOS=%s\n\tbuild\tGOARCH=%s\n' \
+      "$3" "${goos}" "${goarch}"
+    rev="${rev:-0123456789abcdef0123456789abcdef01234567}"
+    modified="${modified:-false}"
+    [[ "${rev}" == none ]] || printf '\tbuild\tvcs.revision=%s\n' "${rev}"
+    [[ "${modified}" == none ]] || printf '\tbuild\tvcs.modified=%s\n' "${modified}"
     ;;
   tool)
     [[ "$2" == govulncheck && "$3" == -mode=binary ]] || { echo "stand-in go: unexpected arguments: $*" >&2; exit 64; }
@@ -76,7 +108,7 @@ case "$1" in
     fi
     [[ $# -eq 4 ]] || exit 64
     printf '%s\n' "$4" >>"${STUB_DIR}/scanned"
-    read -r _ _ _ verdict <"$4"
+    read -r _ _ _ verdict _ < <(sed -n '2s/^# //p' "$4")
     case "${verdict}" in
       clean) echo "No vulnerabilities found." ;;
       vulnerable) echo "Vulnerability #1: GO-0000-0001"; exit 3 ;;
@@ -108,7 +140,7 @@ case "$1" in
   cp)
     [[ "$2" == -L && "$3" == "${cid}:/ko-app/gateway" && $# -eq 4 ]] || exit 64
     platform="$(cat "${STUB_DIR}/platform")"
-    printf 'STAND-IN-GO-BINARY %s %s %s\n' "${platform%/*}" "${STUB_ARCH:-${platform#*/}}" "${STUB_VERDICT:-clean}" >"$4"
+    printf '#!/bin/sh\n# STAND-IN-GO-BINARY %s %s %s\n' "${platform%/*}" "${STUB_ARCH:-${platform#*/}}" "${STUB_VERDICT:-clean}" >"$4"
     ;;
   buildx)
     [[ "$2" == imagetools && "$3" == inspect && "$4" == --raw && $# -eq 5 ]] || exit 64
@@ -133,21 +165,38 @@ exec "$(cat "${STUB_DIR}/real-head")" "$@"
 EOF
 chmod 0755 "${tmp}/bin/go" "${tmp}/bin/docker" "${tmp}/bin/head"
 
-# binary <path> <goos> <goarch> <verdict>
+# binary <path> <goos> <goarch> <verdict [vcs.revision [vcs.modified]]> [<what it prints when asked its version>]
+# As the commands do, the command line gives the product's name and the others
+# their own with the product's in parentheses, and the notifier answers only with no argument and a standard
+# input that is a terminal or the null device, the others here only --version.
+# One that prints "refuse" exits 2 instead.
 binary() {
+  local name="${1##*/}" asked="[ \"\$#:\$1\" = 1:--version ]"
+  local says="${name} 1.0.0 (${product})"
+  [[ "${name}" != "${cli}" ]] || says="${product} 1.0.0"
+  says="${5:-${says}}"
+  [[ "${name}" != "${notifier}" ]] || asked="[ \$# -eq 0 ] && [ -c /dev/stdin ]"
+  [[ "${says}" != refuse ]] || asked=false
   mkdir -p "$(dirname "$1")"
-  printf 'STAND-IN-GO-BINARY %s %s %s\n' "$2" "$3" "$4" >"$1"
+  printf '#!/bin/sh\n# STAND-IN-GO-BINARY %s %s %s\n%s || exit 2\nprintf "%%s\\n" "%s" "a status line"\n' \
+    "$2" "$3" "$4" "${asked}" "${says}" >"$1"
   chmod 0755 "$1"
 }
 
-# dist <directory> <verdict of the demo's victim> [<command whose binary the product archive lacks>]
-# A product archive with the two binaries at its top, and a demo archive
-# wrapped in a directory of the archive's name with three binaries under bin/
+# metadata <dist> [<commit> [<version>]]: what goreleaser says it built.
+metadata() {
+  printf '{"project_name":"product","tag":"v1.0.0","version":"%s","commit":"%s"}\n' "${3:-1.0.0}" "${2:-${commit}}" >"$1/metadata.json"
+}
+
+# dist <directory> <verdict, vcs.revision and vcs.modified of the demo's victim> [<command whose binary the product archive lacks>]
+# A product archive with the commands' binaries at its top, and a demo archive
+# wrapped in a directory of the archive's name with one more under bin/
 # beside a script and a README, as goreleaser lays them out.
 dist() {
   local d="$1" stage="${tmp}/stage-$RANDOM" c
   mkdir -p "${d}" "${stage}/product" "${stage}/demo/product-demo_1.0.0_darwin_amd64/examples"
-  for c in "${cli}" "${gateway}"; do
+  metadata "${d}"
+  for c in "${cli}" "${gateway}" "${notifier}"; do
     [[ "${c}" == "${3:-}" ]] || binary "${stage}/product/${c}" linux arm64 clean
   done
   printf 'readme\n' >"${stage}/product/README.md"
@@ -155,6 +204,7 @@ dist() {
   local demo="${stage}/demo/product-demo_1.0.0_darwin_amd64"
   binary "${demo}/bin/${cli}" darwin amd64 clean
   binary "${demo}/bin/${gateway}" darwin amd64 clean
+  binary "${demo}/bin/${notifier}" darwin amd64 clean
   binary "${demo}/bin/vulnerable-mcp-agent" darwin amd64 "$2"
   printf '#!/bin/sh\n' >"${demo}/examples/call.sh"
   chmod 0755 "${demo}/examples/call.sh"
@@ -162,6 +212,7 @@ dist() {
 }
 
 cases=0
+printf 'a notice\n' >"${tmp}/notice"
 # check <name> <pass|fail> <text the output must hold> [VAR=value...] -- <script arguments>
 check() {
   local name="$1" want="$2" text="$3" rc=0 out
@@ -173,7 +224,9 @@ check() {
   done
   shift
   rm -f "${tmp}/scanned" "${tmp}/docker" "${tmp}/platform"
-  out="$(env ${envs[@]+"${envs[@]}"} STUB_DIR="${tmp}" PATH="${tmp}/bin:${PATH}" bash "${script}" "$@" 2>&1)" || rc=$?
+  # A regular file as standard input, which the notifier refuses: the script
+  # has to give it the null device itself.
+  out="$(env ${envs[@]+"${envs[@]}"} STUB_DIR="${tmp}" PATH="${tmp}/bin:${PATH}" bash "${script}" "$@" 2>&1 <"${tmp}/notice")" || rc=$?
   if [[ "${want}" == pass && ${rc} -ne 0 ]]; then
     die "${name}: refused (exit ${rc}), want a pass:"$'\n'"${out}"
   fi
@@ -194,9 +247,9 @@ scanned() {
 clean="${tmp}/clean"
 dist "${clean}" clean
 check "clean archives" pass \
-  "scan-binaries: 5 binaries from 2 archives, go1.99.0, vulnerability database of 2001-02-03T04:05:06Z, govulncheck@v9.8.7, no known vulnerability" \
+  "scan-binaries: 7 binaries from 2 archives, go1.99.0, built from ${commit}, 3 of them asked on linux/arm64 and version 1.0.0, vulnerability database of 2001-02-03T04:05:06Z, govulncheck@v9.8.7, no known vulnerability" \
   -- archives "${clean}"
-scanned "clean archives" 5
+scanned "clean archives" 7
 check "a binary's facts" pass \
   "scan-binaries: product-demo_1.0.0_darwin_amd64.tar.gz/product-demo_1.0.0_darwin_amd64/bin/vulnerable-mcp-agent: darwin/amd64, go1.99.0, example.com/probe v1.2.3, vcs.revision 0123456789abcdef0123456789abcdef01234567" \
   -- archives "${clean}"
@@ -209,6 +262,11 @@ check "a product archive without the command-line binary" fail \
   "product_1.0.0_linux_arm64.tar.gz holds no Go binary at ${cli} or product_1.0.0_linux_arm64/bin/${cli}, where the archive puts the binary of cmd/${cli}" \
   -- archives "${tmp}/nocli"
 scanned "a product archive without the command-line binary" 0
+dist "${tmp}/nonotifier" clean "${notifier}"
+check "a product archive without the notifier" fail \
+  "product_1.0.0_linux_arm64.tar.gz holds no Go binary at ${notifier} or product_1.0.0_linux_arm64/bin/${notifier}, where the archive puts the binary of cmd/${notifier}" \
+  -- archives "${tmp}/nonotifier"
+scanned "a product archive without the notifier" 0
 stage="${tmp}/stage-nogateway"
 mkdir -p "${stage}/product-demo_1.0.0_darwin_arm64/bin" "${tmp}/nogateway"
 binary "${stage}/product-demo_1.0.0_darwin_arm64/bin/${cli}" darwin arm64 clean
@@ -265,12 +323,20 @@ mkdir -p "${tmp}/oddname"
 cp "${clean}/product_1.0.0_linux_arm64.tar.gz" "${tmp}/oddname/a"$'\n'"b_linux_arm64.tar.gz"
 check "an archive named with a newline" fail "an archive's name holds a newline or a tab" -- archives "${tmp}/oddname"
 
-# archive <dist> <name> <goos> <goarch>: the two stand-in binaries in an archive of that name.
+# archive <dist> <name> <goos> <goarch> [<command> <verdict, vcs.revision and vcs.modified> [<what it prints>]]
+# The three stand-in binaries in an archive of that name, clean but for the
+# command named.
 archive() {
-  local stage="${tmp}/stage-$RANDOM"
+  local stage="${tmp}/stage-$RANDOM" c
   mkdir -p "$1" "${stage}"
-  binary "${stage}/${cli}" "$3" "$4" clean
-  binary "${stage}/${gateway}" "$3" "$4" clean
+  metadata "$1"
+  for c in "${cli}" "${gateway}" "${notifier}"; do
+    if [[ "${c}" == "${5:-}" ]]; then
+      binary "${stage}/${c}" "$3" "$4" "$6" "${7:-}"
+    else
+      binary "${stage}/${c}" "$3" "$4" clean
+    fi
+  done
   tar -czf "$1/$2" -C "${stage}" .
 }
 archive "${tmp}/unnamed" product.tar.gz linux amd64
@@ -280,6 +346,59 @@ archive "${tmp}/misbuilt" product_1.0.0_linux_amd64.tar.gz linux arm64
 check "a binary for another platform than its archive's" fail \
   "product_1.0.0_linux_amd64.tar.gz/${gateway}: built for linux/arm64, not linux/amd64" -- archives "${tmp}/misbuilt"
 scanned "a binary for another platform than its archive's" 0
+
+# What a binary was built from is read from every platform's, so each of these
+# is planted in an archive the runner cannot run, beside a good one it can.
+# planted <case> <verdict, vcs.revision and vcs.modified> <the refusal's words>
+planted() {
+  local d="${tmp}/planted-$1"
+  archive "${d}" product_1.0.0_linux_arm64.tar.gz linux arm64
+  archive "${d}" product_1.0.0_darwin_amd64.tar.gz darwin amd64 "${gateway}" "$2"
+  check "a binary with $1" fail "product_1.0.0_darwin_amd64.tar.gz/${gateway}: $3" -- archives "${d}"
+  check "a binary with $1, counted once" fail "1 of 6 binaries from 2 archives" -- archives "${d}"
+}
+planted "another revision" "clean ${other}" "vcs.revision is ${other}, not ${commit}"
+planted "no revision" "clean none" "vcs.revision is none, not ${commit}"
+planted "a modified tree" "clean ${commit} true" "vcs.modified is true, not false"
+planted "no word on its tree" "clean ${commit} none" "vcs.modified is none, not false"
+planted "another revision and a modified tree" "clean ${other} true" "vcs.modified is true, not false"
+dist "${tmp}/victim" "clean ${other}"
+check "a demo victim with another revision" fail "/bin/vulnerable-mcp-agent: vcs.revision is ${other}, not ${commit}" -- archives "${tmp}/victim"
+
+for c in "${cli}" "${gateway}" "${notifier}"; do
+  other_line="${c} 1.0.0-rc.1 (${product})"
+  [[ "${c}" != "${cli}" ]] || other_line="${product} 1.0.0-rc.1"
+  archive "${tmp}/says-${c}" product_1.0.0_linux_arm64.tar.gz linux arm64 "${c}" clean "${other_line}"
+  check "${c} printing another version" fail \
+    "product_1.0.0_linux_arm64.tar.gz/${c}: prints \"${other_line}\", not \"" -- archives "${tmp}/says-${c}"
+  archive "${tmp}/refuses-${c}" product_1.0.0_linux_arm64.tar.gz linux arm64 "${c}" clean refuse
+  check "${c} refusing to say its version" fail \
+    "product_1.0.0_linux_arm64.tar.gz/${c}: exited 2 when asked its version" -- archives "${tmp}/refuses-${c}"
+done
+archive "${tmp}/swapped" product_1.0.0_linux_arm64.tar.gz linux arm64 "${gateway}" clean "${notifier} 1.0.0 (${product})"
+check "a binary printing another command's name" fail \
+  "product_1.0.0_linux_arm64.tar.gz/${gateway}: prints \"${notifier} 1.0.0 (${product})\", not \"${gateway} 1.0.0 (${product})\"" -- archives "${tmp}/swapped"
+dist "${tmp}/later" clean
+metadata "${tmp}/later" "${commit}" 1.0.1
+check "a product archive of another version than its dist's" fail "3 of 7 binaries from 2 archives" -- archives "${tmp}/later"
+check "a demo archive of another version than its dist's" fail \
+  "product-demo_1.0.0_darwin_amd64/bin/${notifier}: prints \"${notifier} 1.0.0 (${product})\", not \"${notifier} 1.0.1 (${product})\"" \
+  STUB_HOST=darwin/amd64 -- archives "${tmp}/later"
+check "no archive for the runner's platform" fail \
+  "no binary is for linux/s390x, so none could be asked its version" STUB_HOST=linux/s390x -- archives "${clean}"
+
+dist "${tmp}/metadata" clean
+metadata "${tmp}/metadata" 0123456
+check "a dist naming no full commit" fail "metadata.json names no full commit id" -- archives "${tmp}/metadata"
+metadata "${tmp}/metadata" "${commit}" "1.0.0 beta"
+check "a dist naming no version of one word" fail "metadata.json names no version of one word" -- archives "${tmp}/metadata"
+printf '{"version":"1.0.0"}\n' >"${tmp}/metadata/metadata.json"
+check "a dist naming no commit" fail "metadata.json names no full commit id" -- archives "${tmp}/metadata"
+printf '{"commit":"%s"}\n' "${commit}" >"${tmp}/metadata/metadata.json"
+check "a dist naming no version" fail "metadata.json names no version of one word" -- archives "${tmp}/metadata"
+rm -f "${tmp}/metadata/metadata.json"
+check "a dist with no metadata" fail "holds no metadata.json" -- archives "${tmp}/metadata"
+scanned "a dist with no metadata" 0
 
 # An executable header with no build information behind it, beside a good binary.
 for kind in ELF Mach-O; do
@@ -314,9 +433,9 @@ dist "${vuln}" vulnerable
 check "one vulnerable binary" fail \
   "product-demo_1.0.0_darwin_amd64.tar.gz/product-demo_1.0.0_darwin_amd64/bin/vulnerable-mcp-agent: govulncheck exited 3" \
   -- archives "${vuln}"
-scanned "one vulnerable binary" 5
+scanned "one vulnerable binary" 7
 check "the finding shown" fail "Vulnerability #1: GO-0000-0001" -- archives "${vuln}"
-check "the count of failures" fail "1 of 5 binaries from 2 archives have a known vulnerability" -- archives "${vuln}"
+check "the count of failures" fail "1 of 7 binaries from 2 archives have a known vulnerability, could not be scanned or were not built as named" -- archives "${vuln}"
 
 unreadable="${tmp}/unreadable"
 dist "${unreadable}" unreadable

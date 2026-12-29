@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -157,6 +164,8 @@ Date: 2026-11-10</p>
 whose gate runs no test as root. Builds on
 <a href="/docs/adr/0052-a-change-is-gated-on-its-pull-request">ADR-0052</a> and
 <a href="/docs/adr/0073-an-approval-counts-only-as-the-plane-judges-it">ADR-0073</a>.</p>
+<p>Amended on 2026-12-28, at the end: the job holds the list to the tests and
+subtests that ran, and builds the notifier for the held-call test.</p>
 <h2 id="context">Context</h2>
 <p>Several controls decide by the account on the other side: the health socket
 answers its own account and <code>health.socket_uid</code>, the exporter sends the
@@ -220,6 +229,32 @@ and refuse an empty or malformed list. <code>internal/docscheck</code> refuses a
 leaves out a planted tagged test or needs-root skip, and a list line naming a
 test no file declares or an ordinary test. The job's own transcript names each
 listed test <code>PASSED</code>.</p>
+<h2 id="amendment-the-job-holds-the-list-to-the-tests-and-subtests-that-ran">Amendment: the job holds the list to the tests and subtests that ran</h2>
+<p>Dated 2026-12-28, in 0.25. A line of <code>scripts/expected-runs.txt</code> may name a
+subtest, <code>&lt;import path&gt; &lt;test name&gt;/&lt;subtest name&gt;</code>, as <code>go test</code> prints it.
+The checker refuses a line given twice or a name with an empty part beside
+a slash. A subtest with an empty name part cannot be listed.</p>
+<p><code>scripts/two-accounts.sh</code> runs each top-level test once, however many lines
+name it. It hands no subtest name to <code>-test.run</code> since the name may hold a
+regular expression's metacharacters. The script also builds the notifier
+of <a href="/docs/adr/0112-chat-and-mail-notifiers-are-one-program-apart-from-the-binaries-that-answer-approvals">ADR-0112</a>
+and names it in <code>GUARDANA_TEST_NOTIFIER</code> for the held-call test, since root
+has no <code>go</code> on <code>sudo</code>'s path to build it with.</p>
+<p><code>TestANoticeOfAHeldCallApprovesNothing</code> is listed with its three subtests.
+It fails if handed no notifier. It runs <code>notify --held</code> with each of the
+notifier's programs as the plane's account, which is refused, and as the
+operator's. It checks that the approvals directory is unchanged and the
+call still pending.</p>
+<p><code>scripts/check-runs.go</code> requires each listed test and subtest to start once
+and pass. A test or subtest the list omits also fails the job. The transcript
+gives each listed name one line, <code>PASSED</code>, <code>NOT PASSED</code> or <code>RAN AGAIN</code>, and
+each other name one <code>NOT LISTED</code> line.</p>
+<p>The main gate's <code>internal/docscheck</code> refuses a listed test that calls <code>t.Run</code>
+and has no subtest line, and a subtest line without its top-level test's
+line. It reads <code>t.Run</code> in the test's own body, including function literals.
+Only the job catches an unlisted subtest a helper starts.</p>
+<p><code>internal/testreport</code>'s tests refuse a planted stream with an unlisted run
+or a second start. <code>internal/docscheck</code>'s tests cover both missing lines.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0081-tests-that-need-a-second-account-run-in-a-required-job.md">docs/adr/0081-tests-that-need-a-second-account-run-in-a-required-job.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -242,6 +277,7 @@ listed test <code>PASSED</code>.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -254,6 +290,7 @@ listed test <code>PASSED</code>.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -280,6 +317,7 @@ listed test <code>PASSED</code>.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -292,9 +330,12 @@ listed test <code>PASSED</code>.</p>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -303,6 +344,7 @@ listed test <code>PASSED</code>.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

@@ -22,7 +22,7 @@ func TestTheLedgerKeepsTheJournalsOwnershipAndMode(t *testing.T) {
 	ledger := filepath.Join(dir, "ledger")
 	j, l := openLedger(t, dir)
 	ctx := context.Background()
-	if err := l.Spend(ctx, ledgerBinding, "req-1", "appr-1", "p", base()); err != nil {
+	if err := l.Spend(ctx, ledgerBinding, "req-1", "appr-1", "p", expiry(), base()); err != nil {
 		t.Fatalf("Spend: %v", err)
 	}
 

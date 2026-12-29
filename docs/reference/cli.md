@@ -1,14 +1,15 @@
 ---
 title: Command line
-summary: The two binaries, what each prints as its help, and the exit statuses they share.
+summary: The three binaries, the help and shared exit statuses of guardana-control and guardana-gateway, and notifiers.md for guardana-notifier.
 type: reference
 covers: [cmd/guardana-control/**, cmd/guardana-gateway/**, internal/policykey/**, internal/pause/**, internal/trailfile/**, internal/recordlog/**, internal/segmentlog/**]
 ---
 
 # Command line
 
-Build both binaries from the repository root with `go build ./cmd/<name>`.
-[status.md](../status.md) describes each. Each marker's test diffs its fenced
+Build each from the repository root with `go build ./cmd/<name>`.
+`guardana-notifier` has its help and exit statuses in [notifiers.md](notifiers.md).
+[status.md](../status.md) describes each. Each marker's test diffs its
 block against the binary's exact help.
 
 | Exit status | Means |
@@ -18,10 +19,10 @@ block against the binary's exact help.
 | 2 | A usage error (stderr shows the help or names the flag or argument), a scenario that could not run, an export refused or cut short, an incomplete `observe import`, or a refused `coverage`, `supervise`, `notify`, `procedure` or `policy compare` input. |
 | 3 | `trail verify`: some events unsealed, nothing failed. |
 
-Without arguments either binary prints its version and one status line on
-stdout and exits 0.
+Without arguments, or with `--version` alone, `guardana-control` or
+`guardana-gateway` prints its version and one status line on stdout (exit 0).
 
-Before reading flags, every command of either binary refuses an argument
+Before reading flags, every command of these two refuses an argument
 holding a PEM marker, the unbroken start of a key file's body line, a line
 break or another control character: such an argument is key text where a path
 belongs, or would break the reporting line. Spaced or partial body line starts
@@ -35,9 +36,8 @@ separators, format characters or invalid UTF-8 print as quoted Go strings.
 `policy lint`, `test`, `explain` ([policy-explain.md](policy-explain.md)) and `compare`
 ([policy-compare.md](policy-compare.md)) read documents without a plane, and
 `policy keygen` and `policy sign` make the key and the signed bundle a plane
-loads: [guides/write-and-test-a-policy.md](../guides/write-and-test-a-policy.md)
-is their page. The `approvals` commands read and answer an approvals
-directory's records.
+loads: [their guide](../guides/write-and-test-a-policy.md). The `approvals`
+commands read and answer an approvals directory's records.
 
 `policy renew` verifies the bundle against its public key, raises a signer's
 floor, then writes the statement it signs with the freshness key. `policy
@@ -100,8 +100,7 @@ plane, and a plane with a hold journal records it on that call's trail as too
 late.
 
 Both commands write nothing and refuse absent, already answered or expired
-approval ids and approver ids or reasons over their bounds. One line per
-refusal says what to do.
+approval ids and approver ids or reasons over their bounds.
 
 The `pause` commands write and read `pause.file`
 ([ADR-0019](../adr/0019-an-operator-can-pause-calls.md)).
@@ -125,9 +124,7 @@ others may write or another account owns, a link, a file the plane would
 refuse to read, a second scope or none, a name, a reason or a scope the file
 cannot hold, and a 65th entry, each on one line that does not repeat the
 value. A writer waits up to ten seconds for any lock, then writes nothing;
-a running plane takes none. A pause blocks every call not yet handed out
-when the plane reads it, within one `pause.poll_interval`; it cancels
-nothing already running.
+a running plane takes none.
 
 Signed pause files, `--key`, `pause sign` and `pause floor init`:
 [pausing calls](../concepts/enforcement-modes.md#pausing-calls).
@@ -137,9 +134,11 @@ Signed pause files, `--key`, `pause sign` and `pause floor init`:
 
 The `observe` commands import spans or access logs into an observation log
 and export it: [observations.md](observations.md). `coverage`
-is [coverage.md](coverage.md), `supervise`, `notify` and `findings export`
-[supervision.md](supervision.md), `--view` [run-view.md](run-view.md), `procedure`
-[guides/test-a-procedure.md](../guides/test-a-procedure.md), `route`, `stops`
+is [coverage.md](coverage.md), `supervise` [supervision.md](supervision.md),
+`notify` and `findings export` [findings.md](findings.md), `--view`
+[run-view.md](run-view.md), `procedure`
+[guides/test-a-procedure.md](../guides/test-a-procedure.md), `setup`
+[mcp-setup.md](mcp-setup.md), `route`, `stops`
 and `react` [reaction.md](reaction.md), and `hook`, exiting with its
 profile's statuses, [extending/runtime-profiles.md](../extending/runtime-profiles.md).
 
@@ -237,6 +236,14 @@ usage:
       --state-dir <dir>
   guardana-control console --approvals <dir> [--pause <f>] [--approver-id <id>] [--inbox <dir>]
       [--until-stdin-closes]
+  guardana-control setup discover [--home <dir>] [--project <dir>]... [--format text|json]
+  guardana-control setup plan --client <id> --project <dir> --server <name> --plane <config>
+      [--home <dir>] [--token-env <name>] [--same-server] [--format text|json]
+  guardana-control setup apply --plan <file> --state <dir> [--dry-run]
+  guardana-control setup undo --plan <file> --state <dir> [--dry-run]
+  guardana-control setup verify --plan <file> --state <dir> --evidence <export> [--format text|json]
+
+--version prints what no argument does: the version and one status line.
 
 Under approvals.authority: signed a plane takes only an answer an operator signs with
 --key into its inbox, and refuses every claim. Under directory:
@@ -265,8 +272,8 @@ needs a higher serial; write access to its floor directory lowers the floor.
 
 `run` serves one plane from a configuration file; `doctor` checks that file
 without serving. Both require `--config`.
-[guides/run-the-gateway.md](../guides/run-the-gateway.md) is their page and
-[configuration.md](configuration.md) lists every key. File and directory keys
+Guide: [run-the-gateway.md](../guides/run-the-gateway.md). Keys, and
+warnings shared with `dev`: [configuration.md](configuration.md). File and directory keys
 refuse key text, naming the key, never the value. On interrupt or `SIGTERM`,
 `run` admits no new call, giving admitted calls `upstream.call_timeout`
 plus ten seconds and any `pdp.timeout`. An `enforce_api` plane waits ten
@@ -300,6 +307,8 @@ directory and back:
 <!-- generated: go test ./cmd/guardana-gateway -run TestCLIPage -->
 ```
 usage: guardana-gateway [run --config <file> [--run-token-file <file>] | doctor --config <file> | collect --listen unix:///<path> --dir <dir> --tenant <id> --project <id> --credential-file <file> [--segment-bytes <n>] [--max-bytes <n>] | trail {[segments] [export [--after <cursor>] [--limit <n>] [--max-bytes <n>] [--request <id>]... [--run <id>]... [--tenant <id>]... [--project <id>]... [--kind <kind>]...] <file or dir>|verify --export <file>... --checkpoints <file> --plane <id>=<public-key-file>... [--anchor <file>] --tenant <id> --project <id>|checkpoints [--after <cursor>] [--limit <n>] <dir>|anchor --plane <id>=<public-key-file>... <dir>} | prune --through <segment> <dir> | log {backup <dir> <dest>|restore <src> <dir>} | spool drain <dir> <out> | scenario run --config <file> --trail <file> [--control <file>] [--timeout <d>] <path>... | dev --config <file> --policy <file> [--decision-point=silent] [--state <dir>] [--scenario <file>]... | attempts run --manifest <file> --report <file> [--state <dir>]]
+
+--version prints what no argument does: the version and one status line.
 
 run
   -config string

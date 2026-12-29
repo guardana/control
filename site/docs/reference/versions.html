@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -157,13 +164,13 @@ Each format has its own version. Readers reject unsupported versions
 without fallback
 (invariant 3 in <a href="https://github.com/guardana/control/blob/main/AGENTS.md">AGENTS.md</a>).</p>
 <h2 id="the-formats">The formats</h2>
-<p>Owner is the <a href="/docs/status">status.md</a> component whose code defines the
-format. Written is what this tree writes, <code>—</code> where only the operator or its
-detector writes the file. Read is what this tree accepts: <code>1.x</code> is any minor of major 1, and
-<code>—</code> means nothing here reads the format back. Both read unversioned where a
-format carries no version. A <code>stable</code> format keeps its class rule below;
-an <code>experimental</code> one may change in any release.
-<a href="/docs/status">status.md</a> is the inventory.</p>
+<p>Owner is the <a href="/docs/status">status.md</a> component that defines the
+format. Written is what this tree writes, <code>—</code> where only an operator or a
+detector writes it. Read is what this tree accepts: <code>1.x</code> is any minor of major 1,
+<code>—</code> that nothing here reads it. Both read unversioned where a
+format carries no version. A <code>stable</code> format keeps its
+<a href="/docs/reference/reading-older-files">class rule</a>;
+an <code>experimental</code> one may change in any release.</p>
 <div class="tbl">
 <table>
 <thead>
@@ -260,7 +267,7 @@ an <code>experimental</code> one may change in any release.
 <tr>
 <td>State backup manifest (<code>schema_version</code>)</td>
 <td><code>backup-restore</code></td>
-<td><code>0.2</code></td>
+<td><code>0.1</code>, <code>0.2</code></td>
 <td><code>0.x</code></td>
 <td><code>experimental</code></td>
 <td><a href="/docs/guides/back-up-and-restore-a-plane#what-a-backup-holds">back up and restore a plane</a></td>
@@ -316,7 +323,7 @@ an <code>experimental</code> one may change in any release.
 <tr>
 <td>Spent ledger (<code>schema_version</code>)</td>
 <td><code>approval-authority</code></td>
-<td><code>1.0</code></td>
+<td><code>1.0</code>, <code>1.1</code></td>
 <td><code>1.x</code></td>
 <td><code>experimental</code></td>
 <td><a href="/docs/concepts/approvals-and-the-held-call#an-approval-is-spent-once">approvals</a></td>
@@ -325,7 +332,7 @@ an <code>experimental</code> one may change in any release.
 <td>Hook profile (<code>kind</code>)</td>
 <td><code>hook-bridge</code></td>
 <td>—</td>
-<td><code>hook-profile/<wbr/>v1alpha1</code></td>
+<td><code>hook-profile/<wbr/>v1alpha1</code>, <code>hook-profile/<wbr/>v1alpha2</code></td>
 <td><code>experimental</code></td>
 <td><a href="/docs/extending/runtime-profiles#the-profile">runtime-profiles</a></td>
 </tr>
@@ -541,7 +548,7 @@ an <code>experimental</code> one may change in any release.
 <td>Health answer (<code>schema</code>)</td>
 <td><code>mcp-gateway</code></td>
 <td><code>3</code></td>
-<td>—</td>
+<td><code>3</code></td>
 <td><code>experimental</code></td>
 <td><a href="/docs/guides/run-the-gateway#6-read-the-health">run the gateway</a></td>
 </tr>
@@ -650,12 +657,60 @@ an <code>experimental</code> one may change in any release.
 <td><a href="/docs/adr/0014-evidence-spool-and-sinks">ADR-0014</a></td>
 </tr>
 <tr>
+<td>OTLP logs request</td>
+<td><code>otel-export</code></td>
+<td>unversioned</td>
+<td>unversioned</td>
+<td><code>experimental</code></td>
+<td><a href="/docs/concepts/evidence-and-the-spool#the-spool">the evidence spool</a></td>
+</tr>
+<tr>
 <td><code>notify</code> state directory</td>
 <td><code>run-supervision</code></td>
 <td><code>1</code></td>
 <td><code>1</code></td>
 <td><code>experimental</code></td>
 <td><a href="/docs/reference/findings#notify">findings.md</a></td>
+</tr>
+<tr>
+<td>MCP setup inventory (<code>kind</code>)</td>
+<td><code>mcp-config-preview</code></td>
+<td><code>mcp-setup-inventory/<wbr/>v1alpha1</code></td>
+<td><code>mcp-setup-inventory/<wbr/>v1alpha1</code></td>
+<td><code>experimental</code></td>
+<td><a href="/docs/reference/mcp-setup#formats-and-bounds">mcp-setup.md</a></td>
+</tr>
+<tr>
+<td>MCP setup plan (<code>kind</code>)</td>
+<td><code>mcp-config-preview</code></td>
+<td><code>mcp-setup-plan/<wbr/>v1alpha1</code></td>
+<td><code>mcp-setup-plan/<wbr/>v1alpha1</code></td>
+<td><code>experimental</code></td>
+<td><a href="/docs/reference/mcp-setup#formats-and-bounds">mcp-setup.md</a></td>
+</tr>
+<tr>
+<td>MCP setup backup (<code>kind</code>)</td>
+<td><code>mcp-config-preview</code></td>
+<td><code>mcp-setup-backup/<wbr/>v1alpha1</code></td>
+<td><code>mcp-setup-backup/<wbr/>v1alpha1</code></td>
+<td><code>experimental</code></td>
+<td><a href="/docs/reference/mcp-setup#formats-and-bounds">mcp-setup.md</a></td>
+</tr>
+<tr>
+<td>MCP setup report (<code>kind</code>)</td>
+<td><code>mcp-config-preview</code></td>
+<td><code>mcp-setup-report/<wbr/>v1alpha1</code></td>
+<td><code>mcp-setup-report/<wbr/>v1alpha1</code></td>
+<td><code>experimental</code></td>
+<td><a href="/docs/reference/mcp-setup#formats-and-bounds">mcp-setup.md</a></td>
+</tr>
+<tr>
+<td>Agent client MCP configuration, imported</td>
+<td><code>mcp-config-preview</code></td>
+<td>unversioned</td>
+<td>unversioned</td>
+<td><code>experimental</code></td>
+<td><a href="/docs/reference/mcp-setup#formats-and-bounds">mcp-setup.md</a></td>
 </tr>
 </tbody>
 </table>
@@ -664,6 +719,18 @@ an <code>experimental</code> one may change in any release.
 unknown key, including one a later release added. Each signed envelope names
 its payload type. Spool frames have no cross-release readability guarantee.
 A policy bundle file is the wire message <code>PolicyBundle</code>.</p>
+<p>A format is <code>stable</code> only when <a href="/docs/status">status.md</a> labels its owner
+<code>implemented</code>, and <code>mcp-gateway</code>, <code>evidence-spool</code>, <code>otel-export</code>,
+<code>trail-collector</code> and <code>backup-restore</code> are <code>experimental</code>. The health answer,
+pause file, signed pause envelope, configuration file, segment manifest and
+state backup manifest lack only that <code>implemented</code> label. Evidence spool frames
+also need an amendment to <a href="/docs/adr/0014-evidence-spool-and-sinks">ADR-0014</a>
+promising cross-release readability and the removal of the sentence above that
+denies that guarantee. The OTLP logs request also lacks a note of its own and
+qualification against a collector; no result is tracked.</p>
+<p><code>trail-collector</code>'s reader takes only the members its own exporter writes and
+refuses a request holding any other, reporting only the member's length, so
+upgrade the collector before the exporter.</p>
 <p>Which version a plane reads depends on its authority. 0.17 refuses each
 format 0.18 writes under <code>signed</code>
 (<a href="/docs/guides/upgrade-a-plane-from-0-17">upgrade a plane</a>).</p>
@@ -673,7 +740,7 @@ project, elsewhere. A plane does not start on <code>1</code>, <code>2</code> or 
 and <code>state restore</code> carry <code>1</code> and <code>2</code> to <code>5</code>, and <code>pause sign</code> alone signs
 <code>3</code> again as <code>4</code>. 0.17 does not start on <code>4</code> (<code>3</code> alone under <code>signed</code>);
 0.19 does not start on <code>5</code> (<code>1</code> and <code>2</code> alone elsewhere).</li>
-<li>State backup manifest: <code>0.2</code> is written, naming <code>plane_id</code> under <code>signed</code>;
+<li>State backup manifest: <code>0.2</code> is written under <code>signed</code>, naming <code>plane_id</code>, and <code>0.1</code> elsewhere;
 any <code>0.x</code> is read, and a signed restore of a <code>0.1</code> manifest, which names no
 plane, says <code>plane not checked</code>. 0.17 restores <code>0.2</code> only where it names no
 plane, outside <code>signed</code>.</li>
@@ -697,60 +764,8 @@ again the findings that still may stop a run.</p>
 payload moved to <code>1.0</code> or <code>v1</code>: see
 <a href="/docs/guides/upgrade-a-plane-from-0-22">upgrade a plane from 0.22</a>.</p>
 <h2 id="reading-files-an-older-release-wrote">Reading files an older release wrote</h2>
-<p>The classes (<a href="/docs/adr/0105-every-format-names-its-owner-its-class-and-the-rule-an-upgrade-reads-it-by">ADR-0105</a>):</p>
-<ol>
-<li><strong>Numbered</strong> (<code>major.minor</code>). A record uses the lowest minor in its
-major that defines its members. Readers refuse unsupported majors and
-unknown members in single documents. <code>observe export</code> and <code>findings export</code>
-count valid records of later <code>1.x</code> minors as <code>unsupported_version</code> gaps.
-<a href="/docs/contracts#schema-versioning"><code>guardana.control.v1</code> wire messages</a>
-accept higher minors when the fields are known.</li>
-<li><strong>Kind-named</strong> (<code>name/vN</code>). A change is a new kind, read beside the old;
-an unknown kind is refused, a retired one naming the command that
-carries it on.</li>
-<li><strong>Unversioned.</strong> A key keeps its meaning for the major; an unknown key is
-refused, a removed one naming its replacement.</li>
-</ol>
-<ul>
-<li><strong>Evidence export, checkpoint export and floor directories.</strong> Any minor of
-the listed major is read; another major is refused by its version. A member
-a later minor adds is refused by name, so an older reader takes only a file
-without one.</li>
-<li><strong>Checkpoint anchor.</strong> A later minor is refused, naming the version.</li>
-<li><strong>Runs directory marker and root states, hold journal and spent ledger.</strong>
-Any minor of major <code>1</code> is read.</li>
-<li><strong>Approvals directory.</strong> Any minor of major 2 is read. A 2.1 record names
-the authority holding it and the call's tenant and project; a 2.0 record
-names none of them and is read as held under <code>directory</code>. A 1.0 directory
-kept the plane's spent mark beside the answers, so it is refused: empty
-it; its holds expire within <code>approvals.ttl</code>.</li>
-<li><strong>Run record.</strong> Any minor of major 2 is read, except in a signed runs directory's
-<code>records/</code>, which reads major 3 alone. A major 1 record names no
-project and is refused: open the run again
-(<a href="/docs/reference/runs#runs-an-earlier-release-opened">runs.md</a>).</li>
-<li><strong>Procedure.</strong> A <code>0.1</code> document reads as before, with the same digest,
-rules and findings. Its records keep schema <code>0.1</code> unless the report names
-a source in doubt.</li>
-<li><strong>Finding log.</strong> Segmented logs have a manifest <code>log_id</code> and no header.
-Readers still accept single files, including headerless files. Log readers
-and writers refuse a valid later <code>1.x</code> minor and name the version. An
-unknown member in a supported version is damage.</li>
-<li><strong>Findings export.</strong> Cursors work only in their log. Segmented logs key
-cursors by <code>log_id</code> and segment. Cursors for pruned segments are refused as
-expired. Single-file cursors use the header's <code>log_id</code> or, without a header,
-the first line. The trailer's <code>identity</code> names the key type.</li>
-<li><strong>Observation records and the source descriptor.</strong> Readers refuse <code>0.x</code>
-minors outside their tables. In <code>0.x</code> records, <code>0.5</code> names an
-<code>observation-records</code> source. Otherwise, <code>0.4</code> marks a process or a
-<code>host-process-events</code> import report. Version <code>0.3</code> adds connections,
-refusals by reason, callers dropped and source kind. Version <code>0.2</code> adds
-runs in doubt and <code>every_run_doubted</code> to import reports. Descriptors use
-<code>0.2</code> for egress access log mappings and <code>0.3</code> for host process mappings.
-Each <code>0.1</code> descriptor keeps its digest. 0.20 refuses logs with
-<code>0.4</code> lines as damaged and <code>0.3</code> descriptors as unknown versions.
-<code>observe export</code> preserves log lines, of every version read. The 0.22 export
-counts <code>1.0</code> lines as <code>unsupported_version</code> gaps.</li>
-</ul>
+<p>What a reader does with a file of another minor or major is on
+<a href="/docs/reference/reading-older-files">reading files an older release wrote</a>.</p>
 <p><code>internal/docscheck</code> holds the table to the code; <code>internal/formatcompat</code>
 runs each fixture in <code>testdata/formats</code> through its format's reader.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/reference/versions.md">docs/reference/versions.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
@@ -775,6 +790,7 @@ runs each fixture in <code>testdata/formats</code> through its format's reader.<
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -787,6 +803,7 @@ runs each fixture in <code>testdata/formats</code> through its format's reader.<
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -813,6 +830,7 @@ runs each fixture in <code>testdata/formats</code> through its format's reader.<
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -825,9 +843,12 @@ runs each fixture in <code>testdata/formats</code> through its format's reader.<
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -836,6 +857,7 @@ runs each fixture in <code>testdata/formats</code> through its format's reader.<
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

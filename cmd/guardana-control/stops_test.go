@@ -257,7 +257,7 @@ func TestStopsListRefusesAListAPlaneWouldNot(t *testing.T) {
 		name, want string
 		set        func()
 	}{
-		{"an edited line", "unknown (malformed)", func() { writeFixture(t, path, string(edited)) }},
+		{"an edited line", "unknown (a line that does not decode)", func() { writeFixture(t, path, string(edited)) }},
 		{"a list the group may write", "unknown (writable by others)", func() {
 			writeFixture(t, path, string(good))
 			if err := os.Chmod(path, 0o620); err != nil { //nolint:gosec // G302: the mode the command must refuse

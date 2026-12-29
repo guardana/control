@@ -3,8 +3,10 @@ package runs
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -64,6 +66,8 @@ type SignedRecord struct {
 	KeyID    string
 	Records  string
 	Envelope policy.StatementEnvelope
+	// digest is the SHA-256 of the file's bytes.
+	digest [sha256.Size]byte
 }
 
 // SignedBy is who signed a record a Judge took: the operator's subject and
@@ -73,12 +77,24 @@ type SignedBy struct {
 }
 
 // Judge is what a plane under the signed authority takes every record
-// through before the record counts: its signature, and its signer's
-// authority over the run's tenant and project. It answers who signed, or a
-// refusal wrapping ErrUnauthenticated, ErrOtherScope, ErrUnauthorized or
-// ErrAuthority.
+// through before the record counts: its signature, then the tenant and
+// project it names, then its signer's authority there. It answers who signed,
+// or a refusal wrapping ErrUnauthenticated, ErrOtherScope, ErrUnauthorized or
+// ErrAuthority. ErrOtherScope alone is an authenticated record's; where
+// nothing could judge the signature of a record that names another scope,
+// ErrScopeUnproven is beside it and ErrAuthority is not. Beside
+// ErrUnauthenticated is ErrForged only where the roster names the record's key
+// and the signature is not that key's, and ErrSignerUnknown for every other
+// such record. Once ctx has ended it asks no port and answers as for ports
+// that gave no answer.
 type Judge interface {
 	Judge(ctx context.Context, r SignedRecord) (SignedBy, error)
+}
+
+// Unanswered reports whether err is a Judge's refusal of a record because its
+// ports gave no answer.
+func Unanswered(err error) bool {
+	return errors.Is(err, ErrAuthority) || errors.Is(err, ErrScopeUnproven)
 }
 
 // signBody is a signed record's canonical body for r under keyID, for the
@@ -194,7 +210,7 @@ func decodeSignedFile(raw []byte) (SignedRecord, error) {
 	if sr.KeyID != env.Signatures[0].KeyID {
 		return SignedRecord{}, fmt.Errorf("%w: the body names another key than its signature", ErrMalformed)
 	}
-	sr.Envelope = env
+	sr.Envelope, sr.digest = env, sha256.Sum256(raw)
 	return sr, nil
 }
 

@@ -16,7 +16,18 @@
 # stub-runtime, a model of the hook protocol that says nothing about the
 # runtime. QUALIFY_MAX_INVOCATIONS lowers the cap of 30; a case past it is
 # skipped and unknown. QUALIFY_ONLY, a space-separated list of case groups,
-# runs only those; every other case is unknown. Results go to --out, by default <runtime version>.json
+# runs only those; every other case is unknown.
+#
+# Either runtime is refused before its first start when the tree has
+# uncommitted changes, when its commit is not on origin/main, and when the
+# runtime is not the version runtime.txt pins. A dry run of a harness that is
+# not merged yet is made in a clone whose origin/main is its commit. The
+# results name the commit, a digest of the files that decide a case, and
+# whether the tree moved during the run. The runtime can replace itself between
+# two starts, so its version is read again after the last one: a run that began
+# on one version and ended on another leaves no results.
+#
+# Results go to --out, by default <runtime version>.json
 # beside this script for the runtime and results.json in the work directory
 # for the stub. Recorded events, which hold local paths, go to --events. A
 # scrubbed copy of what the judge read goes beside the results, in
@@ -24,7 +35,8 @@
 # run on the runtime is kept only after a person has read it.
 #
 # Exit status: 0 every case passed, 1 one failed, 3 none failed and some are
-# unknown, 2 the harness itself could not run.
+# unknown, 2 the harness itself could not run, or no one version of the runtime
+# ran every case.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"
@@ -78,6 +90,20 @@ if [[ -n "${QUALIFY_MAX_INVOCATIONS:-}" ]]; then
   cap=$((10#${QUALIFY_MAX_INVOCATIONS}))
 fi
 
+# The caller's git variables can name another repository than this one.
+git_variables="$(git rev-parse --local-env-vars)" || die "git does not name its variables"
+while IFS= read -r name; do unset "${name}"; done <<<"${git_variables}"
+changes() { git -C "${root}" status --porcelain --untracked-files=normal; }
+commit="$(git -C "${root}" rev-parse --verify 'HEAD^{commit}')" || die "the tree's commit cannot be read"
+porcelain="$(changes)" || die "the tree's state cannot be read"
+[[ -z "${porcelain}" ]] || die "the tree has uncommitted changes, so no commit names what would run"
+status=0
+git -C "${root}" merge-base --is-ancestor "${commit}" refs/remotes/origin/main || status=$?
+((status <= 1)) || die "whether ${commit} is on origin/main cannot be told; fetch it"
+((status == 0)) || die "${commit} is not on origin/main"
+pinned="$(sed -n "s/^${runtime}=//p" "${here}/runtime.txt")" || die "runtime.txt cannot be read"
+[[ -n "${pinned}" && "${pinned}" != *$'\n'* ]] || die "runtime.txt pins no one version of ${runtime}"
+
 [[ -z "${QUALIFY_ONLY:-}" ]] || planned="fewer than ${planned}, only the groups ${QUALIFY_ONLY},"
 if [[ "${runtime}" == claude ]]; then
   say "${planned} invocation(s) of the runtime planned, at most ${cap}, each with --model ${model}, on the maintainer's subscription"
@@ -126,11 +152,19 @@ venv="${work}/venv"
   die "the locked MCP client environment could not be installed (make bootstrap)"
 py=("${venv}/bin/python" "${isolated[@]}")
 harness() { "${py[@]}" "${here}/harness.py" "$@"; }
-if [[ "${runtime}" == claude ]]; then
-  version="$(claude --version 2>&1)" || die "the runtime's --version failed: ${version}"
-else
-  version="$("${py[@]}" "${here}/stub-runtime" --version 2>&1)" || die "stub-runtime --version failed: ${version}"
-fi
+# runtime_version prints what the runtime says its version is.
+runtime_version() {
+  local said
+  if [[ "${runtime}" == claude ]]; then
+    said="$(claude --version 2>&1)" || die "the runtime's --version failed: ${said}"
+  else
+    said="$("${py[@]}" "${here}/stub-runtime" --version 2>&1)" || die "stub-runtime --version failed: ${said}"
+  fi
+  printf '%s\n' "${said}"
+}
+version="$(runtime_version)" || exit 2
+[[ "${version%% (*}" == "${pinned}" ]] || die "the runtime is \"${version%% (*}\", runtime.txt pins \"${pinned}\""
+cases_digest="$(harness digest "${here}")" || die "the files that decide a case cannot be digested"
 
 harness page-check --template "${here}/settings.json" --page "${root}/docs/reference/${profile}-hooks.md" ||
   die "the settings template is not the page's"
@@ -250,32 +284,34 @@ say "${used} invocation(s) made"
 kill -0 "${plane_pid}" 2>/dev/null || die "the plane exited during the cases: $(cat "${plane}/plane.log")"
 for pid in "${pids[@]}"; do stop "${pid}"; done
 pids=()
+version_after="$(runtime_version)" || exit 2
+[[ "${version_after}" == "${version}" ]] ||
+  die "the runtime was \"${version}\" before the first start and is \"${version_after}\" after the last, so no one version ran every case; this run leaves no results"
 
 if [[ -z "${out}" ]]; then
   if [[ "${runtime}" == claude ]]; then
-    [[ "${version}" =~ ([0-9]+(\.[0-9]+)+) ]] || die "no version in the runtime's --version: ${version}"
-    out="${here}/${BASH_REMATCH[1]}.json"
+    out="${here}/${pinned}.json"
   else
     out="${work}/results.json"
   fi
 fi
-commit="$(git -C "${root}" rev-parse HEAD 2>/dev/null)" || commit=unknown
+# The tree is looked at again, since what ran was read from it all along.
 dirty=unknown
-if porcelain="$(git -C "${root}" status --porcelain 2>/dev/null)"; then
+if porcelain="$(changes)" && ended="$(git -C "${root}" rev-parse HEAD)"; then
   dirty=false
-  [[ -z "${porcelain}" ]] || dirty=true
+  [[ -z "${porcelain}" && "${ended}" == "${commit}" ]] || dirty=true
 fi
 "${py[@]}" -c '
 import hashlib, json, sys
-keys = ["runtime", "runtime_version", "model", "bridge_commit", "tree_dirty", "os", "date", "settings_template", "invocations", "invocation_cap"]
+keys = ["runtime", "runtime_version", "runtime_version_after", "model", "bridge_commit", "tree", "tree_dirty", "cases_digest", "os", "date", "settings_template", "invocations", "invocation_cap"]
 doc = dict(zip(keys, sys.argv[1:]))
 with open(doc["settings_template"], "rb") as f:
     doc["settings_template_sha256"] = hashlib.sha256(f.read()).hexdigest()
 del doc["settings_template"]
 doc["invocations"], doc["invocation_cap"] = int(doc["invocations"]), int(doc["invocation_cap"])
 json.dump(doc, open(sys.argv[-1], "w"))
-' "${runtime}" "${version}" "$([[ "${runtime}" == claude ]] && printf '%s' "${model}" || printf 'none')" \
-  "${commit}" "${dirty}" "$(uname -sr)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${here}/settings.json" \
+' "${runtime}" "${version}" "${version_after}" "$([[ "${runtime}" == claude ]] && printf '%s' "${model}" || printf 'none')" \
+  "${commit}" "${commit}" "${dirty}" "${cases_digest}" "$(uname -sr)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${here}/settings.json" \
   "${used}" "${cap}" "${work}/meta.json"
 
 harness judge "${cases}" "${events}" >"${work}/results.jsonl" || die "the judge failed"

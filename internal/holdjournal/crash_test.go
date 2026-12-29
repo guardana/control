@@ -111,6 +111,10 @@ func entryAfter(t *testing.T, dir string) string {
 func markAfter(t *testing.T, dir string) string {
 	t.Helper()
 	_, l := restarted(t, dir)
+	// Whatever the cut left, it left no mark kept for less than its approval.
+	if n, err := l.Prune(context.Background(), expiry(), time.Nanosecond); n != 0 || err != nil {
+		t.Errorf("a prune at the approval's expiry after the restart = %d, %v; want 0, nil", n, err)
+	}
 	switch err := spendCut(l); {
 	case err == nil:
 		return "unspent"
@@ -156,16 +160,17 @@ func sweptAfter(t *testing.T, dir string) string {
 }
 
 func spendCut(l *holdjournal.Ledger) error {
-	return l.Spend(context.Background(), ledgerBinding, cutRequest, "appr-cut", "duty-officer", base())
+	return l.Spend(context.Background(), ledgerBinding, cutRequest, "appr-cut", "duty-officer", expiry(), base())
 }
 
 func settleCut(l *holdjournal.Ledger) error {
-	return l.Settle(context.Background(), ledgerBinding, cutRequest, "appr-cut", base())
+	return l.Settle(context.Background(), ledgerBinding, cutRequest, "appr-cut", expiry(), base())
 }
 
-// pruneCut forgets the one mark of the cut approval, which it is dated after.
+// pruneCut forgets the one mark of the cut approval, at the first moment past
+// that approval's expiry.
 func pruneCut(l *holdjournal.Ledger) error {
-	n, err := l.Prune(context.Background(), base().Add(time.Second))
+	n, err := l.Prune(context.Background(), expiry().Add(time.Nanosecond), time.Hour)
 	if err == nil && n != 1 {
 		err = errors.New("the prune forgot no mark")
 	}
@@ -423,6 +428,35 @@ func TestAFailedCreateSaysWhetherItsFileMayStand(t *testing.T) {
 	}
 }
 
+// TestARecordsOwnLinkThatAnswersExistsMayStand: the link of an entry lands and
+// answers that the name exists, as a file system asked twice may. Nothing filed
+// that name before, so the entry may stand: it takes its room under the bound,
+// leaves held as a filed one does, and is held for a later plane until then. The
+// control is a second entry of that request, which was there already and takes
+// no room.
+func TestARecordsOwnLinkThatAnswersExistsMayStand(t *testing.T) {
+	ctx := context.Background()
+	d := watchDisk(t, newDir(t))
+	j := openJournal(t, d.dir, holdjournal.WithMaxEntries(2))
+	d.failAt, d.landed = slices.Index(createOps, "link")+1, fs.ErrExist
+	_, err := d.kill(len(createOps), func() error { return j.Record(ctx, heldEntry(cutRequest)) })
+	if !errors.Is(err, holdjournal.ErrMaybeRecorded) || errors.Is(err, holdjournal.ErrRecorded) {
+		t.Fatalf("Record: %v, want ErrMaybeRecorded alone", err)
+	}
+	if err := j.Record(ctx, heldEntry(cutRequest)); !errors.Is(err, holdjournal.ErrRecorded) || errors.Is(err, holdjournal.ErrMaybeRecorded) {
+		t.Errorf("a second entry of the request: %v, want ErrRecorded alone", err)
+	}
+	record(t, j, "req-other")
+	if err := j.Record(ctx, heldEntry("req-third")); !errors.Is(err, holdjournal.ErrTooManyEntries) {
+		t.Errorf("a third entry under a bound of two: %v, want ErrTooManyEntries", err)
+	}
+	mark(t, j, cutRequest, holdjournal.StateClosing)
+	if err := j.Forget(ctx, cutRequest); err != nil {
+		t.Fatal(err)
+	}
+	record(t, j, "req-third")
+}
+
 func (c cutWrite) refusedAt(t *testing.T, n int, landed error, mayStand bool) {
 	d := watchDisk(t, newDir(t))
 	write := c.begin(t, d)
@@ -587,7 +621,7 @@ func TestAMarkThatMayStandRefusesItsOwnBindingAlone(t *testing.T) {
 		t.Fatalf("a spend whose directory sync is refused: %v, want ErrMaybeRecorded", err)
 	}
 	spend := func(req string) error {
-		return l.Spend(ctx, "bind-other", req, "appr-"+req, "duty-officer", base().Add(time.Minute))
+		return l.Spend(ctx, "bind-other", req, "appr-"+req, "duty-officer", expiry().Add(time.Minute), base().Add(time.Minute))
 	}
 	if err := spend("req-other"); err != nil {
 		t.Errorf("a spend under another binding: %v", err)
@@ -619,7 +653,7 @@ func TestAPruneThatIsNotDurableSaysSo(t *testing.T) {
 	pruned := 0
 	_, err := d.kill(2, func() error {
 		return onLedger(func(l *holdjournal.Ledger) (err error) {
-			pruned, err = l.Prune(context.Background(), base().Add(time.Second))
+			pruned, err = l.Prune(context.Background(), expiry().Add(time.Nanosecond), time.Hour)
 			return err
 		})(j)
 	})
@@ -731,7 +765,7 @@ func TestALedgerThatIsNotDurableIsNotOpened(t *testing.T) {
 func withSettled(t *testing.T, j *holdjournal.Journal) {
 	t.Helper()
 	err := onLedger(func(l *holdjournal.Ledger) error {
-		return l.Settle(context.Background(), ledgerBinding, "req-other", "appr-other", base())
+		return l.Settle(context.Background(), ledgerBinding, "req-other", "appr-other", expiry(), base())
 	})(j)
 	if err != nil {
 		t.Fatal(err)

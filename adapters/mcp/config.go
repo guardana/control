@@ -111,6 +111,10 @@ type Upstream struct {
 	Environment string
 }
 
+// DefaultListRefresh is how often an upstream's tool list is read again while
+// Config.ListRefresh is zero.
+const DefaultListRefresh = 5 * time.Minute
+
 // Config configures an Adapter once, at New.
 type Config struct {
 	Listener  Listener
@@ -126,6 +130,10 @@ type Config struct {
 	// ListTimeout bounds reading one upstream's list, on a manifest refresh
 	// and on a forwarded list; zero takes the package's own bound.
 	ListTimeout time.Duration
+	// ListRefresh is how often every upstream's tool list is read again, beside
+	// the reads its own notifications cause: an upstream can change a definition
+	// and announce nothing. Zero is DefaultListRefresh.
+	ListRefresh time.Duration
 	// ProjectID, TenantID and Environment say where the request was received.
 	ProjectID   string
 	TenantID    string
@@ -170,11 +178,8 @@ func checkConfig(cfg Config) error {
 	if cfg.Secrets == nil {
 		return ErrNoScanSet
 	}
-	if cfg.ListTimeout < 0 {
-		return fmt.Errorf("%w: %v", ErrListTimeout, cfg.ListTimeout)
-	}
-	if cfg.CallTimeout < 0 {
-		return fmt.Errorf("%w: %v", ErrCallTimeout, cfg.CallTimeout)
+	if err := checkTimes(cfg); err != nil {
+		return err
 	}
 	names, err := checkUpstreams(cfg.Upstreams)
 	if err != nil {
@@ -187,6 +192,19 @@ func checkConfig(cfg Config) error {
 		return err
 	}
 	return checkUpstreamKeys(cfg)
+}
+
+// checkTimes refuses a negative bound or period; zero is how one is left unset.
+func checkTimes(cfg Config) error {
+	switch {
+	case cfg.ListTimeout < 0:
+		return fmt.Errorf("%w: %v", ErrListTimeout, cfg.ListTimeout)
+	case cfg.ListRefresh < 0:
+		return fmt.Errorf("%w: %v", ErrListRefresh, cfg.ListRefresh)
+	case cfg.CallTimeout < 0:
+		return fmt.Errorf("%w: %v", ErrCallTimeout, cfg.CallTimeout)
+	}
+	return nil
 }
 
 func checkListener(l Listener) error {

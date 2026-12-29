@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -163,6 +170,10 @@ B31; later records apply it to the observation, finding and enforcement
 contracts and to the checkpoint anchor.</p>
 <p>Amended on 2026-12-24, at the end: a file whose header names one version for
 all its lines is read as a single document.</p>
+<p>Amended on 2026-12-26, at the end: a version written as one whole number is a
+major with no minors. On 2026-12-28 the amendment gained the rule that the
+setup commands pass over unknown members of an agent client's own file and
+the paragraph on the health answer's row.</p>
 <h2 id="context">Context</h2>
 <p><a href="/docs/reference/versions">versions.md</a> lists about 50 formats. It records the
 version this tree writes, the versions it reads and each format's stability.
@@ -310,6 +321,49 @@ The checkpoint export is at major <code>0</code>, and the rule for minors binds 
 binds any major: a later <code>0.x</code> adds only optional members.</p>
 <p><code>internal/formatcompat</code> runs both exports' fixtures through each reader in
 the tree and refuses a later minor's added member and another major by name.</p>
+<h2 id="amendment-a-version-written-as-one-whole-number-is-a-major-with-no-minors">Amendment: a version written as one whole number is a major with no minors</h2>
+<p>Dated 2026-12-26, in 0.25, with the rule that the setup commands pass over
+unknown members and the paragraph on the health answer's row added on
+2026-12-28. Decision 2 writes a numbered version as
+<code>major.minor</code>. Three formats in <a href="/docs/reference/versions">versions.md</a> write
+one whole number instead: the pause file, the health answer and the <code>notify</code>
+state directory. Each such number is a major that has no minors. Once the
+format's row is <code>stable</code>, a member added, removed or changed in meaning takes
+the next number, and nothing is added inside a number. A reader names the
+numbers it reads, reads each by that number's own members, and refuses any
+other with an error naming it, as decision 2 has it refuse another major.</p>
+<p>Under decision 3, while the format's row is <code>experimental</code>, a release may
+add a member inside a number.</p>
+<p>The rule is decision 2's, read for a format that never had a second part; no
+exception is added. Writing these versions as <code>N.0</code> instead would change
+three live formats for their spelling alone, and a build of an earlier release
+would then refuse a file it can read today.</p>
+<p>For the pause file and the <code>notify</code> state directory the tree keeps, under
+<code>testdata/formats/</code>, a file of every number a reader takes and one of the
+next number, and <code>internal/formatcompat</code> fails when a reader refuses the
+first kind or reads the second.</p>
+<p>The health answer's row is <code>experimental</code> while its owner, the gateway, is
+labelled <code>experimental</code>, and turns <code>stable</code> in the change that labels the
+gateway <code>implemented</code>. Only a row whose owner is labelled
+<code>implemented</code> can be <code>stable</code>. Under the <code>experimental</code> label, schema <code>3</code>
+gained members in <code>0.20</code>, <code>0.21</code> and <code>0.24</code>. In <code>0.25.0</code> it gains
+<code>runs.signed.closes_signer_unknown_now</code> and stays <code>3</code>. The scenario runner
+in <code>0.24</code> passed over a member it did not know. The reader added in <code>0.25</code>
+refuses by name any member its schema <code>3</code> does not have, including one a
+later release adds. A newer reader reads a member missing from an older
+answer as absent, never as zero. Once the row is <code>stable</code>, a member added,
+removed or changed in meaning takes <code>4</code>.</p>
+<p>The scenario runner read the health answer without checking <code>schema</code>. It now
+reads through <code>internal/healthanswer</code>, which judges <code>schema</code> before any other
+member. The tree keeps a file of <code>3</code> and one of <code>4</code> under
+<code>testdata/formats/health-answer/</code>.</p>
+<p>Decision 2's rule that a reader refuses unknown keys in an unversioned format
+is a rule for files this project owns. The readers of the four kind-named files
+the setup commands write refuse unknown members. In an agent client's own
+unversioned MCP configuration file the setup commands pass over unknown members
+in the file and in a server's entry, where they count them and print none, but
+<code>setup plan</code> refuses an unknown member in the one entry it would replace since
+the new entry would lose it.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0105-every-format-names-its-owner-its-class-and-the-rule-an-upgrade-reads-it-by.md">docs/adr/0105-every-format-names-its-owner-its-class-and-the-rule-an-upgrade-reads-it-by.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
@@ -332,6 +386,7 @@ the tree and refuses a later minor's added member and another major by name.</p>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -344,6 +399,7 @@ the tree and refuses a later minor's added member and another major by name.</p>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -370,6 +426,7 @@ the tree and refuses a later minor's added member and another major by name.</p>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -382,9 +439,12 @@ the tree and refuses a later minor's added member and another major by name.</p>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -393,6 +453,7 @@ the tree and refuses a later minor's added member and another major by name.</p>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

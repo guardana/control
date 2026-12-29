@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,8 +15,15 @@ import (
 	"github.com/guardana/control/internal/policy/strictjson"
 )
 
-// Kind is the profile format this package reads; a profile names it whole.
-const Kind = "hook-profile/v1alpha1"
+// The kinds of the profile format this package reads; a profile names one
+// whole.
+const (
+	KindV1alpha1 = "hook-profile/v1alpha1"
+	// KindV1alpha2 is for a runtime v1alpha1 cannot describe: one whose
+	// completion does not say how the call ended, whose events hold no
+	// interrupt flag, or that announces a review which runs no action.
+	KindV1alpha2 = "hook-profile/v1alpha2"
+)
 
 // kindPrefix starts every version of the format, so another version is
 // refused apart from another format.
@@ -38,6 +46,9 @@ const (
 	PhaseAdmit           Phase = "admit"
 	PhaseComplete        Phase = "complete"
 	PhaseCompleteFailure Phase = "complete-failure"
+	// PhaseCompleteUnknown is a completion that cannot say how the call
+	// ended.
+	PhaseCompleteUnknown Phase = "complete-unknown"
 )
 
 // StrategyExitCode replies by exit code alone: block or problem, and
@@ -45,9 +56,10 @@ const (
 const StrategyExitCode = "exit-code"
 
 // Members are the top-level member names of an event that hold each value
-// the bridge reads.
+// the bridge reads. Interrupt and Review are empty where the profile says the
+// runtime has no such flag.
 type Members struct {
-	Event, Tool, Input, CallID, SessionID, Interrupt string
+	Event, Tool, Input, CallID, SessionID, Interrupt, Review string
 }
 
 // Reply is how the bridge's outcome reaches the runtime.
@@ -122,7 +134,8 @@ func ParseProfile(raw []byte) (*Profile, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrProfile, err)
 	}
-	if err := checkKind(o); err != nil {
+	k, err := kindOf(o)
+	if err != nil {
 		return nil, err
 	}
 	members := []string{"kind", "id", "events", "members", "reply", "hook_timeout_seconds", "max_event_bytes", "claims"}
@@ -137,10 +150,10 @@ func ParseProfile(raw []byte) (*Profile, error) {
 	if err := readBounds(o, p); err != nil {
 		return nil, err
 	}
-	if p.Events, err = readEvents(o["events"]); err != nil {
+	if p.Events, err = readEvents(o["events"], k); err != nil {
 		return nil, err
 	}
-	if p.Members, err = readMembers(o["members"]); err != nil {
+	if p.Members, err = readMembers(o["members"], k); err != nil {
 		return nil, err
 	}
 	if p.Reply, err = readReply(o["reply"]); err != nil {
@@ -152,20 +165,36 @@ func ParseProfile(raw []byte) (*Profile, error) {
 	return p, nil
 }
 
-// checkKind refuses another format loudly, and another version of this one
-// apart from it, so a newer profile is never read as this one.
-func checkKind(o strictjson.Object) error {
+// kindRules is what a kind fixes where the kinds differ: the phases an event
+// may have, and the names under members it requires and may leave out. Each
+// kind states its own whole, so what one kind gains no other starts to read.
+type kindRules struct {
+	phases             []Phase
+	required, optional []string
+}
+
+// kindOf refuses another format loudly, and another version of this one apart
+// from it, so a newer profile is never read as an older one.
+func kindOf(o strictjson.Object) (kindRules, error) {
 	kind, ok := strictjson.String(o["kind"])
-	if !ok {
-		return fmt.Errorf("%w: no kind", ErrProfile)
-	}
 	switch {
+	case !ok:
+		return kindRules{}, fmt.Errorf("%w: no kind", ErrProfile)
 	case !strings.HasPrefix(kind, kindPrefix):
-		return fmt.Errorf("%w: not a hook profile", ErrProfile)
-	case kind != Kind:
-		return ErrProfileVersion
+		return kindRules{}, fmt.Errorf("%w: not a hook profile", ErrProfile)
+	case kind == KindV1alpha1:
+		return kindRules{
+			phases:   []Phase{PhaseAdmit, PhaseComplete, PhaseCompleteFailure},
+			required: []string{"event", "tool", "input", "call_id", "session_id", "interrupt"},
+		}, nil
+	case kind == KindV1alpha2:
+		return kindRules{
+			phases:   []Phase{PhaseAdmit, PhaseComplete, PhaseCompleteFailure, PhaseCompleteUnknown},
+			required: []string{"event", "tool", "input", "call_id", "session_id"},
+			optional: []string{"interrupt", "review"},
+		}, nil
 	}
-	return nil
+	return kindRules{}, ErrProfileVersion
 }
 
 func readBounds(o strictjson.Object, p *Profile) error {
@@ -181,7 +210,7 @@ func readBounds(o strictjson.Object, p *Profile) error {
 	return nil
 }
 
-func readEvents(raw json.RawMessage) (map[string]Phase, error) {
+func readEvents(raw json.RawMessage, k kindRules) (map[string]Phase, error) {
 	o, err := strictjson.ReadObject(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%w: events %w", ErrProfile, err)
@@ -189,18 +218,16 @@ func readEvents(raw json.RawMessage) (map[string]Phase, error) {
 	events := make(map[string]Phase, len(o))
 	admits := false
 	for name, v := range o {
-		phase, ok := strictjson.String(v)
+		text, ok := strictjson.String(v)
+		phase := Phase(text)
 		if !ok || name == "" || len(name) > maxNameBytes {
 			return nil, fmt.Errorf("%w: events", ErrProfile)
 		}
-		switch Phase(phase) {
-		case PhaseAdmit:
-			admits = true
-		case PhaseComplete, PhaseCompleteFailure:
-		default:
+		if !slices.Contains(k.phases, phase) {
 			return nil, fmt.Errorf("%w: events names a phase this format does not have", ErrProfile)
 		}
-		events[name] = Phase(phase)
+		admits = admits || phase == PhaseAdmit
+		events[name] = phase
 	}
 	if !admits {
 		return nil, fmt.Errorf("%w: no event admits", ErrProfile)
@@ -208,13 +235,12 @@ func readEvents(raw json.RawMessage) (map[string]Phase, error) {
 	return events, nil
 }
 
-func readMembers(raw json.RawMessage) (Members, error) {
+func readMembers(raw json.RawMessage, k kindRules) (Members, error) {
 	o, err := strictjson.ReadObject(raw)
 	if err != nil {
 		return Members{}, fmt.Errorf("%w: members %w", ErrProfile, err)
 	}
-	names := []string{"event", "tool", "input", "call_id", "session_id", "interrupt"}
-	if err := errors.Join(o.Only(names...), o.Require(names...)); err != nil {
+	if err := errors.Join(o.Only(slices.Concat(k.required, k.optional)...), o.Require(k.required...)); err != nil {
 		return Members{}, fmt.Errorf("%w: members %w", ErrProfile, err)
 	}
 	var m Members
@@ -222,8 +248,12 @@ func readMembers(raw json.RawMessage) (Members, error) {
 	for _, f := range []struct {
 		key  string
 		into *string
-	}{{"event", &m.Event}, {"tool", &m.Tool}, {"input", &m.Input}, {"call_id", &m.CallID}, {"session_id", &m.SessionID}, {"interrupt", &m.Interrupt}} {
-		v, ok := strictjson.String(o[f.key])
+	}{{"event", &m.Event}, {"tool", &m.Tool}, {"input", &m.Input}, {"call_id", &m.CallID}, {"session_id", &m.SessionID}, {"interrupt", &m.Interrupt}, {"review", &m.Review}} {
+		written, named := o[f.key]
+		if !named {
+			continue
+		}
+		v, ok := strictjson.String(written)
 		if !ok || v == "" || len(v) > maxNameBytes || seen[v] {
 			return Members{}, fmt.Errorf("%w: members.%s", ErrProfile, f.key)
 		}

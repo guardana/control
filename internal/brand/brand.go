@@ -28,6 +28,11 @@ const (
 	// deployed separately from the CLI.
 	Gateway = "guardana-gateway"
 
+	// Notifier is the binary name of the program that sends one notice to a
+	// chat or mail service. It is apart from the CLI so that the process
+	// holding a service's credential answers no approval.
+	Notifier = "guardana-notifier"
+
 	// EnvPrefix namespaces every environment variable the product reads, so a
 	// host running several agent tools has no collisions. Build names with Env
 	// rather than concatenating this by hand.

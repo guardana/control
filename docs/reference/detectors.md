@@ -125,8 +125,8 @@ and, for an outside detector, the descriptor digest. A finding of any other
 version, a later minor such as `1.1` included, refuses its batch.
 
 `supervise` appends `1.0` records to an existing log using its built-in rule
-pack (`supervise`, version `1`, digest
-`sha256:c94d925513cf923c3687ff5d0a411a90b268efd5ff4a19ef14d55420762d10ac`). A
+pack (`supervise`, version `2`, digest
+`sha256:6f0f3557bf115a5feb2a194fd7d3059acd620c83e8ef2e3e8f04974ca19227e6`). A
 `0.22` or earlier build refuses a log holding a `1.0` record as damaged;
 rolling back needs the pre-upgrade backup of the log or a new log.
 

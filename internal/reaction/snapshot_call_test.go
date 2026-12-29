@@ -34,7 +34,7 @@ func TestForCallAppliesTheAgeRule(t *testing.T) {
 		{"the stopped run", stopped, "run-a", clock0.Add(poll), reaction.Stopped, ""},
 		{"another run under a stop", stopped, "run-b", clock0.Add(poll), reaction.Clear, ""},
 		{"another run past the age", stopped, "run-b", clock0.Add(3*poll + 1), reaction.Unknown, reaction.CauseStale},
-		{"a refused read", refused, "run-b", clock0, reaction.Unknown, reaction.CauseMalformed},
+		{"a refused read", refused, "run-b", clock0, reaction.Unknown, reaction.CauseUndecodable},
 		{"the zero snapshot", reaction.Snapshot{}, "run-b", clock0, reaction.Unknown, reaction.CauseNeverRead},
 		{"a plane with no route", reaction.DisabledSnapshot(), "run-a", clock0, reaction.Disabled, ""},
 	} {

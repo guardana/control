@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -169,9 +176,10 @@ only an operator's signed one, opens a run (<a href="/docs/reference/runs">refer
 <li>The trust roster and the operator keys that sign under
 <code>approvals.authority: signed</code>.</li>
 <li><code>observe</code>, <code>coverage</code>, <code>supervise</code> and <code>notify</code>, which read files after the
-fact and decide nothing; <code>notify</code> runs a program the operator names or posts
-to a webhook with secrets from owner-only files, and <code>--held</code> reads the
-plane's approvals directory, refusing to start if it could write there.</li>
+fact and decide nothing; <code>notify</code> posts to a webhook or runs a program
+(<code>guardana-notifier</code> ships for chat and mail); <code>--webhook</code> and
+<code>guardana-notifier</code> read owner-only secret files, and <code>--held</code> reads the
+approvals directory, refusing to start if writable.</li>
 <li>The release archives, the container image, and what proves where they came
 from (<a href="https://github.com/guardana/control/blob/main/RELEASING.md">RELEASING.md</a>).</li>
 </ul>
@@ -220,7 +228,7 @@ outside the plane and appear below as parties it deals with.</p>
 </div>
 <h2 id="who-it-is-meant-to-stop">Who it is meant to stop</h2>
 <p>The main attacker is <strong>the agent itself</strong>, when it is wrong or content it
-read steers it. Each other has a section below.</p>
+read steers it.</p>
 <h2 id="trust-boundaries">Trust boundaries</h2>
 <figure class="dg-text" id="diagram-1"><figcaption>Trust boundaries</figcaption><p>The agent reaches the plane over MCP with no credential and may have paths around it; one account on the plane&#39;s machine holds the plane, its stdio upstreams, its files and the approvals page, another account is refused on the files by their mode, on the pause file, the approvals directory, the hold journal, the trail and the key by their owner too, and on the spool&#39;s directory, whose owner and mode are checked; the plane sends HTTP upstreams the authorized bytes, a decision point no arguments, and a collector its evidence. <a href="https://github.com/guardana/control/blob/main/docs/concepts/threat-model.md">Drawn on GitHub</a>.</p><details><summary>The diagram's source</summary><pre><code class="language-mermaid">flowchart TD
     accTitle: Trust boundaries
@@ -363,15 +371,12 @@ plane's own <code>_meta</code> keys, an answer asking for input, which ends in a
 error, and an answer that quotes a credential the plane
 sends, which is withheld (below). The plane records a hash of a result it can
 encode.</li>
-<li>A tool the agent is shown comes with its description as the server wrote
-it. List shaping can hide denied and unclassified tools, never rewrite a
-description, and the fingerprint catches a changed definition only after
-a <code>list_changed</code>, which a server may never send and a stream that ended
-never carries, never one hostile from the start.</li>
-<li>While a list is read again, a call is classified by the held definition
-and its <code>Mcp-Param-*</code> headers come from the one being read; the body stays
-the authorized bytes. A list's cursors fall outside the 16 MiB bound. Both
-are open (<a href="/docs/backlog">backlog</a>, B47).</li>
+<li>Tools keep the server's descriptions: list shaping can hide denied and
+unclassified tools, never rewrite descriptions. Fingerprints miss initially
+hostile definitions, catching changes only on reread (<code>list_changed</code>, on
+<code>2026-07-28</code> stream reopen or failed reopen, or <code>upstream.list_refresh</code>, 5m
+default), until which the old definition holds (<code>adapters/mcp/watch.go</code>;
+<code>TestAnUpstreamWithoutAStreamIsReadOnThePeriod</code>).</li>
 <li>It cannot see what a server did with the bytes it got.</li>
 <li><strong>A <code>stdio</code> upstream is a child process of the plane</strong>: it runs as the
 plane's account and can read and write everything that account can
@@ -439,8 +444,7 @@ the group bits are the mask a named account writes through
 (<code>internal/gatewayconfig/pathwalk.go</code>;
 <code>TestEveryDirectoryOnThePathIsJudged</code>, <code>TestALinkIsJudgedWhereItLies</code>,
 <code>TestAFileWithASecondNameIsRefused</code>). A read-only mount is root's word;
-another mount may still write the directory. A Nix store with <code>auto-optimise-store</code> gives
-the file a second name, so it is refused.</li>
+another mount may still write the directory.</li>
 <li>The approvals directory is refused when another account owns it or the
 group or world may write it. It is judged again at every call, and a
 change of owner or directory is refused; each record is <code>0600</code>, or
@@ -462,14 +466,18 @@ through the directory it opened, so one put at the name later is refused
 <code>TestADirectoryChangedUnderTheJournalIsRefused</code>).</li>
 <li>A private key file another account owns or has any permission on is
 refused (<code>internal/policykey/private.go</code>; <code>TestReadPrivateModeTable</code>).</li>
-<li>A trail segment is <code>0600</code> in a <code>0700</code> directory; a writer refuses one
-others may write, a directory they may reach, and either of another
-account; a reader judges none of it
+<li>Segments are <code>0600</code> in <code>0700</code> directories; writers refuse other owners,
+other-writable files or other-reachable directories. Readers skip those
+checks, trusting logs their owner lets them read and accepting same-length
+middle-line edits in sealed observation or finding segments
 (<code>internal/trailfile/writer.go</code>, <code>internal/segmentlog/dir.go</code>;
 <code>TestOpenCreatesAFileOnlyItsOwnerMayRead</code>,
 <code>TestOpenRefusesWhatAnotherCouldWrite</code>,
 <code>TestOpenRefusesADirectoryAnotherAccountOwns</code>,
-<code>TestADirectoryAnotherCouldWriteIsRefused</code>).</li>
+<code>TestADirectoryAnotherCouldWriteIsRefused</code>,
+<code>TestIsolationATrailIsReadByTheAccountsItsOwnerLetsIn</code>,
+<code>TestIsolationALogIsReadByTheAccountsItsOwnerLetsIn</code>,
+<code>TestIsolationAReaderTakesAnObservationItsOwnerChanged</code>).</li>
 <li>The approvals page listens on <code>127.0.0.1</code> only, answers only its exact
 <code>Host</code>, and needs a session traded once from a printed token; each refusal
 leaves the record pending (<code>internal/console/</code>;
@@ -492,10 +500,23 @@ it, refusing every write until it lets go: renews fail, the statement ages,
 and the plane turns stale, refusing calls but granting nothing.</li>
 <li>A peer <code>health.socket</code> or a unix collector admits can pass its connection
 on (<code>SCM_RIGHTS</code>): trust stops at its account.</li>
-<li>The checks read the owner and mode bits, not ACLs. On
-macOS an extended ACL can let another account write a <code>0700</code> directory,
-which is not refused: the trail file and the hold journal accept one. On
-Linux an ACL's grant to another account shows in the group bits, refused.</li>
+<li><code>setup apply</code> routes one project-file entry of one client to the plane.
+Writers can revert it; built-in tools and other servers bypass it
+(<a href="/docs/reference/mcp-clients#paths-that-bypass-the-gateway">clients</a>).</li>
+<li>Most checks read owner and mode, not ACLs. Linux and macOS refuse ACLs under
+<code>signed</code> (configuration file, <code>trust.root_public_key</code>, <code>trust.roster</code>,
+<code>pause.file</code>, <code>reaction.route</code>, <code>reaction.stops</code>, <code>records/</code> in <code>runs.dir</code>
+and ancestor directories) and on <code>export.authorization_file</code> itself; on
+Linux, file systems that cannot report ACLs (like <code>tmpfs</code> without ACL
+support) also refuse start there. Otherwise Linux checks mode (bounding POSIX
+ACLs, not NFSv4's); on macOS, <code>0700</code> trail and hold journal directories
+accept ACLs that let others write, and <code>run</code> and <code>doctor</code> warn of
+configuration ACLs (<code>dev</code> and <code>attempts run</code> too for credentials), still
+starting (<code>cmd/guardana-gateway/authority.go</code>,
+<code>cmd/guardana-gateway/plaintext.go</code>, <code>cmd/guardana-gateway/serve.go</code>,
+<code>internal/gatewayconfig/notwritable.go</code>,
+<code>internal/gatewayconfig/notwritable_linux.go</code>,
+<code>internal/gatewayconfig/authorization.go</code>).</li>
 </ul>
 <h2 id="the-same-local-account">The same local account</h2>
 <p>The plane's account controls everything on disk no operator signs. <strong>Any process running as that account can sign a bundle or a statement
@@ -505,8 +526,7 @@ credentials included, and rewrite the evidence; outside
 <code>stdio</code> upstream, the page's starter, and a tool behind the plane that can
 write files (<a href="/docs/adr/0016-approval-providers-and-the-lost-hold">ADR-0016</a>,
 <a href="/docs/adr/0019-an-operator-can-pause-calls">ADR-0019</a>,
-<a href="/docs/adr/0023-a-local-page-answers-through-the-directory">ADR-0023</a>).
-<code>approver_id</code> is a claim recorded as given.</p>
+<a href="/docs/adr/0023-a-local-page-answers-through-the-directory">ADR-0023</a>).</p>
 <p>What bounds it:</p>
 <ul>
 <li>A record in the approvals directory carries no trail, envelope or decision,
@@ -584,9 +604,10 @@ checkpoints (<a href="/docs/spec/trail-verification">trail verification</a>). Th
 plane's public key and a signed checkpoint let readers detect alteration,
 deletion or reordering of events it seals. Whoever controls the plane host
 and its key can sign false checkpoints (<a href="/docs/adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints">ADR-0096</a>).
-<code>trail</code> checks whether runs could produce each chain's shape. It cannot
-prove the file unchanged. The plane's account can rewrite it. Same-size
-in-place rewrites go undetected. Anyone with the collector's credential can
+<code>trail</code> checks ids and order, not <code>prev_event_digest</code>, so it cannot prove the
+file unchanged: only <code>trail verify</code> catches same-size, shape-preserving edits
+in checkpoint-sealed events. The plane's account can rewrite it. Anyone with
+the collector's credential can
 post events to <code>collect</code>. <a href="/docs/concepts/privacy">Privacy</a> describes record contents.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/concepts/threat-model.md">docs/concepts/threat-model.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
@@ -610,6 +631,7 @@ post events to <code>collect</code>. <a href="/docs/concepts/privacy">Privacy</a
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -622,6 +644,7 @@ post events to <code>collect</code>. <a href="/docs/concepts/privacy">Privacy</a
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -648,6 +671,7 @@ post events to <code>collect</code>. <a href="/docs/concepts/privacy">Privacy</a
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -660,9 +684,12 @@ post events to <code>collect</code>. <a href="/docs/concepts/privacy">Privacy</a
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -671,6 +698,7 @@ post events to <code>collect</code>. <a href="/docs/concepts/privacy">Privacy</a
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

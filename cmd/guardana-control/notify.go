@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/guardana/control/internal/brand"
 	"github.com/guardana/control/internal/notify"
 )
 
@@ -67,9 +68,9 @@ func notifyFlagSet(command string, out io.Writer) *flag.FlagSet {
 // it any more, the log ends in a write no
 // report closed and no writer holds, a segment of the log was pruned past
 // the last one the state had read through, or the run stopped after a
-// delivery was tried or the held calls were judged, and 2, printing nothing,
-// on a usage error or a refusal before any delivery was tried, such as an
-// approvals directory this account may write.
+// delivery was tried or the held calls were judged, and 2, with nothing on
+// standard output, on a usage error or a refusal before any delivery was
+// tried, such as an approvals directory this account may write.
 func notifyCommand(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -86,7 +87,13 @@ func runNotify(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	o.Stdout, o.Stderr = stdout, stderr
 	sum, err := notify.Run(ctx, o)
 	if err != nil && !notifyStarted(sum, err) {
-		return usageError(stderr, notifyName, err.Error())
+		status := usageError(stderr, notifyName, err.Error())
+		// A full delivered list ends every later run here, so what waits is
+		// said each time.
+		if sum.WaitingKnown && sum.Waiting != 0 {
+			writeLine(stderr, brand.CLI+": "+notifyName+": "+waitingLine(sum))
+		}
+		return status
 	}
 	lines := notifyLines(sum)
 	if o.HeldDir != "" {
@@ -239,8 +246,13 @@ func heldLine(sum notify.Summary) string {
 	return fmt.Sprintf("held: %d answered, %d expired, %d gone, left alone", sum.Answered, sum.Expired, sum.Gone)
 }
 
+func waitingLine(sum notify.Summary) string {
+	return fmt.Sprintf("waiting: %d alert(s) of the log not delivered", sum.Waiting)
+}
+
 // notifyLines names each failed delivery by its key and why, never by what
-// the record holds, then counts what the run did.
+// the record holds, then says how many alerts of the log are undelivered, or
+// that this is not known, and counts what the run did.
 func notifyLines(sum notify.Summary) []string {
 	var out []string
 	for _, f := range sum.Failures {
@@ -251,6 +263,12 @@ func notifyLines(sum notify.Summary) []string {
 	}
 	if sum.Pruned != 0 {
 		out = append(out, fmt.Sprintf("pruned: %d segment(s) of the log, whose alerts were not read", sum.Pruned))
+	}
+	switch {
+	case !sum.WaitingKnown:
+		out = append(out, "waiting: unknown, the alerts of the log were not counted")
+	case sum.Waiting != 0:
+		out = append(out, waitingLine(sum))
 	}
 	return append(out, fmt.Sprintf("%d delivered, %d already delivered, %d failed, %d inform left",
 		sum.Delivered, sum.AlreadyDelivered, sum.Failed, sum.Inform))

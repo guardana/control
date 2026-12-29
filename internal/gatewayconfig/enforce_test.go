@@ -239,6 +239,7 @@ func TestAnEnforceAPIListenerRefusesTheMCPSide(t *testing.T) {
 	for key, value := range map[string]string{
 		"upstream.call_timeout": "30s",
 		"upstream.list_timeout": "10s",
+		"upstream.list_refresh": "5m",
 		"list.shaping":          "none",
 		"list.ttl":              "1m",
 	} {

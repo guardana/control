@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -85,23 +87,25 @@ func TestARecordThatCannotBeMadeDurableMayBeFiled(t *testing.T) {
 
 // TestALinkNobodyCanLookBehindMayHaveLanded: a spend's link answers an error,
 // and the ledger's directory cannot be searched to see whether the mark landed.
-// The spend says the mark may stand, whether it does or not. Once the directory
-// answers, a retry is refused where the mark stands and makes its own where
-// none does; a lookup is refused either way.
+// The spend says the mark may stand, whether it does or not. So does every call
+// for that approval and every lookup of its binding after it, while the
+// directory cannot be searched and once it can, and none files a mark. The
+// ledger opened again answers from what stands.
 func TestALinkNobodyCanLookBehindMayHaveLanded(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("the superuser searches a directory whatever its mode")
 	}
 	for name, c := range map[string]struct {
 		landed bool
-		retry  error
+		marks  int
+		again  error
 	}{
-		"the link landed": {true, holdjournal.ErrMaybeRecorded},
-		"it did not":      {false, nil},
+		"the link landed": {true, 1, holdjournal.ErrSpent},
+		"it did not":      {false, 0, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := newDir(t)
-			_, l := openLedger(t, dir)
+			j, l := openLedger(t, dir)
 			ledger := filepath.Join(dir, ledgerSub)
 			open := func() error { return os.Chmod(ledger, 0o700) } //nolint:gosec // G302: as the journal makes it
 			t.Cleanup(func() { _ = open() })
@@ -118,18 +122,45 @@ func TestALinkNobodyCanLookBehindMayHaveLanded(t *testing.T) {
 			})
 			err := spendCut(l)
 			restore()
-			if chmodErr := open(); chmodErr != nil {
-				t.Fatal(chmodErr)
-			}
 			if !errors.Is(err, holdjournal.ErrMaybeRecorded) || !errors.Is(err, errRefused) {
 				t.Fatalf("the spend: %v, want ErrMaybeRecorded with the disk's refusal", err)
 			}
-			if err := spendCut(l); !errors.Is(err, c.retry) {
-				t.Errorf("the spend again: %v, want %v", err, c.retry)
+			expectMayStand(t, "in a directory nobody can search", l)
+			if err := open(); err != nil {
+				t.Fatal(err)
 			}
-			if _, err := l.Lookup(context.Background(), ledgerBinding, base()); !errors.Is(err, holdjournal.ErrMaybeRecorded) {
-				t.Errorf("a lookup: %v, want ErrMaybeRecorded", err)
+			expectMayStand(t, "once it can be searched", l)
+			expectMarks(t, dir, c.marks)
+			if err := j.Close(); err != nil {
+				t.Fatal(err)
+			}
+			_, l = openLedger(t, dir)
+			if err := spendCut(l); !errors.Is(err, c.again) {
+				t.Errorf("the spend on the ledger opened again: %v, want %v", err, c.again)
 			}
 		})
+	}
+}
+
+// expectMarks holds the ledger under dir to n marks, whatever else it holds.
+func expectMarks(t *testing.T, dir string, n int) {
+	t.Helper()
+	marks := slices.DeleteFunc(ledgerFiles(t, dir), func(name string) bool {
+		return name == "ledger.meta" || strings.HasSuffix(name, ".part")
+	})
+	if len(marks) != n {
+		t.Errorf("the ledger holds the marks %v, want %d", marks, n)
+	}
+}
+
+// expectMayStand holds l to answering that the cut approval's mark may stand,
+// whatever is asked of it.
+func expectMayStand(t *testing.T, when string, l *holdjournal.Ledger) {
+	t.Helper()
+	_, looked := l.Lookup(context.Background(), ledgerBinding, base())
+	for call, err := range map[string]error{"a spend": spendCut(l), "a settle": settleCut(l), "a lookup": looked} {
+		if !errors.Is(err, holdjournal.ErrMaybeRecorded) {
+			t.Errorf("%s %s: %v, want ErrMaybeRecorded", call, when, err)
+		}
 	}
 }

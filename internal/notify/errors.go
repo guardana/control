@@ -1,5 +1,10 @@
 package notify
 
+import (
+	"github.com/guardana/control/internal/notice"
+	"github.com/guardana/control/internal/noticepost"
+)
+
 // Error is a refusal by this package, matched with errors.Is. They are
 // constants, so no other code in the binary can reassign one and turn a
 // refusal into a pass.
@@ -50,7 +55,7 @@ const (
 	// process group.
 	ErrTimeout Error = "notify: the program did not exit within the timeout"
 	// ErrNotice is a line that is not a notifier/v1alpha1 notice.
-	ErrNotice Error = "notify: not a notifier/v1alpha1 notice"
+	ErrNotice = notice.ErrNotice
 	// ErrTimestamp is a signature timestamp that is not decimal seconds.
 	ErrTimestamp Error = "notify: the signature timestamp is not decimal seconds"
 	// ErrWindow is a signature timestamp further from the receiver's clock
@@ -60,14 +65,14 @@ const (
 	// body.
 	ErrSignature Error = "notify: the signature does not verify"
 	// ErrNotLoopback is a plain http webhook whose address is not loopback.
-	ErrNotLoopback Error = "notify: plain http goes only to a loopback address"
+	ErrNotLoopback = noticepost.ErrNotLoopback
 	// ErrRedirect is a webhook answer that redirects; it is never followed.
 	ErrRedirect Error = "notify: the webhook redirected, and a redirect is never followed"
 	// ErrStatus is a webhook answer outside 2xx.
 	ErrStatus Error = "notify: the webhook answered outside 2xx"
 	// ErrCredential is a credential file refused: a link, not this
 	// account's, reachable by the group or others, empty or malformed.
-	ErrCredential Error = "notify: the credential file is refused"
+	ErrCredential = noticepost.ErrCredential
 	// ErrHeldWritable is an approvals directory, or a record in it, this
 	// account may write: under the directory authority that account
 	// approves, and a notifier holds no approval authority.

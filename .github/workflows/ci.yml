@@ -105,10 +105,11 @@ jobs:
         #
         # uv installs the Python client's two interpreters from its own list of
         # builds, each with a digest that version of uv carries, so the pinned
-        # uv is what pins them. No Python interpreter is put on PATH. Only the
-        # node binary is taken from its archive, for the TypeScript client's
-        # tests; it comes first on PATH, ahead of the one the runner image
-        # carries.
+        # uv is what pins them. No Python interpreter is put on PATH. The node
+        # binary and the npm its archive carries are taken together, for the
+        # TypeScript client's tests and its package, and unpacked as the
+        # archive lays them out, bin beside lib, since npm is found from node;
+        # they come first on PATH, ahead of the ones the runner image carries.
         run: |
           bin="${RUNNER_TEMP}/bin"
           dl="${RUNNER_TEMP}/dl"
@@ -129,7 +130,8 @@ jobs:
           tar -xzf "${dl}/zizmor.tar.gz" -C "${bin}" zizmor
           tar -xJf "${dl}/shellcheck.tar.xz" -C "${bin}" --strip-components=1 "shellcheck-${SHELLCHECK_VERSION}/shellcheck"
           tar -xzf "${dl}/uv.tar.gz" -C "${bin}" --strip-components=1 uv-x86_64-unknown-linux-gnu/uv
-          tar -xJf "${dl}/node.tar.xz" -C "${bin}" --strip-components=2 "node-v${NODE_VERSION}-linux-x64/bin/node"
+          tar -xJf "${dl}/node.tar.xz" -C "${RUNNER_TEMP}" --strip-components=1 "node-v${NODE_VERSION}-linux-x64/bin/node" \
+            "node-v${NODE_VERSION}-linux-x64/bin/npm" "node-v${NODE_VERSION}-linux-x64/lib/node_modules/npm"
           install -m 0755 "${dl}/osv-scanner" "${bin}/osv-scanner"
           echo "${bin}" >>"$GITHUB_PATH"
           "${bin}/uv" python install --no-config --no-bin "${CLIENT_PYTHON_FLOOR_VERSION}" "${CLIENT_PYTHON_VERSION}"
@@ -292,7 +294,7 @@ jobs:
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          # This job builds three binaries alone; its small cache must not
+          # This job builds four binaries alone; its small cache must not
           # take the place of the one the quality job restores.
           cache: false
 

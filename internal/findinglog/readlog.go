@@ -105,7 +105,7 @@ func kindOfLog(dir string) (logKind, error) {
 	name := v.Manifest().LogKind
 	k, ok := kindOfManifest(name)
 	if !ok {
-		return 0, fmt.Errorf("%w: a reader of a log of %q or %q reads a log of %s", recordlog.ErrLogKind, KindFindings, KindDetectorFindings, strconv.Quote(name))
+		return 0, fmt.Errorf("%w: a reader of a log of %q or %q reads a log of %s", recordlog.ErrLogKind, KindFindings, KindDetectorFindings, segmentlog.QuoteCut(name))
 	}
 	return k, nil
 }

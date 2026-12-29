@@ -7,17 +7,16 @@ import { Buffer } from "node:buffer";
 import { request } from "node:http";
 import { encodeUtf8 } from "./json.ts";
 import { type Decoded, type Schema, type Seconds, encodeMessage } from "./protojson.ts";
+import { type Copied, type ToolResult, copyResult, copyWhole, milliseconds, reportable, saysNotSent, toSeconds } from "./result.ts";
 import {
   API_VERSION, AbortCause, AbortRequest, AbortResponse, AdmitRequest, AdmitResponse, CompleteRequest, CompleteResponse,
   CompletionStatus, Ending, ErrorCode, MAX_ANSWER_BYTES, PATH_ABORT, PATH_ADMIT, PATH_COMPLETE,
   RUN_TOKEN_HEADER, type Answer, type Refusal, decodeAnswer, declared,
 } from "./wire.ts";
 
-export class ConfigError extends Error {}
+export { NotSentError, type ToolResult } from "./result.ts";
 
-// What a tool throws when it knows its bytes never left, so the call is
-// aborted instead of completed. Any other error means it cannot tell.
-export class NotSentError extends Error {}
+export class ConfigError extends Error {}
 
 export interface ClientConfig {
   socket: string;
@@ -29,21 +28,6 @@ export interface ClientConfig {
   // run that does not report its own. A clock coarser than a millisecond can
   // start a tool late by up to its own unit. Absent, it is the system clock.
   now?: () => Date;
-}
-
-// What a tool reports of one run. A status that is not a declared
-// COMPLETION_STATUS_ name other than UNSPECIFIED is completed as UNKNOWN; a
-// missing time is the client's clock. resultHash is absent or "sha256:" and
-// 64 lower-case hex digits, a time a Date in years 1 to 9999 and the
-// confirmation a well-formed string of at most 1024 bytes of UTF-8. With
-// anything else the run is completed UNKNOWN with neither the hash nor the
-// confirmation, and the error says badResult.
-export interface ToolResult {
-  status?: string;
-  startedAt?: Date;
-  endedAt?: Date;
-  resultHash?: string;
-  sideEffectConfirmation?: string;
 }
 
 export type Exec = (authorized: Uint8Array, signal: AbortSignal) => ToolResult | Promise<ToolResult>;
@@ -97,9 +81,6 @@ export interface Admission {
 
 type Reply = { kind: "answer"; status: number; body: Uint8Array } | { kind: "transport"; reason: string };
 
-const RESULT_HASH = /^sha256:[0-9a-f]{64}$/;
-// The receiver's bound on a confirmation.
-const MAX_CONFIRMATION_BYTES = 1024;
 const quiet = new AbortController().signal;
 
 export class Client {
@@ -262,20 +243,14 @@ export class Client {
       }
       thrown = { error };
     }
-    let told: ToolResult = {};
-    let unread: { error: unknown } | undefined;
-    try {
-      // A string would be copied character by character.
-      told = typeof returned === "string" ? {} : { ...(returned as ToolResult) };
-    } catch (error) {
-      unread = { error };
-    }
+    const copy = copyWhole(returned);
+    const told = copy.told;
     // From here the complete is owed whatever the clock or the result does: a
     // call that rejects would not say the tool ran.
     const ended = this.#timeNow() ?? started;
     result.ran = true;
     result.result = { ...told, startedAt: told.startedAt ?? started, endedAt: told.endedAt ?? ended };
-    const done = await this.#report(adm.handle as string, authorized, told, started, ended, thrown, unread);
+    const done = await this.#report(adm.handle as string, authorized, copy, started, ended, thrown);
     result.ending = done.ending;
     if (done.error !== undefined) {
       result.error = done.error;
@@ -287,36 +262,34 @@ export class Client {
   // left. A tool that threw could not tell whether the effect happened, so the
   // status is UNKNOWN. error is absent only when r was not refused as a
   // badResult, the tool did not throw and the receiver answered
-  // ENDING_RECORDED. A string, a number or an array passed as r reads as one
-  // that says nothing: the run is completed UNKNOWN, with no error for it. A
-  // time neither r nor the clock gives is left out.
+  // ENDING_RECORDED. A string, a number, an array or nothing passed as r reads
+  // as one that says nothing: the run is completed UNKNOWN, with no error for
+  // it. A time neither r nor the clock gives is left out.
   async complete(handle: string, sent: Uint8Array, r: ToolResult, thrown?: { error: unknown }): Promise<{ ending?: string; error?: CallError }> {
     const now = this.#timeNow();
-    return this.#report(handle, sent, r, now, now, thrown);
+    return this.#report(handle, sent, copyResult(r), now, now, thrown);
   }
 
-  // #report sends the complete, with started and ended in place of a time r
-  // does not give or that cannot be reported. unread is what r threw as it was
-  // read.
+  // #report sends the complete, with started and ended in place of a time the
+  // result does not give or that cannot be reported.
   async #report(
-    handle: string, sent: Uint8Array, r: ToolResult, started?: Date, ended?: Date, thrown?: { error: unknown },
-    unread?: { error: unknown },
+    handle: string, sent: Uint8Array, { told, unread }: Copied, started?: Date, ended?: Date, thrown?: { error: unknown },
   ): Promise<{ ending?: string; error?: CallError }> {
-    let status = CompletionStatus.values.get(r.status ?? "") ?? 0;
+    let status = CompletionStatus.values.get(told.status ?? "") ?? 0;
     if (status === 0 || thrown !== undefined) {
       status = CompletionStatus.values.get("COMPLETION_STATUS_UNKNOWN") as number;
     }
-    const bad = unread !== undefined || !reportable(r);
+    const bad = unread !== undefined || !reportable(told);
     const failed = thrown ?? unread;
     const own = { ...(failed && { toolError: failed.error }), ...(bad && { badResult: true }) };
     const req: Decoded = {
       handle,
       sentArguments: sent,
       status: bad ? CompletionStatus.values.get("COMPLETION_STATUS_UNKNOWN") : status,
-      startedAt: toSeconds(r.startedAt) ?? toSeconds(started),
-      endedAt: toSeconds(r.endedAt) ?? toSeconds(ended),
-      resultHash: bad ? "" : (r.resultHash ?? ""),
-      sideEffectConfirmation: bad ? "" : (r.sideEffectConfirmation ?? ""),
+      startedAt: toSeconds(told.startedAt) ?? toSeconds(started),
+      endedAt: toSeconds(told.endedAt) ?? toSeconds(ended),
+      resultHash: bad ? "" : (told.resultHash ?? ""),
+      sideEffectConfirmation: bad ? "" : (told.sideEffectConfirmation ?? ""),
     };
     const answer = await this.#exchange(PATH_COMPLETE, encodeMessage(req, CompleteRequest), CompleteResponse);
     if (answer.kind !== "message") {
@@ -451,45 +424,6 @@ function expired(expiresAt: Seconds | undefined, now: Date | undefined): boolean
   }
   const expiry = expiresAt.nanos - (expiresAt.nanos % 1000000);
   return at.seconds === expiresAt.seconds ? at.nanos >= expiry : at.seconds > expiresAt.seconds;
-}
-
-// saysNotSent guards instanceof, which throws on a revoked Proxy.
-function saysNotSent(thrown: unknown): boolean {
-  try {
-    return thrown instanceof NotSentError;
-  } catch {
-    return false;
-  }
-}
-
-// reportable says whether a complete can carry what r says, which a tool
-// written in JavaScript can make anything. Judged before the text is written,
-// since writing one long enough throws.
-function reportable(r: ToolResult): boolean {
-  const hash: unknown = r.resultHash === undefined ? "" : r.resultHash;
-  const said: unknown = r.sideEffectConfirmation ?? "";
-  return typeof hash === "string" && (hash === "" || RESULT_HASH.test(hash)) &&
-    typeof said === "string" && said.isWellFormed() &&
-    Buffer.byteLength(said) <= MAX_CONFIRMATION_BYTES &&
-    [r.startedAt, r.endedAt].every((d) => d === undefined || d === null || toSeconds(d) !== undefined);
-}
-
-// milliseconds is the instant d holds, or NaN when d is no Date.
-function milliseconds(d: unknown): number {
-  try {
-    return Date.prototype.getTime.call(d);
-  } catch {
-    return Number.NaN;
-  }
-}
-
-function toSeconds(d: unknown): Seconds | undefined {
-  const ms = milliseconds(d);
-  if (!Number.isFinite(ms) || ms < -62135596800000 || ms > 253402300799999) {
-    return undefined;
-  }
-  const s = Math.floor(ms / 1000);
-  return { seconds: BigInt(s), nanos: (ms - s * 1000) * 1000000 };
 }
 
 function refusedEnding(a: Answer | { kind: "transport" }): string | undefined {

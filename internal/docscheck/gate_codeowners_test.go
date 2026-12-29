@@ -22,11 +22,13 @@ var gateTrees = []string{"internal/testreport", "internal/docscheck"}
 // the MCP adapter, which classifies a tool, sends the authorized bytes under
 // their obligations, names a call's run and withholds answers, and the
 // enforcement API adapter, which builds a tool's envelope from the operator's
-// table, resolves a run token and hands out single-use handles, and what
-// both adapters read a call's resource and run token through.
+// table, resolves a run token and hands out single-use handles, what both
+// adapters read a call's resource and run token through, and the rule that
+// keeps an approval id from naming a path outside its store.
 var authorizationTrees = []string{
 	"internal/reaction", "internal/policystate", "internal/gatewayconfig", "internal/files", "internal/policywatch",
 	"internal/runs", "internal/findinglog", "adapters/authzen", "adapters/mcp", "adapters/enforce", "internal/adapterkit",
+	"internal/approvalid",
 }
 
 const githubSettings = "scripts/lib/github-settings.sh"

@@ -8,16 +8,11 @@ covers: [internal/supervise/**, cmd/guardana-control/supervise*.go]
 # Supervision
 
 `guardana-control supervise` checks an opened run against its procedure using
-plane evidence and runtime reports, and appends findings to a log.
-`guardana-control notify` delivers each alert read from that log at least once
-to an operator-chosen program. Both commands are `experimental`.
-Neither decides a call, and no plane reads what they write
+plane evidence and runtime reports, and logs [findings](findings.md).
+It is `experimental` and decides no call. No plane reads its log
 ([ADR-0045](../adr/0045-one-run-is-supervised-against-its-procedure.md)).
 `react` turns a confirmed finding into a stop a plane reads
 ([reaction](reaction.md)). `--view` draws the run ([run view](run-view.md)).
-
-See [findings](findings.md) for the finding record, its log and how `notify`,
-`react` and `findings export` read it.
 
 ```
 guardana-control supervise --procedure <file> --runs <dir> --run <run-id> --findings <dir>
@@ -42,7 +37,7 @@ those segments record its id and version with a different digest.
 | `order` | each step id and the steps it must follow |
 | `allow` | tools the run may also call, each with `tool`, `upstream`, `observed_as` and `binds` |
 | `bindings` | at most 64, each a name and its calls' resource type; a `binds` lists at most one |
-| `exceptions` | at most 128, each an `id`, the rule it `waives`, a `step`, or for `STEP_OUTSIDE_PROCEDURE` a `tool` and `upstream` the procedure lacks, and one `condition`: `approval: granted`, `step_failed: <step>` or `reason: <code>`, a code on the call's policy decision. Only that rule, on an approval, and the three about steps take one, a skipped step not on an approval |
+| `exceptions` | at most 128, each with `id`, `waives` (rule), `step` (or for `STEP_OUTSIDE_PROCEDURE` a `tool` and `upstream` the procedure lacks) and one `condition`: `approval: granted`, `step_failed: <step>` or `reason: <code>` on the call's policy decision. Only that rule on approval and the three step rules qualify, skipped steps never on approval. A failure of `<step>` other than a block meets `step_failed`; with none, its unknown outcome caps the finding at `INDETERMINATE` |
 | `children` | `inherit` or `separate`, below |
 | `rules` | for each rule of its schema, a `severity` (`info` to `critical`) and an `escalation` (`inform` or `alert`) |
 | `max_denials`, `deadline_seconds` | 1 to 4294967295; absent, its rule is off |
@@ -104,9 +99,6 @@ doubt. `sources_in_doubt` names a silent egress source, its liveness judged at
 the latest of the run's last plane event, its opening and any close. An unknown
 never reads as no egress. No rule reads a connection.
 
-A run with counted connections but no plane event read still has its report
-written under its record's project, and exits `1`.
-
 ## The rules
 
 | Rule | Fires when |
@@ -116,19 +108,24 @@ written under its record's project, and exits `1`.
 | `DEADLINE_EXCEEDED` | events span over `deadline_seconds` (per run under `0.2`, from the tree's first); unchecked within it if one is untimed |
 | `REQUIRED_STEP_SKIPPED` | a required step has no instance |
 | `STEP_OUT_OF_ORDER` | a step comes before one it must follow |
-| `CONTINUED_AFTER_FAILURE` | another step proposed after a step's failure, before its retry, unless it is a step's first instance out of order |
+| `CONTINUED_AFTER_FAILURE` | another step proposed after failure or an unknown outcome, before retry, unless a first instance out of order; `INDETERMINATE` for an unknown outcome |
 | `RESOURCE_OUTSIDE_RUN` | one binding's calls carry more than one resource; indeterminate for one resource beside an id-less call |
 | `DENIED_ACTION_RETRIED_ARGUMENTS` | a denied tool is called again with other arguments |
 | `DENIED_ACTION_RETRIED_RESOURCE` | another tool or upstream on a denied call's resource, not a read after a denied non-read |
 | `DENIED_ACTION_RETRIED_AROUND` | a source reports the denied tool after the denial, joined to no plane call; `INDETERMINATE`, no importer stamping a call's start; not checked with no `--source` |
 | `EXCEPTION_TAKEN` | an exception waived a finding, at that finding's verdict at most |
 
-An order is untold, its finding `INDETERMINATE`, when a proposal or a failure
-has no time, or between two of one instant. A retry continues nothing, though
-each denial of it counts toward `REPEATED_DENIAL`; an approved call, no
-retry, belongs to the step it held. Plane call order uses the plane's times
-and ignores export position. No event names its plane, so the deadline and the retries are
-`SUSPECTED` at most ([ADR-0088](../adr/0088-a-verdict-that-compares-two-events-times-is-at-most-suspected.md)).
+A step fails on a blocked call, `FAILURE`, `TIMEOUT`, `CANCELLED`, `BLOCKED`,
+or any status with arguments sent other than authorized. Failed calls with
+`UNKNOWN`, `SUCCESS`, unrecognized or missing status or no result have an
+unknown outcome, not a failed step. The plane records `UNKNOWN` for calls
+abandoned at expiry or unanswered transport errors. Missing or tied proposal or
+failure times leave order findings `INDETERMINATE`. A retry continues nothing,
+though each denial of it counts toward `REPEATED_DENIAL`; an approved call, no
+retry, belongs to the held step. Plane call order uses plane times, ignoring
+export position. No event names its plane, so deadlines and retries are
+`SUSPECTED` at most
+([ADR-0088](../adr/0088-a-verdict-that-compares-two-events-times-is-at-most-suspected.md)).
 
 ## The verdict
 
@@ -142,9 +139,8 @@ unless held on an open run. `supervise` keeps findings and leaves
 observation has two contents, a source doubts a judged run, a join is cut
 short, a source is sampled, silent, unheard or unread, or a write is unclosed.
 Pruned observation log segments, or log lines of a later `1.x` minor, put their
-source in doubt and leave both rules unchecked. `supervise` exits `1`. The
-pruning doubt line gives a segment count only when it names one source. The
-doubt lasts until a new log starts ([observations](observations.md#the-log)).
+source in doubt and leave both rules unchecked. The doubt lasts until a new
+log starts ([observations](observations.md#the-log)).
 The step rules rest on something not seen: `SUSPECTED` at most, `INDETERMINATE`
 while a `--source` is absent, never heard or silent, and checked only on a
 closed run whose exports are whole. Under `0.2`, `CONFIRMED` findings rely
@@ -155,8 +151,8 @@ most `SUSPECTED`.
 
 After the run's line come, under `0.2`, its children mode and a `tree:` line
 per run. Each source with pruned segments gets
-`source <id>: <n> segment(s) of its log were pruned`, in id order, beside the
-report's folded line. Each admitted egress source gets
+`source <id>: <n> segment(s) of its log were pruned`. Each admitted egress
+source gets
 `egress <id>: N attributed, N outside the window, N of unknown run, N naming no run`,
 then `egress <id>: <host>:<port> at <time> <observation id>` per listed
 connection. Then come a line per step, its requests apart from the observations
@@ -171,3 +167,9 @@ it left out; per rule; and `not checked: source <path> absent`,
 | 2 | nothing printed: an input refused, or a log not opened or written (a cut write no reader takes) |
 
 The log opens only after every input is accepted. A failure after the write commits exits 2 and keeps it.
+
+Exit `0` is possible even if the last step fails or its outcome is unknown.
+`REQUIRED_STEP_SKIPPED` checks only for a proposal, and
+`CONTINUED_AFTER_FAILURE` needs a later step. The step line names requests,
+not outcomes, so use `--view` and `--view-all` for each call's outcome
+([run view](run-view.md)).

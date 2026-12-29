@@ -18,7 +18,7 @@ import (
 // retry writes before it closes the held trail.
 func giveUp(t *testing.T, ledger *fakeLedger, a *controlv1.Approval) {
 	t.Helper()
-	if _, err := ledger.MemoryLedger.Settle(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), base()); err != nil {
+	if _, err := ledger.MemoryLedger.Settle(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), base().Add(10*time.Minute), base()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -59,7 +59,7 @@ func TestAGiveUpMarkUnderAHeldEntryLeavesTheCloseToTheAnswer(t *testing.T) {
 			if err := store.Answer(pending.Pending.ApprovalID, rejected, "", "", base()); err != nil {
 				t.Fatalf("Answer: %v", err)
 			}
-			if _, err := ledger.MemoryLedger.Spend(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), "alice", base()); err != nil {
+			if _, err := ledger.MemoryLedger.Spend(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), "alice", base().Add(10*time.Minute), base()); err != nil {
 				t.Fatal(err)
 			}
 		}, kindApprovalExpired, 0, verdictDeny, codeApprovalNotResumed},
@@ -247,7 +247,7 @@ func TestASpentHoldNoSpenderTakesIsClosedAtTheSweep(t *testing.T) {
 		}},
 		{"a mark already there", func(t *testing.T, r *lapseRig) {
 			a := approvalOfHold(t, r.harness.store, r.first)
-			if _, err := r.ledger.MemoryLedger.Spend(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), "alice", base()); err != nil {
+			if _, err := r.ledger.MemoryLedger.Spend(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), "alice", base().Add(10*time.Minute), base()); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -368,7 +368,7 @@ func TestTheSweepCountsAGiveUpTheLedgerDidNotConfirm(t *testing.T) {
 		{"an ordinary expiry", func(*testing.T, *lapseRig) {}, codeApprovalExpired, 0},
 		{"a spent approval", func(t *testing.T, r *lapseRig) {
 			a := approvalOfHold(t, r.harness.store, r.first)
-			if _, err := r.ledger.MemoryLedger.Spend(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), "alice", base()); err != nil {
+			if _, err := r.ledger.MemoryLedger.Spend(ctx(), bindingOfHeld(t, a), a.GetRequestId(), a.GetApprovalId(), "alice", base().Add(10*time.Minute), base()); err != nil {
 				t.Fatal(err)
 			}
 		}, codeApprovalNotResumed, 0},
@@ -397,7 +397,7 @@ type answeringLedger struct {
 	err error
 }
 
-func (l answeringLedger) Settle(context.Context, approval.Binding, string, string, time.Time) (gateway.Resolution, error) {
+func (l answeringLedger) Settle(context.Context, approval.Binding, string, string, time.Time, time.Time) (gateway.Resolution, error) {
 	return l.res, l.err
 }
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2154 # the lower-case variables named below are the caller's
 # The workflows scripts/check-offline-archive.sh runs: the demo's, a plane's
-# own, and one visible failure for each of four services: the decision point,
-# the collector, an HTTP upstream and the webhook. The proxy to a decision
-# point (pdp.proxy) is not tried. Sourced, not run, by a caller under
-# `set -euo pipefail`. It only defines functions:
+# own, and one visible failure for each of six services: the decision point,
+# the proxy to one (pdp.proxy), the collector, an HTTP upstream, the webhook
+# and a chat service. A working proxy is not tried. Sourced, not run, by a
+# caller under `set -euo pipefail`. It only defines functions:
 # the script proves its isolation and then calls them. The script defines die,
 # passed, after and stop, the product's names, root, work, gateway_bin,
-# control_bin and credential, and the array pids.
+# control_bin, notifier_bin and credential, and the array pids.
 
 # until_ok <seconds> <command...> repeats the command until it succeeds.
 until_ok() {
@@ -266,6 +266,40 @@ product_workflows() {
   passed product "state backup and restore"
 }
 
+# start_recorder runs a loopback listener that answers no question and writes
+# a line for each connection it takes. It sets recorder and recorder_at.
+start_recorder() {
+  # shellcheck disable=SC2016 # perl expands these
+  perl -MIO::Socket::INET -e '
+    $| = 1;
+    $SIG{PIPE} = "IGNORE";
+    $SIG{TERM} = sub { exit 0 };
+    my $at = IO::Socket::INET->new(Listen => 16, LocalAddr => "127.0.0.1", Proto => "tcp") or die "listen: $!\n";
+    print "recording on 127.0.0.1:", $at->sockport, "\n";
+    while (1) {
+      my $connection = $at->accept or die "accept: $!\n";
+      print "connection\n";
+      print $connection "recorded\n";
+      close $connection;
+    }' >recorder.log 2>&1 &
+  recorder=$!
+  pids+=("${recorder}")
+  after 'recording on ' recorder.log "${recorder}" || die "the listener that records connections did not start"
+  recorder_at="${REPLY}"
+}
+
+# recorded_only_this dials the recorder and dies unless that dial is the only
+# connection it took. Connections are taken in the order they came, so once
+# this one is answered every earlier one is on record, and a recorder that
+# records nothing fails here too.
+recorded_only_this() {
+  local said n
+  said="$( (exec 3<>"/dev/tcp/${recorder_at/://}" && IFS= read -r -t 10 line <&3 && printf '%s' "${line}") 2>&1)" || true
+  [[ "${said}" == recorded ]] || die "$1: the listener that records connections does not answer: ${said}"
+  n="$(grep -Fxc connection recorder.log || true)"
+  [[ "${n}" == 1 ]] || die "$1: the listener took ${n} connections, want this check's own and no other"
+}
+
 # visible_failures names one service of each kind at an address nothing
 # answers, and requires the failure to be seen where an operator looks.
 visible_failures() {
@@ -289,6 +323,21 @@ JSON
   [[ "${answer}" != *'order ord-1: '* ]] || die "a call whose decision point is unreachable ran: ${answer}"
   stop "${plane}" || die "the plane did not stop cleanly: $(cat plane.log)"
   passed failure "an unreachable https decision point blocks the call with PDP_UNAVAILABLE"
+
+  # The decision point is an address that could be dialled, so a plane that
+  # passed the dead proxy by is told from one that was stopped by it.
+  make_plane "${work}/proxy" "${work}/veto.json"
+  start_recorder
+  printf '\npdp:\n  identifier: https://%s\n  timeout: 10s\n' "${recorder_at}" >>plane.yaml
+  printf '  proxy: http://%s\n' "${away}" >>plane.yaml
+  start_plane
+  call read_order '{"id":"ord-1"}'
+  holds "${answer}" "a call whose proxy to the decision point is unreachable" PDP_UNAVAILABLE '"isError":true'
+  [[ "${answer}" != *'order ord-1: '* ]] || die "a call whose proxy to the decision point is unreachable ran: ${answer}"
+  stop "${plane}" || die "the plane did not stop cleanly: $(cat plane.log)"
+  recorded_only_this "a call whose proxy to the decision point is unreachable"
+  stop "${recorder}" || die "the listener that records connections did not stop cleanly: $(cat recorder.log)"
+  passed failure "an unreachable pdp.proxy blocks the call with PDP_UNAVAILABLE and nothing dials the decision point past it; a working proxy is not tried"
 
   make_plane "${work}/collector" "${root}/examples/refund-supervision/policy.json"
   sed -e "s|^  endpoint: unix://.*|  endpoint: https://${away}|" -e '/^  collector_uid:/d' plane.yaml >plane.new
@@ -324,4 +373,17 @@ JSON
     die "notify could not hand the finding to a program: ${text}"
   grep -q RESOURCE_OUTSIDE_RUN "${work}/taken" || die "a finding the webhook never took was marked delivered"
   passed failure "an unreachable webhook fails notify, and the finding stays undelivered"
+
+  mkdir -m 700 "${work}/chat"
+  (umask 077 && printf 'https://%s/secret-of-the-url\n' "${away}" >"${work}/chat.url")
+  rc=0
+  text="$("${control_bin}" notify --findings "${findings}" --state "${work}/chat" --init --format notice -- \
+    "${notifier_bin}" teams --url-file "${work}/chat.url" --timeout 5s 2>&1)" || rc=$?
+  [[ ${rc} -eq 1 ]] || die "notify exited ${rc}, want 1 with an unreachable chat service: ${text}"
+  holds "${text}" "the notifier with an unreachable chat service" "${notifier}: teams: ntc-" ': the post got no answer: ' ': exit status 1'
+  [[ "${text}" != *secret-of-the-url* ]] || die "the notifier printed its URL"
+  text="$("${control_bin}" notify --findings "${findings}" --state "${work}/chat" --format notice -- tee -a "${work}/chat.taken" 2>&1)" ||
+    die "notify could not hand the notice to a program: ${text}"
+  grep -q RESOURCE_OUTSIDE_RUN "${work}/chat.taken" || die "a finding the chat service never took was marked delivered"
+  passed failure "an unreachable chat service ends the notifier with status 1, and the finding stays undelivered"
 }

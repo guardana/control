@@ -54,7 +54,9 @@ func TestUpstreamTimeoutIsRecordedAsOne(t *testing.T) {
 func TestMalformedUpstreamAnswerIsNotASuccess(t *testing.T) {
 	p := newPlane(t, options{kind: mcp.KindStatelessHTTP, mode: modeEnforce, rules: []string{allowReads}})
 	agent := p.connect(t, "agent-a")
-	p.gate.garbage.Store(true)
+	// The gateway reads the list again by itself, and one it cannot read takes
+	// the tool away before the call is sent: only the call is answered so.
+	p.gate.wrap(garbleCalls)
 	res, err := callTool(t, agent, toolRead, map[string]any{"path": "/x"})
 	if err == nil {
 		t.Fatalf("a malformed upstream answer came back as %+v", res)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/guardana/control/internal/approvals"
 	"github.com/guardana/control/internal/gatewayconfig"
@@ -92,6 +93,12 @@ func (d *examination) holdJournal(ctx context.Context) (string, string, string) 
 		return unusedJournal(journalDir, where, bounds, err)
 	}
 	listing, listErr := journal.List(ctx, d.cfg.Approvals.ReconcileMax)
+	// A complete listing decoded every entry, so there is none to name.
+	var unreadable string
+	if listErr == nil && !listing.Complete {
+		seen, err := journal.InspectUnreadable(ctx)
+		unreadable = unreadableFound(listing.Unreadable, seen, err)
+	}
 	marks, ledgerErr := journal.InspectLedger()
 	if closeErr := journal.Close(); closeErr != nil {
 		return verdictUnknown, "approvals", "the hold journal was read and did not close: " + closeErr.Error()
@@ -109,9 +116,93 @@ func (d *examination) holdJournal(ctx context.Context) (string, string, string) 
 		found += "; " + foreignBoundCause
 	}
 	if !listing.Complete {
-		return verdictUnknown, "approvals", found + "; the pass did not read every entry, so those counts are a floor and not a total"
+		return verdictUnknown, "approvals", found + "; the pass did not read every entry, so those counts are a floor and not a total" + unreadable
 	}
 	return verdictOK, "approvals", found
+}
+
+// unreadableFound says how many entries of the hold journal cannot be read,
+// what they hold up, and what ends each. listed is how many the listing met,
+// which stays the floor where the pass that names them, seen or err, did not
+// reach every entry.
+func unreadableFound(listed int, seen holdjournal.Unreadable, err error) string {
+	const stands = ", and no ledger mark is forgotten while one stands"
+	var why string
+	switch {
+	case err != nil:
+		why = "the pass that names them did not finish: " + bounded(err.Error())
+	case !seen.Complete:
+		why = "the pass stopped at approvals.max_records"
+	case seen.Total > 0:
+		return fmt.Sprintf("; %d entry(ies) cannot be read", seen.Total) + stands + unreadableNamed(seen.Total, seen.Named)
+	case listed > 0:
+		return "; read again, no entry is unreadable, so what did not decode is gone: run doctor again"
+	default:
+		return ""
+	}
+	total := max(listed, seen.Total)
+	if total == 0 {
+		return "; no unreadable entry was found among those read, and those past them are not known: " + why
+	}
+	return fmt.Sprintf("; at least %d entry(ies) cannot be read, a floor and not a total: %s", total, why) + stands + unreadableNamed(total, seen.Named)
+}
+
+// unreadableNamed is each entry of named with its cause, how many of total are
+// left, and the remedy for each kind there is. An entry that is not named may
+// be of any kind, so where one is left every remedy is given.
+func unreadableNamed(total int, named []holdjournal.UnreadableEntry) string {
+	var b strings.Builder
+	kinds := make(map[string]bool)
+	for _, e := range named {
+		label, _ := unreadableRemedy(e.Kind)
+		kinds[label] = true
+		fmt.Fprintf(&b, "; %s (%s): %s", bounded(e.Name), label, bounded(e.Cause.Error()))
+	}
+	left := total - len(named)
+	if left > 0 {
+		fmt.Fprintf(&b, "; %d more not named", left)
+	}
+	for _, kind := range []holdjournal.UnreadableKind{
+		holdjournal.UnreadableAccess, holdjournal.UnreadableNewer, holdjournal.UnreadableTooLarge,
+		holdjournal.UnreadableDamaged, holdjournal.UnreadableOther,
+	} {
+		if label, remedy := unreadableRemedy(kind); left > 0 || kinds[label] {
+			fmt.Fprintf(&b, "; remedy for %s: %s", label, remedy)
+		}
+	}
+	return b.String()
+}
+
+// unreadableRemedy is what doctor calls a kind of unreadable entry, and what
+// ends it.
+func unreadableRemedy(kind holdjournal.UnreadableKind) (label, remedy string) {
+	switch kind {
+	case holdjournal.UnreadableAccess:
+		return "wrong owner or mode", "check who wrote the entry first, since whoever could write it may have changed it, then give the file back to the account that runs the plane, with mode 0600"
+	case holdjournal.UnreadableNewer:
+		return "newer version or unknown member", "start the release that wrote it, which reads it"
+	case holdjournal.UnreadableTooLarge:
+		return "too large", "raise approvals.max_record_bytes above its size"
+	case holdjournal.UnreadableDamaged:
+		return "damaged", "stop the plane, move the file out of the directory and start again; its trail stays open"
+	default:
+		return "another cause", "clear what the cause names, then run doctor again"
+	}
+}
+
+// maxQuotedBytes bounds one name or cause on a line of doctor's. The longest
+// name an entry can have is under it, so a name an operator has to find is
+// never cut.
+const maxQuotedBytes = 256
+
+// bounded is s as oneLine gives it, cut at maxQuotedBytes. Key text is withheld
+// before the cut, which could leave a part of it that no longer reads as one.
+func bounded(s string) string {
+	s = oneLine(s)
+	if len(s) <= maxQuotedBytes {
+		return s
+	}
+	return strings.ToValidUTF8(s[:maxQuotedBytes], "") + "..."
 }
 
 // unusedJournal reads a refusal of the journal directory against what is in

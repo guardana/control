@@ -4,12 +4,16 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/guardana/control/internal/healthanswer"
 )
 
 // healthDoc is a /healthz answer with the counters a runner reads.
@@ -42,7 +46,7 @@ func (h healthDoc) body() string {
 	if h.omit == "digest" {
 		bundle = `"bundle":{"id":"b"}`
 	}
-	members := []string{`"mode":"APPROVE"`, bundle}
+	members := []string{`"schema":"3"`, `"mode":"APPROVE"`, bundle}
 	for _, k := range []string{"halted", "pipeline", "spool", "exporter", "pause", "policy"} {
 		if k != h.omit {
 			members = append(members, parts[k])
@@ -82,6 +86,79 @@ func TestHealthRefusesAnAnswerWithoutACounter(t *testing.T) {
 	if s, err := r.health(context.Background()); err != nil || s.polls != -1 {
 		t.Errorf("a plane with no pause file: %+v, %v", s, err)
 	}
+}
+
+// TestEachMemberTheRunnerReadsIsMissedAlone: from a health answer that carries
+// every member, each is taken out alone. The members named here, and no other,
+// are refused by name, so a member missing starts or stops checking changes a
+// result here, and one it does not check is one stateOf reads without.
+func TestEachMemberTheRunnerReadsIsMissedAlone(t *testing.T) {
+	named := map[string]string{
+		"bundle.digest":             "bundle.digest",
+		"halted":                    "halted",
+		"pipeline.admitted":         "pipeline.admitted",
+		"spool.unacknowledged":      "the spool's counters",
+		"spool.quarantined_records": "the spool's counters",
+		"exporter.acknowledged":     "the exporter's counters",
+		"exporter.partial_rejected": "the exporter's counters",
+		"pause.entries":             "pause.entries",
+		"policy.freshness":          "policy.freshness",
+	}
+	var whole healthanswer.Answer
+	members := carryAll(t, reflect.ValueOf(&whole).Elem(), "")
+	if name := missing(whole); name != "" {
+		t.Fatalf("an answer that carries every member lacks %s", name)
+	}
+	for member := range named {
+		if _, ok := members[member]; !ok {
+			t.Errorf("an answer has no member %s", member)
+		}
+	}
+	for member, value := range members {
+		t.Run(member, func(t *testing.T) {
+			carried := reflect.New(value.Type()).Elem()
+			carried.Set(value)
+			value.SetZero()
+			defer value.Set(carried)
+			want := named[member]
+			if got := missing(whole); got != want {
+				t.Fatalf("an answer without %s lacks %q, want %q", member, got, want)
+			}
+			if _, err := stateOf(http.StatusOK, whole); (err != nil) != (want != "") || err != nil && !strings.HasSuffix(err.Error(), "without "+want) {
+				t.Errorf("an answer without %s is read with %v", member, err)
+			}
+		})
+	}
+}
+
+// carryAll gives every member under v, a struct of a health answer, a value and
+// returns the members by their dotted names in the answer.
+func carryAll(t *testing.T, v reflect.Value, prefix string) map[string]reflect.Value {
+	t.Helper()
+	members := map[string]reflect.Value{}
+	for i := range v.NumField() {
+		field, name := v.Field(i), prefix+v.Type().Field(i).Tag.Get("json")
+		switch field.Kind() {
+		case reflect.Struct:
+			maps.Copy(members, carryAll(t, field, name+"."))
+			continue
+		case reflect.Pointer:
+			field.Set(reflect.New(field.Type().Elem()))
+			if text, ok := field.Interface().(*string); ok {
+				*text = "x"
+			}
+		case reflect.Slice:
+			field.Set(reflect.MakeSlice(field.Type(), 1, 1))
+		case reflect.Map:
+			field.Set(reflect.MakeMap(field.Type()))
+		case reflect.String:
+			field.SetString("x")
+		default:
+			t.Fatalf("%s is a %s, which this test cannot take out", name, field.Kind())
+		}
+		members[name] = field
+	}
+	return members
 }
 
 // TestServingRefusesAPolicyThatIsNotConfirmed: a scenario's verdicts are

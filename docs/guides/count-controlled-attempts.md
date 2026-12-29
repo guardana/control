@@ -68,7 +68,9 @@ the earlier answers were, stops the plane, and reads the victims' journals.
 The report is written line by line, so a run you interrupt keeps every line
 before the cut and lacks its summary, which marks it incomplete. Without
 `--state` the planes' directories go under a new temporary directory, named
-in the report's header.
+in the report's header. Before the first attempt, stderr names each plane's
+configuration warnings under its id; a warning changes no count and no exit
+status, and the report does not hold it.
 
 When it ends it prints what the summary line counts:
 

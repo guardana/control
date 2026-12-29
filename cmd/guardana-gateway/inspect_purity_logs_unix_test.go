@@ -35,7 +35,7 @@ func markLedger(t *testing.T, holds string, binding approval.Binding) {
 	}
 	ledger, err := journal.Ledger()
 	if err == nil {
-		err = ledger.Settle(context.Background(), binding, "req-marked-1", "apr-marked-1", time.Now())
+		err = ledger.Settle(context.Background(), binding, "req-marked-1", "apr-marked-1", time.Now().Add(time.Minute), time.Now())
 	}
 	if err = errors.Join(err, journal.Close()); err != nil {
 		t.Fatalf("marking the ledger: %v", err)

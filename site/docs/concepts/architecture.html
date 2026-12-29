@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -191,7 +198,8 @@ Guardana, a separate verifier project, is not part of this system: the gateway
 neither calls it nor needs it
 (<a href="/docs/adr/0024-control-and-guardana-are-independent">ADR-0024</a>).</p>
 <h2 id="the-containers">The containers</h2>
-<p>Two binaries. <code>guardana-gateway</code> runs the plane; <code>guardana-control</code> is the
+<p>Three binaries. <code>guardana-gateway</code> runs the plane, <code>guardana-notifier</code> sends
+one notice to a chat service or a mail server, and <code>guardana-control</code> is the
 author's tool for a policy document and its key, the operator's for a held
 call, a pause and an opened run, and the reader of files after the fact:
 <code>observe</code>, <code>coverage</code>, <code>supervise</code> and <code>notify</code>. The one thing it serves is the
@@ -309,7 +317,12 @@ local approvals page.</p>
 <tr>
 <td>Commands</td>
 <td><code>cmd/<wbr/>guardana-control/</code></td>
-<td>The <code>policy</code>, <code>approvals</code>, <code>operators</code>, <code>pause</code> and <code>runs</code> commands and the <code>console</code> page, without a plane; <code>observe</code>, <code>coverage</code>, <code>supervise</code> and <code>notify</code> read files after the fact.</td>
+<td>The <code>policy</code>, <code>approvals</code>, <code>operators</code>, <code>pause</code> and <code>runs</code> commands and the <code>console</code> page, without a plane; <code>setup</code> reads and changes an existing MCP client's configuration; <code>observe</code>, <code>coverage</code>, <code>supervise</code> and <code>notify</code> read files after the fact.</td>
+</tr>
+<tr>
+<td>Notifier</td>
+<td><code>cmd/<wbr/>guardana-notifier/</code>, <code>adapters/<wbr/>notifier/</code></td>
+<td>Holds <code>slack</code>, <code>teams</code> and <code>mail</code>, started by <code>guardana-control notify --format notice</code> for each notice; each reads one notice on standard input and sends it once to its service, and the binary links no code that files or answers an approval.</td>
 </tr>
 </tbody>
 </table>
@@ -454,13 +467,14 @@ itself, which the gate checks. See
 <p>This section is <code>planned</code>, in the order <a href="/docs/roadmap">ROADMAP.md</a> gives,
 and <a href="/docs/adr/0039-many-channels-into-one-core">ADR-0039</a> records its shape;
 the enforcement API, the observation log and its importers, the coverage map,
-supervision of one run, a program or webhook notifier and a stop of one run from a finding
+supervision of one run, a program or webhook notifier (with
+<code>guardana-notifier</code> for chat and mail) and a stop of one run from a finding
 are built
 (<a href="/docs/status">status.md</a>). The
 request path above stays how a plane stops a call. MCP is the first channel
 of several, and every channel or extension will be one of five ports, and say
 which.</p>
-<figure class="dg" id="dg96e6e44"><style>.dg{margin:28px 0 32px;container-type:inline-size;overflow-x:auto}.dg svg{display:block;height:auto;margin:0 auto}.dg .dg-n{display:none}.dg text{text-anchor:middle;dominant-baseline:central}.dg .n rect,.dg .n path{fill:var(--panel,#fff);stroke:var(--line,#E6E8EF);stroke-width:1.2}.dg .n .lip{fill:none}.dg .n text{fill:var(--ink,#0F1115);font:500 13px var(--sans,system-ui,sans-serif)}.dg .accent rect,.dg .accent path{fill:var(--brand-soft,#E6F4F2);stroke:var(--brand,#0B8F80)}.dg .accent .lip{fill:none}.dg .accent text{fill:var(--brand-ink,#08705F)}.dg .cmd text{font:400 12.5px var(--mono,ui-monospace,monospace)}.dg .muted rect,.dg .muted path{stroke-dasharray:4 3}.dg .muted text{fill:var(--muted,#566070)}.dg .e{fill:none;stroke:var(--faint,#8A92A0);stroke-width:1.4}.dg .e.dot{stroke-dasharray:3 4}.dg .e.main{stroke:var(--brand,#0B8F80);stroke-width:1.8;stroke-dasharray:7 5;animation:dg-flow 1.4s linear infinite}.dg .h{fill:var(--faint,#8A92A0)}.dg .h.main{fill:var(--brand,#0B8F80)}.dg .g rect{fill:color-mix(in srgb,var(--brand-soft,#E6F4F2) 45%,transparent);stroke:var(--line,#E6E8EF)}.dg .g text{text-anchor:start;font:500 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;fill:var(--muted,#566070)}.dg .l rect{fill:var(--bg,#FBFBFD)}.dg .l text{font:400 11.5px var(--mono,ui-monospace,monospace);fill:var(--muted,#566070)}@keyframes dg-flow{to{stroke-dashoffset:-24}}@media (prefers-reduced-motion:reduce){.dg .e.main{animation:none}}</style><svg class="dg-w" style="width:100%;max-width:1102px;min-width:826.5px" viewBox="0 0 1102 524" width="1102" height="524" role="img" aria-labelledby="dg96e6e44w-t dg96e6e44w-d" xmlns="http://www.w3.org/2000/svg"><title id="dg96e6e44w-t">Where it is going</title><desc id="dg96e6e44w-d">A planned shape. Agents act through enforcement points, the MCP gateway and framework hooks over one enforcement API, which decide before the effect and record evidence. Sensors bring in what runtimes, proxies and processes report afterwards, as observations. Detectors in the supervisor read both, map coverage and raise findings. Notifiers deliver findings; a reaction stops one run at the enforcement points where the operator allowed it.</desc><defs><marker id="dg96e6e44w-solid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="h solid" d="M0 0L10 5L0 10z"/></marker><marker id="dg96e6e44w-main" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="h main" d="M0 0L10 5L0 10z"/></marker></defs><g class="g"><rect x="4" y="98" width="552" height="86" rx="12"/><text x="18" y="116">Enforcement points</text></g><g class="g"><rect x="574" y="98" width="524" height="86" rx="12"/><text x="588" y="116">Sensors</text></g><g class="g"><rect x="439.5" y="434" width="643" height="86" rx="12"/><text x="453.5" y="452">Notifiers and views</text></g><path class="e solid" d="M551 42C551 87 155 87 155 132" marker-end="url(#dg96e6e44w-solid)"/><path class="e solid" d="M551 42C551 87 426 87 426 132" marker-end="url(#dg96e6e44w-solid)"/><path class="e solid" d="M155 170C155 206.5 431.5 206.5 431.5 243" marker-end="url(#dg96e6e44w-solid)"/><path class="e solid" d="M426 170C426 206.5 431.5 206.5 431.5 243" marker-end="url(#dg96e6e44w-solid)"/><path class="e dot" d="M551 42C551 87 680.5 87 680.5 132" marker-end="url(#dg96e6e44w-solid)"/><path class="e dot" d="M551 42C551 87 863.5 87 863.5 132" marker-end="url(#dg96e6e44w-solid)"/><path class="e dot" d="M551 42C551 87 1019 87 1019 132" marker-end="url(#dg96e6e44w-solid)"/><path class="e solid" d="M155 170C155 205 557 205 557 240" marker-end="url(#dg96e6e44w-solid)"/><path class="e solid" d="M426 170C426 205 557 205 557 240" marker-end="url(#dg96e6e44w-solid)"/><path class="e solid" d="M680.5 170C680.5 205 676.5 205 676.5 240" marker-end="url(#dg96e6e44w-solid)"/><path class="e solid" d="M863.5 170C863.5 205 676.5 205 676.5 240" marker-end="url(#dg96e6e44w-solid)"/><path class="e solid" d="M1019 170C1019 205 676.5 205 676.5 240" marker-end="url(#dg96e6e44w-solid)"/><path class="e solid" d="M557 284C557 312 551 312 551 340" marker-end="url(#dg96e6e44w-solid)"/><path class="e solid" d="M676.5 284C676.5 312 551 312 551 340" marker-end="url(#dg96e6e44w-solid)"/><path class="e solid" d="M551 378C551 423 542.5 423 542.5 468" marker-end="url(#dg96e6e44w-solid)"/><path class="e solid" d="M551 378C551 423 765 423 765 468" marker-end="url(#dg96e6e44w-solid)"/><path class="e solid" d="M551 378C551 423 983.5 423 983.5 468" marker-end="url(#dg96e6e44w-solid)"/><path class="e dot" d="M551 378C551 423 220.5 423 220.5 468" marker-end="url(#dg96e6e44w-solid)"/><g class="l"><rect x="238.5" y="197.5" width="109.5" height="18" rx="5"/><text x="293.2" y="206.5">allowed calls</text></g><g class="n"><rect x="513" y="4" width="76" height="38" rx="10"/><text x="551" y="23">Agents</text></g><g class="n"><rect x="18" y="132" width="274" height="38" rx="10"/><text x="155" y="151">MCP gateway: policy, approvals, pause</text></g><g class="n"><rect x="310" y="132" width="232" height="38" rx="10"/><text x="426" y="151">Framework hooks over one API</text></g><g class="n"><rect x="588" y="132" width="185" height="38" rx="10"/><text x="680.5" y="151">Runtime traces and logs</text></g><g class="n"><rect x="791" y="132" width="145" height="38" rx="10"/><text x="863.5" y="151">Proxy access logs</text></g><g class="n"><rect x="954" y="132" width="130" height="38" rx="10"/><text x="1019" y="151">Process events</text></g><g class="n"><rect x="367.5" y="243" width="128" height="38" rx="10"/><text x="431.5" y="262">Tools and APIs</text></g><g class="n"><path d="M513.5 246C513.5 238 600.5 238 600.5 246V278C600.5 286 513.5 286 513.5 278Z"/><path class="lip" d="M513.5 246C513.5 253.2 600.5 253.2 600.5 246"/><text x="557" y="265">Evidence</text></g><g class="n"><path d="M618.5 246C618.5 238 734.5 238 734.5 246V278C734.5 286 618.5 286 618.5 278Z"/><path class="lip" d="M618.5 246C618.5 253.2 734.5 253.2 734.5 246"/><text x="676.5" y="265">Observations</text></g><g class="n"><rect x="378" y="340" width="346" height="38" rx="10"/><text x="551" y="359">Supervisor: procedures, detectors, coverage map</text></g><g class="n"><rect x="453.5" y="468" width="178" height="38" rx="10"/><text x="542.5" y="487">Alerts: webhooks, chat</text></g><g class="n"><rect x="649.5" y="468" width="231" height="38" rx="10"/><text x="765" y="487">OpenTelemetry, metrics, SIEM</text></g><g class="n"><rect x="898.5" y="468" width="170" height="38" rx="10"/><text x="983.5" y="487">Run graph and console</text></g><g class="n"><rect x="19.5" y="468" width="402" height="38" rx="10"/><text x="220.5" y="487">Reaction: stop a run, an agent or a principal where allowed</text></g></svg></figure>
+<figure class="dg" id="dg74e1004"><style>.dg{margin:28px 0 32px;container-type:inline-size;overflow-x:auto}.dg svg{display:block;height:auto;margin:0 auto}.dg .dg-n{display:none}.dg text{text-anchor:middle;dominant-baseline:central}.dg .n rect,.dg .n path{fill:var(--panel,#fff);stroke:var(--line,#E6E8EF);stroke-width:1.2}.dg .n .lip{fill:none}.dg .n text{fill:var(--ink,#0F1115);font:500 13px var(--sans,system-ui,sans-serif)}.dg .accent rect,.dg .accent path{fill:var(--brand-soft,#E6F4F2);stroke:var(--brand,#0B8F80)}.dg .accent .lip{fill:none}.dg .accent text{fill:var(--brand-ink,#08705F)}.dg .cmd text{font:400 12.5px var(--mono,ui-monospace,monospace)}.dg .muted rect,.dg .muted path{stroke-dasharray:4 3}.dg .muted text{fill:var(--muted,#566070)}.dg .e{fill:none;stroke:var(--faint,#8A92A0);stroke-width:1.4}.dg .e.dot{stroke-dasharray:3 4}.dg .e.main{stroke:var(--brand,#0B8F80);stroke-width:1.8;stroke-dasharray:7 5;animation:dg-flow 1.4s linear infinite}.dg .h{fill:var(--faint,#8A92A0)}.dg .h.main{fill:var(--brand,#0B8F80)}.dg .g rect{fill:color-mix(in srgb,var(--brand-soft,#E6F4F2) 45%,transparent);stroke:var(--line,#E6E8EF)}.dg .g text{text-anchor:start;font:500 11px var(--mono,ui-monospace,monospace);letter-spacing:.08em;text-transform:uppercase;fill:var(--muted,#566070)}.dg .l rect{fill:var(--bg,#FBFBFD)}.dg .l text{font:400 11.5px var(--mono,ui-monospace,monospace);fill:var(--muted,#566070)}@keyframes dg-flow{to{stroke-dashoffset:-24}}@media (prefers-reduced-motion:reduce){.dg .e.main{animation:none}}</style><svg class="dg-w" style="width:100%;max-width:1105px;min-width:828.8px" viewBox="0 0 1105 524" width="1105" height="524" role="img" aria-labelledby="dg74e1004w-t dg74e1004w-d" xmlns="http://www.w3.org/2000/svg"><title id="dg74e1004w-t">Where it is going</title><desc id="dg74e1004w-d">A planned shape. Agents act through enforcement points, the MCP gateway and framework hooks over one enforcement API, which decide before the effect and record evidence. Sensors bring in what runtimes, proxies and processes report afterwards, as observations. Detectors in the supervisor read both, map coverage and raise findings. Notifiers deliver findings; a reaction stops one run at the enforcement points where the operator allowed it.</desc><defs><marker id="dg74e1004w-solid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="h solid" d="M0 0L10 5L0 10z"/></marker><marker id="dg74e1004w-main" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="h main" d="M0 0L10 5L0 10z"/></marker></defs><g class="g"><rect x="5.5" y="98" width="552" height="86" rx="12"/><text x="19.5" y="116">Enforcement points</text></g><g class="g"><rect x="575.5" y="98" width="524" height="86" rx="12"/><text x="589.5" y="116">Sensors</text></g><g class="g"><rect x="424" y="434" width="677" height="86" rx="12"/><text x="438" y="452">Notifiers and views</text></g><path class="e solid" d="M552.5 42C552.5 87 156.5 87 156.5 132" marker-end="url(#dg74e1004w-solid)"/><path class="e solid" d="M552.5 42C552.5 87 427.5 87 427.5 132" marker-end="url(#dg74e1004w-solid)"/><path class="e solid" d="M156.5 170C156.5 206.5 433 206.5 433 243" marker-end="url(#dg74e1004w-solid)"/><path class="e solid" d="M427.5 170C427.5 206.5 433 206.5 433 243" marker-end="url(#dg74e1004w-solid)"/><path class="e dot" d="M552.5 42C552.5 87 682 87 682 132" marker-end="url(#dg74e1004w-solid)"/><path class="e dot" d="M552.5 42C552.5 87 865 87 865 132" marker-end="url(#dg74e1004w-solid)"/><path class="e dot" d="M552.5 42C552.5 87 1020.5 87 1020.5 132" marker-end="url(#dg74e1004w-solid)"/><path class="e solid" d="M156.5 170C156.5 205 558.5 205 558.5 240" marker-end="url(#dg74e1004w-solid)"/><path class="e solid" d="M427.5 170C427.5 205 558.5 205 558.5 240" marker-end="url(#dg74e1004w-solid)"/><path class="e solid" d="M682 170C682 205 678 205 678 240" marker-end="url(#dg74e1004w-solid)"/><path class="e solid" d="M865 170C865 205 678 205 678 240" marker-end="url(#dg74e1004w-solid)"/><path class="e solid" d="M1020.5 170C1020.5 205 678 205 678 240" marker-end="url(#dg74e1004w-solid)"/><path class="e solid" d="M558.5 284C558.5 312 552.5 312 552.5 340" marker-end="url(#dg74e1004w-solid)"/><path class="e solid" d="M678 284C678 312 552.5 312 552.5 340" marker-end="url(#dg74e1004w-solid)"/><path class="e solid" d="M552.5 378C552.5 423 544 423 544 468" marker-end="url(#dg74e1004w-solid)"/><path class="e solid" d="M552.5 378C552.5 423 783.5 423 783.5 468" marker-end="url(#dg74e1004w-solid)"/><path class="e solid" d="M552.5 378C552.5 423 1002 423 1002 468" marker-end="url(#dg74e1004w-solid)"/><path class="e dot" d="M552.5 378C552.5 423 205 423 205 468" marker-end="url(#dg74e1004w-solid)"/><g class="l"><rect x="240" y="197.5" width="109.5" height="18" rx="5"/><text x="294.8" y="206.5">allowed calls</text></g><g class="n"><rect x="514.5" y="4" width="76" height="38" rx="10"/><text x="552.5" y="23">Agents</text></g><g class="n"><rect x="19.5" y="132" width="274" height="38" rx="10"/><text x="156.5" y="151">MCP gateway: policy, approvals, pause</text></g><g class="n"><rect x="311.5" y="132" width="232" height="38" rx="10"/><text x="427.5" y="151">Framework hooks over one API</text></g><g class="n"><rect x="589.5" y="132" width="185" height="38" rx="10"/><text x="682" y="151">Runtime traces and logs</text></g><g class="n"><rect x="792.5" y="132" width="145" height="38" rx="10"/><text x="865" y="151">Proxy access logs</text></g><g class="n"><rect x="955.5" y="132" width="130" height="38" rx="10"/><text x="1020.5" y="151">Process events</text></g><g class="n"><rect x="369" y="243" width="128" height="38" rx="10"/><text x="433" y="262">Tools and APIs</text></g><g class="n"><path d="M515 246C515 238 602 238 602 246V278C602 286 515 286 515 278Z"/><path class="lip" d="M515 246C515 253.2 602 253.2 602 246"/><text x="558.5" y="265">Evidence</text></g><g class="n"><path d="M620 246C620 238 736 238 736 246V278C736 286 620 286 620 278Z"/><path class="lip" d="M620 246C620 253.2 736 253.2 736 246"/><text x="678" y="265">Observations</text></g><g class="n"><rect x="379.5" y="340" width="346" height="38" rx="10"/><text x="552.5" y="359">Supervisor: procedures, detectors, coverage map</text></g><g class="n"><rect x="438" y="468" width="212" height="38" rx="10"/><text x="544" y="487">Alerts: webhooks, chat, mail</text></g><g class="n"><rect x="668" y="468" width="231" height="38" rx="10"/><text x="783.5" y="487">OpenTelemetry, metrics, SIEM</text></g><g class="n"><rect x="917" y="468" width="170" height="38" rx="10"/><text x="1002" y="487">Run graph and console</text></g><g class="n"><rect x="4" y="468" width="402" height="38" rx="10"/><text x="205" y="487">Reaction: stop a run, an agent or a principal where allowed</text></g></svg></figure>
 <p>Sources: <code>ROADMAP.md</code>, <code>internal/gateway/pause.go</code>, <code>adapters/authzen/client.go</code>.</p>
 <ul>
 <li><strong>Enforcement points</strong> see a proposed action before its effect and may block
@@ -594,12 +608,17 @@ and audited by someone who did not write it.</li>
 </tr>
 <tr>
 <td><code>cmd/<wbr/>guardana-control/</code></td>
-<td>The <code>approvals</code>, <code>pause</code>, <code>runs</code>, <code>observe</code>, <code>coverage</code>, <code>supervise</code> and <code>notify</code> commands and the <code>console</code> page</td>
+<td>The <code>setup</code>, <code>approvals</code>, <code>pause</code>, <code>runs</code>, <code>observe</code>, <code>coverage</code>, <code>supervise</code> and <code>notify</code> commands and the <code>console</code> page</td>
 <td><code>experimental</code></td>
 </tr>
 <tr>
 <td><code>cmd/<wbr/>guardana-gateway/</code></td>
 <td>The plane: <code>run</code>, <code>doctor</code>, <code>collect</code>, <code>trail</code>, <code>prune</code>, <code>log</code>, <code>spool</code>, <code>scenario</code>, <code>dev</code> and <code>attempts</code></td>
+<td><code>experimental</code></td>
+</tr>
+<tr>
+<td><code>cmd/<wbr/>guardana-notifier/</code>, <code>adapters/<wbr/>notifier/</code></td>
+<td>The chat and mail notifiers</td>
 <td><code>experimental</code></td>
 </tr>
 <tr>
@@ -673,6 +692,7 @@ and audited by someone who did not write it.</li>
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -685,6 +705,7 @@ and audited by someone who did not write it.</li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -711,6 +732,7 @@ and audited by someone who did not write it.</li>
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -723,9 +745,12 @@ and audited by someone who did not write it.</li>
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -734,6 +759,7 @@ and audited by someone who did not write it.</li>
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

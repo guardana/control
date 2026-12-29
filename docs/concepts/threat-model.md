@@ -2,7 +2,7 @@
 title: Threat model
 summary: What the plane protects, from whom, what it does about each attacker today with the code and the test behind it, and where it stops.
 type: explanation
-covers: [adapters/mcp/**, adapters/authzen/**, adapters/otel/**, cmd/guardana-gateway/**, cmd/guardana-control/**, internal/gateway/**, internal/gatewayconfig/**, internal/core/**, internal/approvals/**, internal/holdjournal/**, internal/pause/**, internal/console/**, internal/trailfile/**, internal/spool/**, internal/policykey/**, internal/policy/bundle/**, internal/policywatch/**, internal/policystate/**, .goreleaser.yaml, .github/workflows/release.yml]
+covers: [adapters/mcp/**, adapters/authzen/**, adapters/otel/**, cmd/guardana-gateway/**, cmd/guardana-control/**, internal/gateway/**, internal/gatewayconfig/**, internal/core/**, internal/approvals/**, internal/holdjournal/**, internal/pause/**, internal/console/**, internal/trailfile/**, internal/spool/**, internal/policykey/**, internal/policy/bundle/**, internal/policywatch/**, internal/policystate/**, .goreleaser.yaml, .github/workflows/release.yml, cmd/guardana-notifier/**, adapters/notifier/**]
 ---
 
 # Threat model
@@ -26,9 +26,10 @@ what the plane protects, from whom, what it does today and where it stops. Each 
 - The trust roster and the operator keys that sign under
   `approvals.authority: signed`.
 - `observe`, `coverage`, `supervise` and `notify`, which read files after the
-  fact and decide nothing; `notify` runs a program the operator names or posts
-  to a webhook with secrets from owner-only files, and `--held` reads the
-  plane's approvals directory, refusing to start if it could write there.
+  fact and decide nothing; `notify` posts to a webhook or runs a program
+  (`guardana-notifier` ships for chat and mail); `--webhook` and
+  `guardana-notifier` read owner-only secret files, and `--held` reads the
+  approvals directory, refusing to start if writable.
 - The release archives, the container image, and what proves where they came
   from ([RELEASING.md](../../RELEASING.md)).
 
@@ -50,7 +51,7 @@ outside the plane and appear below as parties it deals with.
 ## Who it is meant to stop
 
 The main attacker is **the agent itself**, when it is wrong or content it
-read steers it. Each other has a section below.
+read steers it.
 
 ## Trust boundaries
 
@@ -201,15 +202,12 @@ What it does not do:
   error, and an answer that quotes a credential the plane
   sends, which is withheld (below). The plane records a hash of a result it can
   encode.
-- A tool the agent is shown comes with its description as the server wrote
-  it. List shaping can hide denied and unclassified tools, never rewrite a
-  description, and the fingerprint catches a changed definition only after
-  a `list_changed`, which a server may never send and a stream that ended
-  never carries, never one hostile from the start.
-- While a list is read again, a call is classified by the held definition
-  and its `Mcp-Param-*` headers come from the one being read; the body stays
-  the authorized bytes. A list's cursors fall outside the 16 MiB bound. Both
-  are open ([backlog](../backlog.md), B47).
+- Tools keep the server's descriptions: list shaping can hide denied and
+  unclassified tools, never rewrite descriptions. Fingerprints miss initially
+  hostile definitions, catching changes only on reread (`list_changed`, on
+  `2026-07-28` stream reopen or failed reopen, or `upstream.list_refresh`, 5m
+  default), until which the old definition holds (`adapters/mcp/watch.go`;
+  `TestAnUpstreamWithoutAStreamIsReadOnThePeriod`).
 - It cannot see what a server did with the bytes it got.
 - **A `stdio` upstream is a child process of the plane**: it runs as the
   plane's account and can read and write everything that account can
@@ -280,8 +278,7 @@ What the plane does today:
   (`internal/gatewayconfig/pathwalk.go`;
   `TestEveryDirectoryOnThePathIsJudged`, `TestALinkIsJudgedWhereItLies`,
   `TestAFileWithASecondNameIsRefused`). A read-only mount is root's word;
-  another mount may still write the directory. A Nix store with `auto-optimise-store` gives
-  the file a second name, so it is refused.
+  another mount may still write the directory.
 - The approvals directory is refused when another account owns it or the
   group or world may write it. It is judged again at every call, and a
   change of owner or directory is refused; each record is `0600`, or
@@ -303,14 +300,18 @@ What the plane does today:
   `TestADirectoryChangedUnderTheJournalIsRefused`).
 - A private key file another account owns or has any permission on is
   refused (`internal/policykey/private.go`; `TestReadPrivateModeTable`).
-- A trail segment is `0600` in a `0700` directory; a writer refuses one
-  others may write, a directory they may reach, and either of another
-  account; a reader judges none of it
+- Segments are `0600` in `0700` directories; writers refuse other owners,
+  other-writable files or other-reachable directories. Readers skip those
+  checks, trusting logs their owner lets them read and accepting same-length
+  middle-line edits in sealed observation or finding segments
   (`internal/trailfile/writer.go`, `internal/segmentlog/dir.go`;
   `TestOpenCreatesAFileOnlyItsOwnerMayRead`,
   `TestOpenRefusesWhatAnotherCouldWrite`,
   `TestOpenRefusesADirectoryAnotherAccountOwns`,
-  `TestADirectoryAnotherCouldWriteIsRefused`).
+  `TestADirectoryAnotherCouldWriteIsRefused`,
+  `TestIsolationATrailIsReadByTheAccountsItsOwnerLetsIn`,
+  `TestIsolationALogIsReadByTheAccountsItsOwnerLetsIn`,
+  `TestIsolationAReaderTakesAnObservationItsOwnerChanged`).
 - The approvals page listens on `127.0.0.1` only, answers only its exact
   `Host`, and needs a session traded once from a printed token; each refusal
   leaves the record pending (`internal/console/`;
@@ -333,10 +334,23 @@ What it does not do:
   and the plane turns stale, refusing calls but granting nothing.
 - A peer `health.socket` or a unix collector admits can pass its connection
   on (`SCM_RIGHTS`): trust stops at its account.
-- The checks read the owner and mode bits, not ACLs. On
-  macOS an extended ACL can let another account write a `0700` directory,
-  which is not refused: the trail file and the hold journal accept one. On
-  Linux an ACL's grant to another account shows in the group bits, refused.
+- `setup apply` routes one project-file entry of one client to the plane.
+  Writers can revert it; built-in tools and other servers bypass it
+  ([clients](../reference/mcp-clients.md#paths-that-bypass-the-gateway)).
+- Most checks read owner and mode, not ACLs. Linux and macOS refuse ACLs under
+  `signed` (configuration file, `trust.root_public_key`, `trust.roster`,
+  `pause.file`, `reaction.route`, `reaction.stops`, `records/` in `runs.dir`
+  and ancestor directories) and on `export.authorization_file` itself; on
+  Linux, file systems that cannot report ACLs (like `tmpfs` without ACL
+  support) also refuse start there. Otherwise Linux checks mode (bounding POSIX
+  ACLs, not NFSv4's); on macOS, `0700` trail and hold journal directories
+  accept ACLs that let others write, and `run` and `doctor` warn of
+  configuration ACLs (`dev` and `attempts run` too for credentials), still
+  starting (`cmd/guardana-gateway/authority.go`,
+  `cmd/guardana-gateway/plaintext.go`, `cmd/guardana-gateway/serve.go`,
+  `internal/gatewayconfig/notwritable.go`,
+  `internal/gatewayconfig/notwritable_linux.go`,
+  `internal/gatewayconfig/authorization.go`).
 
 ## The same local account
 
@@ -348,7 +362,6 @@ credentials included, and rewrite the evidence; outside
 write files ([ADR-0016](../adr/0016-approval-providers-and-the-lost-hold.md),
 [ADR-0019](../adr/0019-an-operator-can-pause-calls.md),
 [ADR-0023](../adr/0023-a-local-page-answers-through-the-directory.md)).
-`approver_id` is a claim recorded as given.
 
 What bounds it:
 
@@ -433,7 +446,8 @@ plane's public key and a signed checkpoint let readers detect alteration,
 deletion or reordering of events it seals. Whoever controls the plane host
 and its key can sign false checkpoints ([ADR-0096](
 ../adr/0096-the-trail-is-hash-linked-and-sealed-by-signed-checkpoints.md)).
-`trail` checks whether runs could produce each chain's shape. It cannot
-prove the file unchanged. The plane's account can rewrite it. Same-size
-in-place rewrites go undetected. Anyone with the collector's credential can
+`trail` checks ids and order, not `prev_event_digest`, so it cannot prove the
+file unchanged: only `trail verify` catches same-size, shape-preserving edits
+in checkpoint-sealed events. The plane's account can rewrite it. Anyone with
+the collector's credential can
 post events to `collect`. [Privacy](privacy.md) describes record contents.

@@ -64,8 +64,9 @@ const (
 
 // TestACallRacingTheEndOfADoubtIsRefused: state/ takes no write, a run is in
 // doubt, and calls keep presenting its open record, or a child never
-// admitted, while its closed record is put in place and taken. No call gets
-// past the close, not even to a write state/ then refuses.
+// admitted, while its closed record is put in place and the judge starts to
+// answer for it. No call gets past the close, not even to a write state/ then
+// refuses.
 func TestACallRacingTheEndOfADoubtIsRefused(t *testing.T) {
 	for name, child := range map[string]bool{"its open record": false, "a child below it": true} {
 		t.Run(name, func(t *testing.T) {
@@ -89,6 +90,17 @@ func TestACallRacingTheEndOfADoubtIsRefused(t *testing.T) {
 	}
 }
 
+// silentUntil takes what alice's judge takes, and gives no answer for a closed
+// record until answers is set.
+func silentUntil(answers *atomic.Bool) runs.Judge {
+	return judgeFunc(func(ctx context.Context, r runs.SignedRecord) (runs.SignedBy, error) {
+		if r.Record.Closed() && !answers.Load() {
+			return runs.SignedBy{}, runs.ErrAuthority
+		}
+		return alicesJudge.Judge(ctx, r)
+	})
+}
+
 // raceTheEndOfADoubt is one round on a plane and a run of its own, whose root
 // the plane started before the close. It reports whether a call got past the
 // close, admitted or refused only by the write state/ did not take, and
@@ -100,8 +112,8 @@ func raceTheEndOfADoubt(t *testing.T, dir string, a *runs.Admin, child bool) (pa
 	if child {
 		_, used = openSignedChild(t, a, run.ID, opened)
 	}
-	j := &silentJudge{silent: true}
-	p := signedPlane(t, dir, j)
+	var answers atomic.Bool
+	p := signedPlane(t, dir, silentUntil(&answers))
 	defer func() { _ = p.Close() }()
 	at := opened.Add(2 * time.Minute)
 	if _, err := p.Resolve(t.Context(), token, alice, at); err != nil {
@@ -111,7 +123,6 @@ func raceTheEndOfADoubt(t *testing.T, dir string, a *runs.Admin, child bool) (pa
 	closeSigned(t, a, run.ID, opened.Add(time.Minute))
 	closed := readBytes(t, recordPath(dir, run.ID))
 	requireUnjudged(t, p, token, at)
-	j.silent = false
 	swapRecord(t, dir, run.ID, open)
 	refuseWrites(t, dir)
 	var stop, passed, admitted atomic.Bool
@@ -135,6 +146,7 @@ func raceTheEndOfADoubt(t *testing.T, dir string, a *runs.Admin, child bool) (pa
 		})
 	}
 	time.Sleep(200 * time.Microsecond)
+	answers.Store(true)
 	swapRecord(t, dir, run.ID, closed)
 	resolveClosed(t, p, []string{token}, at)
 	stop.Store(true)
@@ -272,12 +284,22 @@ func moveUnderACall(t *testing.T, move closeMove, below bool) bool {
 		used, j.id = grandToken, child.ID
 	}
 	moved := make(chan bool, 1)
+	var reached atomic.Bool
 	j.reached = func() {
+		reached.Store(true)
 		release := p.BlockCloses()
 		go func() { moved <- move.run(p, run.ID, release, allow) }()
 	}
 	_, err := p.Resolve(t.Context(), used, alice, at)
-	asNamed := <-moved
+	if !reached.Load() {
+		t.Fatalf("the judge was never asked for the record that starts the move: Resolve = %v", err)
+	}
+	var asNamed bool
+	select {
+	case asNamed = <-moved:
+	case <-time.After(30 * time.Second):
+		t.Fatalf("the close did not finish moving in 30s: Resolve = %v", err)
+	}
 	requireClosedAbove(t, "a call as the close moved", err)
 	requireSeen(t, dir, grand.ID, false)
 	_, err = p.Resolve(t.Context(), used, alice, at)

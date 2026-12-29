@@ -35,6 +35,9 @@
 #                           between func and its name, alone in its package
 #               fuzz-smoke  a test file the search cannot read, alone in its
 #                           package (an explicit SKIP for a user who reads it)
+#               fuzz-smoke  an input the engine finds, left in the tree
+#               fuzz-smoke  forged engine reports: a stall refused, a slow run
+#                           taken
 #   refused   every target refuses, through the module list, a tree whose
 #             root holds no go.mod, a module directory named with a glob
 #             (examples/n[x], beside an examples/nx a glob would match), and
@@ -88,7 +91,7 @@ done
 # make test requires, and a test of the package, which the reporter refuses to
 # pass without one.
 mkdir -p "${copy}/internal/testreport" "${copy}/docs"
-for file in doc.go report.go generated.go expected.go runs.go evidence.go checklist.go; do
+for file in doc.go report.go generated.go expected.go runs.go evidence.go checklist.go client.go; do
   cp "${root}/internal/testreport/${file}" "${copy}/internal/testreport/"
 done
 cp "${root}/scripts/expected-skips.txt" "${copy}/scripts/expected-skips.txt"

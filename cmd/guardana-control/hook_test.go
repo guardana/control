@@ -4,13 +4,20 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/guardana/control/internal/enforceclient"
 )
 
 // neutralProfile is the bridge's test profile: exit 2 blocks, and its
 // events are BeforeTool, AfterTool and AfterToolFailed.
 const neutralProfile = "../../internal/hookbridge/testdata/neutral/profile.json"
+
+// neutralProfileV1alpha2 is the test profile of a runtime that also announces
+// reviews, with the flag review_only.
+const neutralProfileV1alpha2 = "../../internal/hookbridge/testdata/neutral-v1alpha2/profile.json"
 
 const (
 	admitEvent    = `{"event":"BeforeTool","session":"s-1","call":"c-1","tool":"refund","input":{"amount":5}}`
@@ -92,6 +99,54 @@ func TestEveryHookRefusalBlocksAndPrintsNothing(t *testing.T) {
 				t.Errorf("stderr %q, want one line", stderr)
 			}
 		})
+	}
+}
+
+// reviewed is event with the review flag of neutralProfileV1alpha2 set to
+// value, as JSON.
+func reviewed(event, value string) string {
+	return strings.Replace(event, `{"event"`, `{"review_only":`+value+`,"event"`, 1)
+}
+
+// TestAReviewIsBlockedBeforeThePlaneIsAsked: an admit whose review flag holds
+// anything but false is blocked by the command alone. The receiver here lets
+// every call run, so an admit that reached it would exit 0 and leave a handle.
+func TestAReviewIsBlockedBeforeThePlaneIsAsked(t *testing.T) {
+	t.Setenv(hookTokenVariable, "tok")
+	for _, value := range []string{`true`, `"false"`, `null`} {
+		t.Run(value, func(t *testing.T) {
+			r, state := &receiver{}, stateDir(t)
+			code, stdout, stderr := hookRun(t, reviewed(admitEvent, value), "--profile-file", neutralProfileV1alpha2,
+				"--socket", serveReceiver(t, r), "--state-dir", state)
+			if code != 2 || stdout != "" {
+				t.Errorf("exit %d, stdout %q; want 2 and nothing on stdout", code, stdout)
+			}
+			if strings.Index(stderr, "\n") != len(stderr)-1 || !strings.Contains(stderr, "review") {
+				t.Errorf("stderr %q, want one line that names the review", stderr)
+			}
+			entries, err := os.ReadDir(state)
+			if got := r.requests(); err != nil || len(entries) != 0 || len(got) != 0 {
+				t.Errorf("the store holds %v (%v) and the receiver got %q; want neither", entries, err, got)
+			}
+		})
+	}
+}
+
+// TestACompletionFlaggedAsAReviewIsStillRecorded: the flag blocks only an
+// admit. A call whose completion arrives has run, so it is reported.
+func TestACompletionFlaggedAsAReviewIsStillRecorded(t *testing.T) {
+	r, state := &receiver{}, stateDir(t)
+	socket := serveReceiver(t, r)
+	t.Setenv(hookTokenVariable, "tok")
+	for _, event := range []string{reviewed(admitEvent, `false`), reviewed(completeEvent, `true`)} {
+		code, stdout, stderr := hookRun(t, event, "--profile-file", neutralProfileV1alpha2, "--socket", socket, "--state-dir", state)
+		if code != exitOK || stdout != "" || stderr != "" {
+			t.Fatalf("%s: exit %d, stdout %q, stderr %q; want 0 and nothing written", event, code, stdout, stderr)
+		}
+	}
+	want := []string{enforceclient.PathAdmit + " tok", enforceclient.PathComplete + " tok"}
+	if got := r.requests(); !slices.Equal(got, want) {
+		t.Errorf("the receiver got %q, want %q", got, want)
 	}
 }
 

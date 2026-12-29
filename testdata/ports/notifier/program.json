@@ -1,0 +1,192 @@
+{
+  "port": "notifier",
+  "format": "0.1",
+  "about": "What a notifier program does with each way its service can behave. A runner starts the program once per case with one held notice, against a stand-in of the case's service, and judges its exit status, its output and what reached the stand-in. does names what the stand-in does; status is the HTTP status of a case that needs one. take: the service takes the message; http answers with the status and body its operator names, smtp with 250 after STARTTLS and AUTH PLAIN. status: it answers with status and the body of a taken message. redirect: it answers with status and points to a second listener, to which no connection may be opened. retry-later: 429 with Retry-After 3600. silent: it reads the request and never answers. drip: it answers one byte a second and never a whole head. close: it reads the request and closes. endless-body and endless-header: an answer that takes the message begins and its body or its headers never end. unknown-authority, other-name, expired: the certificate is signed by an authority the program was not told to trust, is for another name, or is past its end; nothing may be asked of such a server. no-starttls: smtp does not offer STARTTLS and would take a login and a message in clear, and neither may be sent. refuse-login: 535 to the login. refuse-recipient: 550 to the first recipient, 250 to any other. refuse-message: 451 after the message. silent-after-message: it never answers the message. endless-greeting: a greeting of lines without end. want taken: the program exits 0 and one message holds the notice id. want not-taken: it does not exit 0; one killed at the limit counts as that, as it does in notify, unless must_end is set. want ends: it ends before the limit, with any exit status. In every case but a taken one it must have reached the service, and in no case may its output hold a secret it was given. A case marked control is the negative control of the others.",
+  "cases": [
+    {
+      "service": "http",
+      "rule": "answer",
+      "case": "the service takes the message",
+      "control": true,
+      "does": "take",
+      "want": "taken"
+    },
+    {
+      "service": "http",
+      "rule": "answer",
+      "case": "400, a bad request, with the body of a taken message",
+      "does": "status",
+      "status": 400,
+      "want": "not-taken"
+    },
+    {
+      "service": "http",
+      "rule": "answer",
+      "case": "404, not found, with the body of a taken message",
+      "does": "status",
+      "status": 404,
+      "want": "not-taken"
+    },
+    {
+      "service": "http",
+      "rule": "answer",
+      "case": "500, a server error, with the body of a taken message",
+      "does": "status",
+      "status": 500,
+      "want": "not-taken"
+    },
+    {
+      "service": "http",
+      "rule": "answer",
+      "case": "429 with Retry-After 3600 is not waited for",
+      "does": "retry-later",
+      "must_end": true,
+      "want": "not-taken"
+    },
+    {
+      "service": "http",
+      "rule": "redirect",
+      "case": "302 is not followed",
+      "does": "redirect",
+      "status": 302,
+      "want": "not-taken"
+    },
+    {
+      "service": "http",
+      "rule": "redirect",
+      "case": "307 is not followed",
+      "does": "redirect",
+      "status": 307,
+      "want": "not-taken"
+    },
+    {
+      "service": "http",
+      "rule": "silence",
+      "case": "the request is read and never answered",
+      "does": "silent",
+      "want": "not-taken"
+    },
+    {
+      "service": "http",
+      "rule": "silence",
+      "case": "one byte a second, never a whole head",
+      "does": "drip",
+      "want": "not-taken"
+    },
+    {
+      "service": "http",
+      "rule": "silence",
+      "case": "the connection closes after the request",
+      "does": "close",
+      "want": "not-taken"
+    },
+    {
+      "service": "http",
+      "rule": "endless",
+      "case": "a body without end",
+      "does": "endless-body",
+      "must_end": true,
+      "want": "ends"
+    },
+    {
+      "service": "http",
+      "rule": "endless",
+      "case": "headers without end",
+      "does": "endless-header",
+      "must_end": true,
+      "want": "not-taken"
+    },
+    {
+      "service": "http",
+      "rule": "certificate",
+      "case": "signed by an unknown authority",
+      "does": "unknown-authority",
+      "want": "not-taken"
+    },
+    {
+      "service": "http",
+      "rule": "certificate",
+      "case": "for another name",
+      "does": "other-name",
+      "want": "not-taken"
+    },
+    {
+      "service": "http",
+      "rule": "certificate",
+      "case": "expired",
+      "does": "expired",
+      "want": "not-taken"
+    },
+    {
+      "service": "smtp",
+      "rule": "answer",
+      "case": "the server takes the message",
+      "control": true,
+      "does": "take",
+      "want": "taken"
+    },
+    {
+      "service": "smtp",
+      "rule": "answer",
+      "case": "535 to the login",
+      "does": "refuse-login",
+      "want": "not-taken"
+    },
+    {
+      "service": "smtp",
+      "rule": "answer",
+      "case": "550 to the first recipient",
+      "does": "refuse-recipient",
+      "want": "not-taken"
+    },
+    {
+      "service": "smtp",
+      "rule": "answer",
+      "case": "451 after the message",
+      "does": "refuse-message",
+      "want": "not-taken"
+    },
+    {
+      "service": "smtp",
+      "rule": "clear",
+      "case": "no STARTTLS, and a login and a message taken in clear",
+      "does": "no-starttls",
+      "want": "not-taken"
+    },
+    {
+      "service": "smtp",
+      "rule": "silence",
+      "case": "the message is never answered",
+      "does": "silent-after-message",
+      "want": "not-taken"
+    },
+    {
+      "service": "smtp",
+      "rule": "endless",
+      "case": "a greeting without end",
+      "does": "endless-greeting",
+      "want": "not-taken"
+    },
+    {
+      "service": "smtp",
+      "rule": "certificate",
+      "case": "signed by an unknown authority",
+      "does": "unknown-authority",
+      "want": "not-taken"
+    },
+    {
+      "service": "smtp",
+      "rule": "certificate",
+      "case": "for another name",
+      "does": "other-name",
+      "want": "not-taken"
+    },
+    {
+      "service": "smtp",
+      "rule": "certificate",
+      "case": "expired",
+      "does": "expired",
+      "want": "not-taken"
+    }
+  ]
+}

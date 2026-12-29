@@ -20,6 +20,9 @@ without one is refused once its parent's close is carried.
 Amended on 2026-12-24, below: a closed record nobody could judge is held as a
 close in doubt.
 
+Amended on 2026-12-28, below: a doubt keeps its record, and the callers of
+one closed record share one judging.
+
 ## Context
 
 Under ADR-0034 write access to the runs directory is the authority to open
@@ -142,10 +145,13 @@ operator ports give no answer: the record was refused as `unreadable`, no
 close was written, and the run's open record, put back, was taken at the
 next call.
 
-- A record that names another tenant or project is refused before the
-  operator ports are asked, so it costs no lookup.
-- A record that says closed is judged under a context its caller cannot
-  end. A caller that hangs up leaves no close unjudged.
+- Both judges authenticate a record before they compare its tenant and
+  project, so a record of another tenant or project costs a lookup. While
+  the ports give no answer it is refused for its scope, said to be unproven,
+  and raises no doubt.
+- A record that says closed and finds a place is judged once for all its
+  callers under a context its first caller cannot end. One that finds no
+  place is refused as `unreadable` without being judged.
 - At a call, a closed record the ports could not answer for is refused as
   `unreadable` and its run's close is held in doubt, in the plane's memory
   and never in `state/`: `state/` keeps only a close an operator's signature
@@ -153,48 +159,64 @@ next call.
   for good while the authority is away. The walk over a child's ancestors
   holds a closed ancestor the same way.
 - While a run's close is in doubt, its open record and every child the plane
-  never admitted below it are refused as closed. The doubt ends when the
-  plane takes a closed record of that run, which it then carries, or when a
-  closed record of it fails only because its signer may not operate there,
-  which is carried as before. An open record never ends it, since it may be
-  the one put back.
+  never admitted below it are refused as closed. The plane carries a closed
+  record it takes of that run, or one that fails only because its signer
+  may not operate there, and the doubt ends. A record proven forged ends
+  only the doubt it raised. When a doubt's record has a signer the roster
+  does not name, the run stays refused until the plane takes a closed
+  record of it or restarts. An open record never ends a doubt, since it may
+  be the one put back.
 - An open record is checked against the doubt, then the closes held
   unwritten, then `state/`. A close moves that way, each step written before
   the last is undone, so one that moves meanwhile is met at one of them.
-- At a start, a closed record the ports could not answer for refuses the
-  start, naming the run, unless `state/` already holds that run's close; a
-  close in `state/` that cannot be read refuses the start too.
-- The closes in doubt count toward the same bound of 64 as the closes held
-  unwritten. At the bound the plane asks the ports again for each one in
-  doubt before it refuses, and then refuses every signed resolve.
+- A start asks the ports about records of other tenants and projects too.
+  After the first record without an answer it asks about no more. If a
+  closed record of the plane's own tenant and project is among those left
+  without an answer, it refuses the start, naming the run, unless `state/`
+  already holds that run's close. A close in `state/` that cannot be read
+  refuses the start too.
+- The closes in doubt and the closed records under judgement count toward
+  the same bound of 64 as the closes held unwritten. At the bound the plane
+  makes one pass over the doubts unless one is under way. The pass ends at
+  the first record without an answer, at five seconds or at the plane's
+  stop. With 64 closes still held unwritten or in doubt the plane refuses
+  every signed resolve. With 64 held unwritten or in doubt and under
+  judgement together it refuses a further closed record as `unreadable`.
 - `/healthz` shows under `runs.signed` `closes_in_doubt`, each close the
   plane came to hold in doubt, `closes_in_doubt_now`, those it holds still,
-  and `refused_close_in_doubt`, each call refused for one.
+  `refused_close_in_doubt`, each call refused for one, and
+  `closes_signer_unknown_now`, the runs still refused because a close once
+  in doubt has a signer the roster does not name.
 
 Limits, stated and not closed in 0.24:
 
-- A restart loses every doubt. A put-back between two starts is then taken,
-  as is one after any close `state/` did not take.
+- At its stop the plane asks once more, for at most five seconds. If a
+  doubt or a run whose signer the roster does not name remains, the stop
+  returns an error saying how many and naming the runs, at most 64 of each
+  kind. A restart loses every doubt left. A put-back between two starts is
+  then taken, as is one after any close `state/` did not take.
 - Whoever may write `records/` can, while the ports give no answer, put a
-  forged closed record over a run; its calls are then refused until the
-  ports answer and a closed record of it is read again, or the plane
-  restarts. That account can end a run anyway by removing its record.
-- A port that is busy counts as one that gave no answer. The roster ports
-  take sixteen lookups at once by default, so a burst past that can leave a genuine
-  closed record in doubt until the next call reads it.
-- The bound can fill without sixty-four runs to close. Seventeen or more
-  callers at once that present forged closed records keep the ports busy and
-  each leaves a doubt; and a doubt whose record `runs prune` then removes is
-  never read again. Either way the plane refuses every signed resolve until
-  it is restarted, and `closes_in_doubt_now` shows the count before it gets
-  there. The repair is planned: a doubt keeps the digest of the record it
-  came from, is dropped once that record is judged not an operator's, and
-  stops counting when its record is gone.
+  forged closed record over a run. At a later call that meets the run or a
+  never admitted child, or at the bound, a pass judges the copy the plane
+  kept unless another pass is under way. Once the ports answer, proof of
+  the forgery ends that doubt, while a signer the roster does not name
+  leaves the run refused. That account can end a run anyway by removing its
+  record.
+- A closed record waits for a slot at a busy operator port within the port
+  timeout. If the time runs out without an answer, the close is held in
+  doubt.
+- The bound can fill with 64 different closed records of one run, and
+  `closes_in_doubt_now` shows how many closes the plane holds in doubt. A
+  doubt keeps the record it came from and is settled from that copy even
+  after `runs prune` removes the file: it is dropped once that record is
+  proven forged, while a signer the roster does not name leaves the run
+  refused.
 - A close signed by a roster key that never held `operate` in the project
   is carried, exactly as one whose signer lost it. The key's holder needs
   write access to `records/`, and with it could remove the record.
-- While a closed ancestor is being judged, a caller that hung up still
-  counts as one of the resolves admitted.
+- While a closed ancestor is being judged, its record counts toward the
+  bound even if the first caller hung up. A caller waiting for that
+  judgement is let go when it hangs up.
 
 Rejected: writing the unjudged close into `state/`. It errs toward closed,
 but it turns an account's write access into an operator's act that nobody
@@ -203,6 +225,139 @@ verified, and nothing in `state/` would ever undo it.
 `internal/runs` tests the doubt at a call, at a start and in the ancestor
 walk, the order of the three reads against a close that moves, the bound
 with the second question to the ports, a doubt dropped when its closed
-record is taken, and the start that goes on over a close `state/` holds;
-`internal/runs/signedruns` tests the scope compared before the ports and a
-settle under the caller's context; `cmd/guardana-gateway` tests the counts.
+record is taken, and the start that goes on over a close `state/` holds.
+`internal/runs/signedruns` tests both judges comparing the scope after the
+signature and a pass that goes on when its caller hangs up.
+`cmd/guardana-gateway` tests the counts.
+
+## Amendment: a doubt keeps its record and one closed record takes one place
+
+Dated 2026-12-28, in 0.25. The amendment above left a doubt to be settled
+by a later read of a closed record of the run. `runs prune` could remove
+the record before that read, and because a doubt kept no copy of the record
+that raised it, a doubt raised by a forged record could not be dropped once
+the ports answered. A place in the bound of 64 belonged to each signed
+resolve under way, so 64 calls at once with one closed run's token had the
+plane refuse every other signed run.
+
+- The plane keeps the record that raised a doubt, keyed by the run id and
+  the SHA-256 of the file. It judges the copy it kept, so it carries a
+  genuine close even after `runs prune` removes the record. This replaces
+  the plan to stop counting a doubt once its record is gone.
+- At the next call that meets the run or a child the plane never admitted
+  below it, and at the bound, the plane makes a pass over the doubts unless
+  one is under way. Only one pass runs at a time. A caller that hangs up
+  does not end it. Five seconds, the first record the ports cannot answer
+  for or the plane's stop ends it. What it settled stays settled.
+- A record is proven forged when the roster names the key the record names
+  and the signature is not that key's. The plane drops only the doubt that
+  record raised, never one a genuine record of the same run raised.
+- When a doubt's record has a signer the roster does not name, that close
+  cannot be told from one by an operator who left the roster since. The run
+  stays refused until a closed record of it is taken or the plane restarts,
+  and takes no room in the 64.
+- The roster contract stays. A close by a key the roster does not name ends
+  no run, and a close by an operator who has since left the roster, which
+  no plane carried into `state/` before that, does not hold past a restart.
+  A close by such a key first read while the ports answer ends no run.
+  After a restart a record once in doubt is judged afresh.
+- Both judges authenticate before they compare the scope. A record of
+  another tenant or project costs a lookup. While the ports give no answer
+  it is refused for its scope, said to be unproven, and raises no doubt.
+  A start authenticates foreign records too. After the first record without
+  an answer it asks the ports about no more. If a closed record of the
+  plane's own tenant and project is among those left without an answer, it
+  refuses the start unless `state/` holds its close.
+- One distinct closed record under judgement takes one place, by run id
+  and file digest. All its callers share one judging. The first caller
+  cannot end it by hanging up. A caller waiting for it is let go when it
+  hangs up. Only a refusal is shared.
+- The close counts from the time the record takes a place. While it is
+  judged, the run's open record and a child the plane never admitted below
+  it are refused as closed. A genuine close is carried whoever presents it,
+  though a caller whose identity is not the run's is told only `identity`.
+  The plane carries an ancestor's genuine close before it checks the tree,
+  and the child is still refused even in a broken tree.
+- The closes held unwritten or in doubt and the closed records under
+  judgement count toward the same bound of 64. Open runs take no place and
+  are refused only when 64 closes are held unwritten or in doubt. When
+  those held and those under judgement reach 64 together, a further closed
+  record is refused as `unreadable` and that call does not take its close.
+- A closed record waits for an operator-port slot within the port timeout.
+  Such calls hold at most half a port's slots, so they alone never keep
+  approvals, the pause file, the stop list or an open record from the ports.
+- `/healthz` shows under `runs.signed` `closes_signer_unknown_now`, the
+  runs refused at this moment because a close once in doubt has a signer
+  the roster does not name. The schema stays `3`.
+- At its stop the plane ends any pass under way and makes its own pass,
+  for at most five seconds. If a doubt or a run whose signer the roster
+  does not name remains, the stop returns an error saying how many and
+  naming the runs, at most 64 of each kind. The gateway's shutdown reports
+  a failure.
+
+Limits, stated and not closed in 0.25:
+
+- A restart forgets every doubt. A close in doubt the ports never judged
+  before the plane stopped is lost with it. When a close once in doubt
+  leaves a run refused because its signer left the roster, and that
+  operator returns to the roster, the run stays refused, but its close is
+  not written until its closed record is read again. If the plane restarts
+  first with the open record in place, the run resolves.
+- Whoever may write `records/` while the ports give no answer can, with a
+  record signed by a key in no roster, keep the runs it names refused, as
+  that account can by removing their records. The plane keeps at most
+  65,536 such runs. Past that it refuses every open signed record until it
+  restarts.
+- With 64 distinct closed records under judgement a further close is
+  refused as `unreadable` and not remembered. Its open record, put back,
+  resolves even during the flood. Tokens of 64 really closed runs suffice
+  to fill the places, and the put-back needs write access to `records/`.
+  Differing files of one run each take a place, so one run can fill the
+  bound of 64.
+- Nothing limits the rate of forged records or caps the calls waiting on
+  one judging. With each forged judging taking two seconds, a genuine close
+  was refused for 5.9 to 7.9 seconds at 64 to 100 forged records, with no
+  upper bound found.
+- A closed record already in doubt, presented again, counts twice toward
+  the 64, once as the doubt and once as the record under judgement. It
+  counts twice while it is judged and until what the answer says of its
+  close is kept, unless the doubt is settled sooner. The double count only
+  refuses more.
+- When closes held unwritten or in doubt and records under judgement reach
+  64 together, with doubts present, an open run's call may run the settling
+  pass itself, for up to five seconds. A call made while another call's
+  pass is under way can be refused once as in doubt.
+- The share of the slots does not limit callers that do not wait. Enough
+  calls at once on open runs still keep the ports busy, and other runs are
+  then refused as `unreadable`. If half a port's slots are held by lookups
+  that never return, no closed record is judged through that port until one
+  does, and those closes are held in doubt. A port with one slot reserves
+  nothing; the gateway always uses 16.
+
+Rejected: taking a place only after the record is read, which is small but
+still counts calls and refuses children from about 72 callers; and giving
+each run k places, since 64/k closed tokens starve everyone again and k is
+a policy number, whereas one shared place refuses nobody. Also rejected:
+answering `closed` from `state/` without judging, which changes two causes,
+does nothing for forged closes and is weak alone; and sharing the answer
+over an open record, which shares an allow, whereas a shared refusal grants
+nothing. Also rejected: keeping callers waiting for a shared judging after
+their own end, which lets hung-up calls pile up in an outage; and dropping
+a doubt when the roster does not name its signer, which would let the open
+record of a run closed by an operator who left resolve.
+
+`internal/runs` tests one judging shared by a record's callers, a caller
+that leaves it, the open record and a never admitted child refused while a
+close is judged, a close carried whoever presents it, and an ancestor's
+close carried in a broken tree. It tests 64 records under judgement beside
+open runs that resolve, and 100 closes at once without an answer (64 in
+doubt and 36 refused). It also tests one pass at a time, a pass ended at
+five seconds or at the first record without an answer, the stop's own pass,
+and the runs its error names. `internal/runs/signedruns` tests both judges
+authenticating before they compare the scope, a doubt dropped on proof of
+forgery without ending a genuine one, a close carried after its record was
+pruned, an operator who left the roster and one named again, and a pass
+that goes on when its caller hangs up. It tests callers past the slots that
+raise no doubt, and a flood of up to 180 callers over one, 20 and 100
+closed runs in which every other run resolves. `internal/operators` tests
+that waiting callers leave half the slots.

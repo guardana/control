@@ -10,6 +10,9 @@ for the project's own evidence at 1.0,
 decisions as ports, and [ADR-0008](0008-branching-and-release-policy.md) for
 branching and release policy.
 
+Amended on 2026-12-27, at the end: a checklist may name a test of the Python
+or the TypeScript client, judged where that client's suite runs.
+
 ## Context
 
 [docs/status.md](../status.md) marks a component `implemented` when it exists
@@ -133,3 +136,59 @@ and closed release-bar items. New features are excluded from those counts.
 Tests for the report's evidence flag cover skipped, failed, absent and
 subtest-only evidence tests. The report checks whether the named test ran and
 passed. Review checks whether it asserts the claim.
+
+## Amendment: a client's own test is evidence, judged where its suite runs
+
+Dated 2026-12-27, in 0.25. The decision takes a test only as a Go test of the
+root module, so a client in another language could name none of its own. The
+`adversarial`, `bounds` and `fail-closed` items may now also name a test of
+one of two suites, as its file and its name:
+
+- `clients/python/tests/`, for example `clients/python/tests/test_wire.py`
+  with `Refused.test_every_refusal`: a class, a dot and a method.
+- `clients/typescript/test/`, a file ending in `.test.ts` with the name the
+  test is given. A name holding a semicolon and a space, a backquote, a double
+  quote or a backslash does not read.
+
+One item may name Go tests and client tests together.
+
+`internal/docscheck` requires the file to exist, the details to cite it or a
+directory above it, and the file to declare the test exactly once: a method of
+that class, or a call of `test` with that name at the start of a line. A test
+made from a fixture is declared nowhere by its name and is no evidence, as a
+Go subtest is none. This is a match of lines and proves no run.
+
+`make check-python` and `make check-typescript` prove the run. Each suite's
+runner writes one line per test into a new file, in a directory the check
+makes and removes, and the same check judges that file against the status
+page before it passes. Python is judged on each interpreter the check runs.
+The check fails when:
+
+- a named test is absent, is there twice, or came to anything but a pass; a
+  Python test with a failed or skipped subtest, or whose body never runs, is
+  no pass;
+- any other test of the suite did not pass, or no test ran;
+- the file is of another suite or runtime, has no header or no trailer, holds
+  a line it does not know, or counts other than its own lines or the runner's
+  verdict;
+- the runner wrote no file, or the page's checklists do not read;
+- the page names no test of that suite.
+
+A TypeScript subtest is left out of the file, so that its name cannot stand
+for a test that is gone, and the runner's verdict counts it. A subtest
+anywhere in that suite therefore fails the check.
+
+For a named test that did not pass, the check prints `EVIDENCE NOT PASSED`
+with the test and the reason. `make test` cannot judge these tests: it prints
+how many the page names and the target that judges them. `make quality` runs
+both targets, and a test in `internal/docscheck` fails if either leaves it or
+its script stops judging.
+
+The limit stated for Go holds here too. A client's tests report to the process
+that writes the results, so a test could write a pass it did not earn. Review
+of the test code is what catches that.
+
+`TestEvidenceGateRefusesWhatProvesNothing` and
+`TestSummarizeClientRefusesWhatDidNotPass` plant one case per refusal, and
+`make check-python-probe` and `make check-typescript-probe` run the checks
+over staged pages, suites and runners that each have to be refused.

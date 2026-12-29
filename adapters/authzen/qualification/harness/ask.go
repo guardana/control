@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/guardana/control/adapters/authzen"
 	controlv1 "github.com/guardana/control/api/gen/go/guardana/control/v1"
@@ -34,14 +35,25 @@ type observation struct {
 // subject, action and resource posted as a bare AuthZEN question, and what
 // came back as the client would read it.
 type wire struct {
-	Status          int             `json:"status"`
-	ContentType     []string        `json:"content_type"`
+	Status      int      `json:"status"`
+	ContentType []string `json:"content_type"`
+	// ContentEncoding is every value the answer names, and empty for none.
+	ContentEncoding []string        `json:"content_encoding"`
 	RequestIDSent   string          `json:"x_request_id_sent"`
 	RequestIDEchoed []string        `json:"x_request_id_returned"`
 	Body            json.RawMessage `json:"body,omitempty"`
 	Text            string          `json:"text,omitempty"`
-	Error           string          `json:"error,omitempty"`
+	// EncodedBody is the bytes, as they came, of an answer that names an
+	// encoding or is not UTF-8, which Body and Text could not hold unaltered.
+	EncodedBody []byte `json:"encoded_body,omitempty"`
+	// Cut says that the answer was longer than wireBytes, and that Body, Text or
+	// EncodedBody holds that many of its first bytes alone.
+	Cut   bool   `json:"cut,omitempty"`
+	Error string `json:"error,omitempty"`
 }
+
+// wireBytes is how much of an answer wire holds.
+const wireBytes = 4 << 10
 
 // setup is what options sets, as the result states it. gateway.yaml.tmpl sets
 // the same two keys for the cases that run through the plane.
@@ -148,6 +160,7 @@ func probe(ctx context.Context, identifier, requestID string, q *question, timeo
 		return w
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept-Encoding", "identity")
 	req.Header.Set("X-Request-ID", requestID)
 	resp, err := loopbackHTTP.Do(req)
 	if err != nil {
@@ -157,10 +170,18 @@ func probe(ctx context.Context, identifier, requestID string, q *question, timeo
 	defer resp.Body.Close() //nolint:errcheck // the answer is read; nothing to lose on close
 	w.Status = resp.StatusCode
 	w.ContentType = resp.Header.Values("Content-Type")
+	w.ContentEncoding = append([]string{}, resp.Header.Values("Content-Encoding")...)
 	w.RequestIDEchoed = append([]string{}, resp.Header.Values("X-Request-ID")...)
-	text, err := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+	text, err := io.ReadAll(io.LimitReader(resp.Body, wireBytes+1))
 	if err != nil {
 		w.Error = err.Error()
+	}
+	if len(text) > wireBytes {
+		text, w.Cut = text[:wireBytes], true
+	}
+	if len(w.ContentEncoding) > 0 || !utf8.Valid(text) {
+		w.EncodedBody = text
+		return w
 	}
 	var compact bytes.Buffer
 	if json.Valid(text) && json.Compact(&compact, text) == nil {
@@ -172,8 +193,9 @@ func probe(ctx context.Context, identifier, requestID string, q *question, timeo
 }
 
 // loopbackHTTP reaches only what it is pointed at: no proxy from the
-// environment and no redirect followed.
+// environment and no redirect followed. It never decodes an answer on its own,
+// which would hide that one was encoded.
 var loopbackHTTP = &http.Client{
-	Transport:     &http.Transport{Proxy: nil},
+	Transport:     &http.Transport{Proxy: nil, DisableCompression: true},
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }

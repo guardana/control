@@ -175,8 +175,37 @@ func encodeManifest(tenant, project, logID, kind string, dropped int, segs []Seg
 // decodeManifest reads a manifest. Its format and version are read first, so
 // a manifest of another version is refused as one. Anything but the one
 // spelling encodeManifest writes is refused, so no member, order or space a
-// writer of this package never leaves is read.
+// writer of this package never leaves is read. A refusal repeats a bounded part
+// of what the manifest holds.
 func decodeManifest(raw []byte) (decoded, error) {
+	m, err := parseManifest(raw)
+	if err != nil {
+		return decoded{}, clippedError{err}
+	}
+	return m, nil
+}
+
+// clippedError is a refusal of a manifest, whose text a manifest's writer may
+// have made as long as the manifest.
+type clippedError struct{ error }
+
+// maxRefusalBytes bounds each end of the text a clippedError keeps.
+const maxRefusalBytes = 256
+
+// Error is the refusal's text, its middle cut out when it is long: the start
+// says what was refused, and the end what this build reads instead.
+func (e clippedError) Error() string {
+	text := e.error.Error()
+	if len(text) <= 2*maxRefusalBytes {
+		return text
+	}
+	return strings.ToValidUTF8(text[:maxRefusalBytes], "") + "..." + strings.ToValidUTF8(text[len(text)-maxRefusalBytes:], "")
+}
+
+func (e clippedError) Unwrap() error { return e.error }
+
+// parseManifest is decodeManifest with its refusals whole.
+func parseManifest(raw []byte) (decoded, error) {
 	if len(raw) > MaxManifestBytes {
 		return decoded{}, fmt.Errorf("%w: over %d bytes", ErrManifest, MaxManifestBytes)
 	}

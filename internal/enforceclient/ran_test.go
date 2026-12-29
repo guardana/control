@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"math"
 	"runtime"
 	"slices"
@@ -209,6 +211,48 @@ func (b breaking) Unwrap() error {
 	return nil
 }
 
+// joining is an error that joins what it returns when it is asked.
+type joining func() []error
+
+func (joining) Error() string { return "joining" }
+
+func (j joining) Unwrap() []error { return j() }
+
+// claiming is an error whose own methods say it is ErrNotSent, though it wraps
+// nothing that is.
+type claiming struct{}
+
+func (claiming) Error() string { return "claiming" }
+
+func (claiming) Is(target error) bool { return target == enforceclient.ErrNotSent }
+
+// presenting is an error whose As answers with a join of ErrNotSent.
+type presenting struct{}
+
+func (presenting) Error() string { return "presenting" }
+
+func (presenting) As(target any) bool {
+	joined, ok := target.(*interface{ Unwrap() []error })
+	if ok {
+		*joined = joining(func() []error { return []error{enforceclient.ErrNotSent} })
+	}
+	return ok
+}
+
+// looped is an error that unwraps to itself.
+type looped struct{}
+
+func (looped) Error() string { return "looped" }
+
+func (l looped) Unwrap() error { return l }
+
+// wrap is an error around one other.
+type wrap struct{ held error }
+
+func (wrap) Error() string { return "wrap" }
+
+func (w wrap) Unwrap() error { return w.held }
+
 // emptyJoin is an error that joins none.
 type emptyJoin struct{}
 
@@ -254,7 +298,6 @@ func TestAToolThatNeverReturnsIsCompletedUnknownOnce(t *testing.T) {
 	}{
 		{"it panics", readings(started, started, ended), raise, lost, ended},
 		{"it ends its goroutine", readings(started, started, ended), func() error { runtime.Goexit(); return nil }, nil, ended},
-		{"it returns an error that panics", readings(started, started, ended), func() error { return breaking(func() { _ = raise() }) }, lost, ended},
 		{"it panics and so does the clock", broken(), raise, lost, started},
 		{"it returns and the clock panics", broken(), func() error { return nil }, lost, started},
 	} {
@@ -274,6 +317,185 @@ func TestAToolThatNeverReturnsIsCompletedUnknownOnce(t *testing.T) {
 	}
 }
 
+// The tool ran, so whatever its error's own methods do, the run is reported
+// once, in bounded time, and the error reaches the caller in the client's own.
+func TestAToolErrorCannotKeepTheCallFromItsOneComplete(t *testing.T) {
+	never := make(chan struct{})
+	t.Cleanup(func() { close(never) })
+	raise := func() { panic("the error broke") } //nolint:forbidigo // the error under test panics
+	var doubled *wrap
+	doubled = &wrap{held: joining(func() []error { return []error{doubled, doubled} })}
+	const stuck = "an Unwrap that never returns"
+	for name, toolErr := range map[string]error{
+		"an Unwrap that panics":                 breaking(raise),
+		"a joined Unwrap that panics":           joining(func() []error { raise(); return nil }),
+		"an Unwrap that ends its goroutine":     breaking(runtime.Goexit),
+		stuck:                                   breaking(func() { <-never }),
+		"an error that unwraps to itself":       looped{},
+		"a join that holds itself twice":        doubled,
+		"an Is that says the bytes never left":  claiming{},
+		"an As that says the bytes never left":  presenting{},
+		"a wrapped nil":                         wrap{},
+		"a nil pointer that is an error":        (*wrap)(nil),
+		"an Is that says so, beside a real one": errors.Join(enforceclient.ErrNotSent, claiming{}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := &receiver{answers: []scripted{answer(enforceclient.PathAdmit, 200, execute), answer(enforceclient.PathComplete, 200, recorded)}, cancel: func() {}}
+			// Only an error that keeps the client waiting may use up the timeout.
+			timeout := time.Minute
+			if name == stuck {
+				timeout = 200 * time.Millisecond
+			}
+			c := client(t, serve(t, r), timeout)
+			var a enforceclient.Answer
+			var err error
+			var panicked any
+			var returned bool
+			runs := 0
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				panicked, returned = leave(func() {
+					a, err = c.Call(context.Background(), "t", []byte(`{"a":1}`), func(context.Context, []byte) (enforceclient.Result, error) {
+						runs++
+						return enforceclient.Result{Status: success}, toolErr
+					})
+				})
+			}()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatalf("Call still asks the tool's error after 5 s of a timeout of %s", timeout)
+			}
+			if !returned {
+				t.Fatalf("Call did not return: it panicked with %v or ended its goroutine", panicked)
+			}
+			// Told by its type: errors.Is would ask the error itself, and == cannot
+			// compare the ones that are functions.
+			if !a.Ran || runs != 1 || a.Ending != enforcev1.Ending_ENDING_RECORDED || fmt.Sprintf("%T", errors.Unwrap(err)) != fmt.Sprintf("%T", toolErr) {
+				t.Fatalf("Call = %+v, %T after %d runs; want one recorded run and the tool's error", a, err, runs)
+			}
+			oneComplete(t, r, unknown, harnessNow(), harnessNow())
+		})
+	}
+}
+
+// turning is an error that wraps nothing the first time it is unwrapped, and
+// ErrNotSent from then on.
+type turning struct{ asked bool }
+
+func (*turning) Error() string { return "turning" }
+
+func (e *turning) Unwrap() error {
+	if !e.asked {
+		e.asked = true
+		return nil
+	}
+	return enforceclient.ErrNotSent
+}
+
+// The inner tool ran, so neither execution is aborted, whatever its error says
+// by the time the outer call reads it.
+func TestAnErrorThatTurnsToNotSentLeavesAnOuterCallCompleted(t *testing.T) {
+	recordedAnswers := func() []scripted {
+		return []scripted{answer(enforceclient.PathAdmit, 200, execute), answer(enforceclient.PathComplete, 200, recorded)}
+	}
+	for name, handOn := range map[string]func(error) error{
+		"as it is":             func(err error) error { return err },
+		"wrapped":              func(err error) error { return fmt.Errorf("outer: %w", err) },
+		"joined with not sent": func(err error) error { return errors.Join(enforceclient.ErrNotSent, err) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			inner, heardInner := scriptedClient(t, recordedAnswers()...)
+			outer, heardOuter := scriptedClient(t, recordedAnswers()...)
+			effects, lost := 0, &turning{}
+			a, err := outer.Call(context.Background(), "outer", []byte(`{"a":1}`), func(ctx context.Context, b []byte) (enforceclient.Result, error) {
+				ia, ierr := inner.Call(ctx, "inner", b, func(context.Context, []byte) (enforceclient.Result, error) {
+					effects++
+					return enforceclient.Result{Status: success}, lost
+				})
+				return ia.Result, handOn(ierr)
+			})
+			if effects != 1 || !a.Ran || errors.Is(err, enforceclient.ErrAborted) {
+				t.Errorf("%d effects, Call = %+v, %v; want one effect of a call that ran", effects, a, err)
+			}
+			oneComplete(t, heardInner, unknown, harnessNow(), harnessNow())
+			oneComplete(t, heardOuter, unknown, harnessNow(), harnessNow())
+		})
+	}
+}
+
+func TestTheCallerFindsTheToolsOwnErrorInTheOneItGets(t *testing.T) {
+	lost, other := errors.New("lost"), errors.New("lost")
+	at := &fs.PathError{Op: "write", Path: "ledger", Err: lost}
+	for name, second := range map[string]scripted{
+		"recorded":     answer(enforceclient.PathComplete, 200, recorded),
+		"not recorded": answer(enforceclient.PathComplete, 200, `{"ending":"ENDING_RECORD_FAILED"}`),
+	} {
+		for _, toolErr := range []error{lost, at, fmt.Errorf("saving: %w", at), errors.Join(io.EOF, lost)} {
+			t.Run(fmt.Sprintf("%s after a %T", name, toolErr), func(t *testing.T) {
+				c, _ := scriptedClient(t, answer(enforceclient.PathAdmit, 200, execute), second)
+				_, err := c.Call(context.Background(), "t", []byte(`{"a":1}`), func(context.Context, []byte) (enforceclient.Result, error) {
+					return enforceclient.Result{Status: success}, toolErr
+				})
+				if !errors.Is(err, lost) || !errors.Is(err, toolErr) || errors.Is(err, other) {
+					t.Errorf("Call = %v; want errors.Is to find the tool's error in it and no other", err)
+				}
+				var found, want *fs.PathError
+				if errors.As(err, &found) != errors.As(toolErr, &want) || found != want {
+					t.Errorf("errors.As found %v in what Call returned, %v in the tool's error", found, want)
+				}
+				if !strings.HasPrefix(err.Error(), toolErr.Error()) {
+					t.Errorf("Call says %q, the tool said %q", err, toolErr)
+				}
+			})
+		}
+	}
+}
+
+// Past the bound the client cannot tell, so it does not say the tool never ran.
+func TestNotSentIsLookedForInAtMost1024Errors(t *testing.T) {
+	wrapped := func(n int) error {
+		var err error = enforceclient.ErrNotSent
+		for range n {
+			err = wrap{err}
+		}
+		return err
+	}
+	joined := func(n int) error {
+		return errors.Join(slices.Repeat([]error{enforceclient.ErrNotSent}, n)...)
+	}
+	for _, tc := range []struct {
+		name   string
+		err    error
+		aborts bool
+	}{
+		{"1023 wraps", wrapped(1023), true},
+		{"1024 wraps", wrapped(1024), false},
+		{"1023 joined", joined(1023), true},
+		{"1024 joined", joined(1024), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			second := answer(enforceclient.PathComplete, 200, recorded)
+			if tc.aborts {
+				second = answer(enforceclient.PathAbort, 200, recorded)
+			}
+			c, r := scriptedClient(t, answer(enforceclient.PathAdmit, 200, execute), second)
+			a, err := c.Call(context.Background(), "t", []byte(`{"a":1}`), func(context.Context, []byte) (enforceclient.Result, error) {
+				return enforceclient.Result{Status: success}, tc.err
+			})
+			if errors.Is(err, enforceclient.ErrAborted) != tc.aborts || a.Ran == tc.aborts {
+				t.Fatalf("Call = %+v, %v; want an abort %v", a, err, tc.aborts)
+			}
+			if tc.aborts {
+				oneUnsentAbort(t, r)
+				return
+			}
+			oneComplete(t, r, unknown, harnessNow(), harnessNow())
+		})
+	}
+}
+
 // An error that says the bytes never left, joined with one that says something
 // else, says neither.
 func TestOnlyAnErrorThatSaysNothingElseIsNotSent(t *testing.T) {
@@ -286,6 +508,10 @@ func TestOnlyAnErrorThatSaysNothingElseIsNotSent(t *testing.T) {
 		{"wrapped twice", fmt.Errorf("a: %w", fmt.Errorf("b: %w", enforceclient.ErrNotSent)), true},
 		{"joined alone", errors.Join(nil, enforceclient.ErrNotSent), true},
 		{"joined with its like", errors.Join(enforceclient.ErrNotSent, fmt.Errorf("again: %w", enforceclient.ErrNotSent)), true},
+		{"said after a wait within the timeout", joining(func() []error {
+			time.Sleep(100 * time.Millisecond)
+			return []error{enforceclient.ErrNotSent}
+		}), true},
 		{"joined before another", errors.Join(enforceclient.ErrNotSent, lost), false},
 		{"joined after another", errors.Join(lost, enforceclient.ErrNotSent), false},
 		{"joined below a wrap", fmt.Errorf("both: %w", errors.Join(enforceclient.ErrNotSent, lost)), false},

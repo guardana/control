@@ -47,6 +47,7 @@
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -59,6 +60,7 @@
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -85,6 +87,7 @@
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -97,9 +100,12 @@
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -108,6 +114,7 @@
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>
@@ -349,17 +356,21 @@ those three or through the MCP module: <code>golang.org/x/mod</code>, <code>gola
 gateway with it. No code in this repository imports them.</p>
 <h2 id="tools-that-are-not-go-modules">Tools that are not Go modules</h2>
 <p><code>golangci-lint</code>, <code>buf</code>, <code>actionlint</code>, <code>zizmor</code>, <code>gitleaks</code>, <code>osv-scanner</code>,
-<code>shellcheck</code>, <code>syft</code>, <code>goreleaser</code>, <code>cosign</code> and <code>uv</code> are pinned in
+<code>shellcheck</code>, <code>syft</code>, <code>goreleaser</code>, <code>cosign</code>, <code>uv</code> and <code>node</code> are pinned in
 <code>scripts/tool-versions.env</code> and checked by <code>make bootstrap</code>, which fails on a
 version mismatch rather than continuing. The Go compiler is pinned separately,
 by the <code>go</code> directive in <code>go.mod</code>, see
 <a href="/docs/adr/0001-language-and-toolchain">ADR-0001</a>.</p>
-<p>All but <code>goreleaser</code>, <code>syft</code> and <code>cosign</code> run targets of the gate. Those three
-build a release, in <code>.github/workflows/release.yml</code> and in
-<code>make release-snapshot</code>, and CI checks each download against the digest pinned
-beside its version:</p>
+<p>All but <code>goreleaser</code>, <code>syft</code> and <code>cosign</code> run targets of the gate. The release
+workflow in <code>.github/workflows/release.yml</code> uses those three, <code>uv</code>, and
+Node.js with its bundled <code>npm</code> (<code>make release-snapshot</code> uses only <code>goreleaser</code>
+and <code>syft</code>, skips signing and builds neither client). Before unpacking or
+running a download, the workflow checks <code>goreleaser</code>, <code>syft</code>, <code>cosign</code>, <code>uv</code>
+and Node.js against the SHA-256 pinned beside its version in
+<code>scripts/tool-versions.env</code>, and the two CPython builds against digests the
+pinned <code>uv</code> carries:</p>
 <ul>
-<li><code>goreleaser</code> (MIT) builds the two binaries and the demo's servers for Linux
+<li><code>goreleaser</code> (MIT) builds the three binaries and the demo's servers for Linux
 and macOS, packs a product archive and a demo archive per platform, writes <code>checksums.txt</code>, builds and pushes the
 gateway's image with the <code>ko</code> library it links (Apache-2.0), and uploads
 into the draft release the workflow made, from <code>.goreleaser.yaml</code>. <code>ko</code> adds no download of its own;
@@ -370,6 +381,15 @@ from the module information Go records in each binary.</li>
 <li><code>cosign</code> (Apache-2.0) signs <code>checksums.txt</code> and the image's digest without a
 key, with a certificate for the release workflow's identity, and verifies
 both signatures before the release is published.</li>
+<li>Node.js <code>24.19.0</code> (MIT) and <code>npm</code> <code>11.17.0</code> (Artistic-2.0) build the
+TypeScript client's package in the dry run and the release job. <code>npm</code>
+installs the compiler by the hashes in <code>scripts/typescript/package-lock.json</code>
+and packs the archive in the registry's format. The <code>npm</code> job publishes it
+with the job's identity and provenance only if <code>NPM_TRUSTED_PUBLISHER</code> is
+<code>ready</code>. Go's standard library does none of these. The pinned <code>linux-x64</code>
+archive of Node.js contains <code>npm</code>, so one digest covers both. <code>npm</code> has no
+pin of its own. The build and publish scripts refuse a <code>node</code> of another
+version or an <code>npm</code> that is not beside it.</li>
 </ul>
 <p>None of these is a dependency of the product, and nothing in the tree imports
 any of them.</p>
@@ -394,15 +414,39 @@ dependencies of its own and is pinned by hash in
 <li>CPython (PSF licence), the two versions named in
 <code>scripts/tool-versions.env</code>, as uv installs them.</li>
 </ul>
+<h2 id="the-typescript-client">The TypeScript client</h2>
+<p><code>scripts/build-typescript-dist.sh</code> builds the client's npm package with a
+compiler this module does not contain. None of the three packages below is
+in a request path and none is shipped. <code>scripts/typescript/package.json</code>
+names the two direct dependencies; <code>scripts/typescript/package-lock.json</code>
+pins all three with integrity hashes, and <code>npm ci --ignore-scripts</code> installs
+them into a scratch directory.</p>
+<ul>
+<li><code>typescript</code> 6.0.3 (Apache-2.0) compiles the package and writes its type
+declarations. The standard library has no compiler or declaration writer.
+Published by Microsoft, with 7.1.2 the newer stable line.</li>
+<li><code>@types/node</code> 24.19.2 (MIT) holds the types of the Node modules the client
+imports; the compiler's own library declares ECMAScript and browser
+interfaces but none of Node's modules, so without <code>@types/node</code> the client
+does not compile. It comes from DefinitelyTyped, and its version follows
+Node's.</li>
+<li><code>undici-types</code> 7.24.6 (MIT), from <code>nodejs/undici</code>, is a dependency of
+<code>@types/node</code>, in the lock only because <code>@types/node</code> 24.19.2 depends on it;
+neither the client nor its build imports it by name.</li>
+</ul>
 <h2 id="the-external-mcp-client-check">The external MCP client check</h2>
 <p><code>make check-mcp-client</code> runs the guide for an existing MCP setup end to end
 with a client this module does not contain. Nothing here is in a request path,
 and none of it is in the release archives.</p>
 <ul>
-<li>Node.js 24.19.0 (MIT), the long-term-support line, runs the reference
-filesystem server and, in <code>make quality</code>, the TypeScript client's check. CI
-downloads it by version and digest from <code>scripts/tool-versions.env</code>. A
-developer machine needs the pinned <code>node</code> first on <code>PATH</code> for <code>make check-mcp-client</code>, <code>make quality</code> and the release's cold gate; <code>make bootstrap</code> checks it and never installs it. Not in any request path or
+<li>Node.js <code>24.19.0</code> (MIT), the long-term-support line, runs the reference
+filesystem server and, in <code>make quality</code>, <code>make check-typescript</code> and (with
+<code>npm</code>) <code>make check-typescript-package</code>. The release workflow also uses it
+with <code>npm</code> to build the TypeScript client's package and, when
+<code>NPM_TRUSTED_PUBLISHER</code> is <code>ready</code>, publish it. CI downloads Node.js by
+version and digest from <code>scripts/tool-versions.env</code>. A
+developer machine needs the pinned <code>node</code> first on <code>PATH</code> for <code>make check-mcp-client</code>, <code>make quality</code> and the release's cold gate, and the
+<code>npm</code> of the same archive beside <code>node</code> for <code>make quality</code>; <code>make bootstrap</code> checks <code>node</code>, not <code>npm</code>, and never installs it. Not in any request path or
 release archive. Bumped by hand.</li>
 <li><code>@modelcontextprotocol/server-filesystem</code> 2026.8.31 (MIT and Apache-2.0: the
 upstream repository is moving from the first to the second, and the package
@@ -441,11 +485,29 @@ the macOS arm64 one, so the run is made on a developer machine. Maintained
 by Aserto; 0.33.32 followed nine days later. Moved by hand, and a move is a
 new qualification run, since a result names the version it measured.</li>
 </ul>
+<h2 id="the-collector-qualification">The collector qualification</h2>
+<p><code>adapters/otel/qualification/qualify.sh</code> exercises the OTLP exporter against
+a collector this module does not contain. The collector is in no request
+path, in no <code>make quality</code> or CI run and in no release archive.</p>
+<ul>
+<li>OpenTelemetry Collector Contrib 0.167.0 (Apache-2.0), from
+<code>github.com/open-telemetry/opentelemetry-collector-releases</code>.
+<code>adapters/otel/qualification/upstream.txt</code> pins the version, the commit,
+the macOS arm64 release asset and the sha256 of the asset and of the
+binary in it. The script downloads nothing and refuses a file whose
+digest is not the pinned one. Maintained by the OpenTelemetry project;
+0.167.0 was released on 2026-12-11, sixteen days after 0.166.0
+(2026-11-24), and was the newest release on 2026-12-28. Moved by hand,
+and a move is a new run.</li>
+</ul>
+<p>A run covers one collector version on macOS arm64, over TLS on the loopback
+with a certificate authority made for the run. It exercises the adapter
+over a real spool, not the plane.</p>
 <h2 id="the-website">The website</h2>
 <p><code>site/</code> holds the website's static files (<a href="/docs/adr/0030-a-static-website-drawn-from-the-repository">ADR-0030</a>),
 and one Go module renders its documentation pages. No binary or image of the
 product contains what this section lists.</p>
-<h3 id="githubcomyuingoldmark-v187"><code>github.com/yuin/goldmark</code> v1.8.7</h3>
+<h3 id="githubcomyuingoldmark-v188"><code>github.com/yuin/goldmark</code> v1.8.8</h3>
 <ul>
 <li>Problem it solves: rendering the documentation's Markdown into the site's
 pages under <code>site/docs/</code>, with the tables, strikethrough and bare links the
@@ -458,9 +520,9 @@ CommonMark's block and inline rules are too many to keep by hand beside the
 pages they would have to agree with.</li>
 <li>Licence: MIT, copyright Yusuke Inuzuka, read from the module's <code>LICENSE</code>.
 The module has no dependency of its own.</li>
-<li>Maintenance signal: v1.8.7 was published on 2026-10-30, read from the module
-proxy in the session that added this entry. Nothing else about the project's
-activity was checked.</li>
+<li>Maintenance signal: v1.8.8 was published on 2026-12-16, read from the module
+proxy when this entry moved to it. Nothing else about the project's activity
+was checked.</li>
 <li>Request path: no. Only <code>internal/docscheck</code> imports it, and <code>go list -deps</code>
 over <code>cmd/</code>, <code>pkg/</code>, <code>adapters/</code> and <code>examples/</code> does not reach it, so no
 binary or image of the product contains it.</li>
@@ -577,6 +639,7 @@ Each is pinned to a commit SHA with the version in a trailing comment;
 <li><a href="/docs/guides/read-the-evidence-from-a-program">Read the evidence from a program</a></li>
 <li><a href="/docs/guides/run-in-a-container">Run the gateway in a container</a></li>
 <li><a href="/docs/guides/run-the-gateway">Run the gateway</a></li>
+<li><a href="/docs/guides/send-notices-to-chat-or-mail">Send notices to chat or mail</a></li>
 <li><a href="/docs/guides/set-up-signed-operators">Set up signed operators</a></li>
 <li><a href="/docs/guides/sign-a-planes-trail">Sign a plane&#39;s trail</a></li>
 <li><a href="/docs/guides/supervise-and-stop-a-run">Supervise and stop a run</a></li>
@@ -589,6 +652,7 @@ Each is pinned to a commit SHA with the version in a trailing comment;
 <li><a href="/docs/guides/upgrade-a-plane-from-0-21">Upgrade a plane from 0.21</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-22">Upgrade a plane from 0.22</a></li>
 <li><a href="/docs/guides/upgrade-a-plane-from-0-23">Upgrade a plane from 0.23</a></li>
+<li><a href="/docs/guides/upgrade-a-plane-from-0-24">Upgrade a plane from 0.24</a></li>
 <li><a href="/docs/guides/watch-a-plane-without-a-collector">Watch a plane without a collector</a></li>
 <li><a href="/docs/guides/watch-an-egress-proxy">Watch an egress proxy</a></li>
 <li><a href="/docs/guides/write-and-test-a-policy">Write and test a policy</a></li>
@@ -615,6 +679,7 @@ Each is pinned to a commit SHA with the version in a trailing comment;
 <li><a href="/docs/reference/channels">Channels</a></li>
 <li><a href="/docs/reference/claude-code-hooks">Claude Code hooks</a></li>
 <li><a href="/docs/reference/cli">Command line</a></li>
+<li><a href="/docs/reference/codex-cli-hooks">Codex CLI hooks</a></li>
 <li><a href="/docs/reference/configuration">Configuration</a></li>
 <li><a href="/docs/reference/console">The approvals page</a></li>
 <li><a href="/docs/reference/coverage-runs">Coverage of runs&#39; egress</a></li>
@@ -627,9 +692,12 @@ Each is pinned to a commit SHA with the version in a trailing comment;
 <li><a href="/docs/reference/findings">Findings</a></li>
 <li><a href="/docs/reference/host-process-events">Host process events</a></li>
 <li><a href="/docs/reference/incident">Incident packages</a></li>
+<li><a href="/docs/reference/mcp-clients">Agent clients and their MCP configuration</a></li>
 <li><a href="/docs/reference/mcp-coverage">MCP enforcement coverage</a></li>
+<li><a href="/docs/reference/mcp-setup">MCP setup commands</a></li>
 <li><a href="/docs/reference/metrics">Metrics</a></li>
 <li><a href="/docs/reference/notices">Notices and webhooks</a></li>
+<li><a href="/docs/reference/notifiers">Chat and mail notifiers</a></li>
 <li><a href="/docs/reference/obligations">Obligations</a></li>
 <li><a href="/docs/reference/observation-records">Observation records</a></li>
 <li><a href="/docs/reference/observations">Observations</a></li>
@@ -638,6 +706,7 @@ Each is pinned to a commit SHA with the version in a trailing comment;
 <li><a href="/docs/reference/policy-format">Policy document format</a></li>
 <li><a href="/docs/reference/reaction-signed">Signed reaction</a></li>
 <li><a href="/docs/reference/reaction">Reaction</a></li>
+<li><a href="/docs/reference/reading-older-files">Reading files an older release wrote</a></li>
 <li><a href="/docs/reference/reason-codes">Reason codes</a></li>
 <li><a href="/docs/reference/reviews">Finding reviews</a></li>
 <li><a href="/docs/reference/risks/advisories">Advisories on agentic attacks</a></li>

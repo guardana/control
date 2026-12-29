@@ -44,6 +44,40 @@ func (p *Plane) BlockCloses() (release func()) {
 	}
 }
 
+// CountedCloses is, at one instant, what p counts toward its bound: the
+// closes it holds unwritten, those in doubt and the closed records under
+// judgement whose close is not among the first two yet.
+func (p *Plane) CountedCloses() (held, doubts, judging int) {
+	c := &p.uncarried
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for k := range c.judging {
+		if _, doubted := c.doubts[k]; !doubted && !c.ids[k.id] {
+			judging++
+		}
+	}
+	return len(c.ids), len(c.doubts), judging
+}
+
+// BlockCarries keeps every change p makes to the closes it holds or carries
+// waiting until the returned function lets them go on. Reading them goes on.
+func (p *Plane) BlockCarries() (release func()) {
+	p.uncarried.writing.Lock()
+	return p.uncarried.writing.Unlock
+}
+
+// StopWaits reports whether a Close of p waits for the calls under way.
+func (p *Plane) StopWaits() bool {
+	if !p.d.mu.TryRLock() {
+		return true
+	}
+	p.d.mu.RUnlock()
+	return false
+}
+
+// BeginCall holds p open as a call does until the returned function ends it.
+func (p *Plane) BeginCall(ctx context.Context) (end func(), err error) { return p.begin(ctx) }
+
 // CarryClose carries the close of run id as a call that took it does.
 func (p *Plane) CarryClose(id string) error { return p.carry(id) }
 
@@ -53,6 +87,22 @@ func (p *Plane) EndHeldWrite(id string) error {
 	err := p.st.createEmpty(id + closedSuffix)
 	delete(p.uncarried.ids, id)
 	return err
+}
+
+// SettleBudget is how long one settling of the closes in doubt may take on a
+// plane.
+func (p *Plane) SettleBudget() time.Duration { return p.budget }
+
+// SetSettleBudget makes d that time. No call may be under way.
+func (p *Plane) SetSettleBudget(d time.Duration) { p.budget = d }
+
+// SetMaxUnowned makes n the most runs a plane refuses for a close whose
+// signer the roster does not name, until the returned function restores the
+// real bound.
+func SetMaxUnowned(n int) (restore func()) {
+	saved := maxUnowned
+	maxUnowned = n
+	return func() { maxUnowned = saved }
 }
 
 // MaxAncestry is how many ancestors a child's first admission reads.

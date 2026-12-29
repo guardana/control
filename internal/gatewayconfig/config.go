@@ -260,6 +260,9 @@ type UpstreamDefaults struct {
 	// ListTimeout bounds reading one upstream's list, and connecting to each
 	// upstream at start; zero is the adapter's own bound.
 	ListTimeout time.Duration
+	// ListRefresh is how often each upstream's list is read again, whether or
+	// not the upstream announces a change.
+	ListRefresh time.Duration
 }
 
 // UpstreamConfig is one server the gateway calls as itself: over Streamable

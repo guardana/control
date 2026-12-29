@@ -91,7 +91,7 @@ func readView(root *os.Root, cfg settings) (*view, error) {
 		return nil, err
 	}
 	if (cfg.Tenant != "" || cfg.Project != "") && (m.tenant != cfg.Tenant || m.project != cfg.Project) {
-		return nil, fmt.Errorf("%w: it is bound to tenant %q and project %q", ErrBinding, m.tenant, m.project)
+		return nil, fmt.Errorf("%w: it is bound to tenant %s and project %s", ErrBinding, quoted(m.tenant), quoted(m.project))
 	}
 	if err := cfg.readsNamed(m.logID, m.kind); err != nil {
 		return nil, err
@@ -108,9 +108,9 @@ func (cfg settings) readsNamed(logID, kind string) error {
 	case cfg.LogID != "" && logID != cfg.LogID:
 		return fmt.Errorf("%w: it is %s, not the log id asked for", ErrBinding, namedBy(logID))
 	case cfg.LogKind != "" && kind != cfg.LogKind:
-		return fmt.Errorf("%w: a reader of a log of %q reads a log of %q", ErrLogKind, cfg.LogKind, kind)
+		return fmt.Errorf("%w: a reader of a log of %s reads a log of %s", ErrLogKind, quoted(cfg.LogKind), quoted(kind))
 	case cfg.LogID == "" && cfg.LogKind == "" && !cfg.AnyKind && (logID != "" || kind != ""):
-		return fmt.Errorf("%w: a reader given no log id or kind reads a log %s, of kind %q", ErrLogKind, namedBy(logID), kind)
+		return fmt.Errorf("%w: a reader given no log id or kind reads a log %s, of kind %s", ErrLogKind, namedBy(logID), quoted(kind))
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ package hookbridge_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -132,6 +133,82 @@ func TestANameInAnotherObjectOfTheInputIsNotRepeated(t *testing.T) {
 	}
 }
 
+// An event may hold a member named "", which a profile that names no
+// interrupt or review member must not read for either.
+func TestAProfileWithNoInterruptReadsNone(t *testing.T) {
+	ev, err := hookbridge.ReadEvent(neutralV1alpha2(t), strings.NewReader(
+		`{"event":"AfterTool","session":"s-1","call":"c-1","tool":"refund","input":{"a":1},"":true}`))
+	if err != nil || ev.Interrupt != hookbridge.InterruptUnknown || ev.Phase != hookbridge.PhaseCompleteUnknown {
+		t.Fatalf("ReadEvent = %+v, %v; want an unknown interrupt", ev, err)
+	}
+}
+
+func TestAProfileWithNoReviewReadsNone(t *testing.T) {
+	bare, err := hookbridge.ParseProfile(editFile(t, neutralV1alpha2Profile, `,
+    "review": "review_only"`, ``))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, p := range map[string]*hookbridge.Profile{"v1alpha1": neutral(t), "v1alpha2": bare} {
+		for _, member := range []string{`"":true`, `"review_only":true`} {
+			raw := strings.Replace(plainAdmit, `"tool"`, member+`,"tool"`, 1)
+			if ev, err := hookbridge.ReadEvent(p, strings.NewReader(raw)); err != nil || ev.Phase != hookbridge.PhaseAdmit {
+				t.Errorf("%s, an admit holding %s: %+v, %v", name, member, ev, err)
+			}
+		}
+	}
+}
+
+// The plane allows every call here, so a review the bridge let through would
+// open an execution.
+func TestAReviewIsNeverAdmitted(t *testing.T) {
+	for _, tc := range []struct {
+		name, member string
+		refused      bool
+	}{
+		{"true", `,"review_only":true`, true},
+		{"true under an escaped name", `,"review\u005fonly":true`, true},
+		{"the string false", `,"review_only":"false"`, true},
+		{"zero", `,"review_only":0`, true},
+		{"null", `,"review_only":null`, true},
+		{"an empty string", `,"review_only":""`, true},
+		{"an object", `,"review_only":{}`, true},
+		{"an array", `,"review_only":[]`, true},
+		{"false", `,"review_only":false`, false},
+		{"absent", ``, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := setup(t, reference(), planeOptions{rules: []string{allowRefunds}})
+			e.p = neutralV1alpha2(t)
+			out, err := e.pre(strings.TrimSuffix(admitEvent("c-1", refundInput), "}") + tc.member + "}")
+			admits, completes, aborts := e.c.sent()
+			if tc.refused {
+				if !errors.Is(err, hookbridge.ErrReviewOnly) || out.Allow || admits+completes+len(aborts) != 0 || e.entries() != 0 || len(e.pl.kinds()) != 0 {
+					t.Fatalf("%+v, %v, %d admits, %d entries, trail %v; want a refusal before anything is sent", out, err, admits, e.entries(), e.pl.kinds())
+				}
+				return
+			}
+			if err != nil || !out.Allow || admits != 1 || e.entries() != 1 {
+				t.Fatalf("%+v, %v, %d admits, %d entries; want the call admitted", out, err, admits, e.entries())
+			}
+		})
+	}
+}
+
+// The flag is judged on an admit alone: a completion is of a call that was
+// admitted, and refusing it would lose what ran.
+func TestACompletionIsRecordedWhateverItsReviewMemberSays(t *testing.T) {
+	e := setup(t, reference(), planeOptions{rules: []string{allowRefunds}})
+	e.p = neutralV1alpha2(t)
+	for _, m := range admitted(e) {
+		t.Fatal(m)
+	}
+	out, err := e.post(postEvent("AfterTool", "c-1", refundInput, `,"review_only":true`))
+	if err != nil || out.Result != hookbridge.PostRecorded || e.entries() != 0 {
+		t.Fatalf("%+v, %v, %d entries; want one recorded completion", out, err, e.entries())
+	}
+}
+
 func TestAnEventIsReadAsWritten(t *testing.T) {
 	for _, m := range valueMisses(neutral(t), readReference) {
 		t.Error(m)
@@ -178,12 +255,18 @@ func TestNoRefusalQuotesTheEvent(t *testing.T) {
 
 func FuzzReadEvent(f *testing.F) {
 	seedEvents(f)
-	p := neutral(f)
+	profiles := []*hookbridge.Profile{neutral(f), neutralV1alpha2(f)}
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		ev, err := hookbridge.ReadEvent(p, bytes.NewReader(raw))
-		if err == nil {
+		for _, p := range profiles {
+			ev, err := hookbridge.ReadEvent(p, bytes.NewReader(raw))
+			if err != nil {
+				continue
+			}
 			if problem := eventProblem(p, raw, ev); problem != "" {
-				t.Fatal(problem)
+				t.Fatal(p.ID + ": " + problem)
+			}
+			if p.Members.Review != "" && ev.Phase == hookbridge.PhaseAdmit && mayBeReview(raw, p.Members.Review) {
+				t.Fatal(p.ID + ": admitted an event of a review")
 			}
 		}
 	})
@@ -204,6 +287,17 @@ func eventProblem(p *hookbridge.Profile, raw []byte, ev hookbridge.Event) string
 	return ""
 }
 
+// mayBeReview reports whether raw holds the member review with any value but
+// false.
+func mayBeReview(raw []byte, review string) bool {
+	var o map[string]json.RawMessage
+	if json.Unmarshal(raw, &o) != nil {
+		return true
+	}
+	v, present := o[review]
+	return present && string(v) != "false"
+}
+
 func seedEvents(f *testing.F) {
 	names, err := filepath.Glob("testdata/neutral/fixtures/*.json")
 	if err != nil || len(names) == 0 {
@@ -218,5 +312,8 @@ func seedEvents(f *testing.F) {
 	}
 	for _, tc := range eventRefusals() {
 		f.Add([]byte(tc.raw))
+	}
+	for _, flag := range []string{"true", "false", "null"} {
+		f.Add([]byte(strings.Replace(plainAdmit, `"tool"`, `"review_only":`+flag+`,"tool"`, 1)))
 	}
 }

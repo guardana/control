@@ -39,24 +39,27 @@ const (
 // approver can write makes the plane read an approval as spent or given up.
 //
 // Every method refuses a zero now with ErrZeroTime, and an empty binding,
-// request id or approval id with ErrLedgerEntry: nothing is ever read as "any
-// approval will do". A ledger that cannot be read or written answers an error
-// of its own, which the plane meets with INDETERMINATE and nothing spent.
+// request id or approval id, or a zero expiry, with ErrLedgerEntry: nothing is
+// ever read as "any approval will do". expires is the approval's own expiry,
+// which is how long its mark has to be kept, so no ledger assumes a lifetime
+// for an approval another plane minted. A ledger that cannot be read or written
+// answers an error of its own, which the plane meets with INDETERMINATE and
+// nothing spent.
 type Ledger interface {
 	// Spend is the compare-and-swap of invariant 6: it marks approval appr of
 	// request req under b consumed at now, recording proof, the approver the
 	// plane judged the answer to come from. It answers (ResolutionConsumed,
 	// nil) when this call spent it, (ResolutionConsumed, ErrApprovalConsumed)
 	// when an earlier call did, and (ResolutionNotResumed, ErrNoApproval) when
-	// the plane had given it up through Settle. An empty proof is refused with
-	// ErrLedgerEntry.
-	Spend(ctx context.Context, b approval.Binding, req, appr, proof string, now time.Time) (Resolution, error)
-	// Settle marks approval appr of request req under b not resumed at now. It
-	// answers (ResolutionNotResumed, nil) when that was done now or before,
-	// and (ResolutionConsumed, ErrApprovalConsumed) when the approval was
-	// spent, since a spent mark is proof of an execution and nothing writes
-	// over it.
-	Settle(ctx context.Context, b approval.Binding, req, appr string, now time.Time) (Resolution, error)
+	// the plane had given it up through Settle. An empty proof, and a spend at
+	// or past expires, are refused with ErrLedgerEntry.
+	Spend(ctx context.Context, b approval.Binding, req, appr, proof string, expires, now time.Time) (Resolution, error)
+	// Settle marks approval appr of request req under b not resumed at now,
+	// which may be past expires. It answers (ResolutionNotResumed, nil) when
+	// that was done now or before, and (ResolutionConsumed,
+	// ErrApprovalConsumed) when the approval was spent, since a spent mark is
+	// proof of an execution and nothing writes over it.
+	Settle(ctx context.Context, b approval.Binding, req, appr string, expires, now time.Time) (Resolution, error)
 	// Lookup answers every resolution the ledger holds under b at now, keyed
 	// by request id, and an empty map when there is none. Where one request
 	// has marks under two approval ids, ResolutionConsumed wins.
@@ -84,12 +87,14 @@ type ledgerKey struct {
 type ledgerMark struct {
 	resolution Resolution
 	proof      string
-	written    time.Time
+	// forgetAfter is the last moment the mark is kept for: the approval's
+	// expiry, or when it was given up if that came later.
+	forgetAfter time.Time
 }
 
 // Spend marks the approval consumed unless a mark is there already.
-func (m *MemoryLedger) Spend(ctx context.Context, b approval.Binding, req, appr, proof string, now time.Time) (Resolution, error) {
-	if err := checkLedgerCall(ctx, b, req, appr, now); err != nil {
+func (m *MemoryLedger) Spend(ctx context.Context, b approval.Binding, req, appr, proof string, expires, now time.Time) (Resolution, error) {
+	if err := checkLedgerCall(ctx, b, req, appr, expires, now); err != nil {
 		return ResolutionUnspecified, err
 	}
 	if proof == "" {
@@ -104,16 +109,19 @@ func (m *MemoryLedger) Spend(ctx context.Context, b approval.Binding, req, appr,
 	case ResolutionNotResumed:
 		return ResolutionNotResumed, ErrNoApproval
 	}
+	if !now.Before(expires) {
+		return ResolutionUnspecified, ErrLedgerEntry
+	}
 	if m.entries == nil {
 		m.entries = make(map[ledgerKey]ledgerMark)
 	}
-	m.entries[key] = ledgerMark{resolution: ResolutionConsumed, proof: proof, written: now}
+	m.entries[key] = ledgerMark{resolution: ResolutionConsumed, proof: proof, forgetAfter: expires}
 	return ResolutionConsumed, nil
 }
 
 // Settle marks the approval not resumed unless it was spent.
-func (m *MemoryLedger) Settle(ctx context.Context, b approval.Binding, req, appr string, now time.Time) (Resolution, error) {
-	if err := checkLedgerCall(ctx, b, req, appr, now); err != nil {
+func (m *MemoryLedger) Settle(ctx context.Context, b approval.Binding, req, appr string, expires, now time.Time) (Resolution, error) {
+	if err := checkLedgerCall(ctx, b, req, appr, expires, now); err != nil {
 		return ResolutionUnspecified, err
 	}
 	m.mu.Lock()
@@ -128,7 +136,11 @@ func (m *MemoryLedger) Settle(ctx context.Context, b approval.Binding, req, appr
 	if m.entries == nil {
 		m.entries = make(map[ledgerKey]ledgerMark)
 	}
-	m.entries[key] = ledgerMark{resolution: ResolutionNotResumed, written: now}
+	kept := expires
+	if kept.Before(now) {
+		kept = now
+	}
+	m.entries[key] = ledgerMark{resolution: ResolutionNotResumed, forgetAfter: kept}
 	return ResolutionNotResumed, nil
 }
 
@@ -155,13 +167,16 @@ func (m *MemoryLedger) Lookup(ctx context.Context, b approval.Binding, now time.
 	return out, nil
 }
 
-// Prune forgets every mark written before before and reports how many. The
-// plane passes its clock less the approval lifetime: an approval spent at a
-// time t expires before t plus that lifetime, so no record a mark speaks for
-// can still be live once the mark is pruned.
-func (m *MemoryLedger) Prune(ctx context.Context, before time.Time) (int, error) {
-	if before.IsZero() {
+// Prune forgets every mark whose approval's life is over at now and reports
+// how many, so no record a mark speaks for can still be live once the mark is
+// gone. Every mark here says how long it is kept, so lifetime dates none; one
+// of zero or less is refused as every pruner refuses it.
+func (m *MemoryLedger) Prune(ctx context.Context, now time.Time, lifetime time.Duration) (int, error) {
+	switch {
+	case now.IsZero():
 		return 0, ErrZeroTime
+	case lifetime <= 0:
+		return 0, ErrPruneLifetime
 	}
 	if err := ctx.Err(); err != nil {
 		return 0, err
@@ -170,7 +185,7 @@ func (m *MemoryLedger) Prune(ctx context.Context, before time.Time) (int, error)
 	defer m.mu.Unlock()
 	pruned := 0
 	for key, mark := range m.entries {
-		if mark.written.Before(before) {
+		if now.After(mark.forgetAfter) {
 			delete(m.entries, key)
 			pruned++
 		}
@@ -178,12 +193,14 @@ func (m *MemoryLedger) Prune(ctx context.Context, before time.Time) (int, error)
 	return pruned, nil
 }
 
-// LedgerPruner is a Ledger that forgets the marks written before a time and
-// says how many. Both ledgers a plane builds are one. A ledger that outlives
-// the process beside a hold journal keeps the mark of every approval an entry
-// of that journal names, however old: a reconciliation closes by it.
+// LedgerPruner is a Ledger that forgets the marks of approvals whose life is
+// over at now and says how many. Both ledgers a plane builds are one. lifetime
+// judges only a mark that does not say how long it is kept, from when it was
+// written; one of zero or less is refused with ErrPruneLifetime. A ledger that
+// outlives the process beside a hold journal keeps the mark of every approval
+// an entry of that journal names, however old: a reconciliation closes by it.
 type LedgerPruner interface {
-	Prune(ctx context.Context, before time.Time) (int, error)
+	Prune(ctx context.Context, now time.Time, lifetime time.Duration) (int, error)
 }
 
 // ErrLedgerUnprunable is a sweep of a ledger that cannot forget a mark. It
@@ -191,12 +208,17 @@ type LedgerPruner interface {
 // bound and then refuses every spend.
 const ErrLedgerUnprunable Error = "gateway: the ledger cannot forget a mark"
 
-// PruneLedger forgets the ledger marks written more than one approval
-// lifetime before now, less those the ledger keeps for an entry of the hold
-// journal beside it. Every approval the pipeline mints expires one lifetime
-// after its request and is spent or settled after that request, so a mark
-// this forgets speaks for a record already expired at now: no live record and
-// a missing mark can turn a spent approval into a new hold.
+// ErrPruneLifetime is a prune given no lifetime for the marks that name none:
+// zero or less would forget each of them at once.
+const ErrPruneLifetime Error = "gateway: a prune needs an approval lifetime above zero"
+
+// PruneLedger forgets the ledger marks whose approvals have expired before
+// now, less those the ledger keeps for an entry of the hold journal beside it.
+// So a mark this forgets speaks for a record already expired at now: no live
+// record and a missing mark can turn a spent approval into a new hold. A mark
+// an earlier release left does not name its approval's expiry and is kept for
+// one lifetime of this plane after it was written, which is short of that
+// expiry where the plane that wrote it had a longer one.
 func (p *Pipeline) PruneLedger(ctx context.Context, now time.Time) (int, error) {
 	if now.IsZero() {
 		return 0, ErrZeroTime
@@ -205,15 +227,15 @@ func (p *Pipeline) PruneLedger(ctx context.Context, now time.Time) (int, error) 
 	if !ok {
 		return 0, ErrLedgerUnprunable
 	}
-	return pruner.Prune(ctx, now.Add(-p.cfg.ApprovalTTL))
+	return pruner.Prune(ctx, now, p.cfg.ApprovalTTL)
 }
 
 // checkLedgerCall makes the refusals every ledger call shares.
-func checkLedgerCall(ctx context.Context, b approval.Binding, req, appr string, now time.Time) error {
+func checkLedgerCall(ctx context.Context, b approval.Binding, req, appr string, expires, now time.Time) error {
 	switch {
 	case now.IsZero():
 		return ErrZeroTime
-	case b == "" || req == "" || appr == "":
+	case b == "" || req == "" || appr == "" || expires.IsZero():
 		return ErrLedgerEntry
 	}
 	return ctx.Err()

@@ -1,0 +1,24 @@
+{
+  "about": "What Slack's public pages say an incoming webhook answers. These are documented examples, not recorded ones: no answer here was seen from the service. An error without a status has none stated for it.",
+  "sources": [
+    "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks",
+    "https://docs.slack.dev/changelog/2016-05-17-changes-to-errors-for-incoming-webhooks"
+  ],
+  "taken": {"status": 200, "body": "ok"},
+  "errors": [
+    {"body": "invalid_payload", "status": 400},
+    {"body": "user_not_found", "status": 400},
+    {"body": "action_prohibited", "status": 403},
+    {"body": "channel_not_found", "status": 404},
+    {"body": "channel_is_archived", "status": 410},
+    {"body": "no_text"},
+    {"body": "no_service"},
+    {"body": "no_active_hooks"},
+    {"body": "no_service_id"},
+    {"body": "no_team"},
+    {"body": "team_disabled"},
+    {"body": "invalid_token"},
+    {"body": "posting_to_general_channel_denied"},
+    {"body": "too_many_attachments"}
+  ]
+}

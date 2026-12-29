@@ -29,7 +29,10 @@ type Result struct {
 
 // Exec runs the tool with exactly the authorized bytes. It returns
 // ErrNotSent, possibly wrapped, only when it knows the bytes never left; any
-// other error, alone or joined with ErrNotSent, means it cannot tell.
+// other error, alone or joined with ErrNotSent, means it cannot tell. The
+// client looks for ErrNotSent through Unwrap alone, in at most 1024 errors and
+// for at most Config.Timeout; an error whose Unwrap panics or outlasts that
+// cannot tell either. An Unwrap that never returns keeps one goroutine.
 type Exec func(ctx context.Context, authorized []byte) (Result, error)
 
 // Answer is what one Call learned.
@@ -59,7 +62,10 @@ type Answer struct {
 //
 // The error is nil only when exec ran, returned no error and a Result that
 // could be reported, and the receiver answered ENDING_RECORDED. Answer.Ran
-// says whether an effect may have happened whatever the error.
+// says whether an effect may have happened whatever the error: errors.Is and
+// errors.As find the error exec returned in the one handed back, and its own
+// methods can claim anything. An exec that returns what a Call of its own gave
+// it, wrapped or not, never has its execution aborted for that call's error.
 func (c *Client) Call(ctx context.Context, tool string, args []byte, exec Exec) (Answer, error) {
 	ans, adm, cause, err := c.Admit(ctx, tool, args, "", CarryAuthorized)
 	if cause != enforcev1.AbortCause_ABORT_CAUSE_UNSPECIFIED {
@@ -87,14 +93,15 @@ func (c *Client) run(ctx context.Context, ans Answer, adm Admission, exec Exec) 
 	}()
 	res, err := exec(ctx, authorized)
 	ended := c.endOf(started)
-	// The error's own methods are the tool's too, and may panic.
-	unsent := notSent(err)
 	returned = true
-	if unsent {
+	if c.notSent(err) {
 		return c.abort(ctx, ans, adm, enforcev1.AbortCause_ABORT_CAUSE_NOT_SENT)
 	}
 	res, ending, cerr := c.report(ctx, adm.Handle, adm.Authorized, res, started, ended, err)
 	ans.Ran, ans.Result, ans.Ending = true, res, ending
+	if err != nil {
+		err = &ranError{tool: err}
+	}
 	if cerr != nil {
 		return ans, errors.Join(err, cerr)
 	}
@@ -120,17 +127,6 @@ func (c *Client) endOf(started time.Time) time.Time {
 		return now
 	}
 	return started
-}
-
-// notSent reports whether err says that the bytes never left and says nothing
-// else: every branch of a joined error has to.
-func notSent(err error) bool {
-	var joined interface{ Unwrap() []error }
-	if !errors.As(err, &joined) {
-		return errors.Is(err, ErrNotSent)
-	}
-	branches := joined.Unwrap()
-	return len(branches) > 0 && !slices.ContainsFunc(branches, func(e error) bool { return !notSent(e) })
 }
 
 // abort sends the one abort. The receiver forgets an execution at its expiry

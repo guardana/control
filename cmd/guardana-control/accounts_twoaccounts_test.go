@@ -194,6 +194,8 @@ func TestHelperActsAsAnotherAccount(t *testing.T) {
 		os.Exit(isoHookAs(t, raw))
 	case "iso-append":
 		os.Exit(isoAppendAs(t, raw))
+	case "iso-page":
+		os.Exit(isoPageAs(t, raw))
 	}
 	fmt.Fprintf(os.Stderr, "no role %q\n", role)
 	os.Exit(2)

@@ -8,17 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
-	"os"
 	"strings"
-	"syscall"
 	"time"
 
-	"github.com/guardana/control/internal/files"
+	"github.com/guardana/control/internal/noticepost"
 )
 
 const (
@@ -28,7 +23,7 @@ const (
 	// discarded unread.
 	maxResponseBytes = 4 << 10
 	// MaxCredentialBytes bounds a credential file.
-	MaxCredentialBytes = 4 << 10
+	MaxCredentialBytes = noticepost.MaxCredentialBytes
 	// MinHMACKeyBytes is the shortest signing secret taken.
 	MinHMACKeyBytes = 32
 )
@@ -41,10 +36,9 @@ var retryBackoff = 500 * time.Millisecond
 // held to; nil is the system's, and a test sets its own.
 var webhookRoots *x509.CertPool
 
-// lookupHost resolves a webhook's host name; a test answers for it.
-var lookupHost = func(ctx context.Context, host string) ([]netip.Addr, error) {
-	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-}
+// lookupHost resolves a webhook's host name; nil is the system's resolver,
+// and a test answers for it.
+var lookupHost noticepost.Lookup
 
 // Webhook is where notices are posted and what a post carries. URL is https,
 // or http to a loopback address only. Authorization, when set, is the
@@ -99,37 +93,9 @@ func headerValue(v string) bool {
 	return strings.TrimSpace(v) == v
 }
 
-// ReadCredential reads a credential file: a regular file of this account,
-// not a link, that the group and others cannot reach, of at most
-// MaxCredentialBytes. One line ending is taken off its end; what is left
-// must not be empty. A refusal names the path and never the content.
-func ReadCredential(path string) ([]byte, error) {
-	judged, err := os.Lstat(path)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrCredential, err)
-	}
-	if judged.Mode()&fs.ModeSymlink != 0 {
-		return nil, fmt.Errorf("%w: %s is a link", ErrCredential, path)
-	}
-	raw, err := files.ReadOwnedOf(path, MaxCredentialBytes, 0o077, os.Geteuid(), judged)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %s: %w", ErrCredential, path, credentialCause(err))
-	}
-	raw = bytes.TrimSuffix(bytes.TrimSuffix(raw, []byte("\n")), []byte("\r"))
-	if len(raw) == 0 {
-		return nil, fmt.Errorf("%w: %s is empty", ErrCredential, path)
-	}
-	return raw, nil
-}
-
-// credentialCause is err without a path in it.
-func credentialCause(err error) error {
-	var pathErr *fs.PathError
-	if errors.As(err, &pathErr) {
-		return pathErr.Err
-	}
-	return err
-}
+// ReadCredential reads a credential file as noticepost does: owner-only, not
+// a link, one line ending taken off. A refusal is ErrCredential.
+func ReadCredential(path string) ([]byte, error) { return noticepost.ReadCredential(path) }
 
 // poster posts notices to one webhook, each through a fresh connection whose
 // address was judged as it was dialled.
@@ -145,79 +111,13 @@ func newPoster(w Webhook, timeout time.Duration, now func() time.Time) (*poster,
 	if err != nil {
 		return nil, err
 	}
-	transport := &http.Transport{
-		Proxy:                  nil,
-		DialContext:            dialJudged(u.Scheme == "http"),
-		TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: webhookRoots},
-		DisableKeepAlives:      true,
-		MaxResponseHeaderBytes: 16 << 10,
-	}
+	dialer := noticepost.NewDialer(u.Scheme == "http", noticepost.WithLookup(lookupHost), noticepost.WithRoots(webhookRoots))
 	client := &http.Client{
-		Transport:     transport,
+		Transport:     dialer.Transport(),
 		Timeout:       timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return ErrRedirect },
 	}
 	return &poster{w: w, u: u, client: client, now: now}, nil
-}
-
-// dialJudged resolves the address itself and dials only an address it has
-// judged, so the name is never what is judged. Over plain http every
-// address the name resolves to must be loopback, and the dialer's Control
-// holds the address actually dialled to the same rule.
-func dialJudged(plain bool) func(ctx context.Context, network, address string) (net.Conn, error) {
-	return func(ctx context.Context, network, address string) (net.Conn, error) {
-		host, port, err := net.SplitHostPort(address)
-		if err != nil {
-			return nil, err
-		}
-		addrs, err := resolve(ctx, host)
-		if err != nil {
-			return nil, err
-		}
-		for _, a := range addrs {
-			if plain && !a.Unmap().IsLoopback() {
-				return nil, fmt.Errorf("%w: %s resolves to %s", ErrNotLoopback, host, a)
-			}
-		}
-		d := net.Dialer{Control: func(_, dialled string, _ syscall.RawConn) error {
-			return judgeDialled(plain, dialled)
-		}}
-		var errs []error
-		for _, a := range addrs {
-			conn, err := d.DialContext(ctx, network, net.JoinHostPort(a.Unmap().String(), port))
-			if err == nil {
-				return conn, nil
-			}
-			errs = append(errs, err)
-		}
-		return nil, errors.Join(errs...)
-	}
-}
-
-func resolve(ctx context.Context, host string) ([]netip.Addr, error) {
-	if a, err := netip.ParseAddr(host); err == nil {
-		return []netip.Addr{a}, nil
-	}
-	addrs, err := lookupHost(ctx, host)
-	if err == nil && len(addrs) == 0 {
-		err = fmt.Errorf("%s resolves to no address", host)
-	}
-	return addrs, err
-}
-
-func judgeDialled(plain bool, dialled string) error {
-	if !plain {
-		return nil
-	}
-	host, _, err := net.SplitHostPort(dialled)
-	if err != nil {
-		return err
-	}
-	a, err := netip.ParseAddr(host)
-	if err != nil || !a.Unmap().IsLoopback() {
-		return fmt.Errorf("%w: %s", ErrNotLoopback, dialled)
-	}
-	return nil
 }
 
 // post sends body, trying again after retryBackoff, up to maxAttempts in

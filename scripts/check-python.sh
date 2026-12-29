@@ -5,7 +5,14 @@
 # newer one, and a build of the wheel that is then inspected and imported on
 # the older. The hook profile's qualification harness, standard library only,
 # gets the same linter, formatter and type checker from the client's locked
-# tools, under its own project file, and its tests on both interpreters.
+# tools, under its own project file, and its tests on both interpreters. The
+# tests of the judge in the external client check run on both too, under the
+# harness's linter and type checker settings.
+#
+# The promotion checklists of docs/status.md may name tests of the client.
+# go test runs none of them, so this script judges them, on each interpreter,
+# from the results the runner wrote in the run just made: each has to be there
+# once and to have passed, and a page that names none fails.
 #
 # uv and Python run in an emptied environment with uv's configuration off,
 # managed interpreters only, the lock enforced and no interpreter download, so
@@ -118,15 +125,28 @@ for target in "" "${harness_scripts[@]}"; do
     die "mypy found problems in the harness${target:+ (${target})}"
 done
 
+(cd "${root}" && go build -o "${work}/test-report" scripts/test-report.go) || die "building the judge of the results failed"
+
 for version in "${floor}" "${newer}"; do
   log="${work}/tests-${version}.log"
+  results="${work}/results-${version}.jsonl"
   "${clean[@]}" "${work}/venv-${version}/bin/python" "${isolated[@]}" "${project}/run_tests.py" \
-    --bin "${work}/bin" 2>&1 | tee "${log}" || die "python ${version}: the tests failed"
+    --bin "${work}/bin" --results "${results}" 2>&1 | tee "${log}" || die "python ${version}: the tests failed"
   # An exit status of 0 is what a run that left early also has; the verdict
   # is the runner's last line.
   last="$(tail -n 1 "${log}")"
-  verdict="^run_tests: python ${version//./\\.}: [1-9][0-9]* tests, 0 skipped, every required test ran\$"
+  verdict="^run_tests: python ${version//./\\.}: ([1-9][0-9]*) tests, 0 skipped, every required test ran\$"
   [[ "${last}" =~ ${verdict} ]] || die "python ${version}: the runner's last line is not its verdict: ${last}"
+  ran="${BASH_REMATCH[1]}"
+  [[ -f "${results}" ]] || die "python ${version}: the runner wrote no results"
+  judged="$(cd "${root}" && "${work}/test-report" -client clients/python -runtime "${version}" -evidence docs/status.md <"${results}")" || {
+    printf '%s\n' "${judged}"
+    die "python ${version}: the run does not hold the client's evidence in docs/status.md"
+  }
+  printf '%s\n' "${judged}"
+  counted="^clients/python on ${version//./\\.}: [1-9][0-9]* of [1-9][0-9]* evidence test\(s\) passed, among ${ran} tests\$"
+  [[ "${judged}" =~ ${counted} ]] ||
+    die "python ${version}: the results do not hold the ${ran} tests of the runner's verdict"
 done
 
 for version in "${floor}" "${newer}"; do
@@ -138,9 +158,28 @@ for version in "${floor}" "${newer}"; do
   [[ "${last}" =~ ${verdict} ]] || die "python ${version}: the harness runner's last line is not its verdict: ${last}"
 done
 
+guide_client="${root}/examples/connect-a-filesystem-server/client"
+# The checkers are given the tests alone: the SDK drive.py imports is not among
+# the locked tools, and its lines are longer than the harness's settings allow.
+[[ -f "${guide_client}/test_drive.py" ]] || die "${guide_client} holds no test_drive.py"
+(cd "${guide_client}" && "${clean[@]}" "${venv}/bin/ruff" check --no-cache --config "${harness}/pyproject.toml" test_drive.py) ||
+  die "ruff check found problems in the tests of the guide's client"
+(cd "${guide_client}" && "${clean[@]}" "${venv}/bin/ruff" format --check --no-cache --config "${harness}/pyproject.toml" test_drive.py) ||
+  die "ruff format would change the tests of the guide's client"
+(cd "${guide_client}" && "${clean[@]}" "${venv}/bin/mypy" --cache-dir=/dev/null --config-file "${harness}/pyproject.toml" test_drive.py) ||
+  die "mypy found problems in the tests of the guide's client"
+for version in "${floor}" "${newer}"; do
+  log="${work}/drive-${version}.log"
+  "${clean[@]}" "${work}/venv-${version}/bin/python" "${isolated[@]}" "${guide_client}/test_drive.py" 2>&1 |
+    tee "${log}" || die "python ${version}: the tests of the guide's client failed"
+  last="$(tail -n 1 "${log}")"
+  verdict="^drive_tests: python ${version//./\\.}: [1-9][0-9]* tests, 0 skipped\$"
+  [[ "${last}" =~ ${verdict} ]] || die "python ${version}: the last line of test_drive.py is not its verdict: ${last}"
+done
+
 "${root}/scripts/build-python-dist.sh" "${work}/dist" || die "the client's release files do not build as they must"
 
-written="$(cd "${root}" && find clients/python "${harness_dir}" -newer "${work}/before" -print)" ||
+written="$(cd "${root}" && find clients/python "${harness_dir}" "${guide_client#"${root}/"}" -newer "${work}/before" -print)" ||
   die "listing the project failed"
 [[ -z "${written}" ]] || die "something was written into the tree during the checks: ${written//$'\n'/ }"
 [[ -z "$(ls -A "${work}/pycache")" ]] || die "bytecode was written although none should be"

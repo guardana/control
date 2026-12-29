@@ -2,7 +2,6 @@ package mcp_test
 
 import (
 	"bufio"
-	"context"
 	"io"
 	"maps"
 	"net/http"
@@ -184,8 +183,7 @@ func stdioExchange(t *testing.T, a *mcp.Adapter, body string) string {
 	t.Helper()
 	toServer, fromAgent := io.Pipe()
 	toAgent, fromServer := io.Pipe()
-	ctx, cancel := context.WithTimeout(ctxT(t), 5*time.Second)
-	t.Cleanup(cancel)
+	ctx := ctxT(t)
 	go func() { _ = a.ServeStdio(ctx, toServer, fromServer) }()
 	t.Cleanup(func() { _ = fromAgent.Close(); _ = toAgent.Close() })
 	lines := make(chan string, 2)
