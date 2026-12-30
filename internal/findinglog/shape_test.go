@@ -10,14 +10,17 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
-// lineShape renders every message and enum md reaches, by name: a message
-// with its fields in the order it declares them, an enum with its values and
-// their numbers. A timestamp is left out, since its shape is the mapping's.
+// lineShape renders every message and enum md reaches, by its name under the
+// root the product's packages share: a message with its fields in the order
+// it declares them, an enum with its values and their numbers. A timestamp is
+// left out, since its shape is the mapping's.
 func lineShape(md protoreflect.MessageDescriptor) string {
+	root := string(md.ParentFile().Package().Parent().Parent()) + "."
+	short := func(name protoreflect.FullName) string { return strings.TrimPrefix(string(name), root) }
 	shapes := map[string]string{}
 	var message func(md protoreflect.MessageDescriptor)
 	message = func(md protoreflect.MessageDescriptor) {
-		name := "message " + string(md.FullName())
+		name := "message " + short(md.FullName())
 		if _, done := shapes[name]; done || md.FullName() == "google.protobuf.Timestamp" {
 			return
 		}
@@ -38,7 +41,7 @@ func lineShape(md protoreflect.MessageDescriptor) string {
 				for j := 0; j < ed.Values().Len(); j++ {
 					values = append(values, string(ed.Values().Get(j).Name())+"="+strconv.Itoa(int(ed.Values().Get(j).Number())))
 				}
-				shapes["enum "+string(ed.FullName())] = strings.Join(values, " ")
+				shapes["enum "+short(ed.FullName())] = strings.Join(values, " ")
 			}
 		}
 		shapes[name] = strings.Join(fields, " ")
@@ -79,29 +82,29 @@ func TestTheShapeALogLineIsHeldToIsPinned(t *testing.T) {
 	}
 }
 
-const pinnedShape = `enum guardana.control.finding.v1.ChildrenMode: CHILDREN_MODE_UNSPECIFIED=0 CHILDREN_MODE_INHERIT=1 CHILDREN_MODE_SEPARATE=2
-enum guardana.control.finding.v1.Escalation: ESCALATION_UNSPECIFIED=0 ESCALATION_INFORM=1 ESCALATION_ALERT=2
-enum guardana.control.finding.v1.RuleState: RULE_STATE_UNSPECIFIED=0 RULE_STATE_CHECKED=1 RULE_STATE_NOT_CHECKED=2 RULE_STATE_OFF=3
-enum guardana.control.finding.v1.SourceState: SOURCE_STATE_UNSPECIFIED=0 SOURCE_STATE_NOT_READ=1 SOURCE_STATE_NEVER_HEARD=2 SOURCE_STATE_SILENT=3
-enum guardana.control.v1.FindingSeverity: FINDING_SEVERITY_UNSPECIFIED=0 FINDING_SEVERITY_INFO=1 FINDING_SEVERITY_LOW=2 FINDING_SEVERITY_MEDIUM=3 FINDING_SEVERITY_HIGH=4 FINDING_SEVERITY_CRITICAL=5
-enum guardana.control.v1.FindingSource: FINDING_SOURCE_UNSPECIFIED=0 FINDING_SOURCE_DETERMINISTIC=1 FINDING_SOURCE_HEURISTIC=2 FINDING_SOURCE_MODEL=3
-enum guardana.control.v1.FindingVerdict: FINDING_VERDICT_UNSPECIFIED=0 FINDING_VERDICT_CONFIRMED=1 FINDING_VERDICT_SUSPECTED=2 FINDING_VERDICT_INDETERMINATE=3
-message guardana.control.finding.v1.AttributedConnection: observation_id host port event_time
-message guardana.control.finding.v1.DetectorRef: detector_id version descriptor_digest rule_pack
-message guardana.control.finding.v1.EgressOfRun: source_id connections attributed outside_window unknown_run unnamed
-message guardana.control.finding.v1.EventRef: event_id request_id run_id
-message guardana.control.finding.v1.FindingRecord: schema_version tenant_id project_id procedure escalation refs finding refs_left_out detector anchor supervised_run_id
-message guardana.control.finding.v1.ImportReport: schema_version tenant_id project_id detector_id descriptor_digest descriptor_serial batch_sequence batch_digest findings_written imported_at
-message guardana.control.finding.v1.LogHeader: schema_version log_id
-message guardana.control.finding.v1.ObservationRef: source_id observation_id
-message guardana.control.finding.v1.ProcedureRef: procedure_id version digest
-message guardana.control.finding.v1.ReadCounts: events_taken events_left_out observations_taken observations_left_out exports_whole exports_not_whole plane_blocks
-message guardana.control.finding.v1.Record: finding_record supervise_report log_header import_report
-message guardana.control.finding.v1.Reference: event observation
-message guardana.control.finding.v1.RulePackRef: pack_id version digest
-message guardana.control.finding.v1.RuleResult: rule_id rule_version state why
-message guardana.control.finding.v1.RunTreeMember: run_id parent_run_id
-message guardana.control.finding.v1.SourceInDoubt: source_id state heartbeat_seconds
-message guardana.control.finding.v1.SuperviseReport: schema_version tenant_id project_id run_id procedure read rules findings_written children run_tree sources_in_doubt egress
-message guardana.control.v1.Finding: finding_id rule_id rule_version severity verdict request_id run_id evidence_refs framework_mappings recommended_action source confidence_permille
+const pinnedShape = `enum finding.v1.ChildrenMode: CHILDREN_MODE_UNSPECIFIED=0 CHILDREN_MODE_INHERIT=1 CHILDREN_MODE_SEPARATE=2
+enum finding.v1.Escalation: ESCALATION_UNSPECIFIED=0 ESCALATION_INFORM=1 ESCALATION_ALERT=2
+enum finding.v1.RuleState: RULE_STATE_UNSPECIFIED=0 RULE_STATE_CHECKED=1 RULE_STATE_NOT_CHECKED=2 RULE_STATE_OFF=3
+enum finding.v1.SourceState: SOURCE_STATE_UNSPECIFIED=0 SOURCE_STATE_NOT_READ=1 SOURCE_STATE_NEVER_HEARD=2 SOURCE_STATE_SILENT=3
+enum v1.FindingSeverity: FINDING_SEVERITY_UNSPECIFIED=0 FINDING_SEVERITY_INFO=1 FINDING_SEVERITY_LOW=2 FINDING_SEVERITY_MEDIUM=3 FINDING_SEVERITY_HIGH=4 FINDING_SEVERITY_CRITICAL=5
+enum v1.FindingSource: FINDING_SOURCE_UNSPECIFIED=0 FINDING_SOURCE_DETERMINISTIC=1 FINDING_SOURCE_HEURISTIC=2 FINDING_SOURCE_MODEL=3
+enum v1.FindingVerdict: FINDING_VERDICT_UNSPECIFIED=0 FINDING_VERDICT_CONFIRMED=1 FINDING_VERDICT_SUSPECTED=2 FINDING_VERDICT_INDETERMINATE=3
+message finding.v1.AttributedConnection: observation_id host port event_time
+message finding.v1.DetectorRef: detector_id version descriptor_digest rule_pack
+message finding.v1.EgressOfRun: source_id connections attributed outside_window unknown_run unnamed
+message finding.v1.EventRef: event_id request_id run_id
+message finding.v1.FindingRecord: schema_version tenant_id project_id procedure escalation refs finding refs_left_out detector anchor supervised_run_id
+message finding.v1.ImportReport: schema_version tenant_id project_id detector_id descriptor_digest descriptor_serial batch_sequence batch_digest findings_written imported_at
+message finding.v1.LogHeader: schema_version log_id
+message finding.v1.ObservationRef: source_id observation_id
+message finding.v1.ProcedureRef: procedure_id version digest
+message finding.v1.ReadCounts: events_taken events_left_out observations_taken observations_left_out exports_whole exports_not_whole plane_blocks
+message finding.v1.Record: finding_record supervise_report log_header import_report
+message finding.v1.Reference: event observation
+message finding.v1.RulePackRef: pack_id version digest
+message finding.v1.RuleResult: rule_id rule_version state why
+message finding.v1.RunTreeMember: run_id parent_run_id
+message finding.v1.SourceInDoubt: source_id state heartbeat_seconds
+message finding.v1.SuperviseReport: schema_version tenant_id project_id run_id procedure read rules findings_written children run_tree sources_in_doubt egress
+message v1.Finding: finding_id rule_id rule_version severity verdict request_id run_id evidence_refs framework_mappings recommended_action source confidence_permille
 `
