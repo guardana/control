@@ -42,10 +42,10 @@ func FuzzReadNeutral(f *testing.F) {
 	})
 }
 
-// FuzzUnmarshalLine: a line that reads is a record the writer writes, whose
-// line is in the writer's form and reads back to the same record; a refusal
-// is always a codec error.
-func FuzzUnmarshalLine(f *testing.F) {
+// addLineSeeds seeds a fuzz target with the fixtures' lines, with and
+// without their newline, and with lines the JSON mapping reads as a fixture's
+// record though the writer spells it otherwise.
+func addLineSeeds(f *testing.F) {
 	for _, name := range []string{"records.jsonl", "connection.jsonl", "process.jsonl"} {
 		for _, line := range bytes.SplitAfter(readTestdata(f, name), []byte("\n")) {
 			f.Add(line)
@@ -54,6 +54,24 @@ func FuzzUnmarshalLine(f *testing.F) {
 	}
 	f.Add([]byte(`{"observation":null}`))
 	f.Add([]byte(`{}`))
+	first := bytes.SplitAfter(readTestdata(f, "records.jsonl"), []byte("\n"))[0]
+	f.Add(bytes.Replace(first, []byte(`10:05:00Z"`), []byte(`10:05:00.0+00:00"`), 1))
+	f.Add(bytes.Replace(first, []byte(`"contentAttributesDropped":2`), []byte(`"contentAttributesDropped":"2"`), 1))
+	f.Add(bytes.Replace(first, []byte(`"tenantId":"tenant-a","projectId":"project-a"`), []byte(`"projectId":"project-a","tenantId":"tenant-a"`), 1))
+}
+
+// writtenAs reports whether line, when it is in the writer's form, is out,
+// the writer's line for its record, but for a newline.
+func writtenAs(line, out []byte) bool {
+	return observe.CheckLineForm(line) != nil || bytes.Equal(bytes.TrimSuffix(line, []byte("\n")), bytes.TrimSuffix(out, []byte("\n")))
+}
+
+// FuzzUnmarshalLine: a line that reads is a record the writer writes, whose
+// line is in the writer's form and reads back to the same record; a line
+// that reads and is in the writer's form is the writer's line for its
+// record, byte for byte; a refusal is always a codec error.
+func FuzzUnmarshalLine(f *testing.F) {
+	addLineSeeds(f)
 	f.Fuzz(func(t *testing.T, line []byte) {
 		r, err := observe.UnmarshalLine(line)
 		if err != nil {
@@ -71,6 +89,9 @@ func FuzzUnmarshalLine(f *testing.F) {
 		}
 		if err := observe.CheckLineForm(out); err != nil {
 			t.Fatalf("the writer's line is not in its form: %v", err)
+		}
+		if !writtenAs(line, out) {
+			t.Fatalf("a line in the writer's form is not the line the writer writes for its record:\n%s\n%s", line, out)
 		}
 		back, err := observe.UnmarshalLine(out)
 		if err != nil || !proto.Equal(back, r) {

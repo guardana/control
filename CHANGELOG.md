@@ -426,6 +426,15 @@ has no TLS (TLS is `planned` for 0.26).
   (`-fuzzminimizetime 1x`), writes failing inputs as found, and refuses a
   target whose execution count stands still for at least two seconds between
   reports.
+- The findings and observation log readers accepted lines that spelled values
+  or ordered members or map entries in ways the writer never does. No
+  record's meaning changed, but `findings history`, an incident package's
+  inputs, and the exports carry log lines as read, so they could carry lines
+  not in the writer's form. Both readers now refuse such lines as damage.
+  Logs written by the product hold no such lines; logs written by earlier
+  releases read as before. `observe import` still reads those spellings in
+  observation records from outside sensors and writes each record it takes
+  in the writer's form.
 
 ## [0.24.0] - 2026-12-26
 

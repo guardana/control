@@ -44,7 +44,7 @@ func UnreadLine(line []byte) (u Unread, ok bool) {
 		return Unread{}, false
 	}
 	r := &observev1.Record{}
-	if (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(body, r) != nil || checkSpelledSet(body, r.ProtoReflect()) != nil {
+	if (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal(body, r) != nil || checkLogSpelling(body, r.ProtoReflect()) != nil {
 		return Unread{}, false
 	}
 	as10 := proto.CloneOf(r)

@@ -58,12 +58,16 @@ func MarshalLine(r *observev1.Record) ([]byte, error) {
 
 // UnmarshalLine reads one log line, with or without its newline. It refuses
 // an unknown, duplicate or null member, a member spelled at its default, a
-// line holding no record or two, a version outside the table, and any record
-// MarshalLine would refuse.
+// value spelled otherwise than MarshalLine spells it, a line holding no
+// record or two, a version outside the table, and any record MarshalLine
+// would refuse.
 func UnmarshalLine(line []byte) (*observev1.Record, error) {
 	r, err := DecodeRecord(line)
 	if err != nil {
 		return nil, err
+	}
+	if err := checkWrittenSet(line, r.ProtoReflect()); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrLine, err)
 	}
 	if err := checkRecord(r); err != nil {
 		return nil, err

@@ -2,6 +2,7 @@ package findinglog
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	findingv1 "github.com/guardana/control/api/gen/go/guardana/control/finding/v1"
@@ -25,6 +26,14 @@ func FuzzReadLog(f *testing.F) {
 	f.Add([]byte(a + b))
 	f.Add([]byte("{}\n\r\n\n"))
 	f.Add([]byte(""))
+	e := line(f, reportRecord(egress03Record()))
+	f.Add([]byte(e))
+	f.Add([]byte(strings.Replace(e, `T10:00:00.250Z"`, `T10:00:00.25+00:00"`, 1)))
+	f.Add([]byte(strings.Replace(e, `"attributed":"1"`, `"attributed":1`, 1)))
+	f.Add([]byte(strings.Replace(e, `"tenantId":"tenant-a","projectId":"project-a"`, `"projectId":"project-a","tenantId":"tenant-a"`, 1)))
+	f.Add([]byte(`{"superviseReport":{"schemaVersion":"0.3","tenantId":"0","projectId":"0","runId":"run-00000000000000000000000000000000",` +
+		`"egress":[{"sourceId":"0","connections":[{"observationId":"obs-00000000000000000000000000000000","host":"0",` +
+		`"eventTime":"0001-10-01T0:00:00Z"}],"attributed":"1"}]}}` + "\n"))
 	for _, b := range formatseeds.Files(f, "finding-records-and-log") {
 		f.Add(b)
 	}

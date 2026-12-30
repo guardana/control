@@ -120,25 +120,36 @@ func unmarshalStrict(b []byte, m proto.Message) error {
 // not hold: one at its default, which the writer never spells, and which
 // would let a record carry a member of a later schema while it reads as one
 // that lacks it. A map's entries are written whatever their value, and a
-// member spelled as a string, such as a timestamp, holds no members.
+// member spelled as a string, such as a timestamp, holds no members. A
+// member m holds is refused too when its value is spelled otherwise than the
+// writer spells it, or when it stands before a member the writer writes
+// first: the writer writes members in the order their message declares them.
 func checkSpelledSet(b []byte, m protoreflect.Message) error {
-	var members map[string]json.RawMessage
-	if err := json.Unmarshal(b, &members); err != nil {
+	members, err := membersOf(b)
+	if err != nil {
 		return err
 	}
 	fields := m.Descriptor().Fields()
-	for name, raw := range members {
-		if fd := fields.ByJSONName(name); fd != nil {
-			if err := checkSpelledMember(raw, m, fd); err != nil {
-				return err
-			}
+	last := -1
+	for _, member := range members {
+		fd := fields.ByJSONName(member.name)
+		if fd == nil {
+			continue
+		}
+		if fd.Index() <= last {
+			return fieldError(fd.JSONName() + ": spelled out of the writer's order")
+		}
+		last = fd.Index()
+		if err := checkSpelledMember(member.raw, m, fd); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
 // checkSpelledMember holds raw, the spelling of m's member fd, to
-// checkSpelledSet's rule, and the messages it holds with it.
+// checkSpelledSet's rule, and the messages it holds with it. Any other value
+// it holds to the writer's spelling, as checkWrittenMember does.
 func checkSpelledMember(raw json.RawMessage, m protoreflect.Message, fd protoreflect.FieldDescriptor) error {
 	switch {
 	case !m.Has(fd):
@@ -154,10 +165,11 @@ func checkSpelledMember(raw json.RawMessage, m protoreflect.Message, fd protoref
 				return err
 			}
 		}
+		return nil
 	case fd.Message() != nil && !fd.IsMap() && bytes.HasPrefix(raw, []byte("{")):
 		return checkSpelledSet(raw, m.Get(fd).Message())
 	}
-	return nil
+	return checkWrittenMember(raw, m, fd)
 }
 
 // hasUnknownFields reports whether any message in the tree carries a field

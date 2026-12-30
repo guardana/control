@@ -577,6 +577,15 @@ and passed one after 22 executions. It now gives minimizing one execution
 (<code>-fuzzminimizetime 1x</code>), writes failing inputs as found, and refuses a
 target whose execution count stands still for at least two seconds between
 reports.</li>
+<li>The findings and observation log readers accepted lines that spelled values
+or ordered members or map entries in ways the writer never does. No
+record's meaning changed, but <code>findings history</code>, an incident package's
+inputs, and the exports carry log lines as read, so they could carry lines
+not in the writer's form. Both readers now refuse such lines as damage.
+Logs written by the product hold no such lines; logs written by earlier
+releases read as before. <code>observe import</code> still reads those spellings in
+observation records from outside sensors and writes each record it takes
+in the writer's form.</li>
 </ul>
 <h2 id="0240---2026-12-26"><a href="https://github.com/guardana/control/releases/tag/v0.24.0">0.24.0</a> - 2026-12-26</h2>
 <p>The wire contract is unchanged, so a plane and its clients upgrade in any
