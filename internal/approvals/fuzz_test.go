@@ -194,8 +194,15 @@ func holdsDecoder(t *testing.T, file []byte) {
 	if err := checkApprovalID(rec.ApprovalID); err != nil {
 		t.Fatalf("an accepted record names %q: %v", rec.ApprovalID, err)
 	}
-	// Any minor of the major this build reads is accepted, and no other
-	// major. A 2.0 record names no holder and is held under the directory.
+	holdsVersion(t, rec)
+	roundTrip(t, rec)
+}
+
+// holdsVersion holds an accepted record to a version this build reads: any
+// minor of major 2 and no other major, a 2.0 record naming no holder and
+// held under the directory.
+func holdsVersion(t *testing.T, rec Record) {
+	t.Helper()
 	major, minor, cut := strings.Cut(rec.SchemaVersion, ".")
 	if !cut || major != "2" || minor == "" || strings.Trim(minor, "0123456789") != "" {
 		t.Fatalf("an accepted record is of version %q, which is no minor of major 2", rec.SchemaVersion)
@@ -206,7 +213,6 @@ func holdsDecoder(t *testing.T, file []byte) {
 	if rec.SchemaVersion == legacyVersion && (rec.Authority != "" || rec.Tenant != "" || rec.Project != "") {
 		t.Fatalf("an accepted %s record names a holder: %+v", legacyVersion, rec)
 	}
-	roundTrip(t, rec)
 }
 
 // TestTheAcceptedSeedsDecode: the target's properties for a record of another
