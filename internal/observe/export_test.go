@@ -24,3 +24,12 @@ func EscapeLine(line []byte) []byte {
 	escapeLine(&b, line)
 	return b.Bytes()
 }
+
+// WriterSpelling, TimestampSpelling and CheckWritten expose the spelling the
+// log's reader holds a value to, so a test can compare it with the JSON
+// mapping's own for values no valid record carries.
+var (
+	WriterSpelling    = writerSpelling
+	TimestampSpelling = timestampSpelling
+	CheckWritten      = checkWritten
+)

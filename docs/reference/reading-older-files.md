@@ -126,3 +126,10 @@ The classes ([ADR-0105](../adr/0105-every-format-names-its-owner-its-class-and-t
   `0.4` lines as damaged and `0.3` descriptors as unknown versions.
   `observe export` preserves log lines, of every version read. The 0.22 export
   counts `1.0` lines as `unsupported_version` gaps.
+- **Finding and observation log lines.** From 0.25, lines outside the writer's
+  form are damage. 64-bit numbers are quoted decimals, 32-bit numbers bare.
+  Enums use names or, if unnamed by the writing release, bare numbers. UTC
+  timestamps end in `Z` with 0, 3, 6 or 9 fractional digits. Members follow
+  declaration order, map entries key order. Earlier logs conform and read as
+  before. `observe import` still accepts other spellings from external sensors
+  and writes conforming records.

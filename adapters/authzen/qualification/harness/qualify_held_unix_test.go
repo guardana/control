@@ -200,8 +200,9 @@ func TestTheCallersShellDoesNotReachTheFirstStart(t *testing.T) {
 // every check was made.
 func TestAToolThatFailsIsNotAFailedCase(t *testing.T) {
 	for name, c := range map[string]struct {
-		// tool fails where its arguments hold with; during runs in the scenarios.
-		// TOPAZ in says is the operator's directory.
+		// tool fails where its arguments hold with, which no path the run makes
+		// may hold; during runs in the scenarios. TOPAZ in says is the operator's
+		// directory.
 		tool, with, during string
 		says               string
 	}{
@@ -213,7 +214,7 @@ func TestAToolThatFailsIsNotAFailedCase(t *testing.T) {
 		"topaz.yaml":                      {tool: "sed", with: "@GRPC@", says: "topaz.yaml was not written"},
 		"the search for a placeholder":    {tool: "grep", with: "@[A-Z]*@", says: "topaz.yaml cannot be searched"},
 		"the search for addresses":        {tool: "grep", with: "listen_address", says: "topaz.yaml names no address"},
-		"the search for another address":  {tool: "grep", with: "127", says: "the addresses of topaz.yaml cannot be searched"},
+		"the search for another address":  {tool: "grep", with: `127\.0\.0\.1`, says: "the addresses of topaz.yaml cannot be searched"},
 		"gateway.yaml":                    {tool: "sed", with: "@PDP@", says: "gateway.yaml was not written"},
 		"uname":                           {tool: "uname", with: "-sr", says: "the system cannot be named"},
 		"the directory beside --out":      {tool: "mktemp", with: ".unfinished.", says: "no directory can be made beside"},

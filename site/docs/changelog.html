@@ -577,6 +577,20 @@ and passed one after 22 executions. It now gives minimizing one execution
 (<code>-fuzzminimizetime 1x</code>), writes failing inputs as found, and refuses a
 target whose execution count stands still for at least two seconds between
 reports.</li>
+<li>The findings and observation log readers accepted lines that spelled values
+or ordered members unlike their writers. Examples include a 64-bit count as
+<code>1</code> or <code>&quot;1.0&quot;</code> instead of <code>&quot;1&quot;</code>, an enum by number, a timestamp at an offset
+instead of <code>Z</code> or with a one-digit hour (<code>+00:00</code>, <code>T0:00:00Z</code>), and
+reordered members or map entries. Each read as the same record, changing no
+meaning, but neither reader reported damage. <code>observe export</code> names import
+reports by their line's SHA-256, so re-spelled reports were exported under
+another ID. Both readers now refuse such lines, and <code>observe export</code> counts
+them as <code>malformed</code> gaps. Writers never wrote such lines, and earlier
+releases' logs read as before. <code>observe import</code> still reads these spellings
+in outside sensors' observation records and writes each record it takes in
+the writer's form. An enum value is written by name, or by number if the
+writing release has no name for it; a later release that names that number
+must still read lines holding it (<a href="/docs/backlog">B69</a>).</li>
 </ul>
 <h2 id="0240---2026-12-26"><a href="https://github.com/guardana/control/releases/tag/v0.24.0">0.24.0</a> - 2026-12-26</h2>
 <p>The wire contract is unchanged, so a plane and its clients upgrade in any
