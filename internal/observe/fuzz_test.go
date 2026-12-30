@@ -69,7 +69,8 @@ func writtenAs(line, out []byte) bool {
 // FuzzUnmarshalLine: a line that reads is a record the writer writes, whose
 // line is in the writer's form and reads back to the same record; a line
 // that reads and is in the writer's form is the writer's line for its
-// record, byte for byte; a refusal is always a codec error.
+// record, byte for byte, so its record is never too long to write; a
+// refusal is always a codec error.
 func FuzzUnmarshalLine(f *testing.F) {
 	addLineSeeds(f)
 	f.Fuzz(func(t *testing.T, line []byte) {
@@ -82,6 +83,9 @@ func FuzzUnmarshalLine(f *testing.F) {
 		}
 		out, err := observe.MarshalLine(r)
 		if errors.Is(err, observe.ErrLineTooLong) {
+			if observe.CheckLineForm(line) == nil {
+				t.Fatalf("a line of %d bytes in the writer's form reads as a record the writer finds too long to write", len(line))
+			}
 			return
 		}
 		if err != nil {

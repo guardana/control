@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -13,7 +14,11 @@ import (
 	"github.com/guardana/control/internal/observe"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	"google.golang.org/protobuf/reflect/protoregistry"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/known/fieldmaskpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
@@ -183,12 +188,20 @@ func TestTheReaderKnowsTheTimesTheMappingWrites(t *testing.T) {
 	}
 }
 
-// valueWalk visits every field a message reaches and counts, by kind, the
-// values it met.
+// valueWalk visits every field a message reaches, counts by kind the values
+// it met, and keeps what the reader would refuse in every line.
 type valueWalk struct {
-	t    *testing.T
-	seen map[string]int
-	done map[protoreflect.FullName]bool
+	seen    map[string]int
+	done    map[protoreflect.FullName]bool
+	refused []string
+}
+
+func newValueWalk() *valueWalk {
+	return &valueWalk{seen: map[string]int{}, done: map[protoreflect.FullName]bool{}}
+}
+
+func (w *valueWalk) refuse(format string, a ...any) {
+	w.refused = append(w.refused, fmt.Sprintf(format, a...))
 }
 
 func (w *valueWalk) message(md protoreflect.MessageDescriptor, path string) {
@@ -201,6 +214,12 @@ func (w *valueWalk) message(md protoreflect.MessageDescriptor, path string) {
 	}
 }
 
+// spelledOwnWay reports whether md is a message the mapping writes as one
+// value where it writes any other member by member.
+func spelledOwnWay(md protoreflect.MessageDescriptor) bool {
+	return md != nil && md.ParentFile().Package() == "google.protobuf"
+}
+
 // field descends through a message and judges any other value: a map's by
 // the kind of its values, a list's by the kind of its items.
 func (w *valueWalk) field(fd protoreflect.FieldDescriptor, path string) {
@@ -210,12 +229,15 @@ func (w *valueWalk) field(fd protoreflect.FieldDescriptor, path string) {
 	switch {
 	case fd.IsMap():
 		if fd.MapKey().Kind() != protoreflect.StringKind {
-			w.t.Errorf("%s: a map keyed by %s, which the reader refuses", at, fd.MapKey().Kind())
+			w.refuse("%s: a map keyed by %s, which the reader refuses", at, fd.MapKey().Kind())
 		}
 		judge = fd.MapValue()
 		w.seen["map"]++
 	case fd.Message() != nil && fd.IsList():
-		w.t.Errorf("%s: a list of messages, which the reader refuses", at)
+		w.refuse("%s: a list of messages, which the reader refuses", at)
+		return
+	case !timestamp && spelledOwnWay(fd.Message()):
+		w.refuse("%s: a %s, which the mapping spells its own way and the reader refuses", at, fd.Message().FullName())
 		return
 	case fd.Message() != nil && !timestamp:
 		w.message(fd.Message(), at)
@@ -227,7 +249,7 @@ func (w *valueWalk) field(fd protoreflect.FieldDescriptor, path string) {
 	}
 	w.seen[kind]++
 	if _, judged := observe.WriterSpelling(judge, v); !judged {
-		w.t.Errorf("%s: a %s, for which the reader knows no spelling", at, judge.Kind())
+		w.refuse("%s: a %s, for which the reader knows no spelling", at, judge.Kind())
 	}
 }
 
@@ -235,11 +257,61 @@ func (w *valueWalk) field(fd protoreflect.FieldDescriptor, path string) {
 // record reaches. A field of a kind the reader has no spelling for would be
 // refused in every line that carries it, so adding one fails here first.
 func TestEveryValueARecordHoldsHasASpellingTheReaderKnows(t *testing.T) {
-	w := &valueWalk{t: t, seen: map[string]int{}, done: map[protoreflect.FullName]bool{}}
+	w := newValueWalk()
 	w.message((&observev1.Record{}).ProtoReflect().Descriptor(), "record")
+	for _, refused := range w.refused {
+		t.Error(refused)
+	}
 	for _, kind := range []string{"string", "enum", "uint32", "uint64", "bool", "timestamp", "map"} {
 		if w.seen[kind] == 0 {
 			t.Errorf("the walk met no %s; it reads the wrong tree", kind)
+		}
+	}
+}
+
+// held is a field w of a message made here, whose type is m's.
+func held(t *testing.T, m proto.Message) protoreflect.FieldDescriptor {
+	t.Helper()
+	md := m.ProtoReflect().Descriptor()
+	file, err := protodesc.NewFile(&descriptorpb.FileDescriptorProto{
+		Name: proto.String("holder.proto"), Package: proto.String("holder"), Syntax: proto.String("proto3"),
+		Dependency: []string{md.ParentFile().Path()},
+		MessageType: []*descriptorpb.DescriptorProto{{Name: proto.String("Holder"), Field: []*descriptorpb.FieldDescriptorProto{{
+			Name: proto.String("w"), JsonName: proto.String("w"), Number: proto.Int32(1),
+			Label:    descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+			Type:     descriptorpb.FieldDescriptorProto_TYPE_MESSAGE.Enum(),
+			TypeName: proto.String("." + string(md.FullName())),
+		}}}},
+	}, protoregistry.GlobalFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return file.Messages().Get(0).Fields().Get(0)
+}
+
+// TestTheWalkRefusesAMessageTheMappingSpellsItsOwnWay: the mapping writes
+// these messages as one value, not member by member, and the reader holds
+// none of them to a spelling. The walk refuses each, though every member
+// of each is of a kind the reader knows.
+func TestTheWalkRefusesAMessageTheMappingSpellsItsOwnWay(t *testing.T) {
+	for name, c := range map[string]struct {
+		m   proto.Message
+		raw string
+	}{
+		"a wrapped string": {wrapperspb.String("a"), `"a"`},
+		"a wrapped uint64": {wrapperspb.UInt64(1), `"1"`},
+		"a wrapped uint32": {wrapperspb.UInt32(1), `1`},
+		"a wrapped bool":   {wrapperspb.Bool(true), `true`},
+		"a field mask":     {&fieldmaskpb.FieldMask{Paths: []string{"a"}}, `"a"`},
+	} {
+		fd := held(t, c.m)
+		w := newValueWalk()
+		w.field(fd, "holder")
+		if len(w.refused) != 1 || !strings.Contains(w.refused[0], "spells its own way") {
+			t.Errorf("%s: the walk refuses %q, want it once for the mapping's own spelling", name, w.refused)
+		}
+		if err := observe.CheckWritten(json.RawMessage(c.raw), fd, protoreflect.ValueOfMessage(c.m.ProtoReflect())); err == nil {
+			t.Errorf("%s: taken by the reader as %s", name, c.raw)
 		}
 	}
 }

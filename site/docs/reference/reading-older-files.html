@@ -277,6 +277,13 @@ Each <code>0.1</code> descriptor keeps its digest. 0.20 refuses logs with
 <code>0.4</code> lines as damaged and <code>0.3</code> descriptors as unknown versions.
 <code>observe export</code> preserves log lines, of every version read. The 0.22 export
 counts <code>1.0</code> lines as <code>unsupported_version</code> gaps.</li>
+<li><strong>Finding and observation log lines.</strong> From 0.25, lines outside the writer's
+form are damage. 64-bit numbers are quoted decimals, 32-bit numbers bare.
+Enums use names or, if unnamed by the writing release, bare numbers. UTC
+timestamps end in <code>Z</code> with 0, 3, 6 or 9 fractional digits. Members follow
+declaration order, map entries key order. Earlier logs conform and read as
+before. <code>observe import</code> still accepts other spellings from external sensors
+and writes conforming records.</li>
 </ul>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/reference/reading-older-files.md">docs/reference/reading-older-files.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.24.0, and <a href="https://github.com/guardana/control/tree/v0.24.0/docs">its documentation</a> is in its tag.</p>
 </main>
