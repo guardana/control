@@ -95,6 +95,9 @@ type longWritesConn struct {
 func (c longWritesConn) Write(ctx context.Context, msg jsonrpc.Message) error {
 	if req, ok := msg.(*jsonrpc.Request); ok && len(req.Params) > len(longCursor) {
 		c.begun.open()
+		// The library refuses a write whose context has ended, and begun is open
+		// before the write starts: a Close could end the context in between.
+		ctx = context.WithoutCancel(ctx)
 	}
 	return c.Connection.Write(ctx, msg)
 }
