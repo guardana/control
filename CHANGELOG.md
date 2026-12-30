@@ -427,14 +427,19 @@ has no TLS (TLS is `planned` for 0.26).
   target whose execution count stands still for at least two seconds between
   reports.
 - The findings and observation log readers accepted lines that spelled values
-  or ordered members or map entries in ways the writer never does. No
-  record's meaning changed, but `findings history`, an incident package's
-  inputs, and the exports carry log lines as read, so they could carry lines
-  not in the writer's form. Both readers now refuse such lines as damage.
-  Logs written by the product hold no such lines; logs written by earlier
-  releases read as before. `observe import` still reads those spellings in
-  observation records from outside sensors and writes each record it takes
-  in the writer's form.
+  or ordered members unlike their writers. Examples include a 64-bit count as
+  `1` or `"1.0"` instead of `"1"`, an enum by number, a timestamp at an offset
+  instead of `Z` or with a one-digit hour (`+00:00`, `T0:00:00Z`), and
+  reordered members or map entries. Each read as the same record, changing no
+  meaning, but neither reader reported damage. `observe export` names import
+  reports by their line's SHA-256, so re-spelled reports were exported under
+  another ID. Both readers now refuse such lines, and `observe export` counts
+  them as `malformed` gaps. Writers never wrote such lines, and earlier
+  releases' logs read as before. `observe import` still reads these spellings
+  in outside sensors' observation records and writes each record it takes in
+  the writer's form. An enum value is written by name, or by number if the
+  writing release has no name for it; a later release that names that number
+  must still read lines holding it ([B69](docs/backlog.md)).
 
 ## [0.24.0] - 2026-12-26
 

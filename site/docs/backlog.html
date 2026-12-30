@@ -266,6 +266,12 @@ input is incomplete, never complete.</p>
 <td>none</td>
 <td>A writer opening a segment log reads the manifest's version first. It refuses a directory of another major by its version and leaves it as it was, whatever else it holds. Tests check that the refusal names the version and nothing is removed, once with an unknown file in the directory and once with a leftover temporary file</td>
 </tr>
+<tr>
+<td>B69</td>
+<td>Apply one rule in findings and observation logs for enum values named later</td>
+<td>none</td>
+<td>Both the findings log and the observation log implement one recorded rule, and the page on reading older files says which rule applies. Either the writer refuses an enum value the release cannot name, or the reader keeps reading the bare number of a value named after the line was written. If the writer refuses unnamed values, the record states what becomes of lines releases 0.22 to 0.25 wrote. A line holding the number of a value named later reads, or the record says why no such line can exist. Tests cover a line written before a value was named</td>
+</tr>
 </tbody>
 </table>
 </div>
