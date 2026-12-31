@@ -399,6 +399,9 @@ func TestAHeaderMismatchInAnHTTPRefusalIsNotSentAgain(t *testing.T) {
 	handler := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return v.server }, &sdk.StreamableHTTPOptions{Stateless: true})
 	upstream := &sdk.StreamableClientTransport{Endpoint: serveHTTP(t, u.wrap(handler))}
 	r := rigOverUpstream(t, v, mcp.KindStatelessHTTP, v20260728, upstream, rigOptions{mode: modeEnforce, rules: []string{allowReads}})
+	// The adapter reads the list again once the change stream is open. That
+	// read has to end before the call, or it counts as a listing after it.
+	awaitReads(t, r.adapter, listReads[mcp.KindStatelessHTTP])
 	_, err := callTool(t, connectHTTP(t, r.url, "agent-a", r.version, nil), "read_file", map[string]any{"path": "/x"})
 	u.mu.Lock()
 	calls, listsAfter := u.calls, u.listsAfter
