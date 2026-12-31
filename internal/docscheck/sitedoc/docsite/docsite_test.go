@@ -263,7 +263,7 @@ func TestThePageCarriesTheHeaderAndTheMenu(t *testing.T) {
 		`<nav class="links" aria-label="Primary"><a href="/#how">How it works</a>`,
 		`<a href="/docs/">Docs</a></nav>`,
 		`<input type="checkbox" id="theme" aria-label="Switch between light and dark"/><label class="tgl" for="theme"`,
-		`<a class="btn s sm" href="https://github.com/guardana/control">Star on GitHub</a>`,
+		`<a class="btn s sm gh-star" href="https://github.com/guardana/control"><svg class="star" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"/></svg>Star on GitHub</a>`,
 		`<footer class="ft">`,
 		`<a href="https://github.com/guardana/control/blob/main/SECURITY.md">Security</a>`,
 		`<link rel="stylesheet" href="/assets/control/v2/tokens.css"/>`,

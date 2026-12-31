@@ -18,28 +18,16 @@ DEFAULT_BRANCH="main"
 ADMIN_LOGIN="${ADMIN_LOGIN:-karauda}"
 HOMEPAGE="https://control.guardana.dev"
 
-DESCRIPTION="AI agent supervision framework in alpha. Decide MCP tool calls by policy and check recorded runs (experimental)."
+DESCRIPTION="AI agent supervision framework: MCP gateway to approve or block calls (implemented), run checks (experimental). Alpha."
 TOPICS=(
-  ai-agents
-  agentic-ai
-  agent-security
-  ai-security
   mcp
-  model-context-protocol
   mcp-gateway
-  authorization
-  policy-engine
+  ai-agents
   policy-as-code
-  authzen
   human-in-the-loop
+  agent-governance
+  agent-authorization
   opentelemetry
-  audit-trail
-  golang
-  llm-security
-  ai-governance
-  security-tools
-  agent-observability
-  agent-supervision
 )
 
 # Status checks the main ruleset requires. A check-run context is a workflow

@@ -9,6 +9,7 @@
   "exempt_types": ["spec", "project"],
   "readme": {"root": 600, "folder": 300},
   "ceilings": {
+    "README.md": 1943,
     "AGENTS.md": 1055,
     "CONTRIBUTING.md": 831,
     "GOVERNANCE.md": 719,
@@ -102,5 +103,5 @@
       ]
     }
   ],
-  "released": "0.24.0"
+  "released": "0.25.0"
 }
