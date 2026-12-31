@@ -80,14 +80,25 @@ func recordSeeds(t testing.TB) [][]byte {
 	return append(bodySeeds(valid[headerBytes:]), frameSeeds(valid)...)
 }
 
+// acceptedSeeds counts the bodies bodySeeds starts with, each of which the
+// decoder accepts: this build's, one of a later minor, and one of 2.0.
+const acceptedSeeds = 3
+
 // bodySeeds are record bodies. The target frames them for itself, so each one
-// arrives at the body's own decoder, and each is a near miss of what this
-// build writes: one decoder refusal apiece, and one body that is accepted so
-// that a mutation of it starts from a record that decodes.
+// arrives at the body's own decoder. The first acceptedSeeds are accepted, so
+// that a mutation of one starts from a record that decodes; each of the rest
+// is a near miss of what this build writes.
 func bodySeeds(body []byte) [][]byte {
 	swap := func(old, with string) []byte { return bytes.Replace(body, []byte(old), []byte(with), 1) }
+	// A 2.0 record names no holder.
+	legacy := swap(`"schema_version":"2.1"`, `"schema_version":"`+legacyVersion+`"`)
+	for _, member := range []string{`,"authority":"signed"`, `,"tenant":"tenant-1"`, `,"project":"proj-1"`} {
+		legacy = bytes.Replace(legacy, []byte(member), nil, 1)
+	}
 	return [][]byte{
 		body,
+		swap(`"schema_version":"2.1"`, `"schema_version":"2.2"`),
+		legacy,
 		swap(`"request_id":"req-1",`, ``),
 		swap(`"request_id":"req-1"`, `"request_id":""`),
 		swap(`"request_id":"req-1"`, `"request_id":"req-2"`),
@@ -183,10 +194,39 @@ func holdsDecoder(t *testing.T, file []byte) {
 	if err := checkApprovalID(rec.ApprovalID); err != nil {
 		t.Fatalf("an accepted record names %q: %v", rec.ApprovalID, err)
 	}
-	if rec.SchemaVersion != SchemaVersion {
-		t.Fatalf("an accepted record is of version %q", rec.SchemaVersion)
-	}
+	holdsVersion(t, rec)
 	roundTrip(t, rec)
+}
+
+// holdsVersion holds an accepted record to a version this build reads: any
+// minor of major 2 and no other major, a 2.0 record naming no holder and
+// held under the directory.
+func holdsVersion(t *testing.T, rec Record) {
+	t.Helper()
+	major, minor, cut := strings.Cut(rec.SchemaVersion, ".")
+	if !cut || major != "2" || minor == "" || strings.Trim(minor, "0123456789") != "" {
+		t.Fatalf("an accepted record is of version %q, which is no minor of major 2", rec.SchemaVersion)
+	}
+	if held := rec.HeldUnder(); held != HeldUnderDirectory && held != HeldUnderSigned {
+		t.Fatalf("an accepted record of version %q is held under %q", rec.SchemaVersion, held)
+	}
+	if rec.SchemaVersion == legacyVersion && (rec.Authority != "" || rec.Tenant != "" || rec.Project != "") {
+		t.Fatalf("an accepted %s record names a holder: %+v", legacyVersion, rec)
+	}
+}
+
+// TestTheAcceptedSeedsDecode: the target's properties for a record of another
+// minor are reached only from a seed of one that decodes.
+func TestTheAcceptedSeedsDecode(t *testing.T) {
+	seeds := bodySeeds(seedRecord(t)[headerBytes:])
+	for i, want := range []struct{ version, held string }{
+		{SchemaVersion, HeldUnderSigned}, {"2.2", HeldUnderSigned}, {legacyVersion, HeldUnderDirectory},
+	}[:acceptedSeeds] {
+		rec, err := decodeRecord(withBody(seeds[i]), DefaultMaxRecordBytes, DefaultMaxApprovalWindow)
+		if err != nil || rec.SchemaVersion != want.version || rec.HeldUnder() != want.held {
+			t.Errorf("seed %d: version %q held under %q, %v; want %q under %q", i, rec.SchemaVersion, rec.HeldUnder(), err, want.version, want.held)
+		}
+	}
 }
 
 // roundTrip holds an accepted record to encoding and decoding back to itself.

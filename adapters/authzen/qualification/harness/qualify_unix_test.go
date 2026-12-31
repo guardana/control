@@ -118,6 +118,9 @@ for b in %s %s vulnerable-mcp-agent; do cp '%s/plane' "$3/$b"; done
 	r.git("init", "-q")
 	r.git("config", "user.name", "t")
 	r.git("config", "user.email", "t@example.com")
+	// A commit can start a repack in the background, which takes away the
+	// loose objects a test replaces and a clone of the repository is copying.
+	r.git("config", "maintenance.auto", "false")
 	r.git("add", "-f", ".")
 	r.git("commit", "-q", "-m", "a")
 	r.git("clone", "-q", ".", r.committed)

@@ -11,7 +11,7 @@ verify one.
 
 ## [Unreleased]
 
-## [0.25.0] - 2026-12-30
+## [0.25.0] - 2026-12-31
 
 The wire contract is unchanged, so a plane and its clients upgrade in any
 order. Upgrade planes that share a hold journal together. Read [upgrade a
