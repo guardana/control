@@ -321,7 +321,8 @@ security:
 
 # The dependency scan of examples/, whose lockfiles pin software no release
 # ships, so security leaves them out and names them. Not part of quality: the
-# nightly run and a pull request that changes examples/ run it (ADR-0115).
+# nightly run and a pull request that changes examples/ run the same command
+# (ADR-0115).
 security-examples:
 	$(CD) scripts/scan-repo-files.sh --advisories examples
 

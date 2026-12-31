@@ -33,6 +33,11 @@
 # its output must hold a "Scanned" line for each go.mod, uv.lock and
 # package-lock.json repo_files lists in the scan's scope, and no such file at
 # all fails the scan. Outside examples/, so does a line for a file under it.
+#
+# Leaving examples/ out holds only while no build of the product takes a pin
+# from there, so two things that would let one are refused: a go.work, in every
+# scope, and outside examples/ any symbolic link, whatever it points at, in the
+# gate and the product scope.
 # scripts/scan-repo-files-probe.sh is the negative control.
 set -euo pipefail
 
@@ -90,6 +95,19 @@ else
 fi
 printf 'scan-repo-files: %s file(s) staged from %s; scanning that copy only\n' "${staged}" "${from}"
 
+# Judged on the copy, which holds every file in a tree with no .git too, where
+# repo_files lists neither a go.work nor a link.
+workspaces="$(cd "${copy}" && find . -name go.work ! -type d | sed 's|^\./||' | LC_ALL=C sort | tr '\n' ' ')" ||
+  die "could not search the copy for a go.work"
+[[ -z "${workspaces}" ]] ||
+  die "the repository holds ${workspaces% }: a Go workspace lets one module's go.mod choose the versions another is built with, so a build could use a pin this scan reports as not read"
+if [[ "${scope}" != examples ]]; then
+  links="$(cd "${copy}" && find . -type l ! -path './examples/*' | sed 's|^\./||' | LC_ALL=C sort | tr '\n' ' ')" ||
+    die "could not search the copy for symbolic links"
+  [[ -z "${links}" ]] ||
+    die "the repository holds the symbolic link(s) ${links% } outside examples/: a build that follows one could use a lockfile this scan does not read"
+fi
+
 if [[ "${scope}" == gate ]]; then
   if [[ -e "${copy}/.gitleaksignore" ]]; then
     die "the repository holds .gitleaksignore, and the secret scan takes no ignore list from the tree it scans; except a finding that is not a secret in scripts/gitleaks.toml"
@@ -140,7 +158,7 @@ if [[ -n "${zero}" ]]; then
 fi
 left_out=""
 if [[ "${scope}" != examples ]]; then
-  left_out="; it lists none under examples/"
+  left_out="; it lists no go.mod, uv.lock or package-lock.json under examples/"
   [[ -z "${under}" ]] ||
     left_out="; not read: $(printf '%s' "${under%$'\n'}" | tr '\n' ' '), which make security-examples reads, nightly"
 fi

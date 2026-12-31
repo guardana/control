@@ -106,8 +106,9 @@ jobs:
 
       - name: Scan the examples' lockfiles
         # make security leaves these out: they pin software no release ships
-        # (ADR-0115).
-        run: /usr/bin/env -u MAKEFLAGS -u GNUMAKEFLAGS -u MFLAGS -u MAKEFILES make -f Makefile security-examples
+        # (ADR-0115). Run directly rather than through make, whose flags and
+        # makefiles the environment can set.
+        run: scripts/scan-repo-files.sh --advisories examples
 
   report:
     name: Report a red night
