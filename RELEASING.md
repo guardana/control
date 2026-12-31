@@ -21,6 +21,8 @@ requires a non-author to review all changes since the last release
    release. Set the version in `scripts/typescript/manifest.json` and, as
    `1.2.3rc1`, `clients/python/pyproject.toml`; run `uv lock` there. Say in
    the notes and `clients/typescript/README.md` whether npm has the client.
+   Run `make security-examples` and name in the notes each advisory it
+   reports.
 4. Run `scripts/gate-commit.sh` on the commit's export with empty caches.
    Run `make release-snapshot`, `make check-demo-archive` and
    `make check-offline-archive` (isolated on Linux) on that commit.
@@ -145,6 +147,7 @@ For `v0.1.0-alpha`, download the archive, `checksums.txt` and
 
 ```sh
 sha256sum --ignore-missing -c checksums.txt
+# On macOS: shasum -a 256 --ignore-missing -c checksums.txt
 
 cosign verify-blob checksums.txt \
   --bundle checksums.txt.sigstore.json \
@@ -157,18 +160,18 @@ gh attestation verify guardana-control_0.1.0-alpha_linux_amd64.tar.gz \
   --source-ref refs/tags/v0.1.0-alpha --deny-self-hosted-runners
 ```
 
-On macOS, use `shasum -a 256 --ignore-missing -c checksums.txt`.
 Signature and attestation bind the archive to the workflow and tag.
 
 ## Checking the image
 
 Writers can overwrite registry tags or release notes. Verify the `vX.Y.Z`
-notes' digest with cosign v3 or later. It signs only the index.
+notes' digest.
 
 ```sh
 tag=vX.Y.Z
 image=ghcr.io/guardana/control-gateway@sha256:<the digest in the release notes>
 
+# cosign v3 or later; the signature is on the index only.
 cosign verify "$image" \
   --certificate-identity "https://github.com/guardana/control/.github/workflows/release.yml@refs/tags/${tag}" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com

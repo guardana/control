@@ -10,6 +10,10 @@ target compiles.
 Amended on 2026-12-28, at the end: a fuzz target counts as run only while
 the count of executions keeps rising.
 
+Amended by [ADR-0115](0115-an-examples-lockfiles-are-scanned-nightly-not-by-the-gate.md):
+the gate's lockfile advisory scan skips `examples/`, and the nightly run reads
+the lockfiles there instead.
+
 ## Context
 
 `make quality` refuses what the environment can set before any recipe runs: a

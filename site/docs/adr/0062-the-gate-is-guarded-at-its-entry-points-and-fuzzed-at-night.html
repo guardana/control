@@ -165,6 +165,9 @@ run also fuzzes every target, and a pull request's gate checks only that each
 target compiles.</p>
 <p>Amended on 2026-12-28, at the end: a fuzz target counts as run only while
 the count of executions keeps rising.</p>
+<p>Amended by <a href="/docs/adr/0115-an-examples-lockfiles-are-scanned-nightly-not-by-the-gate">ADR-0115</a>:
+the gate's lockfile advisory scan skips <code>examples/</code>, and the nightly run reads
+the lockfiles there instead.</p>
 <h2 id="context">Context</h2>
 <p><code>make quality</code> refuses what the environment can set before any recipe runs: a
 dry run in <code>MAKEFLAGS</code>, <code>MAKEFILES</code>, <code>GOFLAGS</code>, the shell's startup files and

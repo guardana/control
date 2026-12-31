@@ -158,7 +158,7 @@ Nothing here is a security boundary. Do not deploy it as one.
 | quality-gate | Quality gate | `implemented` | One `make quality` runs the tests, lint, the dependency rule, the secret and dependency scans and the documentation checks; probes show the import and scan checks can fail. [details](#quality-gate) |
 | brand-rename | Brand indirection and one-command rename | `implemented` | Code reaches the product's name through one package, a check refuses the name spelled elsewhere, and one script renames the product. [details](#brand-rename) |
 | decision-records | Architecture decision records | `implemented` | Each decision that outlives its change is a numbered record of its context, the alternatives rejected and the check that enforces it. [details](#decision-records) |
-| continuous-integration | Continuous integration | `implemented` | Every pull request and push to main runs the whole gate on Linux, beside security scans, an external MCP client, a two-account job and nightly race and fuzz runs. [details](#continuous-integration) |
+| continuous-integration | Continuous integration | `implemented` | Every pull request and push to main runs the whole gate on Linux, beside security scans, an external MCP client, a two-account job and nightly race, fuzz and advisory runs. [details](#continuous-integration) |
 | releases | Releases built, signed and attested from a tag | `experimental` | A version tag, once a maintainer approves, builds signed and attested archives for Linux and macOS, demo archives and a gateway image, and publishes the Python client. [details](#releases) |
 | benchmarks | Benchmarks | `implemented` | Measures validation, the digest, a decision at 10, 100 and 1000 rules and one MCP call through the gateway against the same call made directly. [details](#benchmarks) |
 | website | Website for `control.guardana.dev` | `experimental` | A static landing page with no script and every documentation page rendered beside it, generated from this repository and deployed from main. [details](#website) |
@@ -2289,10 +2289,21 @@ or hold a v1 `Decision` by value (one made by reflection is out of a source
 check's reach); `make check-imports-probe` plants a violation in each and fails
 unless every mechanism refuses it.
 
-The secret and dependency scan fails unless the dependency scanner read every
-`go.mod`, `uv.lock` and `package-lock.json` the repository holds, and
-`make scan-repo-files-probe` fails unless it refuses a planted secret, a
-lockfile left unread and a missing scanner. `make check-demo-files` reads the
+The gate's secret and dependency scan fails unless the dependency scanner reads
+every `go.mod`, `uv.lock` and `package-lock.json` outside `examples/`; its last
+line names the lockfiles read and those under `examples/` not read. The nightly
+run reads those with the command `make security-examples` runs, as does a pull
+request that changes `examples/`, `.github/workflows/examples.yml`,
+`scripts/scan-repo-files.sh`, `scripts/lib/repo-files.sh` or
+`scripts/tool-versions.env`
+([ADR-0115](adr/0115-an-examples-lockfiles-are-scanned-nightly-not-by-the-gate.md)).
+The secret scan reads every file. Every scope refuses a tree holding a
+`go.work` anywhere, other than one git ignores in a work tree. The gate and
+`product` scopes also refuse a symbolic link outside `examples/` or `examples`
+itself as a link. `make scan-repo-files-probe` fails unless the scan keeps to
+its scope and refuses a planted secret, a lockfile left unread, a missing
+scanner, a symbolic link at or outside `examples/` and an unignored `go.work`
+anywhere. `make check-demo-files` reads the
 demo archive's `files:` in `.goreleaser.yaml` against the demo directory
 without building, refusing a shape it does not read, and
 `make check-demo-files-probe` fails unless each of its planted cases passes or
@@ -2384,9 +2395,12 @@ way;
 `pull-request.yml` checks a pull request's title and sign-offs,
 `workflow-lint.yml` checks the workflows, `scorecard.yml` scores the
 repository's supply chain, and `nightly.yml` runs the race tests with every
-processor busy on Linux and macOS each night (`scripts/test-race-loaded.sh`) and
-fuzzes every fuzz target on Linux (`make fuzz-smoke`), opening an issue when a
-night is red.
+processor busy on Linux and macOS each night (`scripts/test-race-loaded.sh`),
+fuzzes every fuzz target on Linux (`make fuzz-smoke`) and scans the lockfiles
+under `examples/` for advisories with the command `make security-examples` runs,
+opening an issue when a night is red. `examples.yml` runs that scan on a pull
+request that changes `examples/`, that workflow, `scripts/scan-repo-files.sh`,
+`scripts/lib/repo-files.sh` or `scripts/tool-versions.env`.
 
 The issue distinguishes a job that never got a runner, called not measured,
 from one cancelled after it started; either keeps the night red.
