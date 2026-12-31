@@ -11,6 +11,16 @@ verify one.
 
 ## [Unreleased]
 
+### Changed
+
+- `make security` and `Dependency advisories` read every lockfile outside
+  `examples/`, naming unread `examples/` lockfiles. `make security-examples`
+  reads those nightly and on pull requests changing `examples/`, so advisories
+  on unshipped example dependencies no longer turn unrelated pull requests or
+  release commits red. The secret scan still reads every file and
+  `govulncheck` every module. See
+  [ADR-0115](docs/adr/0115-an-examples-lockfiles-are-scanned-nightly-not-by-the-gate.md).
+
 ## [0.25.0] - 2026-12-31
 
 The wire contract is unchanged, so a plane and its clients upgrade in any
