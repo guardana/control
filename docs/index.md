@@ -293,3 +293,4 @@ Have a tool ask before it acts or a sensor report what happened, hold a client t
 - [ADR-0112: Chat and mail notifiers are one program apart from the binaries that answer approvals](adr/0112-chat-and-mail-notifiers-are-one-program-apart-from-the-binaries-that-answer-approvals.md): accepted
 - [ADR-0113: A client's file is changed by a plan, one server entry at a time](adr/0113-a-clients-file-is-changed-by-a-plan-one-server-entry-at-a-time.md): accepted
 - [ADR-0114: The MCP boundary is declared for each mode](adr/0114-the-mcp-boundary-is-declared-for-each-mode.md): accepted
+- [ADR-0115: An example's lockfiles are scanned nightly, not by the gate](adr/0115-an-examples-lockfiles-are-scanned-nightly-not-by-the-gate.md): accepted

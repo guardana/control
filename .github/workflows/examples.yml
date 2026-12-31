@@ -1,0 +1,62 @@
+name: Examples
+
+on:
+  # The gate leaves the examples' lockfiles to the nightly run, so a pull
+  # request that changes one has it read here, before it merges. A run filtered
+  # by path is absent from other pull requests, so it cannot be a required check.
+  pull_request:
+    paths:
+      - examples/**
+      - .github/workflows/examples.yml
+      - scripts/scan-repo-files.sh
+      - scripts/lib/repo-files.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  # One group per event, as in ci.yml.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    # -p keeps the step's bash from reading the startup files, options and
+    # functions an earlier step can set through $GITHUB_ENV; -o pipefail fails
+    # a step on a command that fails upstream of a pipe. The first word stays
+    # bash, which actionlint needs to shellcheck each run block (ADR-0062).
+    shell: bash --noprofile --norc -p -e -o pipefail {0}
+
+jobs:
+  advisories:
+    name: Dependency advisories in the examples
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Load pinned tool versions
+        # A name allowlist, not a shape filter: on a pull request this file is
+        # the fork's. See ci.yml for the reasoning.
+        run: |
+          grep -E '^[A-Z][A-Z0-9_]*_VERSION=v?[0-9][A-Za-z0-9._+-]*$|^[A-Z][A-Z0-9_]*_SHA256=[0-9a-f]{64}$' \
+            scripts/tool-versions.env >>"$GITHUB_ENV"
+
+      - name: Install osv-scanner
+        run: |
+          bin="${RUNNER_TEMP}/bin"
+          dl="${RUNNER_TEMP}/dl"
+          mkdir -p "${bin}" "${dl}"
+          curl -fsSL --retry 3 --retry-connrefused -o "${dl}/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          printf '%s  %s\n' "${OSV_SCANNER_SHA256}" "${dl}/osv-scanner" | sha256sum -c -
+          install -m 0755 "${dl}/osv-scanner" "${bin}/osv-scanner"
+          echo "${bin}" >>"$GITHUB_PATH"
+
+      - name: Scan the examples' lockfiles
+        # make security leaves these out: they pin software no release ships
+        # (ADR-0115).
+        run: /usr/bin/env -u MAKEFLAGS -u GNUMAKEFLAGS -u MFLAGS -u MAKEFILES make -f Makefile security-examples

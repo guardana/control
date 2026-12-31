@@ -177,8 +177,8 @@ GO_SRC := . $(REPO_FILES); repo_files '*.go' | { grep -v '^api/gen/' || true; }
 # A bare `make` must not run bootstrap, which installs software.
 .DEFAULT_GOAL := quality-quick
 
-.PHONY: bootstrap fmt fmt-check vet lint test test-race fuzz-list fuzz-smoke security scan-repo-files-probe \
-        proto proto-check proto-breaking docs-check docs-gen docs-impact tidy-check check-brand \
+.PHONY: bootstrap fmt fmt-check vet lint test test-race fuzz-list fuzz-smoke security security-examples \
+        scan-repo-files-probe proto proto-check proto-breaking docs-check docs-gen docs-impact tidy-check check-brand \
         release-snapshot check-demo-archive check-demo-files check-demo-files-probe \
         check-offline-archive check-offline-archive-probe \
         scan-binaries scan-binaries-probe \
@@ -319,10 +319,17 @@ security:
 	  echo "security: SKIP zizmor, no workflow or composite action file"; \
 	fi
 
+# The dependency scan of examples/, whose lockfiles pin software no release
+# ships, so security leaves them out and names them. Not part of quality: the
+# nightly run and a pull request that changes examples/ run it (ADR-0115).
+security-examples:
+	$(CD) scripts/scan-repo-files.sh --advisories examples
+
 # The negative control of the secret and dependency scan: the script, staged
 # in a tree with no .git, must pass a clean tree and refuse a planted secret, a
-# lockfile the scanner did not read, a tree with no lockfile and a missing
-# scanner. It runs the real scanners, so it needs the network as security does.
+# lockfile the scanner did not read, a tree with no lockfile, a scan outside
+# its scope and a missing scanner. It runs the real scanners, so it needs the
+# network as security does.
 scan-repo-files-probe:
 	$(CD) scripts/scan-repo-files-probe.sh
 

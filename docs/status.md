@@ -2290,9 +2290,13 @@ check's reach); `make check-imports-probe` plants a violation in each and fails
 unless every mechanism refuses it.
 
 The secret and dependency scan fails unless the dependency scanner read every
-`go.mod`, `uv.lock` and `package-lock.json` the repository holds, and
-`make scan-repo-files-probe` fails unless it refuses a planted secret, a
-lockfile left unread and a missing scanner. `make check-demo-files` reads the
+`go.mod`, `uv.lock` and `package-lock.json` the repository holds outside
+`examples/`, and names those under it as not read. `make security-examples`
+reads those, each night and on a pull request that changes `examples/`
+([ADR-0115](adr/0115-an-examples-lockfiles-are-scanned-nightly-not-by-the-gate.md)).
+The secret scan reads every file. `make scan-repo-files-probe` fails unless the
+scan refuses a planted secret, a lockfile left unread and a missing scanner, and
+keeps to its scope. `make check-demo-files` reads the
 demo archive's `files:` in `.goreleaser.yaml` against the demo directory
 without building, refusing a shape it does not read, and
 `make check-demo-files-probe` fails unless each of its planted cases passes or
@@ -2384,9 +2388,11 @@ way;
 `pull-request.yml` checks a pull request's title and sign-offs,
 `workflow-lint.yml` checks the workflows, `scorecard.yml` scores the
 repository's supply chain, and `nightly.yml` runs the race tests with every
-processor busy on Linux and macOS each night (`scripts/test-race-loaded.sh`) and
-fuzzes every fuzz target on Linux (`make fuzz-smoke`), opening an issue when a
-night is red.
+processor busy on Linux and macOS each night (`scripts/test-race-loaded.sh`),
+fuzzes every fuzz target on Linux (`make fuzz-smoke`) and scans the lockfiles
+under `examples/` for advisories (`make security-examples`), opening an issue
+when a night is red. `examples.yml` runs that scan on a pull request that
+changes a file under `examples/`.
 
 The issue distinguishes a job that never got a runner, called not measured,
 from one cancelled after it started; either keeps the night red.

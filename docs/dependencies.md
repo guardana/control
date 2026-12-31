@@ -301,8 +301,8 @@ and none of it is in the release archives.
   and marks its date-based versions deprecated; 1.0.0's 14 tool definitions
   all fingerprint differently, so moving to it is a classification of the
   profile anew, not a bump. Dependabot cannot propose a version for it, since
-  the 1.x line sorts below 2026.8.31; the advisory scan over the lockfile is
-  its alarm, and Dependabot's security updates cover the packages below it.
+  the 1.x line sorts below 2026.8.31; the nightly advisory scan of
+  `examples/` (`make security-examples`) is its alarm, and Dependabot's security updates cover the packages below it.
 - `mcp` 1.30.0 (MIT), the MCP project's Python SDK, is the client. Its 1.x line
   speaks protocol 2025-11-25, which the example's stateful listener serves;
   the gateway serves 2026-07-28 on a stateless one only. It and its

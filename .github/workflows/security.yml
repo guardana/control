@@ -126,11 +126,11 @@ jobs:
           install -m 0755 "${dl}/osv-scanner" "${bin}/osv-scanner"
           echo "${bin}" >>"$GITHUB_PATH"
 
-      - name: Scan the source tree
-        # The settings of scripts/scan-repo-files.sh: an empty configuration,
-        # so no osv-scanner.toml in the tree can ignore a package or a
-        # vulnerability, and the files .gitignore names are read as well.
-        run: osv-scanner scan source -r --no-ignore --config /dev/null .
+      - name: Scan the source tree without the examples
+        # The dependency scan of `make security`, by the same script, so the
+        # two cannot come to read different files. Run directly rather than
+        # through make, whose flags and makefiles the environment can set.
+        run: scripts/scan-repo-files.sh --advisories product
 
   gitleaks:
     name: Secret scan

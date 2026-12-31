@@ -6,12 +6,17 @@
 # named and say why:
 #   pass     a tree holding one go.mod, both real scanners run, the go.mod
 #            named as read; four lockfiles of the three kinds, nested ones
-#            among them, each named by a stand-in scanner
+#            among them, each named by a stand-in scanner; a lockfile under
+#            examples/ named as not read by the gate and by the product scope,
+#            whose scanner is handed no examples/, and as read by the examples
+#            scope; each of the two --advisories scopes with no gitleaks
 #   refused  a planted secret, which the real gitleaks finds; a lockfile the
 #            real osv-scanner read whose "Scanned" line a stand-in drops or
 #            renames; each of the four lockfiles left unread in turn; a tree
-#            with no lockfile; a scanner that fails; a .gitleaksignore; and
-#            gitleaks or osv-scanner missing from PATH
+#            with no lockfile; a scanner that fails; a .gitleaksignore;
+#            gitleaks or osv-scanner missing from PATH; a secret under
+#            examples/; a scope with no lockfile of its own, a scan that read
+#            outside its scope, and an argument the script does not know
 # The real scanners need gitleaks and osv-scanner on PATH, and osv-scanner
 # asks the advisory database over the network, as `make security` does.
 set -euo pipefail
@@ -55,11 +60,16 @@ chmod +x "${tmp}/badsed/sed"
 # The stand-in scanner: STUB_OSV=drop or rename runs the real one and drops or
 # renames the "Scanned" line of STUB_FILE; list prints one "Scanned" line for
 # each of STUB_SCANNED, of no package for those also in STUB_EMPTY, and reads
-# nothing; fail exits 1.
+# nothing; fail exits 1. Whatever the mode, a directory holding STUB_ABSENT is
+# refused.
 cat >"${tmp}/standin/osv-scanner" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 dir="${!#}"
+if [[ -n "${STUB_ABSENT:-}" && -e "${dir}/${STUB_ABSENT}" ]]; then
+  echo "stand-in osv-scanner: it was handed ${STUB_ABSENT}" >&2
+  exit 1
+fi
 case "${STUB_OSV}" in
   drop) "${REAL_OSV}" "$@" | grep -vF -- "/${STUB_FILE} file" ;;
   rename) "${REAL_OSV}" "$@" | sed "s|/${STUB_FILE} file|/elsewhere/${STUB_FILE} file|" ;;
@@ -96,6 +106,10 @@ gomod() {
   printf 'module example.com/probe\n\n%s\n' "${goline}" | plant "$1"
 }
 
+# scan_args is what check hands the scan, nothing for the gate's own run. An
+# empty array is unbound to bash 3.2 under set -u, hence the expansion there.
+scan_args=()
+
 cases=0
 out=""
 # check <name> <pass|fail> <text the output must hold> [VAR=value...]
@@ -105,7 +119,7 @@ check() {
   local name="$1" want="$2" text="$3" rc=0
   shift 3
   out="$(env -u GIT_DIR -u GIT_WORK_TREE GIT_CEILING_DIRECTORIES="${tmp}" REAL_OSV="${real_osv}" "$@" \
-    "${BASH}" "${tree}/scripts/scan-repo-files.sh" 2>&1)" || rc=$?
+    "${BASH}" "${tree}/scripts/scan-repo-files.sh" ${scan_args[@]+"${scan_args[@]}"} 2>&1)" || rc=$?
   if [[ "${want}" == pass && ${rc} -ne 0 ]]; then
     die "${name}: refused (exit ${rc}), want a pass:"$'\n'"${out}"
   fi
@@ -125,7 +139,7 @@ standin="PATH=${tmp}/standin:${PATH}"
 
 stage
 gomod go.mod
-check "a clean tree" pass "osv-scanner read each of the 1 lockfile(s) repo_files lists: go.mod"
+check "a clean tree" pass "osv-scanner read each of the 1 lockfile(s) repo_files lists outside examples/: go.mod; it lists none under examples/"
 holds "a clean tree" "staged from every file of this tree, which has no .git"
 holds "a clean tree" "no leaks found"
 
@@ -149,7 +163,7 @@ gomod nested/go.mod
 printf 'version = 1\n' | plant py/uv.lock
 printf '{"lockfileVersion": 3}\n' | plant web/package-lock.json
 check "four lockfiles, each read" pass \
-  "osv-scanner read each of the 4 lockfile(s) repo_files lists: go.mod nested/go.mod py/uv.lock web/package-lock.json" \
+  "osv-scanner read each of the 4 lockfile(s) repo_files lists outside examples/: go.mod nested/go.mod py/uv.lock web/package-lock.json" \
   "${standin}" STUB_OSV=list "STUB_SCANNED=${lockfiles}"
 for unread in ${lockfiles}; do
   scanned=""
@@ -181,5 +195,82 @@ for missing in gitleaks osv-scanner; do
 done
 check "no gitleaks" fail "gitleaks is not on PATH" "PATH=${tmp}/only-osv:/usr/bin:/bin"
 check "no osv-scanner" fail "osv-scanner is not on PATH" "PATH=${tmp}/only-gitleaks:/usr/bin:/bin"
+
+# One lockfile on each side of examples/, and every scope over that tree.
+example=examples/x/package-lock.json
+no_gitleaks="PATH=${tmp}/standin:/usr/bin:/bin"
+outside_only="osv-scanner read each of the 1 lockfile(s) repo_files lists outside examples/: go.mod; not read: ${example}, "
+printf '{"lockfileVersion": 3}\n' | plant "${example}"
+check "the gate leaves examples/ out" pass "${outside_only}" \
+  "${standin}" STUB_OSV=list STUB_SCANNED=go.mod STUB_ABSENT=examples
+holds "the gate leaves examples/ out" "no leaks found"
+check "the gate's scanner read examples/" fail "osv-scanner read ${example}, which is outside this scan's scope" \
+  "${standin}" STUB_OSV=list "STUB_SCANNED=go.mod ${example}"
+
+scan_args=(--advisories product)
+check "the product scope, with no gitleaks" pass "${outside_only}" \
+  "${no_gitleaks}" STUB_OSV=list STUB_SCANNED=go.mod STUB_ABSENT=examples
+check "the product scope, with no osv-scanner" fail "osv-scanner is not on PATH" "PATH=${tmp}/only-gitleaks:/usr/bin:/bin"
+
+# The stand-in names each file from the directory it is handed, which has to
+# be examples/ for these names to match.
+scan_args=(--advisories examples)
+check "the examples scope, with no gitleaks" pass \
+  "osv-scanner read each of the 1 lockfile(s) repo_files lists under examples/: ${example}" \
+  "${no_gitleaks}" STUB_OSV=list STUB_SCANNED=x/package-lock.json
+check "an example's lockfile left unread" fail "osv-scanner printed no 'Scanned' line for ${example}," \
+  "${standin}" STUB_OSV=list STUB_SCANNED=
+check "an example's lockfile read as holding no package" fail "osv-scanner found no package in ${example}," \
+  "${standin}" STUB_OSV=list STUB_SCANNED=x/package-lock.json STUB_EMPTY=x/package-lock.json
+check "an examples scan that fails" fail "osv-scanner exited 1" "${standin}" STUB_OSV=fail
+check "the examples scope, with no osv-scanner" fail "osv-scanner is not on PATH" "PATH=${tmp}/only-gitleaks:/usr/bin:/bin"
+
+scan_args=()
+printf 'deploy with %s%s%s\n' AK IA QYLPMN5HXKRZ4VWB | plant examples/x/deploy.txt
+check "a planted secret under examples/" fail "leaks found: 1" "${standin}" STUB_OSV=list STUB_SCANNED=go.mod
+
+# The real scanner, handed a tree with a go.mod on each side.
+stage
+gomod go.mod
+gomod examples/x/go.mod
+check "the gate, by the real scanner" pass "outside examples/: go.mod; not read: examples/x/go.mod, "
+scan_args=(--advisories examples)
+check "the examples scope, by the real scanner" pass "under examples/: examples/x/go.mod" "PATH=${tmp}/only-osv:/usr/bin:/bin"
+
+# Only the directory at the root is left out, not every one of that name.
+stage
+gomod web/examples/go.mod
+gomod examples-of-use/go.mod
+scan_args=()
+check "other directories named like examples/" pass "outside examples/: examples-of-use/go.mod web/examples/go.mod; it lists none" \
+  "${standin}" STUB_OSV=list "STUB_SCANNED=web/examples/go.mod examples-of-use/go.mod"
+scan_args=(--advisories examples)
+check "no lockfile under examples/" fail "repo_files lists no go.mod, uv.lock or package-lock.json under examples/" \
+  "${standin}" STUB_OSV=list STUB_SCANNED=
+
+stage
+gomod examples/x/go.mod
+for scope in "" product; do
+  scan_args=(${scope:+--advisories "${scope}"})
+  check "lockfiles under examples/ alone, scope ${scope:-of the gate}" fail \
+    "repo_files lists no go.mod, uv.lock or package-lock.json outside examples/" \
+    "${standin}" STUB_OSV=list STUB_SCANNED=
+done
+
+stage
+gomod go.mod
+gomod examples/x/go.mod
+usage="usage: scripts/scan-repo-files.sh [--advisories product|examples]"
+readable=("${standin}" STUB_OSV=list "STUB_SCANNED=go.mod")
+scan_args=(--everything)
+check "an unknown argument" fail "${usage}" "${readable[@]}"
+scan_args=("")
+check "an empty argument" fail "${usage}" "${readable[@]}"
+scan_args=(--advisories)
+check "--advisories with no value" fail "${usage}" "${readable[@]}"
+scan_args=(--advisories everything)
+check "--advisories with an unknown value" fail "${usage}" "${readable[@]}"
+scan_args=(--advisories product examples)
+check "--advisories with two values" fail "${usage}" "${readable[@]}"
 
 printf 'scan-repo-files-probe: %d case(s), each passed or refused as named\n' "${cases}"

@@ -123,3 +123,4 @@ request with `Status: proposed`, and set it to `accepted` when it merges.
 | [0112](0112-chat-and-mail-notifiers-are-one-program-apart-from-the-binaries-that-answer-approvals.md) | Chat and mail notifiers are one program apart from the binaries that answer approvals |
 | [0113](0113-a-clients-file-is-changed-by-a-plan-one-server-entry-at-a-time.md) | A client's file is changed by a plan, one server entry at a time |
 | [0114](0114-the-mcp-boundary-is-declared-for-each-mode.md) | The MCP boundary is declared for each mode |
+| [0115](0115-an-examples-lockfiles-are-scanned-nightly-not-by-the-gate.md) | An example's lockfiles are scanned nightly, not by the gate |

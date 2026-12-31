@@ -2616,9 +2616,13 @@ or hold a v1 <code>Decision</code> by value (one made by reflection is out of a 
 check's reach); <code>make check-imports-probe</code> plants a violation in each and fails
 unless every mechanism refuses it.</p>
 <p>The secret and dependency scan fails unless the dependency scanner read every
-<code>go.mod</code>, <code>uv.lock</code> and <code>package-lock.json</code> the repository holds, and
-<code>make scan-repo-files-probe</code> fails unless it refuses a planted secret, a
-lockfile left unread and a missing scanner. <code>make check-demo-files</code> reads the
+<code>go.mod</code>, <code>uv.lock</code> and <code>package-lock.json</code> the repository holds outside
+<code>examples/</code>, and names those under it as not read. <code>make security-examples</code>
+reads those, each night and on a pull request that changes <code>examples/</code>
+(<a href="/docs/adr/0115-an-examples-lockfiles-are-scanned-nightly-not-by-the-gate">ADR-0115</a>).
+The secret scan reads every file. <code>make scan-repo-files-probe</code> fails unless the
+scan refuses a planted secret, a lockfile left unread and a missing scanner, and
+keeps to its scope. <code>make check-demo-files</code> reads the
 demo archive's <code>files:</code> in <code>.goreleaser.yaml</code> against the demo directory
 without building, refusing a shape it does not read, and
 <code>make check-demo-files-probe</code> fails unless each of its planted cases passes or
@@ -2702,9 +2706,11 @@ way;
 <code>pull-request.yml</code> checks a pull request's title and sign-offs,
 <code>workflow-lint.yml</code> checks the workflows, <code>scorecard.yml</code> scores the
 repository's supply chain, and <code>nightly.yml</code> runs the race tests with every
-processor busy on Linux and macOS each night (<code>scripts/test-race-loaded.sh</code>) and
-fuzzes every fuzz target on Linux (<code>make fuzz-smoke</code>), opening an issue when a
-night is red.</p>
+processor busy on Linux and macOS each night (<code>scripts/test-race-loaded.sh</code>),
+fuzzes every fuzz target on Linux (<code>make fuzz-smoke</code>) and scans the lockfiles
+under <code>examples/</code> for advisories (<code>make security-examples</code>), opening an issue
+when a night is red. <code>examples.yml</code> runs that scan on a pull request that
+changes a file under <code>examples/</code>.</p>
 <p>The issue distinguishes a job that never got a runner, called not measured,
 from one cancelled after it started; either keeps the night red.</p>
 <p>The two-account job hands another account the collector's trail and checkpoint

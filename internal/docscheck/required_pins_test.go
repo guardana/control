@@ -60,7 +60,7 @@ if [ "${n}" -eq 0 ]; then
   exit 1
 fi
 echo "govulncheck: ${n} module(s)"`}},
-	"Dependency advisories": {checkoutTree, {run: "osv-scanner scan source -r --no-ignore --config /dev/null ."}},
+	"Dependency advisories": {checkoutTree, {run: "scripts/scan-repo-files.sh --advisories product"}},
 	"Secret scan": {checkoutHistory, {run: `|
 if [ -e .gitleaksignore ]; then
   echo "Secret scan: the repository holds .gitleaksignore, and the scan takes no ignore list from the tree it scans; except a finding that is not a secret in scripts/gitleaks.toml" >&2

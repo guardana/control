@@ -75,9 +75,42 @@ jobs:
         # searches past them (ADR-0062).
         run: /usr/bin/env -u MAKEFLAGS -u GNUMAKEFLAGS -u MFLAGS -u MAKEFILES make -f Makefile fuzz-smoke
 
+  examples:
+    name: Dependency advisories in the examples
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Load pinned tool versions
+        # A name allowlist, not a shape filter: on a pull request this file is
+        # the fork's. See ci.yml for the reasoning.
+        run: |
+          grep -E '^[A-Z][A-Z0-9_]*_VERSION=v?[0-9][A-Za-z0-9._+-]*$|^[A-Z][A-Z0-9_]*_SHA256=[0-9a-f]{64}$' \
+            scripts/tool-versions.env >>"$GITHUB_ENV"
+
+      - name: Install osv-scanner
+        run: |
+          bin="${RUNNER_TEMP}/bin"
+          dl="${RUNNER_TEMP}/dl"
+          mkdir -p "${bin}" "${dl}"
+          curl -fsSL --retry 3 --retry-connrefused -o "${dl}/osv-scanner" \
+            "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64"
+          printf '%s  %s\n' "${OSV_SCANNER_SHA256}" "${dl}/osv-scanner" | sha256sum -c -
+          install -m 0755 "${dl}/osv-scanner" "${bin}/osv-scanner"
+          echo "${bin}" >>"$GITHUB_PATH"
+
+      - name: Scan the examples' lockfiles
+        # make security leaves these out: they pin software no release ships
+        # (ADR-0115).
+        run: /usr/bin/env -u MAKEFLAGS -u GNUMAKEFLAGS -u MFLAGS -u MAKEFILES make -f Makefile security-examples
+
   report:
     name: Report a red night
-    needs: [race, fuzz]
+    needs: [race, fuzz, examples]
     # Only a scheduled run speaks for main; a pull request's or a manual run's
     # failure is read where it was started. The job starts whatever the others
     # came to: the script reads each job's conclusion itself, since
