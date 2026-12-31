@@ -5,8 +5,9 @@ on:
     # Off the hour, when scheduled runs queue least.
     - cron: "23 2 * * *"
   workflow_dispatch:
-  # A change to this workflow or to its script is done when its own run has
-  # been read, so the pull request that makes one runs it.
+  # A change to this workflow or to its race or fuzz script is done when its
+  # own run has been read, so the pull request that makes one runs it. The
+  # scan's scripts are examples.yml's to run, without the race and fuzz jobs.
   pull_request:
     paths:
       - .github/workflows/nightly.yml

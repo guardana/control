@@ -24,7 +24,7 @@ cannot be installed is a failure, never a skipped step.
 `make quality` is the whole gate, and `ci.yml` runs exactly that target on
 your pull request. Use `make quality-quick` while you work. Fuzzing past the
 seeds runs each night, on a release commit, and on a pull request that changes
-the nightly workflow or its scripts. A test that skips
+a path the nightly workflow names. A test that skips
 fails the gate unless `scripts/expected-skips.txt` names it with its reason.
 
 ## Before you write code

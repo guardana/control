@@ -21,8 +21,8 @@ requires a non-author to review all changes since the last release
    release. Set the version in `scripts/typescript/manifest.json` and, as
    `1.2.3rc1`, `clients/python/pyproject.toml`; run `uv lock` there. Say in
    the notes and `clients/typescript/README.md` whether npm has the client.
-   Name in the notes each advisory the newest nightly run's `examples` job,
-   or `make security-examples`, reports.
+   Run `make security-examples` and name in the notes each advisory it
+   reports.
 4. Run `scripts/gate-commit.sh` on the commit's export with empty caches.
    Run `make release-snapshot`, `make check-demo-archive` and
    `make check-offline-archive` (isolated on Linux) on that commit.

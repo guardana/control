@@ -18,29 +18,35 @@ project ships had changed.
 
 The scope is a directory, `examples/` at the root of the repository.
 
-- **The gate reads everything outside `examples/`.** `make security` and the
-  `Dependency advisories` job of `security.yml` run one script,
-  `scripts/scan-repo-files.sh`, over the same files. Its last line names the
-  lockfiles it read and those under `examples/` it did not read.
-- **The nightly run reads `examples/`.** `make security-examples` runs the same
-  script with the same settings. A red night is reported through the issue the
+- **The gate's lockfile advisory scan reads everything outside `examples/`.**
+  `make security` runs `scripts/scan-repo-files.sh` (secret scan over the whole
+  tree, then `osv-scanner` outside `examples/`), and its last line names the
+  lockfiles read and those under `examples/` not read; the
+  `Dependency advisories` job of `security.yml` runs
+  `scripts/scan-repo-files.sh --advisories product` over the same lockfiles
+  without `gitleaks`.
+- **The nightly run reads `examples/`.** Its job runs
+  `scripts/scan-repo-files.sh --advisories examples`, as
+  `make security-examples` does. A red night is reported through the issue the
   nightly run already opens.
-- **A pull request that changes a file under `examples/` is read in that scope**
-  when it is opened and on each push, by `examples.yml`. An example's own
-  change is judged before it merges.
+- **A pull request that changes `examples/**`,
+  `.github/workflows/examples.yml`, `scripts/scan-repo-files.sh` or
+  `scripts/lib/repo-files.sh` runs that scan in `examples.yml`.**
 - **`govulncheck` keeps reading every module, examples included.** It fails only
   on a vulnerability in code that is called.
 - **The secret scan keeps reading every file.**
 
 ## Security / compatibility impact
 
-No product code and no contract changes. The gate no longer refuses an advisory
-against what an example pins. Someone who follows an example can install a
+No product code and no contract changes. The gate's lockfile advisory scan no
+longer refuses an advisory against what an example pins (`govulncheck` still
+refuses a vulnerability in Go code an example calls). Someone who follows an example can install a
 package with a known advisory until the example is changed.
 
 Each scope fails when it holds no lockfile, when the scanner did not name one of
-its lockfiles as read, and when the scanner found no package in one. A gate
-whose scanner read a file under `examples/` fails too.
+its lockfiles as read, and when the scanner found no package in one. In the
+gate and `product` scopes, the script also fails if `osv-scanner` reports
+reading a file under `examples/`.
 
 `examples.yml` runs only when its paths change, so it is not a required check.
 A maintainer reads it before merging.
@@ -58,11 +64,12 @@ A maintainer reads it before merging.
 
 An advisory against an example is known within a day, not at the next push. A
 release can ship while one is open, so [RELEASING.md](../../RELEASING.md) has
-the maintainer read the newest nightly run before the tag and name an open one
-in the release's notes.
+the maintainer run `make security-examples` on the release commit and name an
+open advisory in the release's notes.
 
-A lockfile that pins example or third-party software belongs under `examples/`.
-One outside it is in the gate's scope, whatever it pins.
+A lockfile that exists only for an example, or pins third-party software that
+only an example runs, belongs under `examples/`. One outside it is in the
+gate's scope, whatever it pins.
 
 ## Validation
 
@@ -76,10 +83,11 @@ planted trees. The cases that hold this record:
 - "no lockfile under examples/" and "lockfiles under examples/ alone" fail if a
   scope with nothing to read passes.
 - "an example's lockfile left unread" and "an example's lockfile read as
-  holding no package" fail if the examples scope passes over a lockfile.
+  holding no package" fail if the examples scope succeeds when a lockfile is
+  skipped or yields no packages.
 
 `TestTheExamplesAreScannedOutsideTheGate` in `internal/docscheck` fails if the
 nightly job or the pull request's job is gone, can be skipped or masked, or runs
 another command. `TestNightlyReportJobWaitsAndMayReport` holds the report to
-waiting for the nightly job. The nightly job is the check of the examples
-themselves.
+waiting for the nightly job. The nightly job runs the advisory scan against
+the repository's own `examples/` lockfiles.

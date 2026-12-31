@@ -660,7 +660,7 @@ already holds a package doc and a test holds nothing that decides.</li>
 <td>continuous-integration</td>
 <td>Continuous integration</td>
 <td><code>implemented</code></td>
-<td>Every pull request and push to main runs the whole gate on Linux, beside security scans, an external MCP client, a two-account job and nightly race and fuzz runs. <a href="#continuous-integration">details</a></td>
+<td>Every pull request and push to main runs the whole gate on Linux, beside security scans, an external MCP client, a two-account job and nightly race, fuzz and advisory runs. <a href="#continuous-integration">details</a></td>
 </tr>
 <tr>
 <td>releases</td>
@@ -2615,10 +2615,12 @@ may import the reason-code registry, whatever its build constraints, or compose
 or hold a v1 <code>Decision</code> by value (one made by reflection is out of a source
 check's reach); <code>make check-imports-probe</code> plants a violation in each and fails
 unless every mechanism refuses it.</p>
-<p>The secret and dependency scan fails unless the dependency scanner read every
-<code>go.mod</code>, <code>uv.lock</code> and <code>package-lock.json</code> the repository holds outside
-<code>examples/</code>, and names those under it as not read. <code>make security-examples</code>
-reads those, each night and on a pull request that changes <code>examples/</code>
+<p>The gate's secret and dependency scan fails unless the dependency scanner
+reads every <code>go.mod</code>, <code>uv.lock</code> and <code>package-lock.json</code> outside <code>examples/</code>;
+its last line names the lockfiles read and those under <code>examples/</code> not read.
+<code>make security-examples</code> reads those each night and on a pull request that
+changes <code>examples/</code>, <code>.github/workflows/examples.yml</code>,
+<code>scripts/scan-repo-files.sh</code> or <code>scripts/lib/repo-files.sh</code>
 (<a href="/docs/adr/0115-an-examples-lockfiles-are-scanned-nightly-not-by-the-gate">ADR-0115</a>).
 The secret scan reads every file. <code>make scan-repo-files-probe</code> fails unless the
 scan refuses a planted secret, a lockfile left unread and a missing scanner, and
@@ -2710,7 +2712,8 @@ processor busy on Linux and macOS each night (<code>scripts/test-race-loaded.sh<
 fuzzes every fuzz target on Linux (<code>make fuzz-smoke</code>) and scans the lockfiles
 under <code>examples/</code> for advisories (<code>make security-examples</code>), opening an issue
 when a night is red. <code>examples.yml</code> runs that scan on a pull request that
-changes a file under <code>examples/</code>.</p>
+changes <code>examples/</code>, that workflow, <code>scripts/scan-repo-files.sh</code> or
+<code>scripts/lib/repo-files.sh</code>.</p>
 <p>The issue distinguishes a job that never got a runner, called not measured,
 from one cancelled after it started; either keeps the night red.</p>
 <p>The two-account job hands another account the collector's trail and checkpoint

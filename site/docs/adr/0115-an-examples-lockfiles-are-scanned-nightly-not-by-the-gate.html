@@ -171,27 +171,33 @@ project ships had changed.</p>
 <h2 id="decision">Decision</h2>
 <p>The scope is a directory, <code>examples/</code> at the root of the repository.</p>
 <ul>
-<li><strong>The gate reads everything outside <code>examples/</code>.</strong> <code>make security</code> and the
-<code>Dependency advisories</code> job of <code>security.yml</code> run one script,
-<code>scripts/scan-repo-files.sh</code>, over the same files. Its last line names the
-lockfiles it read and those under <code>examples/</code> it did not read.</li>
-<li><strong>The nightly run reads <code>examples/</code>.</strong> <code>make security-examples</code> runs the same
-script with the same settings. A red night is reported through the issue the
+<li><strong>The gate's lockfile advisory scan reads everything outside <code>examples/</code>.</strong>
+<code>make security</code> runs <code>scripts/scan-repo-files.sh</code> (secret scan over the whole
+tree, then <code>osv-scanner</code> outside <code>examples/</code>), and its last line names the
+lockfiles read and those under <code>examples/</code> not read; the
+<code>Dependency advisories</code> job of <code>security.yml</code> runs
+<code>scripts/scan-repo-files.sh --advisories product</code> over the same lockfiles
+without <code>gitleaks</code>.</li>
+<li><strong>The nightly run reads <code>examples/</code>.</strong> Its job runs
+<code>scripts/scan-repo-files.sh --advisories examples</code>, as
+<code>make security-examples</code> does. A red night is reported through the issue the
 nightly run already opens.</li>
-<li><strong>A pull request that changes a file under <code>examples/</code> is read in that scope</strong>
-when it is opened and on each push, by <code>examples.yml</code>. An example's own
-change is judged before it merges.</li>
+<li><strong>A pull request that changes <code>examples/**</code>,
+<code>.github/workflows/examples.yml</code>, <code>scripts/scan-repo-files.sh</code> or
+<code>scripts/lib/repo-files.sh</code> runs that scan in <code>examples.yml</code>.</strong></li>
 <li><strong><code>govulncheck</code> keeps reading every module, examples included.</strong> It fails only
 on a vulnerability in code that is called.</li>
 <li><strong>The secret scan keeps reading every file.</strong></li>
 </ul>
 <h2 id="security--compatibility-impact">Security / compatibility impact</h2>
-<p>No product code and no contract changes. The gate no longer refuses an advisory
-against what an example pins. Someone who follows an example can install a
+<p>No product code and no contract changes. The gate's lockfile advisory scan no
+longer refuses an advisory against what an example pins (<code>govulncheck</code> still
+refuses a vulnerability in Go code an example calls). Someone who follows an example can install a
 package with a known advisory until the example is changed.</p>
 <p>Each scope fails when it holds no lockfile, when the scanner did not name one of
-its lockfiles as read, and when the scanner found no package in one. A gate
-whose scanner read a file under <code>examples/</code> fails too.</p>
+its lockfiles as read, and when the scanner found no package in one. In the
+gate and <code>product</code> scopes, the script also fails if <code>osv-scanner</code> reports
+reading a file under <code>examples/</code>.</p>
 <p><code>examples.yml</code> runs only when its paths change, so it is not a required check.
 A maintainer reads it before merging.</p>
 <h2 id="alternatives-considered">Alternatives considered</h2>
@@ -206,10 +212,11 @@ be reproducible.</li>
 <h2 id="consequences">Consequences</h2>
 <p>An advisory against an example is known within a day, not at the next push. A
 release can ship while one is open, so <a href="https://github.com/guardana/control/blob/main/RELEASING.md">RELEASING.md</a> has
-the maintainer read the newest nightly run before the tag and name an open one
-in the release's notes.</p>
-<p>A lockfile that pins example or third-party software belongs under <code>examples/</code>.
-One outside it is in the gate's scope, whatever it pins.</p>
+the maintainer run <code>make security-examples</code> on the release commit and name an
+open advisory in the release's notes.</p>
+<p>A lockfile that exists only for an example, or pins third-party software that
+only an example runs, belongs under <code>examples/</code>. One outside it is in the
+gate's scope, whatever it pins.</p>
 <h2 id="validation">Validation</h2>
 <p><code>make scan-repo-files-probe</code>, part of <code>make quality</code>, runs the script over
 planted trees. The cases that hold this record:</p>
@@ -221,13 +228,14 @@ examples/&quot; fails if a read there passes.</li>
 <li>&quot;no lockfile under examples/&quot; and &quot;lockfiles under examples/ alone&quot; fail if a
 scope with nothing to read passes.</li>
 <li>&quot;an example's lockfile left unread&quot; and &quot;an example's lockfile read as
-holding no package&quot; fail if the examples scope passes over a lockfile.</li>
+holding no package&quot; fail if the examples scope succeeds when a lockfile is
+skipped or yields no packages.</li>
 </ul>
 <p><code>TestTheExamplesAreScannedOutsideTheGate</code> in <code>internal/docscheck</code> fails if the
 nightly job or the pull request's job is gone, can be skipped or masked, or runs
 another command. <code>TestNightlyReportJobWaitsAndMayReport</code> holds the report to
-waiting for the nightly job. The nightly job is the check of the examples
-themselves.</p>
+waiting for the nightly job. The nightly job runs the advisory scan against
+the repository's own <code>examples/</code> lockfiles.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0115-an-examples-lockfiles-are-scanned-nightly-not-by-the-gate.md">docs/adr/0115-an-examples-lockfiles-are-scanned-nightly-not-by-the-gate.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.25.0, and <a href="https://github.com/guardana/control/tree/v0.25.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">
