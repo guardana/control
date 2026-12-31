@@ -14,10 +14,12 @@ verify one.
 ### Changed
 
 - `make security` and `Dependency advisories` read every lockfile outside
-  `examples/`, naming unread `examples/` lockfiles. `make security-examples`
-  reads those nightly and on pull requests changing `examples/`, so advisories
-  on unshipped example dependencies no longer turn unrelated pull requests or
-  release commits red. The secret scan still reads every file and
+  `examples/`, naming unread `examples/` lockfiles. Both refuse a tree holding
+  an unignored `go.work`, a symbolic link outside `examples/`, or `examples` as
+  a link. Nightly runs and pull requests changing `examples/` or its scan read
+  `examples/` lockfiles with the command `make security-examples` runs.
+  Advisories on unshipped example dependencies do not turn unrelated pull
+  requests or release commits red. The secret scan reads every file and
   `govulncheck` every module. See
   [ADR-0115](docs/adr/0115-an-examples-lockfiles-are-scanned-nightly-not-by-the-gate.md).
 

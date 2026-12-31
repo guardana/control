@@ -183,8 +183,9 @@ without <code>gitleaks</code>.</li>
 <code>make security-examples</code> does. A red night is reported through the issue the
 nightly run already opens.</li>
 <li><strong>A pull request that changes <code>examples/**</code>,
-<code>.github/workflows/examples.yml</code>, <code>scripts/scan-repo-files.sh</code> or
-<code>scripts/lib/repo-files.sh</code> runs that scan in <code>examples.yml</code>.</strong></li>
+<code>.github/workflows/examples.yml</code>, <code>scripts/scan-repo-files.sh</code>,
+<code>scripts/lib/repo-files.sh</code> or <code>scripts/tool-versions.env</code> runs that scan in
+<code>examples.yml</code>.</strong></li>
 <li><strong><code>govulncheck</code> keeps reading every module, examples included.</strong> It fails only
 on a vulnerability in code that is called.</li>
 <li><strong>The secret scan keeps reading every file.</strong></li>
@@ -198,6 +199,11 @@ package with a known advisory until the example is changed.</p>
 its lockfiles as read, and when the scanner found no package in one. In the
 gate and <code>product</code> scopes, the script also fails if <code>osv-scanner</code> reports
 reading a file under <code>examples/</code>.</p>
+<p>Each scope fails before any scanner runs when the tree holds a <code>go.work</code>
+anywhere, other than one git ignores in a work tree. In the gate and <code>product</code>
+scopes, the script also fails when the tree holds a symbolic link outside
+<code>examples/</code> or when <code>examples</code> itself is a link. Either could let a product
+build take a dependency version from a file the scan does not read.</p>
 <p><code>examples.yml</code> runs only when its paths change, so it is not a required check.
 A maintainer reads it before merging.</p>
 <h2 id="alternatives-considered">Alternatives considered</h2>
@@ -217,6 +223,8 @@ open advisory in the release's notes.</p>
 <p>A lockfile that exists only for an example, or pins third-party software that
 only an example runs, belongs under <code>examples/</code>. One outside it is in the
 gate's scope, whatever it pins.</p>
+<p>The repository cannot hold a <code>go.work</code> anywhere, a symbolic link outside
+<code>examples/</code>, or <code>examples</code> itself as a symbolic link.</p>
 <h2 id="validation">Validation</h2>
 <p><code>make scan-repo-files-probe</code>, part of <code>make quality</code>, runs the script over
 planted trees. The cases that hold this record:</p>
@@ -230,12 +238,30 @@ scope with nothing to read passes.</li>
 <li>&quot;an example's lockfile left unread&quot; and &quot;an example's lockfile read as
 holding no package&quot; fail if the examples scope succeeds when a lockfile is
 skipped or yields no packages.</li>
+<li>&quot;go.work in the tree&quot;, &quot;nested/go.work in the tree&quot; and &quot;a work tree: a
+go.work added past the ignore rule&quot; fail if any scope passes. &quot;a linked
+directory outside examples/&quot;, &quot;a linked file outside examples/&quot; and
+&quot;examples/ itself a link&quot; fail if the gate or <code>product</code> scope passes. &quot;a link
+under examples/&quot; and &quot;a work tree: a go.work git ignores&quot; fail unless the
+scan passes.</li>
 </ul>
+<p>&quot;go.work in the tree&quot;, &quot;nested/go.work in the tree&quot; and the four link cases run
+in a plain directory and in a git work tree; each of those names ends with
+where it ran and in which scope.</p>
 <p><code>TestTheExamplesAreScannedOutsideTheGate</code> in <code>internal/docscheck</code> fails if the
-nightly job or the pull request's job is gone, can be skipped or masked, or runs
-another command. <code>TestNightlyReportJobWaitsAndMayReport</code> holds the report to
-waiting for the nightly job. The nightly job runs the advisory scan against
-the repository's own <code>examples/</code> lockfiles.</p>
+nightly job or the pull request's job is gone, can be skipped or masked, or
+runs another command. It also fails if either workflow sets a workflow-level
+<code>env</code>, another default shell or working directory, or any permission other than
+<code>contents: read</code>. <code>TestAChangeToTheExamplesOrTheirScanStartsIt</code> fails if the
+pull request trigger of <code>examples.yml</code> carries any key but <code>paths</code>. It also
+fails unless those paths are <code>examples/**</code>, <code>.github/workflows/examples.yml</code>,
+<code>scripts/scan-repo-files.sh</code>, <code>scripts/lib/repo-files.sh</code> and
+<code>scripts/tool-versions.env</code> alone. <code>TestTheExamplesTargetRunsTheScan</code> fails if
+the <code>Makefile</code> rule of <code>security-examples</code> is anything but
+<code>scripts/scan-repo-files.sh --advisories examples</code>.
+<code>TestNightlyReportJobWaitsAndMayReport</code> holds the report to waiting for the
+nightly job. The nightly job runs the advisory scan against the repository's
+own <code>examples/</code> lockfiles.</p>
 <p class="src">Rendered from <a href="https://github.com/guardana/control/blob/main/docs/adr/0115-an-examples-lockfiles-are-scanned-nightly-not-by-the-gate.md">docs/adr/0115-an-examples-lockfiles-are-scanned-nightly-not-by-the-gate.md</a> on <code>main</code>. It describes the tree as it is now; a release's notes say what a tag holds. The latest release is v0.25.0, and <a href="https://github.com/guardana/control/tree/v0.25.0/docs">its documentation</a> is in its tag.</p>
 </main>
 <nav class="side" aria-label="Documentation">

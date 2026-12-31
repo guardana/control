@@ -30,8 +30,9 @@ The scope is a directory, `examples/` at the root of the repository.
   `make security-examples` does. A red night is reported through the issue the
   nightly run already opens.
 - **A pull request that changes `examples/**`,
-  `.github/workflows/examples.yml`, `scripts/scan-repo-files.sh` or
-  `scripts/lib/repo-files.sh` runs that scan in `examples.yml`.**
+  `.github/workflows/examples.yml`, `scripts/scan-repo-files.sh`,
+  `scripts/lib/repo-files.sh` or `scripts/tool-versions.env` runs that scan in
+  `examples.yml`.**
 - **`govulncheck` keeps reading every module, examples included.** It fails only
   on a vulnerability in code that is called.
 - **The secret scan keeps reading every file.**
@@ -47,6 +48,12 @@ Each scope fails when it holds no lockfile, when the scanner did not name one of
 its lockfiles as read, and when the scanner found no package in one. In the
 gate and `product` scopes, the script also fails if `osv-scanner` reports
 reading a file under `examples/`.
+
+Each scope fails before any scanner runs when the tree holds a `go.work`
+anywhere, other than one git ignores in a work tree. In the gate and `product`
+scopes, the script also fails when the tree holds a symbolic link outside
+`examples/` or when `examples` itself is a link. Either could let a product
+build take a dependency version from a file the scan does not read.
 
 `examples.yml` runs only when its paths change, so it is not a required check.
 A maintainer reads it before merging.
@@ -71,6 +78,9 @@ A lockfile that exists only for an example, or pins third-party software that
 only an example runs, belongs under `examples/`. One outside it is in the
 gate's scope, whatever it pins.
 
+The repository cannot hold a `go.work` anywhere, a symbolic link outside
+`examples/`, or `examples` itself as a symbolic link.
+
 ## Validation
 
 `make scan-repo-files-probe`, part of `make quality`, runs the script over
@@ -85,9 +95,28 @@ planted trees. The cases that hold this record:
 - "an example's lockfile left unread" and "an example's lockfile read as
   holding no package" fail if the examples scope succeeds when a lockfile is
   skipped or yields no packages.
+- "go.work in the tree", "nested/go.work in the tree" and "a work tree: a
+  go.work added past the ignore rule" fail if any scope passes. "a linked
+  directory outside examples/", "a linked file outside examples/" and
+  "examples/ itself a link" fail if the gate or `product` scope passes. "a link
+  under examples/" and "a work tree: a go.work git ignores" fail unless the
+  scan passes.
+
+"go.work in the tree", "nested/go.work in the tree" and the four link cases run
+in a plain directory and in a git work tree; each of those names ends with
+where it ran and in which scope.
 
 `TestTheExamplesAreScannedOutsideTheGate` in `internal/docscheck` fails if the
-nightly job or the pull request's job is gone, can be skipped or masked, or runs
-another command. `TestNightlyReportJobWaitsAndMayReport` holds the report to
-waiting for the nightly job. The nightly job runs the advisory scan against
-the repository's own `examples/` lockfiles.
+nightly job or the pull request's job is gone, can be skipped or masked, or
+runs another command. It also fails if either workflow sets a workflow-level
+`env`, another default shell or working directory, or any permission other than
+`contents: read`. `TestAChangeToTheExamplesOrTheirScanStartsIt` fails if the
+pull request trigger of `examples.yml` carries any key but `paths`. It also
+fails unless those paths are `examples/**`, `.github/workflows/examples.yml`,
+`scripts/scan-repo-files.sh`, `scripts/lib/repo-files.sh` and
+`scripts/tool-versions.env` alone. `TestTheExamplesTargetRunsTheScan` fails if
+the `Makefile` rule of `security-examples` is anything but
+`scripts/scan-repo-files.sh --advisories examples`.
+`TestNightlyReportJobWaitsAndMayReport` holds the report to waiting for the
+nightly job. The nightly job runs the advisory scan against the repository's
+own `examples/` lockfiles.
